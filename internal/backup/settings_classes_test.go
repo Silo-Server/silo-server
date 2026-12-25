@@ -41,7 +41,9 @@ func settingRegistry() []string {
 		"playback.hw_device", "download.artifact_dir", "recommendations.embedding_lock",
 		"recommendations.policy_marked_generation", "ui.admin_theme_vars", "defaults.card_overlays",
 		// The legacy subtitle model the AI settings still read.
-		"subtitle_ai.chat_model")
+		"subtitle_ai.chat_model",
+		// Stored in every database and in older backups.
+		"userdb.backend", "userdb.stale_grace_seconds")
 	slices.Sort(keys)
 	return slices.Compact(keys)
 }

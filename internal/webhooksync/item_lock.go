@@ -34,8 +34,7 @@ var errItemLockBusy = errors.New("timed out waiting for other webhook deliveries
 
 // itemLocks serializes watch-state deliveries for one connection, external user and item
 // across API nodes with PostgreSQL session advisory locks. The guarded work
-// spans the item state in PostgreSQL and a user store that may be SQLite, so
-// one transaction cannot cover it.
+// spans the item state and the user store, which do not share a transaction.
 type itemLocks struct {
 	pool *pgxpool.Pool
 	// slots bounds the locks this node holds at once. Each pins a pooled

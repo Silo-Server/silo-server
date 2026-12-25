@@ -111,8 +111,7 @@ func TestRemoveObservedTitleKeepsReplacementDB(t *testing.T) {
 	}
 }
 
-// memoryWatchlist is a library watchlist outside PostgreSQL, as the per-user
-// SQLite store keeps it.
+// memoryWatchlist is a library watchlist outside PostgreSQL.
 type memoryWatchlist map[string]time.Time
 
 func (m memoryWatchlist) AddPromotedWatchlistEntry(_ context.Context, _, mediaItemID string, addedAt time.Time, _ string) (bool, error) {

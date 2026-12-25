@@ -87,8 +87,7 @@ func (s *UserConfigStore) Set(ctx context.Context, userID, installationID int, v
 // user_config_schema: every key in Values must be declared, and every
 // required key must end up with a non-empty value, sent or kept. A refusal is
 // a *UserConfigError. The read of the stored values, the required check on
-// kept keys and the writes run in one transaction when the store offers one,
-// which both backends do.
+// kept keys and the writes run in one transaction when the store offers one.
 func (s *UserConfigStore) Replace(ctx context.Context, userID, installationID int, change UserConfigChange) error {
 	store, err := s.provider.ForUser(ctx, userID)
 	if err != nil {

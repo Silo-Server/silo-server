@@ -122,12 +122,9 @@ func (h *AuthHandler) DenyPendingAppKey(ctx context.Context, claims *auth.Claims
 }
 
 // SetHouseholdStores wires the profile stores ActsAsVerifiedMainProfile
-// reads. Without them it refuses every caller. outsidePostgres is set when
-// the profile store is not the Postgres one: a key transaction can't read
-// those profiles, so the acting profile isn't checked again there.
-func (h *AuthHandler) SetHouseholdStores(stores userstore.UserStoreProvider, outsidePostgres bool) {
+// reads. Without them it refuses every caller.
+func (h *AuthHandler) SetHouseholdStores(stores userstore.UserStoreProvider) {
 	h.householdStores = stores
-	h.profilesOutsidePostgres = outsidePostgres
 }
 
 // ActsAsVerifiedMainProfile reports whether the request acts as the
@@ -172,9 +169,6 @@ func (h *AuthHandler) ActsAsVerifiedMainProfile(ctx context.Context, userID int,
 			return false, none, fmt.Errorf("listing household profiles: %w", err)
 		}
 		return len(profiles) <= 1, none, nil
-	}
-	if h.profilesOutsidePostgres {
-		return true, none, nil
 	}
 	return true, auth.ActingProfile{ID: active.ID, PINRevision: active.PINRevision}, nil
 }

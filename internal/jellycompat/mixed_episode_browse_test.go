@@ -350,9 +350,8 @@ func newMixedBrowseHandler(movies *mixedBrowseMovies) (*ItemsHandler, *mixedBrow
 		{ContentID: "ep-3", SeriesID: "series", SeasonID: "season-2", SeasonNumber: 2, EpisodeNumber: 1, Title: "Three"},
 	}}
 	return &ItemsHandler{
-		catalogUserState: true,
-		content:          movies,
-		episodeRepo:      episodes,
+		content:     movies,
+		episodeRepo: episodes,
 		itemRepo: &fakeBatchItemRepo{items: map[string]*models.MediaItem{
 			"movie-1": {ContentID: "movie-1", Type: "movie", Title: "Movie 1"},
 			"series":  {ContentID: "series", Type: "series", Title: "Series"},

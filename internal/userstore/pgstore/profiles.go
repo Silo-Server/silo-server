@@ -493,9 +493,8 @@ func (s *PostgresUserStore) RecordProfileAvatarSourceSHA256(ctx context.Context,
 }
 
 // profileCascadeTables are the tables DeleteProfile clears of the profile's
-// rows by (user_id, profile_id). Tables are listed rather than left to a
-// foreign key so both backends delete identically: the per-user SQLite store
-// has no foreign keys at all. Account-scope rows carry a NULL profile_id and
+// rows by (user_id, profile_id). Not all of them have a foreign key to
+// user_profiles. Account-scope rows carry a NULL profile_id and
 // are untouched, which is what removing one household member has to mean.
 // TestPostgresDeleteProfileCoversEveryProfileTable keeps the list complete.
 var profileCascadeTables = []string{
@@ -521,8 +520,7 @@ var profileCascadeTables = []string{
 	// Leaves titles no profile watchlists any more; the profile
 	// handler's watchlist-title purge sweeps those under the title lock.
 	"user_watchlist_titles",
-	// Promotion records the watchlist arrival notice reads; the same purge
-	// clears them after a delete from the SQLite store.
+	// Promotion records the watchlist arrival notice reads.
 	"watchlist_title_promotions",
 	// Recommendation state. A deleted profile's ratings would otherwise
 	// keep shaping other accounts' Similar Users rows, and its taste

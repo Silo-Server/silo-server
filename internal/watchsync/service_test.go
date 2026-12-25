@@ -3,7 +3,6 @@ package watchsync
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,12 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/historyimport"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -1364,21 +1363,6 @@ func registryWith(t *testing.T, provider Provider) *Registry {
 	return reg
 }
 
-// openUserDB opens an in-memory SQLite user database with the user schema,
-// closed when the test ends.
-func openUserDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("InitSchema: %v", err)
-	}
-	return db
-}
-
 type staticStoreProvider struct {
 	store userstore.UserStore
 }
@@ -1546,9 +1530,8 @@ func TestServiceImportWatchedSkipsProviderCopyOfScrobbledPlay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			db := openUserDB(t)
-			store := userdb.NewSQLiteUserStore(db)
-			if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
+			store := pgstoretest.New(t)
+			if err := store.AddHistory(t.Context(), userstore.WatchHistoryEntry{
 				ID: "history-1", ProfileID: "profile-1", MediaItemID: testMovieMediaID,
 				WatchedAt: localPlay.Format(time.RFC3339), DurationSeconds: 7200, Completed: true,
 				Source: userstore.WatchHistorySourcePlayback,
@@ -2010,8 +1993,6 @@ func (p rateLimitedImporterStub) HistorySource() userstore.WatchHistorySource {
 }
 
 func TestServiceSyncConnectionDefersOnRateLimit(t *testing.T) {
-	db := openUserDB(t)
-
 	repo := newServiceFakeRepo()
 	progressCalled := false
 	provider := rateLimitedImporterStub{progressCalled: &progressCalled}
@@ -2020,7 +2001,7 @@ func TestServiceSyncConnectionDefersOnRateLimit(t *testing.T) {
 	service := NewService(repo, reg).
 		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
 		WithWatchState(noopWatchState{}).
-		WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
+		WithUserStoreProvider(staticStoreProvider{store: pgstoretest.New(t)})
 	service.now = func() time.Time { return now }
 	conn := Connection{
 		ID:                    "conn-1",
@@ -2106,8 +2087,6 @@ func TestServiceLocalWatchEventCommitsPartialResultAndDefersRateLimit(t *testing
 }
 
 func TestSyncDueConnectionsSkipsSiblingsOfRateLimitedAccount(t *testing.T) {
-	db := openUserDB(t)
-
 	repo := newServiceFakeRepo()
 	fetchCalls := 0
 	progressCalled := false
@@ -2117,7 +2096,7 @@ func TestSyncDueConnectionsSkipsSiblingsOfRateLimitedAccount(t *testing.T) {
 	service := NewService(repo, reg).
 		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
 		WithWatchState(noopWatchState{}).
-		WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
+		WithUserStoreProvider(staticStoreProvider{store: pgstoretest.New(t)})
 	service.now = func() time.Time { return now }
 
 	// Two household profiles share one MDBList-style API key (same provider
@@ -2173,9 +2152,9 @@ func (p favoriteBatchProviderStub) FetchFavoritesBatch(context.Context, ServerCo
 	return p.batch, nil
 }
 
-// favoriteImportFixture returns a SQLite user store, a fake repo, and a plugin
+// favoriteImportFixture returns a user store, a fake repo, and a plugin
 // list connection that imports favorites and syncs their removals.
-func favoriteImportFixture(t *testing.T) (*userdb.SQLiteUserStore, *serviceFakeRepo, Connection) {
+func favoriteImportFixture(t *testing.T) (userstore.UserStore, *serviceFakeRepo, Connection) {
 	t.Helper()
 	conn := Connection{
 		ID: "conn-1", Provider: "plugin:4:list", UserID: 7, ProfileID: "profile-1",
@@ -2183,7 +2162,7 @@ func favoriteImportFixture(t *testing.T) (*userdb.SQLiteUserStore, *serviceFakeR
 	}
 	repo := newServiceFakeRepo()
 	repo.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
-	return userdb.NewSQLiteUserStore(openUserDB(t)), repo, conn
+	return pgstoretest.New(t), repo, conn
 }
 
 func TestServiceFavoriteTombstoneForSharedKey(t *testing.T) {
@@ -2419,8 +2398,7 @@ func TestSyncConnectionSkipsListRemovalsAfterFailedImport(t *testing.T) {
 }
 
 func TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued(t *testing.T) {
-	db := openUserDB(t)
-	store := userdb.NewSQLiteUserStore(db)
+	store := pgstoretest.New(t)
 	ctx := context.Background()
 	if err := store.CreateProfile(ctx, userstore.Profile{ID: "profile-1", Name: "Viewer"}); err != nil {
 		t.Fatal(err)

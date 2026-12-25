@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // TestRecordPlaybackStopOnceRecordsAPlayOnce covers a play several stops
@@ -12,8 +13,7 @@ import (
 // same row, a further repeat changes nothing, and no stop writes progress.
 func TestRecordPlaybackStopOnceRecordsAPlayOnce(t *testing.T) {
 	const historyID = "4b1e9d2c-7a35-5f60-8c14-2d9e7f0b3a61"
-	store, db := newTestUserStore(t)
-	defer func() { _ = db.Close() }()
+	store := pgstoretest.New(t)
 	createWatchstateProfile(t, store)
 	observer := &completionRecorder{}
 	service := NewService(testStoreProvider{store: store}).WithCompletionObserver(observer)

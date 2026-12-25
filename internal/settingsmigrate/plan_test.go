@@ -89,8 +89,7 @@ func TestUnconvertibleValuesAreRejectedNotDropped(t *testing.T) {
 // TestRenamedAndCanonicalKeysCollapseToOneRow: the legacy device table keys on
 // the stored spelling, so one device can hold both player.next_up_prompt_seconds
 // and playback.next_up_prompt_seconds. Both become one canonical identity, and
-// planning both would trip the unique index — on SQLite that aborts NewUserDB
-// and the user's store never opens again. The canonical-keyed value must win:
+// planning both would trip the unique index. The canonical-keyed value must win:
 // the runtime handler writes it first and only best-effort-deletes the alias,
 // so it is the newer write.
 func TestRenamedAndCanonicalKeysCollapseToOneRow(t *testing.T) {

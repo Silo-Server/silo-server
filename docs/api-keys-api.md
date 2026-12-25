@@ -178,10 +178,7 @@ The admin setting `auth.user_api_keys` (default `false`) lets accounts that are
 not admins, and profiles other than the primary one, create keys for themselves.
 `GET /api/v2/api-keys/scopes` reports it as `user_keys_enabled`, with the
 per-account limit as `max_user_keys`. Turning the setting off stops new keys;
-existing ones keep working until they are revoked. A server whose profile store
-is not the Postgres one (`userdb.backend: sqlite`) reports `user_keys_enabled`
-false and refuses these keys whatever the setting says, because a key's profile
-binding and its PIN check read profiles from Postgres.
+existing ones keep working until they are revoked.
 
 Create one with `{"label":"Sync","scopes":["watch:read"],"profile_id":"<id>"}`.
 `profile_id` binds the key to that profile; omit it for an account key.

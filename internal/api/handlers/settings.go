@@ -424,8 +424,8 @@ func (h *SettingsHandler) syncLegacyDeviceSetting(
 // planInheritedLegacyUserSettings captures the account-wide settings a newly
 // created profile must inherit while the old generic routes remain mounted.
 // Profile creation calls this inside the same preference transaction as the
-// insert; PostgreSQL's per-user advisory lock and SQLite's write transaction
-// serialize it with the account-setting fan-out path.
+// insert; the per-user advisory lock serializes it with the account-setting
+// fan-out path.
 func planInheritedLegacyUserSettings(
 	ctx context.Context,
 	store interface {
@@ -515,9 +515,9 @@ func (h *SettingsHandler) EffectiveSubtitleAppearance(ctx context.Context, userI
 }
 
 // compactSettingJSON renders a stored setting value as compact JSON, dropping
-// the spaces Postgres jsonb adds. jsonb also reorders object keys while SQLite
-// keeps them as sent, so the two backends can still return different strings
-// for the same document; compare the values as JSON, not as strings.
+// the spaces Postgres jsonb adds. jsonb also reorders object keys, so the
+// string can still differ from the one sent; compare the values as JSON, not
+// as strings.
 func compactSettingJSON(value json.RawMessage) string {
 	var out bytes.Buffer
 	if err := json.Compact(&out, value); err != nil {

@@ -33,10 +33,7 @@ const NETWORK_KEYS = [
 ];
 
 // Redis and the Postgres pool are server-wide plumbing, not storage, so they
-// moved here from the Storage page. userdb.backend, userdb.pool_max_open and
-// userdb.idle_timeout are Hidden on purpose: PostgreSQL is the only usable
-// per-user store, and the two SQLite tuning fields could never show. They stay
-// ordinary settings through the API.
+// moved here from the Storage page.
 const DATABASE_KEYS = ["database.max_connections"];
 
 const KEYS = [...NETWORK_KEYS, ...IDENTITY_KEYS, ...DATABASE_KEYS, ...REDIS_KEYS];

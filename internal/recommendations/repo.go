@@ -1662,8 +1662,7 @@ func (r *Repo) CowatchPairCount(ctx context.Context) (int, error) {
 }
 
 // purgeProfileStatements delete a profile's ratings and recommendation state.
-// None of these tables has a foreign key to the profile, which may live
-// outside Postgres.
+// None of these tables has a foreign key to the profile.
 var purgeProfileStatements = []string{
 	`DELETE FROM user_ratings WHERE user_id = $1 AND profile_id = $2`,
 	`DELETE FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2`,
@@ -1673,8 +1672,8 @@ var purgeProfileStatements = []string{
 
 // PurgeProfile deletes a deleted profile's ratings, taste profile, taste
 // clusters and cached rows in one transaction. The Postgres user store does
-// this as it deletes the profile; with a user store outside Postgres the
-// profile handler calls this after the delete.
+// this as it deletes the profile; for a store that does not, the profile
+// handler calls this after the delete.
 func (r *Repo) PurgeProfile(ctx context.Context, userID int, profileID string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -2698,38 +2697,21 @@ func (r *Repo) ListCacheRefreshCandidates(ctx context.Context) ([]StaleProfile, 
 	return candidates, nil
 }
 
-// HasSignalRows reports whether the profile has a rating or ebook reading
-// progress, the signals that always live in Postgres. With includeStoreTables
-// it also checks the Postgres user store's watch progress, favorites and
-// watchlist tables, which hold those signals unless the user store lives
-// elsewhere.
-func (r *Repo) HasSignalRows(ctx context.Context, userID int, profileID string, includeStoreTables bool) (bool, error) {
+// HasSignalRows reports whether the profile has a rating, favorite, watchlist
+// entry, or watch or ebook reading progress.
+func (r *Repo) HasSignalRows(ctx context.Context, userID int, profileID string) (bool, error) {
 	var exists bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM user_ratings WHERE user_id = $1 AND profile_id = $2)
 		    OR EXISTS (SELECT 1 FROM ebook_reader_progress WHERE user_id = $1 AND profile_id = $2)
-		    OR ($3 AND (
-		           EXISTS (SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2)
-		        OR EXISTS (SELECT 1 FROM user_favorites WHERE user_id = $1 AND profile_id = $2)
-		        OR EXISTS (SELECT 1 FROM user_watchlist WHERE user_id = $1 AND profile_id = $2)))`,
-		userID, profileID, includeStoreTables).Scan(&exists)
+		    OR EXISTS (SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2)
+		    OR EXISTS (SELECT 1 FROM user_favorites WHERE user_id = $1 AND profile_id = $2)
+		    OR EXISTS (SELECT 1 FROM user_watchlist WHERE user_id = $1 AND profile_id = $2)`,
+		userID, profileID).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("check signals for user %d profile %s: %w", userID, profileID, err)
 	}
 	return exists, nil
-}
-
-// ListUserIDs returns every account's ID in ascending order.
-func (r *Repo) ListUserIDs(ctx context.Context) ([]int, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id FROM users ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("list user ids: %w", err)
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
-	if err != nil {
-		return nil, fmt.Errorf("list user ids: %w", err)
-	}
-	return ids, nil
 }
 
 // HasGlobalRecommendationCache reports whether any unexpired global row is
@@ -2935,27 +2917,6 @@ func (r *Repo) ResolveCanonicalItemIDs(ctx context.Context, itemIDs []string) (m
 		return nil, fmt.Errorf("iterate canonical item IDs: %w", err)
 	}
 	return resolved, nil
-}
-
-// RecommendableItemIDs returns the IDs in itemIDs that still have a
-// media_items row of recommendableMediaTypes.
-func (r *Repo) RecommendableItemIDs(ctx context.Context, itemIDs []string) (map[string]struct{}, error) {
-	existing := make(map[string]struct{}, len(itemIDs))
-	if len(itemIDs) == 0 {
-		return existing, nil
-	}
-	rows, err := r.pool.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1) AND type = ANY($2)`, itemIDs, recommendableMediaTypes)
-	if err != nil {
-		return nil, fmt.Errorf("find recommendable item IDs: %w", err)
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("find recommendable item IDs: %w", err)
-	}
-	for _, id := range ids {
-		existing[id] = struct{}{}
-	}
-	return existing, nil
 }
 
 // ResolveCanonicalItemIDSet maps episode IDs to their parent series IDs and

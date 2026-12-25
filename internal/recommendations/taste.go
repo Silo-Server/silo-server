@@ -171,10 +171,9 @@ func (e *Engine) refreshTasteProfile(ctx context.Context, userID int, profileID 
 // purgeIfProfileDeleted deletes the recommendation state of a profile deleted
 // while a rebuild wrote it. The rebuild checks that its profile exists before
 // writing, but a deletion can land between that check and the writes, after
-// the deletion's own purge ran. Profiles may live outside Postgres, so the
-// check cannot share the writes' transaction; run after the rebuild's last
-// write, either this check sees the deletion or the deletion's purge comes
-// after every write.
+// the deletion's own purge ran. The check reads the user store, outside the
+// writes' transaction; run after the rebuild's last write, either it sees the
+// deletion or the deletion's purge comes after every write.
 func (e *Engine) purgeIfProfileDeleted(ctx context.Context, userID int, profileID string) error {
 	store, err := e.storeProvider.ForUser(ctx, userID)
 	if err != nil {
@@ -371,8 +370,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 
 	// A refresh queued before its profile was deleted must not bring back the
 	// taste row the deletion purged, even from signals that outlive a profile
-	// such as watch history; it only clears a row left behind. Profiles may
-	// live outside Postgres, so the user store says whether it still exists.
+	// such as watch history; it only clears a row left behind.
 	userProfile, err := store.GetProfile(ctx, profileID)
 	if err != nil {
 		return false, fmt.Errorf("get profile %s: %w", profileID, err)

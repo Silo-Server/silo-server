@@ -146,10 +146,10 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		{Key: "login", JsonSchema: `{"type":"string","writeOnly":true}`},
 	}
 	manifest := &pluginv1.PluginManifest{UserConfigSchema: schema}
-	_, sqlite := newValuesTestHandler(t)
+	_, store := newValuesTestHandler(t)
 	stored := func() map[string]string {
 		t.Helper()
-		values, err := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, schema).Get(ctx, seamUserID, 3)
+		values, err := plugins.NewUserConfigStore(testUserStoreProvider{store: store}, schema).Get(ctx, seamUserID, 3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,12 +158,12 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	// renamed_token is a value the schema no longer declares, which an
 	// administrator is never shown and so must not lose.
 	for key, value := range map[string]string{"region": "us", "token": "t-1", "login": "l-1", "renamed_token": "r-1"} {
-		if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
+		if err := store.SetSetting(ctx, "plugin.3."+key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	rotating := &rotatingSettingsStore{UserStore: sqlite}
+	rotating := &rotatingSettingsStore{UserStore: store}
 	configs := plugins.NewUserConfigStore(testUserStoreProvider{store: rotating}, schema)
 	if err := replaceAdminUserConfig(ctx, configs, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}); err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	}
 
 	// The backend's own transaction path clears an optional secret.
-	transactional := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, schema)
+	transactional := plugins.NewUserConfigStore(testUserStoreProvider{store: store}, schema)
 	if err := replaceAdminUserConfig(ctx, transactional, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"login"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	}
 
 	// A required secret that was never stored cannot be kept.
-	if err := sqlite.DeleteSetting(ctx, "plugin.3.token"); err != nil {
+	if err := store.DeleteSetting(ctx, "plugin.3.token"); err != nil {
 		t.Fatal(err)
 	}
 	err := replaceAdminUserConfig(ctx, transactional, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "fr"}})
@@ -214,7 +214,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		t.Fatalf("kept missing required secret: err = %v, want a 400 at values.token", err)
 	}
 
-	failing := plugins.NewUserConfigStore(testUserStoreProvider{store: &rotatingSettingsStore{UserStore: sqlite, rotated: true, fail: errors.New("connection reset")}}, schema)
+	failing := plugins.NewUserConfigStore(testUserStoreProvider{store: &rotatingSettingsStore{UserStore: store, rotated: true, fail: errors.New("connection reset")}}, schema)
 	err = replaceAdminUserConfig(ctx, failing, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "fr", "token": "t-2"}})
 	if !errors.As(err, &apiErr) || apiErr.Status != 500 || apiErr.Field != "" {
 		t.Fatalf("store failure: err = %v, want a 500", err)

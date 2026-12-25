@@ -169,15 +169,15 @@ func (u *InterestUpdater) postgresStartedEpisodes(ctx context.Context, userID in
 	return ids, nil
 }
 
-// nextUpEpisode returns the episode Home's Next Up shows after its anchor:
-// the first episode with a key of at least from that has a present file and
-// that the profile has not started. "Started" is the Home query's test
+// nextUpEpisode returns the episode Home's Next Up shows after its anchor: the
+// first episode with a key of at least from that has a present file and that
+// the profile has not started. "Started" is the Home query's test
 // (catalog.buildListNextUpQuery's next_ep lateral: any Postgres progress row
 // that is completed or has a position, including rows a history hide covers)
 // joined with the started episodes the caller passes: those the profile's own
-// store reports, which covers stores that keep progress outside Postgres, and
-// those with a completed history entry. It is empty when there is none. Each
-// call is planned for its own arguments, as in postgresStartedEpisodes.
+// store reports, and those with a completed history entry. It is empty when
+// there is none. Each call is planned for its own arguments, as in
+// postgresStartedEpisodes.
 func (u *InterestUpdater) nextUpEpisode(ctx context.Context, userID int, profileID, seriesID string, from int, started []string) (string, error) {
 	var episodeID string
 	err := u.pool.QueryRow(ctx, `

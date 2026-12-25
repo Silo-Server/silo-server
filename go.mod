@@ -31,7 +31,6 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/klauspost/compress v1.21.0
-	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/miekg/dns v1.1.74
 	github.com/mmcdole/gofeed v1.7.0
 	github.com/oasdiff/oasdiff v1.45.0

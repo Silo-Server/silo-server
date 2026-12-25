@@ -570,14 +570,13 @@ files by the hash of their bytes
 so the same picture gives the same keys, a new picture gets a new directory, and
 the upload does not delete the version it replaces. Every avatar write on an
 account (upload, clear, preset switch, profile delete, and account delete) takes
-one Postgres advisory lock for that account, whatever the user store, and waits
+one Postgres advisory lock for that account and waits
 at most 30 seconds for it; a profile save that leaves the avatar as it is takes
 no lock. A write that cannot take it answers
 `503 dependency_unavailable` with `Retry-After: 30` and changes nothing. A write
 holds the lock for at most 60 seconds. A profile or account delete holds it
 until its row delete ends, however long the cascade takes, and the file removal
-after it gets the 60 seconds. On a
-Postgres user store the lock's own connection carries the write's profile and
+after it gets the 60 seconds. The lock's own connection carries the write's profile and
 account SQL, so a write cannot commit after the lock is lost; a file write, a
 marker write, and a delete each stop at a lock check that runs after the
 store's own wait (its mutation fence) and just before the

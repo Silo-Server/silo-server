@@ -124,7 +124,15 @@ type Worker struct {
 	embeddingsJobTimeout time.Duration
 }
 
-const tasteProfileRefreshSubjectsQuery = `
+// tasteProfileSubjectsQuery lists every profile with a taste profile or a
+// signal. user_profiles lists every profile. Like the purge migration, the
+// query leaves out a profile missing from an account that lists others, so
+// rows its deletion left behind (ebook reading progress, a taste row written
+// while it was being deleted) are not rebuilt every night. An account that
+// lists no profile at all is kept.
+const tasteProfileSubjectsQuery = `
+	SELECT s.user_id, s.profile_id
+	FROM   (
 	SELECT DISTINCT user_id, profile_id FROM user_ratings
 	UNION
 	SELECT DISTINCT user_id, profile_id FROM user_taste_profiles
@@ -135,17 +143,7 @@ const tasteProfileRefreshSubjectsQuery = `
 	UNION
 	SELECT DISTINCT user_id, profile_id FROM user_favorites
 	UNION
-	SELECT DISTINCT user_id, profile_id FROM user_watchlist`
-
-// postgresStoreTasteProfileSubjectsQuery is tasteProfileRefreshSubjectsQuery
-// on the Postgres user store, where user_profiles lists every profile. Like
-// the purge migration, it leaves out a profile missing from an account that
-// lists others, so rows its deletion left behind (ebook reading progress, a
-// taste row written while it was being deleted) are not rebuilt every night.
-// An account that lists no profile at all is kept.
-const postgresStoreTasteProfileSubjectsQuery = `
-	SELECT s.user_id, s.profile_id
-	FROM   (` + tasteProfileRefreshSubjectsQuery + `) s
+	SELECT DISTINCT user_id, profile_id FROM user_watchlist) s
 	WHERE  EXISTS (SELECT 1 FROM user_profiles p WHERE p.user_id = s.user_id AND p.id = s.profile_id)
 	   OR  NOT EXISTS (SELECT 1 FROM user_profiles p WHERE p.user_id = s.user_id)`
 
@@ -772,18 +770,12 @@ func (w *Worker) doTasteProfiles(ctx context.Context, held clusterLock) (tastePr
 // a taste profile or any signal. failed counts subjects that could not be
 // read.
 func (w *Worker) tasteProfileSubjects(ctx context.Context) (subjects []StaleProfile, failed int, err error) {
-	signals := w.engine.signalReader()
-	query := postgresStoreTasteProfileSubjectsQuery
-	if signals.storeIsSeparate() {
-		query = tasteProfileRefreshSubjectsQuery
-	}
 	// Read every subject before refreshing, so the query's connection is not
 	// held for the whole job.
-	rows, err := w.engine.pool.Query(ctx, query)
+	rows, err := w.engine.pool.Query(ctx, tasteProfileSubjectsQuery)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list taste profile subjects: %w", err)
 	}
-	seen := make(map[StaleProfile]struct{})
 	for rows.Next() {
 		var s StaleProfile
 		if err := rows.Scan(&s.UserID, &s.ProfileID); err != nil {
@@ -791,50 +783,11 @@ func (w *Worker) tasteProfileSubjects(ctx context.Context) (subjects []StaleProf
 			slog.WarnContext(ctx, "reading a taste profile subject failed", "component", "recommendations", "error", err)
 			continue
 		}
-		seen[s] = struct{}{}
 		subjects = append(subjects, s)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, failed, fmt.Errorf("list taste profile subjects: %w", err)
-	}
-	if !signals.storeIsSeparate() {
-		return subjects, failed, nil
-	}
-
-	// The query above sees ratings and taste profiles, but a user store
-	// outside Postgres holds the progress, favorites and watchlist. Ask it
-	// for every account's profiles that have signals.
-	userIDs, err := w.engine.repo.ListUserIDs(ctx)
-	if err != nil {
-		return nil, failed, fmt.Errorf("list taste profile subjects: %w", err)
-	}
-	for _, userID := range userIDs {
-		if err := ctx.Err(); err != nil {
-			return nil, failed, fmt.Errorf("list taste profile subjects: %w", err)
-		}
-		profiles, err := w.engine.storeProfiles(ctx, userID)
-		if err != nil {
-			failed++
-			slog.WarnContext(ctx, "listing an account's profiles for the taste job failed", "component", "recommendations", "user_id", userID, "error", err)
-			continue
-		}
-		for _, profileID := range profiles {
-			s := StaleProfile{UserID: userID, ProfileID: profileID}
-			if _, ok := seen[s]; ok {
-				continue
-			}
-			has, err := signals.HasSignals(ctx, userID, profileID)
-			if err != nil {
-				failed++
-				slog.WarnContext(ctx, "checking a profile's signals for the taste job failed", "component", "recommendations", "user_id", userID, "profile_id", profileID, "error", err)
-				continue
-			}
-			if has {
-				seen[s] = struct{}{}
-				subjects = append(subjects, s)
-			}
-		}
 	}
 	return subjects, failed, nil
 }

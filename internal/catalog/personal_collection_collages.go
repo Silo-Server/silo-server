@@ -27,7 +27,7 @@ import (
 // filter the viewer reads the collection with (PersonalCollectionFilter), so
 // another profile's shared collection shows only titles both its owner and
 // the viewer can see. The collection's display filter does not narrow its
-// collage. Collections kept in a per-user SQLite store have no collage.
+// collage.
 //
 // A smart collection's matches are too costly to read on every list read, so
 // a background refresh reads them and records which stored collage each

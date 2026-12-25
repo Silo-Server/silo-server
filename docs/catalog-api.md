@@ -467,8 +467,8 @@ connection and the installed MDBList plugin reads lists.
 with the new collection and returned as `description` on collection reads. Omitting it stores
 an empty description; `null` is a validation failure. Check `create_description` in the
 `getCollectionCapabilities` document before sending it: a server without that flag rejects the
-member as unknown, and an account whose user store does not keep descriptions (the SQLite
-store) reports `false` and answers a non-empty `description` with `501 capability_unsupported`.
+member as unknown, and when `create_description` is `false` a non-empty `description` answers
+`501 capability_unsupported`.
 `updateCollection` changes the description of an existing collection.
 
 ## Personal smart previews
@@ -1033,9 +1033,9 @@ clients can update. See
 
 The household's primary profile can let a limited profile watch specific movies
 and series above its rating or advisory-age limit. Detect support with
-`GET /api/v2/capabilities/title-allowances`; it reports `unsupported` on a
-server whose user store is not PostgreSQL, and `server_collections: true` when
-visible server collections can be allowed live. Every operation below needs the
+`GET /api/v2/capabilities/title-allowances`; it reports `unsupported` when
+allowances are unavailable, and `server_collections: true` when visible
+server collections can be allowed live. Every operation below needs the
 acting profile to manage the household (the verified primary profile) and
 answers `403` otherwise.
 
@@ -1102,8 +1102,8 @@ rating override, or a stricter `MaxOfficialRating` a Jellyfin client sends. See
 
 On a series or season card the profile has not finished, `user_state` adds
 `watched_count` (episodes the profile watched) and `unplayed_count` (available
-episodes it has not). Both are absent on a finished series or season, on movies
-and episodes, and when the user store has no episode rollup. "Available" and "watched" follow `played`: an episode counts
+episodes it has not). Both are absent on a finished series or season, and on
+movies and episodes. "Available" and "watched" follow `played`: an episode counts
 while it belongs to a library, and is watched when its visible progress or a
 visible completed history row says so. Clients draw the episodes-left mark in a
 card's top-right status corner from the pair (see
@@ -1113,11 +1113,8 @@ gives both for the series and seasons on the page: a series or season is
 
 ## Watchlist batch removals
 
-`PATCH /api/v2/watchlist` commits the profile edit atomically. With SQLite,
-the profile edit can commit before the server confirms cleanup of arrival
-notices in PostgreSQL. If the request fails, reread the watchlist before
-retrying. A removal of an absent item also clears a leftover promotion record
-for that profile on SQLite.
+`PATCH /api/v2/watchlist` commits the profile edit atomically. If the request
+fails, reread the watchlist before retrying.
 
 ## Watchlist titles outside the library
 
@@ -1229,12 +1226,7 @@ construction; a committed definition, membership, or order change invalidates th
 result. A changed collection returns `400` `invalid_cursor`; restart the query.
 These checks do not invalidate a collection when unrelated catalog data changes.
 
-PostgreSQL-dependent viewer predicates require the selected user-store provider
-to expose its authoritative SQL state. Unsupported SQLite query combinations
-return `501` `capability_unsupported`, rather than silently reading unrelated
-PostgreSQL viewer rows. SQLite manual collection source-order paging remains
-supported; arbitrary manual sorting, nonzero manual seeks, and personalized SQL
-filters are unsupported during storage consolidation.
+Unsupported viewer query combinations return `501` `capability_unsupported`.
 
 Recent-TV continuation compares the final event timestamp, target type, target
 identity, and event identity after event grouping. Recently-added, released, and
@@ -1764,9 +1756,8 @@ counts) show every member. A `getLibraryCollectionItems` page of a manual or syn
 reads past members the viewer has watched the way it reads past members outside the viewer's
 access, and continues from the last title it lists. A page can list fewer titles than its limit
 or none at all, so keep paging until `next` is absent.
-A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
-shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
-is accepted. `/api/v1` neither takes nor answers it.
+A read without a profile also shows every member. `getAdminCollectionCapabilities` reports
+`hide_watched: true` when the field is accepted. `/api/v1` neither takes nor answers it.
 
 ## Admin template list
 

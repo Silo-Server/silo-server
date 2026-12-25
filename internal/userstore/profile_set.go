@@ -10,8 +10,7 @@ import (
 )
 
 // ErrProfileSetUnsupported is returned by a store that cannot apply a
-// profile set in one transaction: the SQLite backend keeps profiles in a
-// per-account file while other profile data lives in PostgreSQL.
+// profile set in one transaction.
 var ErrProfileSetUnsupported = errors.New("this user store cannot apply a profile set")
 
 // ErrProfileSetAccountGone is a profile set whose account was deleted before

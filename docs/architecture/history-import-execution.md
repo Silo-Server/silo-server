@@ -89,8 +89,7 @@ off Continue Watching and Next Up when the file returns.
 - Drops sync to watch providers that support dropped shows, like any other drop.
 - Without the row, or when it lists an episode without a series, or when series metadata
   could not be read, nothing is dropped; the per-episode dismissals above still apply. A
-  failed pass leaves a run warning and the run completes. `ListNextUp` reads Postgres
-  progress, so profiles in the SQLite user store get the per-episode dismissals only.
+  failed pass leaves a run warning and the run completes.
 - Each run logs one `continue watching pass` line with its counts.
 
 Emby list queries omit the production year, play count, and last-played date unless
@@ -253,7 +252,7 @@ and signals a local worker when present. A remote worker observes the request th
 validation or heartbeat, stops, and acknowledges the terminal cancellation. An expired
 worker with a pending cancellation is reconciled as cancelled. Cancellation does not
 undo completed effects or guarantee that an operation already in flight stops before
-committing: PostgreSQL queue state and the per-user store are not one transaction.
+committing: queue state and imported user data are not written in one transaction.
 Configuration changes have the same in-flight limit.
 
 A running job with an expired heartbeat goes back to the queue when it has a checkpoint

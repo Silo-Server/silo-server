@@ -1,2 +1,164 @@
+# A setting write that fails halfway changes nothing, so a setting and its mirrored copy never disagree.
+./internal/api/handlers TestAFailedHalfRollsBackTheWholeMirroredWrite
+# An administrator can allow a blocked title only when the profile's own account can reach it.
+./internal/api/handlers TestAccountAdminAllowancesJudgeTheAccount
+# Only the Owner may change the profiles of the Owner's or another admin's account.
+./internal/api/handlers TestAccountAdminProfileWritesFollowOwnerRules
+# An administrator's Home row edit changes only the profile it names.
+./internal/api/handlers TestAccountProfileOverridesActOnlyOnTheAddressedProfile
+# An administrator's Home row edit is refused for a profile on another account, and changes nothing there.
+./internal/api/handlers TestAccountProfileOverridesRefuseAProfileOfAnotherAccount
+# Saving a plugin's account settings keeps secrets the form leaves out and clears only the ones asked for.
+./internal/api/handlers TestAdminPluginSettingsWriteKeepsAndClearsSecrets
+# Allowing a collection's titles for a child profile never adds titles the parent can't see or the child's libraries don't hold.
+./internal/api/handlers TestAllowCollectionTitlesChecksActorAndTargetSeparately
+# Allowing titles from someone's shared collection never includes ones hidden from its owner.
+./internal/api/handlers TestAllowCollectionTitlesKeepsToTheOwnersAccess
+# A child profile can change its own picture but not another profile's.
+./internal/api/handlers TestAvatarWritesFollowTheHouseholdRule
+# An administrator's batch of account settings is saved whole or not at all.
+./internal/api/handlers TestBatchAdminAccountSettingsIsAllOrNothing
+# A batch of settings that names a profile the viewer may not change is refused and saves nothing.
+./internal/api/handlers TestBatchSettingValuesSelfServiceAuthorizationAndAtomicity
+# Only the primary profile, with its PIN when it has one, manages the household; an admin account's child profile doesn't.
+./internal/api/handlers TestCanManageHousehold
+# A Home row keeps a collection it already had, but no other row can newly use one the profile can't see.
+./internal/api/handlers TestCheckWrittenCollectionsGrandfathersPerRow
+# A profile created with a PIN is never readable without it, not even for a moment.
+./internal/api/handlers TestCreateProfilePINProtectedAtFirstCommit
+# Resetting a setting also resets its mirrored copy, so the old choice doesn't come back.
+./internal/api/handlers TestDeletingEitherHalfClearsBoth
+# Progress saved after the player disconnects is retried against the file that played.
+./internal/api/handlers TestDetachedProgressRetriesPlayedFile
+# Every way a play can end leaves one row in the admin playback history.
+./internal/api/handlers TestEveryEndRecordsTheAdminLog
+# A device that retries an old report doesn't take the resume point back from one that has since sought.
+./internal/api/handlers TestExpiryAfterHeartbeatReplay
+# A play that times out doesn't overwrite progress saved since its last report.
+./internal/api/handlers TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle
+# A timed-out play whose record can't be read is still recorded and keeps newer progress.
+./internal/api/handlers TestExpiryReadFailureKeepsANewerPoint
+# Leaving a title stops its scrobble, and a server shutdown only pauses it.
+./internal/api/handlers TestFinalizeSessionStop_UsesProviderLifecycleSemantics
+# A finished Jellyfin play is recorded once, also when the finish is retried or another server times it out.
+./internal/api/handlers TestFinishedJellyfinPlayIsRecordedOnce
+# A client that keeps reporting the same position without playing doesn't hold its session forever.
+./internal/api/handlers TestHeartbeatingSessionWithoutProgressIsEnded
+# Playback history shows the delivery the play really used after a mid-play change.
+./internal/api/handlers TestHistoryRecordsTheCommittedMediaTransport
+# A household change is refused when the parent's PIN changed while the request was running.
+./internal/api/handlers TestHouseholdMutationRechecksPINInsideTransaction
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
+# A retried Mark Watched adds no second play, and marking again after an unmark does.
+./internal/api/handlers TestMarkLeafTargetsWatchedIsIdempotentUntilUnmarked
+# A child profile on an admin account can't create an API key that skips profile PINs.
+./internal/api/handlers TestMayCreatePersonalAPIKey_RequiresActingAdmin
+# A profile can create an API key only for itself, and only the primary profile for others.
+./internal/api/handlers TestMayCreateProfileAPIKey
+# With two devices on one title, the one that played last keeps the resume point.
+./internal/api/handlers TestMostRecentlyPlayingDeviceKeepsTheResumePoint
+# A resume point saved on a split title still opens the right place once the other parts are gone.
+./internal/api/handlers TestMultipartBookmarkOutlivesTheOtherParts
+# A part the client can't play falls back to the same part in another library, never to a different part.
+./internal/api/handlers TestMultipartFallbackToAnotherLibrary
+# A rescan that changes a part's length doesn't lose the resume point on a split title.
+./internal/api/handlers TestMultipartHoldFollowsARescan
+# A resume point a Jellyfin app saved on a split title before the upgrade is kept.
+./internal/api/handlers TestMultipartHoldPlacesAnOldJellyfinBookmark
+# A late stop from an earlier part doesn't move the resume point back.
+./internal/api/handlers TestMultipartLateStopKeepsTheLaterPart
+# Playback continues at the same place on another copy when the playing file disappears.
+./internal/api/handlers TestMultipartReplanFallsBackToTheRequestedCopy
+# A quality change on a split title can move past the copy the viewer first asked for.
+./internal/api/handlers TestMultipartReplanPastRequestedCopy
+# Resuming a split title opens the part the viewer stopped in, also after a playback change.
+./internal/api/handlers TestMultipartResumeAndReplan
+# Resuming a split title still plays when the part it lands on needs another copy.
+./internal/api/handlers TestMultipartResumeFallback
+# A picked version stays picked when resume opens another part.
+./internal/api/handlers TestMultipartResumeKeepsThePickedVersion
+# Resuming a split title answers an error it can retry instead of starting in the wrong place when its parts can't be read.
+./internal/api/handlers TestMultipartResumeLookupFailure
+# A viewer who can't convert audio gets a track the later part can play as it is.
+./internal/api/handlers TestMultipartResumeRefinesAudioWithoutConversion
+# The chosen subtitle follows to the part that resume opens.
+./internal/api/handlers TestMultipartResumeSubtitleOnPlayingPart
+# Resume still works when a part was deleted since the last scan.
+./internal/api/handlers TestMultipartResumeWithADeletedCopy
+# A start that can't reach the saved point doesn't erase it.
+./internal/api/handlers TestMultipartStartThatCannotResumeKeepsTheBookmark
+# A rewind made just before stopping a split title is saved.
+./internal/api/handlers TestMultipartStopSeesAReleasedHold
+# A play ended by two servers at once is recorded once.
+./internal/api/handlers TestNativeEndWritesOnceWhoeverWinsTheRow
+# A stop finishes saving after the app that sent it has gone.
+./internal/api/handlers TestNativePlaybackStopFinalizesAfterSenderDisconnects
+# Two shortcuts added at the same time are both kept.
+./internal/api/handlers TestNavigationShortcutConcurrentAddsMerge
+# An old copy of the shortcuts can't overwrite newer ones after a delete.
+./internal/api/handlers TestNavigationShortcutWholeDocumentDeleteCannotCreateRevisionABA
+# An older app resumes a split title in the right part.
+./internal/api/handlers TestOlderClientOpensAWholeItemBookmark
+# Stopping in one part saves the place in the whole title, and only the last part finishes it.
+./internal/api/handlers TestPersistStopAndHistoryMultipartItemTimeline
+# A stop on a split title is retried, not dropped, when its parts can't be read.
+./internal/api/handlers TestPersistStopAndHistoryMultipartLookupFailureIsRetried
+# Stopping during the end credits marks the title watched.
+./internal/api/handlers TestPersistStopAndHistory_CreditsFinishTheItem
+# Finishing a file that holds several episodes marks all of them watched.
+./internal/api/handlers TestPersistStopAndHistory_MarksSpannedEpisodesWatched
+# Opening a title and leaving at once adds nothing to watch history.
+./internal/api/handlers TestPersistStopAndHistory_SkipsZeroProgressStops
+# A repeated stop doesn't undo progress or a history removal made since.
+./internal/api/handlers TestPlaybackStopReplayPreservesLaterProgress
+# An administrator's preview of a Home row shows what that profile would see, not what the administrator sees.
+./internal/api/handlers TestPreviewAccountProfileSectionFetchesAsTheProfile
+# Only the household manager can change a profile's excluded tags, and a change rebuilds its recommendations.
+./internal/api/handlers TestProfileExcludedTags
+# A child profile on an admin account can't lift its own limits or change other profiles.
+./internal/api/handlers TestProfileManagement_AdminAccountChildProfileIsRefused
+# A profile change that fails to save its settings changes nothing and can be retried.
+./internal/api/handlers TestProfileWritesRollBackWhenSettingsSyncFails
+# With two servers handling one play, the resume point ends at the latest position.
+./internal/api/handlers TestProgressSideEffectsAcrossReplicasEndAtTheRowsLatestSample
+# A play stopped from the admin page and by its own app is recorded once.
+./internal/api/handlers TestRealtimeAndClientStopShareHistoryReceipt
+# A play stopped from the admin page keeps its history when the database fails briefly.
+./internal/api/handlers TestRealtimeStopRetriesTransientStoreErrors
+# A Jellyfin play recorded by two servers refreshes the profile's Home once.
+./internal/api/handlers TestRecordedJellyfinPlayRefreshesProfileOnce
+# A second screen that follows a play doesn't save its own position, and the last screen to stop does.
+./internal/api/handlers TestRemoteHistoryEffects
+# A very short remote play still ends its scrobble.
+./internal/api/handlers TestRemoteShortStopEndsProviderSession
+# A paused player doesn't undo Mark Unwatched.
+./internal/api/handlers TestRepeatedPauseKeepsAnItemUnwatched
+# An administrator can't save a Home row onto a regular account that the account itself may not have.
+./internal/api/handlers TestSaveAccountProfileOverridesGatesRecipesOnTheOwningAccount
+# Saving Home rows keeps the ones the editor couldn't show.
+./internal/api/handlers TestScopedSaveKeepsRowsOutsideTheEditorsRead
+# A household's primary profile can allow only server collections its account can see.
+./internal/api/handlers TestServerCollectionAllowanceAuthority
+# Changing another profile's setting is written to the audit log without the value.
+./internal/api/handlers TestSetValue_AuditsCrossProfileWrite
+# Only the household parent can change another profile's settings, and only for that profile's own devices.
+./internal/api/handlers TestSettingAuthorityForOtherProfilesAndDevices
+# A server with an old copy of a Jellyfin play doesn't overwrite the stop another server saved.
+./internal/api/handlers TestStaleJellyfinCopyKeepsAnotherReplicasEnd
+# A start during a database outage can be retried and plays once the database is back.
+./internal/api/handlers TestStartPlaybackV2AttemptStoreOutage
+# Playback starts in the profile's audio language when the viewer picks no track.
+./internal/api/handlers TestStartPlaybackV2AudioLanguageResolvesCanonically
+# Start Over plays from the beginning, and a start with no position resumes.
+./internal/api/handlers TestStartPlaybackV2ResumePolicyAppliesOnlyToAnOmittedStartPosition
+# Stopping still saves the position after the viewer changed the title's watched state during the play.
+./internal/api/handlers TestStopAppliesAfterAPersonsChange
+# During a rolling upgrade, a stop taken by an older server doesn't move a newer resume point.
+./internal/api/handlers TestStopSealedByAnOlderServerKeepsTheNewerPoint
+# Only the household's primary profile can allow a blocked title, and only one the profile's libraries hold.
+./internal/api/handlers TestTitleAllowanceAuthority
+# A server administrator can reset a forgotten primary PIN, and nobody else can without it.
+./internal/api/handlers TestUpdateProfile_AccountAdminResetsPrimaryPIN
+# Five wrong PINs lock that profile and no other.
+./internal/api/handlers TestVerifyPIN_LocksProfileAfterFiveWrongPINs

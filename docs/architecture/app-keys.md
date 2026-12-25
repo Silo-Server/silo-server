@@ -1574,8 +1574,7 @@ action per kind of change:
   that PIN revision, and a row being written counts as changed. A failed second
   check is 403 `profile_verification_required` with nothing written. There is
   no second check when the request named no profile (an administrator with one
-  unprotected profile) or when profiles are stored outside Postgres
-  (`userdb.backend=sqlite`), where the transaction can't read them.
+  unprotected profile).
 
 The key routes against each kind of session:
 
@@ -1753,19 +1752,8 @@ the account row (a foreign key insert, the access policy revision), which this
 transaction has locked, so waiting could deadlock. Creating a personal API key
 waits instead, and can, because it takes only a key-share lock on the account.
 
-Two cases have nothing to check again: a request that named no profile (the
-administrator with one unprotected profile), and a server whose profiles are
-stored outside Postgres (`userdb.backend=sqlite`), where this transaction
-can't read them.
-
-What remains on the SQLite store is known and accepted. The handler's check
-still runs there, so a secondary profile and an unproven PIN are refused as
-everywhere. What is not caught is a change to the main profile (its PIN, or
-which profile is the main one) that commits after the handler's check and
-before the operation's own commit, which is the time the operation waits for
-the account row plus its own short transaction. One request that was already
-past the check goes through; the next one is checked against the new state.
-The profile set and personal API keys are not offered on that store at all.
+One case has nothing to check again: a request that named no profile (the
+administrator with one unprotected profile).
 
 The key list, its deletes, the pending list and deny keep no profile rule:
 any profile of the account may review and remove devices.
@@ -2256,8 +2244,7 @@ named (background work), and a context marked `WithoutRecording` (the set's
 own apply, a restore set, a profile import), records nothing; restore and
 import also write through raw SQL the recorder never sees. The username
 rename skips a main profile with a `sync_id`, and the Jellyfin-compatible
-configuration writer skips a value equal to the stored one. The SQLite user
-store records nothing; it does not take sets either.
+configuration writer skips a value equal to the stored one.
 
 The edit rows are the last rows any transaction locks: after the account
 locks, the account row and the profile rows in the set, and after the profile row
@@ -2473,11 +2460,6 @@ set and an account deletion run one after the other rather than deadlocking.
 The set still starts over when PostgreSQL aborts it as a deadlock victim, as a
 guard for a writer that breaks these rules; a set whose account is gone
 answers as any request for a deleted account (`session_expired`).
-
-**SQLite.** The SQLite user store keeps profiles in a per-account file while
-other profile data lives in PostgreSQL, so a set can't be one transaction
-there. `getAppKeyCapability` reports `profile_set` `false` and both routes
-answer `capability_unsupported`.
 
 ## Rate limits
 

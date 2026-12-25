@@ -402,8 +402,8 @@ type Dependencies struct {
 	// downloads. Nil when no database is wired.
 	Backups             *backup.Service
 	ServerRestartStatus *handlers.ServerRestartStatusTracker
-	// ProfileTransfer exports and imports a profile's own data; nil on the
-	// SQLite user store.
+	// ProfileTransfer exports and imports a profile's own data; nil without
+	// a database.
 	ProfileTransfer *backup.ProfileTransfer
 
 	// UserCollectionSync handles per-profile imported collections (TMDB /
@@ -546,7 +546,6 @@ func (deps Dependencies) recommendationReader(repo *recommendations.Repo, rating
 		refresh = deps.RecWorker
 	}
 	return recommendations.NewReader(repo, ratingsRepo, refresh, deps.UserStoreProvider).
-		WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite").
 		WithPersonalRows(deps.Config == nil || deps.Config.Recommendations.Enabled)
 }
 
@@ -1977,9 +1976,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.DB != nil && deps.FileRepo != nil && viewerResolver != nil && deps.Config != nil && detailSvc != nil {
 			roomTokenService := watchtogether.NewRoomTokenService(deps.Config.Auth.JWTSecret, 24*time.Hour)
 			partyRepo := watchtogether.NewRepository(deps.DB)
-			if deps.Config.UserDB.Backend == "sqlite" {
-				partyRepo.SetExternalProfiles(deps.UserStoreProvider)
-			}
 			watchTogetherService := watchtogether.NewService(
 				partyRepo,
 				deps.SessionMgr,
@@ -2779,8 +2775,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			recsRepo = recommendations.NewRepo(deps.DB)
 			recsReader = deps.recommendationReader(recsRepo, ratingsRepo)
 		}
-		recsHandler = handlers.NewRecommendationsHandler(deps.Recommender, recsReader, deps.UserStoreProvider, ratingsRepo, recsRepo, deps.Recommender != nil).
-			WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite")
+		recsHandler = handlers.NewRecommendationsHandler(deps.Recommender, recsReader, deps.UserStoreProvider, ratingsRepo, recsRepo, deps.Recommender != nil)
 		if deps.DB != nil {
 			recsFetcher := sections.NewFetcher(deps.DB)
 			recsFetcher.StoreProvider = deps.UserStoreProvider
@@ -2897,9 +2892,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			downloadHandler.SetStreamTokens(deps.StreamTokens)
 		}
 		if profileHandler != nil {
-			// Profiles may live outside Postgres (sqlite userdb backend), so
-			// deleting one cannot FK-cascade the shared user_devices table;
-			// purge the device library (and its downloads) in-app instead.
+			// user_devices has no foreign key to profiles, so deleting one
+			// purges the device library (and its downloads) here.
 			profileHandler.DeviceLibraryPurger = downloadRepo
 		}
 	} else {
@@ -3183,7 +3177,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			adminAPIKeys.Owners = userRepo
 		}
 		v2deps.AdminAPIKeys = adminAPIKeys
-		v2deps.PersonalAPIKeys = newPersonalAPIKeyHandler(apiKeyRepo, deps.UserStoreProvider, deps.Config)
+		v2deps.PersonalAPIKeys = newPersonalAPIKeyHandler(apiKeyRepo, deps.UserStoreProvider)
 	}
 	if deps.DB != nil && authHandler != nil && authService != nil {
 		// Enrollment is a process opt-in. Keep the service wired for existing
@@ -3202,7 +3196,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			appKeySignIn.SetSessionWithdrawer(deps.DirectRevoker)
 		}
 		authHandler.SetAppKeySignIn(appKeySignIn)
-		authHandler.SetHouseholdStores(deps.UserStoreProvider, profilesOutsidePostgres(deps.Config))
+		authHandler.SetHouseholdStores(deps.UserStoreProvider)
 		v2deps.AppKeys = authHandler
 		v2deps.AdminAppKeys = authHandler
 		if userRepo != nil && settingsRepo != nil {
@@ -4649,17 +4643,10 @@ func profileNamesByUser(stores userstore.UserStoreProvider) downloads.ProfileNam
 
 // newPersonalAPIKeyHandler builds the account-scoped API key handler with the
 // household check its creation path runs.
-func newPersonalAPIKeyHandler(repo *auth.APIKeyRepository, stores userstore.UserStoreProvider, cfg *config.Config) *handlers.APIKeyHandler {
+func newPersonalAPIKeyHandler(repo *auth.APIKeyRepository, stores userstore.UserStoreProvider) *handlers.APIKeyHandler {
 	h := handlers.NewAPIKeyHandler(repo)
 	h.Stores = stores
-	h.ProfilesOutsidePostgres = profilesOutsidePostgres(cfg)
 	return h
-}
-
-// profilesOutsidePostgres reports whether household profiles live in the
-// per-user SQLite store, where a Postgres transaction can't read them.
-func profilesOutsidePostgres(cfg *config.Config) bool {
-	return cfg != nil && cfg.UserDB.Backend == "sqlite"
 }
 
 func newDiscordNotificationsHandler(deps Dependencies) *handlers.DiscordNotificationsHandler {

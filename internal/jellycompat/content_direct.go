@@ -78,6 +78,8 @@ const (
 	// Shared by BrowseItems and the /Items/Latest section fast path so the two
 	// paths always agree on the default page size.
 	compatDefaultBrowseLimit = 24
+	// compatBrowseRandomSort is the browse sort SortBy=Random asks for.
+	compatBrowseRandomSort = "random"
 )
 
 // compatVideoTypes is the media_items type scope the Jellyfin compat surface
@@ -237,17 +239,16 @@ type episodeListSource interface {
 
 // directContentService implements ContentService by calling catalog repos directly.
 type directContentService struct {
-	catalogUserState bool
-	browseRepo       browseSource
-	itemRepo         itemAccessSource
-	searchProvider   catalog.CatalogSearchProvider
-	seasonRepo       seasonListSource
-	episodeRepo      episodeListSource
-	detailSvc        *catalog.DetailService
-	folderRepo       folderListSource
-	storeProvider    userstore.UserStoreProvider
-	accessFilter     AccessFilterResolver
-	libraryArtwork   LibraryArtworkResolver
+	browseRepo     browseSource
+	itemRepo       itemAccessSource
+	searchProvider catalog.CatalogSearchProvider
+	seasonRepo     seasonListSource
+	episodeRepo    episodeListSource
+	detailSvc      *catalog.DetailService
+	folderRepo     folderListSource
+	storeProvider  userstore.UserStoreProvider
+	accessFilter   AccessFilterResolver
+	libraryArtwork LibraryArtworkResolver
 	// files places a list entry's position on a multipart item.
 	files catalog.FileVersionFetcher
 }
@@ -476,8 +477,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 	}
 	// Limit=0 wants only the total. Count directly unless played state is a
 	// profile overlay applied after the catalog query.
-	if parseBool(params.Get("count_only"), false) && isPlayedFilter == "" &&
-		(s.catalogUserState || (!filters.IsFavorite && filters.IsPlayed == nil && !filters.IsResumable)) {
+	if parseBool(params.Get("count_only"), false) && isPlayedFilter == "" {
 		if counter, ok := s.browseRepo.(interface {
 			BrowseCount(context.Context, catalog.BrowseFilters) (int, error)
 		}); ok {
@@ -487,36 +487,6 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 			}
 			return &upstreamBrowseResponse{Total: total, Items: []upstreamListItem{}}, nil
 		}
-	}
-	if !s.catalogUserState && (filters.IsFavorite || filters.IsPlayed != nil || filters.IsResumable || isPlayedFilter != "") {
-		if isPlayedFilter != "" {
-			filters.IsPlayed = new(parseBool(isPlayedFilter, false))
-		}
-		filters.Limit = requestedLimit
-		result, err := s.browseConfiguredUserState(ctx, session, filters, includeTotal, func(page catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
-			result, err := s.browseRepo.BrowsePage(ctx, page, false)
-			if err != nil {
-				return nil, false, err
-			}
-			localized := result.Items
-			if s.detailSvc != nil {
-				if models, err := s.detailSvc.LocalizeItemModels(ctx, result.Items, filter); err == nil && models != nil {
-					localized = models
-				}
-			}
-			items := make([]upstreamListItem, 0, len(localized))
-			for _, item := range localized {
-				items = append(items, mediaItemToListItem(item))
-			}
-			return items, result.HasMore, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		presignCompatListItems(ctx, s.detailSvc, result.Items)
-		fillListItemDurations(ctx, s.detailSvc, result.Items)
-		s.EnrichSeriesUserData(ctx, session, result.Items)
-		return result, nil
 	}
 
 	// A no-parentId recently_added browse (the /Items/Latest hot path) would
@@ -1448,9 +1418,8 @@ func modelEpisodeContentIDs(episodes []*models.Episode) []string {
 }
 
 // chunkedProgressByMediaItems batches ListProgressByMediaItems calls when a
-// series list expands to thousands of episode ids: per-user stores may be
-// SQLite-backed (999 bind-variable default), and chunking also keeps
-// Postgres IN-lists at a sane size. Returns an empty map (never nil); chunks
+// series list expands to thousands of episode ids, which keeps the ID lists
+// at a sane size. Returns an empty map (never nil); chunks
 // that error are skipped.
 func chunkedProgressByMediaItems(ctx context.Context, store userstore.UserStore, profileID string, mediaItemIDs []string) map[string]userstore.WatchProgress {
 	const chunkSize = 500

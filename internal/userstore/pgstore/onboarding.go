@@ -37,7 +37,7 @@ func (s *PostgresUserStore) UpsertOnboardingState(ctx context.Context, state use
 		state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 	// Completed/skipped are monotonic: a later progress write never clears
-	// them (same rule as the SQLite backend).
+	// them.
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO user_profile_onboarding (user_id, profile_id, tour_id, last_step, completed_at, skipped_at, updated_at)
 		 VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7)

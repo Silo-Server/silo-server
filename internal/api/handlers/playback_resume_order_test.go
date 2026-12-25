@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -16,6 +15,11 @@ type resumeOrderDevice struct {
 	*playbackServiceFixture
 	t        *testing.T
 	sequence int64
+}
+
+func newResumeOrderDevice(t *testing.T, db *playbackDB) *resumeOrderDevice {
+	t.Helper()
+	return &resumeOrderDevice{playbackServiceFixture: db.fixture(t, "movie"), t: t}
 }
 
 func (d *resumeOrderDevice) report(position float64, paused bool) {
@@ -80,14 +84,9 @@ func TestMostRecentlyPlayingDeviceKeepsTheResumePoint(t *testing.T) {
 		}, want: 900},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newPlaybackTestStore(t)
-			device := func() *resumeOrderDevice {
-				f := newPlaybackServiceFixture(t)
-				f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-				f.handler.StoreProvider = testUserStoreProvider{store: store}
-				return &resumeOrderDevice{playbackServiceFixture: f, t: t}
-			}
-			tc.play(device(), device())
+			db := newPlaybackDB(t)
+			store := db.store
+			tc.play(newResumeOrderDevice(t, db), newResumeOrderDevice(t, db))
 			got, err := store.GetProgress(t.Context(), "profile-1", "movie")
 			if err != nil || got == nil {
 				t.Fatalf("progress = %+v, %v", got, err)
@@ -105,11 +104,8 @@ func TestMostRecentlyPlayingDeviceKeepsTheResumePoint(t *testing.T) {
 
 // A change a person makes during a play does not hold the stop back.
 func TestStopAppliesAfterAPersonsChange(t *testing.T) {
-	store := newPlaybackTestStore(t)
-	f := newPlaybackServiceFixture(t)
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-	f.handler.StoreProvider = testUserStoreProvider{store: store}
-	tv := &resumeOrderDevice{playbackServiceFixture: f, t: t}
+	db := newPlaybackDB(t)
+	store, tv := db.store, newResumeOrderDevice(t, db)
 	tv.report(300, false)
 	if err := store.SetProgress(t.Context(), "profile-1", "movie", 1200, 3600, userstore.ProgressThresholds{}); err != nil {
 		t.Fatal(err)
@@ -123,11 +119,8 @@ func TestStopAppliesAfterAPersonsChange(t *testing.T) {
 // A paused client repeats its position. That doesn't undo marking the item
 // unwatched, and playing on saves again.
 func TestRepeatedPauseKeepsAnItemUnwatched(t *testing.T) {
-	store := newPlaybackTestStore(t)
-	f := newPlaybackServiceFixture(t)
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-	f.handler.StoreProvider = testUserStoreProvider{store: store}
-	tv := &resumeOrderDevice{playbackServiceFixture: f, t: t}
+	db := newPlaybackDB(t)
+	store, tv := db.store, newResumeOrderDevice(t, db)
 	tv.report(300, false)
 	tv.report(300, true)
 	if err := store.ClearWatchedState(t.Context(), "profile-1", []string{"movie"}, time.Now().UTC()); err != nil {
@@ -146,17 +139,11 @@ func TestRepeatedPauseKeepsAnItemUnwatched(t *testing.T) {
 // During an upgrade an older server can accept a stop that a newer one finishes.
 // Its receipt doesn't say when the session last played.
 func TestStopSealedByAnOlderServerKeepsTheNewerPoint(t *testing.T) {
-	store := newPlaybackTestStore(t)
-	device := func() *resumeOrderDevice {
-		f := newPlaybackServiceFixture(t)
-		f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-		f.handler.StoreProvider = testUserStoreProvider{store: store}
-		return &resumeOrderDevice{playbackServiceFixture: f, t: t}
-	}
-	tv, phone := device(), device()
+	db := newPlaybackDB(t)
+	store, attempts := db.store, db.plans
+	tv, phone := newResumeOrderDevice(t, db), newResumeOrderDevice(t, db)
 	tv.report(300, false)
 	phone.report(600, false)
-	attempts := tv.handler.PlanStoreV3.(playback.ProgressStoreV3)
 	receipt, _, err := attempts.StopAttempt(t.Context(), tv.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 310})
 	if err != nil {
 		t.Fatal(err)

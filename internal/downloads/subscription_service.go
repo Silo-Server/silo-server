@@ -239,8 +239,7 @@ func (s *Service) subscriptionEpisodeItems(ctx context.Context, sub *Subscriptio
 }
 
 // watchedLookupChunk bounds one progress lookup, as the catalog's playable
-// targets do: the SQLite user store binds one parameter per ID, and a bridge
-// sync passes a whole series.
+// targets do: a bridge sync passes a whole series.
 const watchedLookupChunk = 500
 
 // dropWatchedEpisodes removes the episodes the monitor's profile has finished.

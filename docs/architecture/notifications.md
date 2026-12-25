@@ -418,27 +418,8 @@ waiting profile:
   former ID is still found. A record counts when that `added_at` predates the
   item's `created_at`.
 
-A PostgreSQL watchlist batch deletes the promotion records for removed entries
-in the same transaction. With SQLite, the server records the source of any
-older promotion before editing the profile. It takes the same item locks as
-promotion and stages deletion of the matching PostgreSQL records. It commits
-the SQLite edit first. If that fails, the PostgreSQL deletion rolls back.
-A successful response means the PostgreSQL cleanup also committed, so even a
-worker that reads only PostgreSQL no longer sees the removed entries.
-
-After an interruption between commits, fanout checks the promotion source
-against the current SQLite entry. A manual add or a replacement with the
-same date cannot inherit the old notice. For older records without a source,
-fanout checks the promotion marker and the original date at SQLite precision.
-Upgrade every worker before enabling SQLite batches. An older worker cannot
-check membership if the server stops between commits.
-
-When a SQLite profile is unavailable, fanout records a retry deadline on
-that promotion and commits deliveries to other recipients. Each pass claims
-up to 100 due retries, even without a new release. After one minute the worker
-can retry the affected profile, subject to the same eligibility checks and
-staleness horizon. Removing the promotion cancels its retry. A rollback
-restores the deadline. Retention and profile deletion remove the records.
+A watchlist batch deletes the promotion records for removed entries in the
+same transaction.
 
 Fanout checks each item's waiting profiles together. Each is told unless:
 
@@ -731,9 +712,8 @@ to the plugin service, so neither package imports the other.
   of name, `enabled` or the two switches neither reads nor rewrites the
   settings, so it goes through on such a server. The edit's row lock is
   `FOR NO KEY UPDATE`, which doesn't wait for a delivery's key-share lock.
-- **Create and deletion.** Profiles live in the user store, PostgreSQL or the
-  per-account SQLite store, so a create checks the profile through it, once
-  before the insert and again after the insert commits, deleting the new
+- **Create and deletion.** A create checks the profile through the user store
+  once before the insert and again after the insert commits, deleting the new
   destination if the profile is gone by then. A profile deletion that commits
   after that second check purges the profile's destinations afterwards, this
   one included. The insert key-share locks only the account row, the row an

@@ -161,10 +161,9 @@ profile with a mark; only a full refresh clears one, so a mark the nightly
 taste job passes over (it stores the vector but rebuilds no cached rows) stays
 pending. The scheduled taste and cache jobs take the same lock per profile and
 skip a profile another server is refreshing. Storing embeddings marks stale
-the profiles with signals on those titles (every profile when the user store
-is outside Postgres, where that query cannot see favorites, watchlist or
-progress), so a profile refreshed before its titles had vectors, or cleared by
-a reset, is rebuilt by the sweep. Marking a profile with no taste row yet
+the profiles with signals on those titles, so a profile refreshed before its
+titles had vectors, or cleared by a reset, is rebuilt by the sweep. Marking a
+profile with no taste row yet
 creates a vectorless row updated at the epoch, so a change during its first
 build is
 not lost. A refresh that finds the profile's lock held by
@@ -394,11 +393,10 @@ back to the scope's last counts, or equal weights, for a minute.
 Discover reads the profile's watched set once per request and shares it
 between its rows and the airings it blends in; Watch Tonight shares it
 between its candidates, its cold-start fallback and the handler's filter; a
-Home render shares it between its For You and Because You Watched rows. On
-the Postgres user store the set is one query planned for the profile, and the
-progress that abandoned titles and the taste profile come from is one query
-plus one for ebook reading progress; only a user store outside Postgres is
-walked page by page.
+Home render shares it between its For You and Because You Watched rows. The
+set is one query planned for the profile, and the progress that abandoned
+titles and the taste profile come from is one query plus one for ebook reading
+progress.
 
 Cache rows expire 26 hours after the run that wrote them, past the next daily
 cache run. A global row whose rebuild fails keeps its last good version until
@@ -437,9 +435,9 @@ Every read filters again with the viewer's access filter. List endpoints that
 return bare identifiers filter before answering, and a list anchored on an
 item the viewer cannot see answers as one anchored on an unknown item.
 Deleting a profile purges its ratings, Not interested marks, taste profile,
-clusters and cached rows on both user-store backends. A refresh that runs afterwards writes no taste row
-for a profile the user store no longer lists, and on the Postgres store the
-nightly taste job skips such profiles, as the purge migration does.
+clusters and cached rows. A refresh that runs afterwards writes no taste row
+for a profile the user store no longer lists, and the nightly taste job skips
+such profiles, as the purge migration does.
 
 ## Ranking
 

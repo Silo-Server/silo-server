@@ -160,7 +160,7 @@ type AdminBackupLastRun struct {
 }
 
 type AdminBackupWarning struct {
-	Code    string `json:"code" enum:"disabled,no_recent_backup,destination_unavailable,sqlite_user_store,pg_dump_missing,pg_dump_too_old,key_not_confirmed,no_backups_at_destination,backup_unreadable" doc:"no_recent_backup: no backup completed in 48 hours, at any destination. no_backups_at_destination: backups completed before, but none is at the current destination (it was switched); earlier copies stay where they were written. key_not_confirmed: backups are encrypted (an S3 bucket) and this server's SECRET_KEY was not confirmed, or changed since; encrypted backups and uploads are paused until POST /admin/backups/s3/acknowledge-key. backup_unreadable: some backups' manifests could not be read just now"`
+	Code    string `json:"code" enum:"disabled,no_recent_backup,destination_unavailable,pg_dump_missing,pg_dump_too_old,key_not_confirmed,no_backups_at_destination,backup_unreadable" doc:"no_recent_backup: no backup completed in 48 hours, at any destination. no_backups_at_destination: backups completed before, but none is at the current destination (it was switched); earlier copies stay where they were written. key_not_confirmed: backups are encrypted (an S3 bucket) and this server's SECRET_KEY was not confirmed, or changed since; encrypted backups and uploads are paused until POST /admin/backups/s3/acknowledge-key. backup_unreadable: some backups' manifests could not be read just now"`
 	Message string `json:"message"`
 }
 
@@ -226,8 +226,6 @@ func backupProblem(err error) error {
 		return NewProblem(TypeConflict, "A restore from this backup is queued or running. Delete it once the restore finishes.")
 	case errors.Is(err, backup.ErrNotFound):
 		return NewProblem(TypeNotFound, "Backup not found.")
-	case errors.Is(err, backup.ErrSQLiteUserStore):
-		return NewProblem(TypeConflict, backup.ErrSQLiteUserStore.Error())
 	case errors.Is(err, backup.ErrNoDestination), errors.Is(err, backup.ErrNoArchiveKey):
 		return NewProblem(TypeCapabilityNotConfigured, "This server has no storage for backups.")
 	case errors.Is(err, backup.ErrNoRestoreSet):

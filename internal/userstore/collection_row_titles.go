@@ -56,9 +56,7 @@ func RenameCollectionRowTitle(o *SectionOverride, kind, collectionID, oldTitle, 
 }
 
 // CollectionRowRenamer carries a library collection's rename into the rows
-// profiles built for it on their own pages, in every account. Library
-// collections live in the central catalog while section overrides may live in
-// shared PostgreSQL or per-user SQLite, so one query cannot reach them all.
+// profiles built for it on their own pages, in every account.
 type CollectionRowRenamer struct {
 	users  UserLister
 	stores UserStoreProvider

@@ -23,8 +23,7 @@ const pluginValidateTimeout = 10 * time.Second
 type PluginDestinationService struct {
 	repo   *PluginDestinationRepository
 	sender *pluginDestinationSender
-	// profileExists asks the user store, which owns profiles in every
-	// configuration (PostgreSQL or the per-account SQLite store), whether an
+	// profileExists asks the user store, which owns profiles, whether an
 	// account profile exists. nil skips the check.
 	profileExists func(ctx context.Context, userID int, profileID string) (bool, error)
 }

@@ -399,17 +399,16 @@ func (r *transientPlayedFileResolver) GetByID(context.Context, int) (*models.Med
 }
 
 func TestDetachedProgressRetriesPlayedFile(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
+	db := newPlaybackDB(t)
+	f := db.fixture(t, "movie-1")
 	if err := f.manager.StopSession(f.session.ID); err != nil {
 		t.Fatal(err)
 	}
-	store := newPlaybackTestStore(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: store}
 	f.handler.fileResolver = &transientPlayedFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 120}}
 	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 35}); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := store.GetProgress(t.Context(), "profile-1", "movie-1")
+	saved, err := db.store.GetProgress(t.Context(), "profile-1", "movie-1")
 	if err != nil || saved == nil || saved.PositionSeconds != 35 {
 		t.Fatalf("saved progress = %v (%v), want 35", saved, err)
 	}

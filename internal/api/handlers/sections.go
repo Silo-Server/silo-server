@@ -1991,7 +1991,7 @@ func toSectionOverrides(storeOverrides []userstore.SectionOverride) []sections.P
 }
 
 // Only the shared PostgreSQL provider stores every account's overrides in the
-// same transaction domain as page_sections. SQLite and mixed providers cannot
+// same transaction domain as page_sections. Any other provider cannot
 // participate in the atomic all-profile reset.
 func (h *SectionHandler) canResetAllSectionProfileOverrides() bool {
 	return h.repo.CanResetAllProfileOverrides(h.StoreProvider)

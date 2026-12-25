@@ -84,7 +84,7 @@ type AdminTopActivity struct {
 
 // AdminTopActivitySource returns cached or freshly queried leaderboards.
 type AdminTopActivitySource interface {
-	Get(ctx context.Context, days, limit int, outsidePostgres bool) (*AdminTopActivity, error)
+	Get(ctx context.Context, days, limit int) (*AdminTopActivity, error)
 	Invalidate()
 }
 
@@ -129,21 +129,18 @@ func NewAdminTopActivityProvider(ctx context.Context, pool *pgxpool.Pool, bus ca
 }
 
 // Get returns the cached leaderboards when available, otherwise queries Postgres.
-func (p *AdminTopActivityProvider) Get(ctx context.Context, days, limit int, outsidePostgres bool) (*AdminTopActivity, error) {
+func (p *AdminTopActivityProvider) Get(ctx context.Context, days, limit int) (*AdminTopActivity, error) {
 	if p == nil || p.pool == nil {
 		return nil, fmt.Errorf("admin top activity provider is not configured")
 	}
 	days = clampQueryInt(days, adminTopActivityMinDays, adminTopActivityMaxDays)
 	limit = clampQueryInt(limit, adminTopActivityMinLimit, adminTopActivityMaxLimit)
 	key := adminTopActivityCachePrefix + strconv.Itoa(days) + "&limit=" + strconv.Itoa(limit)
-	if outsidePostgres {
-		key += "&profiles=sqlite"
-	}
 	if activity, ok := p.cache.Get(key); ok {
 		return activity, nil
 	}
 
-	activity, err := queryAdminTopActivity(ctx, p.pool, days, limit, outsidePostgres)
+	activity, err := queryAdminTopActivity(ctx, p.pool, days, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +164,7 @@ func (p *AdminTopActivityProvider) Close() {
 	p.cache.Close()
 }
 
-func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days, limit int, outsidePostgres bool) (*AdminTopActivity, error) {
+func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days, limit int) (*AdminTopActivity, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database not configured")
 	}
@@ -251,18 +248,18 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	}
 	titleRows.Close()
 
-	activity.Profiles, err = queryAdminTopProfiles(ctx, db, days, limit, outsidePostgres)
+	activity.Profiles, err = queryAdminTopProfiles(ctx, db, days, limit)
 	if err != nil {
 		return nil, err
 	}
 	return activity, nil
 }
 
-func queryAdminTopProfiles(ctx context.Context, db adminTopActivityQuerier, days, limit int, outsidePostgres bool) ([]AdminTopProfile, error) {
-	// A profile lists under its current name. One that no longer exists, or
-	// whose store is not user_profiles, lists under the name on its most
-	// recent admin playback-history row with a nonempty name, and under its
-	// id when its rows are all unnamed or it has none.
+func queryAdminTopProfiles(ctx context.Context, db adminTopActivityQuerier, days, limit int) ([]AdminTopProfile, error) {
+	// A profile lists under its current name. One that no longer exists lists
+	// under the name on its most recent admin playback-history row with a
+	// nonempty name, and under its id when its rows are all unnamed or it has
+	// none.
 	//
 	// The ranking groups on (user_id, profile_id) alone: a profile that was
 	// renamed mid-window would otherwise split into two rows. The name lookup
@@ -302,7 +299,7 @@ func queryAdminTopProfiles(ctx context.Context, db adminTopActivityQuerier, days
 		FROM ranked r
 		LEFT JOIN users u ON u.id = r.user_id
 		LEFT JOIN watched w ON w.user_id = r.user_id AND w.profile_id = r.profile_id
-		`+insightsProfileJoinSQL("r", outsidePostgres)+`
+		`+insightsProfileJoinSQL("r")+`
 		ORDER BY r.plays DESC, total_seconds DESC, r.user_id, r.profile_id
 	`, days, limit)
 	if err != nil {

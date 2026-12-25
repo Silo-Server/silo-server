@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 func TestProfileSectionSettingsRejectInaccessibleLibrary(t *testing.T) {
@@ -50,7 +51,7 @@ func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	rowA := &sections.PageSection{ID: "adm-a", Scope: "home", Position: 0, SectionType: sections.SectionContinueWatching, Title: "A", Enabled: true}
 	rowB := &sections.PageSection{ID: "adm-b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true}
 	rowC := &sections.PageSection{ID: "adm-c", Scope: "home", Position: 2, SectionType: sections.SectionRecentlyAdded, Title: "C", Config: hiddenLibraryConfig, Enabled: true}
-	store := newAccountProfileStore(t, "scoped", profileID)
+	store := pgstoretest.New(t, profileID)
 	h := &SectionHandler{
 		sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{rowA, rowB, rowC}},
 		StoreProvider: accountStores{1: store},

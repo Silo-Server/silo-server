@@ -19,8 +19,7 @@ var ErrActingProfileChanged = errors.New("the acting profile changed")
 // revision its check ran against. The route checks the profile before the
 // operation's transaction starts, so the transaction checks it again under
 // the account lock (recheckActingProfile). The zero value has nothing to
-// check again: the request named no profile, or the profiles are stored
-// outside Postgres, where this transaction can't read them.
+// check again: the request named no profile.
 type ActingProfile struct {
 	ID          string
 	PINRevision int64

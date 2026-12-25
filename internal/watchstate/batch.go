@@ -32,7 +32,7 @@ func (s *Service) ApplyManualWatchedBatch(
 	}
 
 	// Completion can change before the mixed write obtains its profile lock.
-	// Both stores skip completed targets inside the same transaction as clears.
+	// The store skips completed targets inside the same transaction as clears.
 	batchTargets, entries := s.buildManualWatchedBatch(ctx, profileID, watchedTargets, at)
 
 	applier, ok := store.(userstore.WatchedBatchApplier)

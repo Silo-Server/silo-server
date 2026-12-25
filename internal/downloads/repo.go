@@ -301,9 +301,9 @@ func (r *Repository) EnsureDevice(ctx context.Context, userID int, profileID, de
 }
 
 // PurgeProfileDevices removes a profile's device rows (cascading its managed
-// downloads and subscriptions via their composite FKs). Profiles may live
-// outside Postgres, so no FK cascade covers user_devices on profile deletion;
-// the profile-deletion handler calls this instead.
+// downloads and subscriptions via their composite FKs). No FK cascade covers
+// user_devices on profile deletion; the profile-deletion handler calls this
+// instead.
 func (r *Repository) PurgeProfileDevices(ctx context.Context, userID int, profileID string) error {
 	if profileID == "" {
 		return nil

@@ -49,7 +49,7 @@ type CollectionItemsPager interface {
 }
 
 // CollectionFeatures describes functionality actually implemented by a store.
-// Basic manual collection operations and paging remain available in both stores.
+// Every store has basic manual collection operations and paging.
 type CollectionFeatures struct {
 	Groups      bool
 	Imports     bool

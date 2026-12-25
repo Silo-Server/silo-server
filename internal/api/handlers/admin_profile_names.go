@@ -1,27 +1,18 @@
 package handlers
 
-// Both stores can have a legacy "default" profile for the same account.
-// Only join current names when Postgres owns profiles.
-func (h *AdminHandler) profilesOutsidePostgres() bool {
-	return h.Config != nil && h.Config.UserDB.Backend == "sqlite"
-}
-
-func adminProfileJoinSQL(alias string, outsidePostgres bool) string {
-	if outsidePostgres {
-		return `LEFT JOIN user_profiles up ON FALSE`
-	}
+func adminProfileJoinSQL(alias string) string {
 	return `LEFT JOIN user_profiles up ON up.user_id = ` + alias + `.user_id AND up.id = ` + alias + `.profile_id`
 }
 
 // adminHistoryProfileNameSQL is the display name of history row h. It needs
-// adminProfileJoinSQL("h", ...) in the same FROM clause.
+// adminProfileJoinSQL("h") in the same FROM clause.
 const adminHistoryProfileNameSQL = `COALESCE(NULLIF(up.name, ''), NULLIF(h.profile_name, ''), h.profile_id)`
 
 // insightsProfileJoinSQL joins the names for a (user_id, profile_id) group
 // row: the profile as up, and its latest recorded history name as pn. The
 // history lookup is skipped while the profile still has a name.
-func insightsProfileJoinSQL(alias string, outsidePostgres bool) string {
-	return adminProfileJoinSQL(alias, outsidePostgres) + insightsRecordedProfileJoinSQL(alias, false)
+func insightsProfileJoinSQL(alias string) string {
+	return adminProfileJoinSQL(alias) + insightsRecordedProfileJoinSQL(alias, false)
 }
 
 // People search also needs the last nonempty recorded name when a current

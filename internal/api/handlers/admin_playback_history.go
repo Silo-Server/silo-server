@@ -299,7 +299,7 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	return conditions, args
 }
 
-func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
+func adminPlaybackHistorySelectSQL() string {
 	return `
 	SELECT
 		h.session_id,
@@ -372,7 +372,7 @@ func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
 		NULLIF(BTRIM(COALESCE(lib.name, '')), '')
 	FROM admin_playback_history h
 	LEFT JOIN users u ON u.id = h.user_id
-	` + adminProfileJoinSQL("h", outsidePostgres) + `
+	` + adminProfileJoinSQL("h") + `
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
@@ -499,7 +499,7 @@ func (h *AdminHandler) readAdminPlaybackHistoryPage(ctx context.Context, tx pgx.
 	var out AdminPlaybackHistoryPage
 	conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
 	args = append(args, limit+1)
-	query := adminPlaybackHistorySelectSQL(h.profilesOutsidePostgres())
+	query := adminPlaybackHistorySelectSQL()
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}

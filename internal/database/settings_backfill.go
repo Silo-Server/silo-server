@@ -22,9 +22,8 @@ const settingsBackfillVersion int64 = 20260727010622
 // A Go migration rather than SQL because the conversion is not expressible in
 // SQL without duplicating the contract: every value has to be validated against
 // its own definition and re-encoded as typed JSON, and a legacy quality string
-// decomposes into two rows. Those rules live in internal/settingsmigrate so
-// this and the SQLite backend cannot disagree; this file reads rows, hands them
-// over, and writes what comes back.
+// decomposes into two rows. Those rules live in internal/settingsmigrate; this
+// file reads rows, hands them over, and writes what comes back.
 //
 // RunTx, so the whole backfill lands in goose's transaction — a partial
 // migration is the one state neither an operator's backup nor a rollback
@@ -147,9 +146,8 @@ func readLegacySettingsForUser(
 	// profiles; an empty loaded list must reject every profile-scoped orphan.
 	input.Profiles = make([]settingsmigrate.LegacyProfile, 0)
 
-	// Profiles. preferred_metadata_language exists only in this schema — the
-	// SQLite profiles table never had the column — so this is the sole source
-	// for catalog.metadata_language.
+	// Profiles. preferred_metadata_language is the sole source for
+	// catalog.metadata_language.
 	if err := eachRow(ctx, tx, `
 SELECT id, quality_preference, language, subtitle_language, subtitle_mode,
        show_forced_subtitles, preferred_metadata_language,

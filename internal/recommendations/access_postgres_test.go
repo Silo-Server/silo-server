@@ -236,8 +236,8 @@ type fixedUsers struct{ user *models.User }
 func (f fixedUsers) GetByID(context.Context, int) (*models.User, error) { return f.user, nil }
 
 // Deleting a profile removes its ratings and recommendation state with it,
-// and leaves its account's other profiles alone, on the Postgres store and
-// through the purge a store outside Postgres relies on.
+// and leaves its account's other profiles alone, through the user store and
+// through PurgeProfile.
 func TestDeletingAProfilePurgesItsRecommendationRowsPostgres(t *testing.T) {
 	pool := newEngineTestPool(t)
 	ctx := t.Context()

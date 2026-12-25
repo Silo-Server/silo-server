@@ -20,12 +20,11 @@ const displayPrefsMoveVersion int64 = 20260728132327
 // user_settings (jellycompat:* keys) into jellycompat_displayprefs, removing
 // the last non-settings tenant of the legacy key/value table.
 //
-// A Go migration rather than SQL because the key parsing and row
-// classification live in internal/jellycompat/displayprefs, shared with the
-// per-user SQLite backend so the two cannot diverge; SQL could not use those
-// rules without duplicating them. Values are copied byte-for-byte — the blobs
-// are opaque Jellyfin client JSON and reinterpreting them is not this
-// migration's business.
+// A Go migration rather than SQL because the key parsing and row classification
+// live in internal/jellycompat/displayprefs; SQL could not use those rules
+// without duplicating them. Values are copied byte-for-byte — the blobs are
+// opaque Jellyfin client JSON and reinterpreting them is not this migration's
+// business.
 //
 // RunTx, so a store comes out fully moved or untouched. Re-running is
 // harmless: the up deletes every jellycompat:* source row, so a second pass

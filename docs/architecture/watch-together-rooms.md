@@ -148,7 +148,7 @@ committed for the current selection.
 The picker leads with what the room has in common: items two or more
 connected members are mid-way through, and the union of their watchlists.
 Both are computed server-side by `MemberStateReader` in
-`internal/watchtogether/member_state.go` from the per-user stores, over
+`internal/watchtogether/member_state.go` from the user store, over
 bounded pages (fifty in-progress rows and fifty watchlist rows per member),
 and resolved to catalog cards through the caller's access filter, dropping
 any item the caller cannot see. Clients never receive a member's lists; they

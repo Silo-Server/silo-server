@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/png"
 	"net/http"
-	"path/filepath"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -15,8 +14,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 func TestUpdateProfileOmittedVersusNull(t *testing.T) {
@@ -137,12 +136,7 @@ func TestAvatarWritesActAsTheGatedProfile(t *testing.T) {
 	} {
 		t.Run(tc.method, func(t *testing.T) {
 			ctx := t.Context()
-			db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = db.Close() })
-			store := userdb.NewSQLiteUserStore(db.DB)
+			store := pgstoretest.New(t)
 			for _, p := range []userstore.Profile{
 				{ID: "parent", Name: "Parent"},
 				{ID: "bob", Name: "Bob", PINHash: hashPIN(t, "1234"), Avatar: ref},

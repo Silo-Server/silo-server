@@ -72,7 +72,7 @@ always encrypted: the `s3` destination, and `default` when this server's
 operational store is its private bucket. On the local filesystem they are
 not. `selective_restore` and `download` are `true` when available.
 `upload` is `true` when the server has an operational store (uploads always
-go there) and the user store is PostgreSQL (a restore's own backup needs it).
+go there).
 `max_upload_bytes` is the largest restore set an upload takes (2 GiB).
 
 ### List
@@ -140,13 +140,13 @@ go there) and the user store is PostgreSQL (a restore's own backup needs it).
   `no_backups_at_destination` (backups completed before, but none is at the
   current destination: it was switched, and earlier copies stay where they
   were written), `destination_unavailable`,
-  `sqlite_user_store`, `pg_dump_missing`, `pg_dump_too_old`,
+  `pg_dump_missing`, `pg_dump_too_old`,
   `backup_unreadable` (some backups' manifests could not be read just now;
   those backups have the status `unreadable`, and are kept, neither rotated
   nor swept, until they read), and
   `key_not_confirmed` (backups are `encrypted` and the current `SECRET_KEY`
   was never confirmed, or changed since: encrypted backups, and uploads to a
-  bucket, are paused). While `sqlite_user_store` or `key_not_confirmed` is
+  bucket, are paused). While `key_not_confirmed` is
   present, or the capabilities `state` is `not_configured`, the server
   refuses every backup, scheduled ones included, so don't present the backup
   task's `next_run_at` as an upcoming backup.
@@ -169,8 +169,8 @@ the responding server, answering `202` with `{id, kind: "manual", status:
 "in_progress"}`. The id is the folder the backup writes. Poll the list, or the
 `backup` task through the [admin tasks API](admin-tasks-api.md), for the
 result. It answers `409 conflict` when another backup or restore is running
-on any server, `409` with the SQLite user store message on that backend,
-`409 capability_not_configured` with no destination, no bucket set up, or an
+on any server, `409 capability_not_configured` with no destination, no
+bucket set up, or an
 encrypted destination (a bucket) and no archive key (`SECRET_KEY` not set), and
 `409 conflict` while encrypted backups are paused for an unconfirmed key. It is not
 retried automatically.
@@ -304,7 +304,6 @@ server would grant a new account more than the backup did),
 `group_not_on_this_server` (no access group of the backup group's name),
 `login_taken` (another account here signs in with its username or email),
 `profile_limit` (the account has no room for another profile),
-`user_store_unsupported` (this server uses the SQLite user store),
 `template_not_available` (a template collection whose template this
 server's catalog does not have, or that does not suit the library), and
 `collection_not_mapped` (a page section showing a collection that is
@@ -590,7 +589,7 @@ target is always the acting profile: a document never chooses it.
 the format and rules.
 
 `GET /capabilities/profile-export` answers `state` (`available`, or
-`not_configured` on the SQLite user store), `format`
+`not_configured` when unavailable), `format`
 (`silo-profile-export`), `version`, `max_import_bytes`, and `data_types`.
 
 `GET /profile/export` answers the `silo-profile-export` document as an

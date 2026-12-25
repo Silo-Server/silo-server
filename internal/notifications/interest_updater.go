@@ -50,9 +50,7 @@ type interestMutation struct {
 // background loop: bursts like history imports or progress-sync ticks
 // collapse into one recompute per (profile, series) per flush window.
 //
-// Recompute reads source-of-truth state through the userstore interface —
-// user data may live in per-user SQLite stores, so no SQL joins against
-// catalog tables are possible.
+// Recompute reads source-of-truth state through the userstore interface.
 type InterestUpdater struct {
 	pool      *pgxpool.Pool
 	interests *InterestRepository

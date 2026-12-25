@@ -125,7 +125,6 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		"backup before upgrades off": func(o *Options, _ *UpgradeOptions) {
 			o.Settings = &mapSettings{values: map[string]string{config.BackupBeforeUpgradeSettingKey: "false"}}
 		},
-		"SQLite user store":    func(o *Options, _ *UpgradeOptions) { o.UserStoreBackend = func() string { return "sqlite" } },
 		"no destination":       func(o *Options, _ *UpgradeOptions) { o.Destination = nil },
 		"S3 key not confirmed": func(o *Options, _ *UpgradeOptions) { o.Settings = unconfirmedS3(o) },
 	}

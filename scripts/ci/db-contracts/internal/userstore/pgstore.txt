@@ -1,0 +1,6 @@
+# Imports that run at the same time record a watch once.
+./internal/userstore/pgstore TestPostgresImportedHistoryConcurrent
+# Opening a watched title and leaving doesn't put it back in Continue Watching, and rewatching it keeps it marked watched.
+./internal/userstore/pgstore TestPostgresProgressRewatchGuards
+# Settings changed at the same time are all saved.
+./internal/userstore/pgstore TestPostgresSettingsWriterSerialization

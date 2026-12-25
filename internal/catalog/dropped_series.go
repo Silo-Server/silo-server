@@ -20,9 +20,6 @@ import (
 // without any write, whichever path recorded the watch. Imported history keeps
 // its original watch time, so re-importing old plays never undrops a series.
 //
-// The rule reads user_watch_progress in Postgres, so profiles whose watch
-// state lives in the SQLite user store never auto-undrop.
-//
 // droppedSeriesStateQuery lists a profile's drops ($1 user, $2 profile) with
 // whether each is active. It starts from the drops, so its cost follows the
 // number of drops, not the length of the profile's history: a profile without
@@ -211,7 +208,7 @@ func (r *DroppedSeriesRepo) pruneEnded(ctx context.Context, userID int, profileI
 }
 
 // PurgeProfile deletes a deleted profile's drops. The table has no profile
-// foreign key because profiles may live in the SQLite user store.
+// foreign key.
 func (r *DroppedSeriesRepo) PurgeProfile(ctx context.Context, userID int, profileID string) error {
 	if _, err := r.pool.Exec(ctx, `DELETE FROM user_dropped_series WHERE user_id = $1 AND profile_id = $2`, userID, profileID); err != nil {
 		return fmt.Errorf("purging profile drops: %w", err)

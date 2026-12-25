@@ -127,7 +127,6 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 	browseRepo, personRepo, folderRepo := catalog.NewBrowseRepository(pool), catalog.NewPersonRepository(pool), catalog.NewFolderRepository(pool)
 	detailSvc := catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, personRepo, scanner.NewFileRepository(pool))
 	content := newDirectContentService(browseRepo, itemRepo, seasonRepo, episodeRepo, detailSvc, folderRepo, users, compatAccessFilterResolver(accessFilter), nil)
-	content.catalogUserState = cfg.UserDB.Backend != sqliteUserStoreBackend
 
 	codec := NewResourceIDCodec()
 	session := Session{Token: prefix + "token", ProfileID: "profile-1", PseudoUserID: PseudoUserID(userID, "profile-1"), StreamAppUserID: userID}

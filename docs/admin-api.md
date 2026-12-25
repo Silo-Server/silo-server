@@ -2216,8 +2216,7 @@ A profile lists under its current display name (`user_profiles.name`). The
 leaderboard is cached for five minutes, so a rename can take that long to
 show. A profile that no longer exists lists under the name on its most recent
 `admin_playback_history` row with a nonempty profile name, and under its
-profile id when it has no such row; so does every profile when
-`userdb.backend=sqlite` keeps profiles outside Postgres. Ties are broken on a stable key
+profile id when it has no such row. Ties are broken on a stable key
 (`media_item_id`, or `user_id`/`profile_id`) so equal rows keep their order
 between refreshes. No poster URLs are returned — the bar-list widgets do not need them, and it keeps
 the query cheap.
@@ -2463,9 +2462,8 @@ lists with an empty `username`; an item no longer in the catalog lists with an e
 renaming a profile renames it on the attempts recorded before the rename, and `search`
 matches the listed `profile_name` and the name recorded at playback, so an old name
 still finds its plays. History keeps the name it recorded when it first stored the
-attempt, even if the session resumes and ends again. For deleted profiles and
-`userdb.backend=sqlite`, History shows that recorded name or the profile ID if the
-name is missing.
+attempt, even if the session resumes and ends again. For deleted profiles,
+History shows that recorded name or the profile ID if the name is missing.
 
 Insights uses the same rule for individual problem sessions. People, title viewers and
 refused starts show the current name when available, then the latest nonempty recorded
@@ -4477,8 +4475,7 @@ replaces the request's own row when both carry the same status. Outside
 `/api/v2/admin/`, only the operations listed above record domain rows (the
 v2 registry's `Audited` declaration). `requestPasswordReset` records none: it is anonymous, answers alike
 whether an account matched, and issues the link in the background, so its
-request row is the record. Profile rows require the PostgreSQL user store;
-the SQLite user store records request rows only.
+request row is the record.
 
 Audit history and live streams accept `action`, `actor_user_id`, `target_type`,
 and `target_id` alongside existing filters. History cursors bind these filters.

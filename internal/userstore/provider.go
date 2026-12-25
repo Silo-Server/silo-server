@@ -7,8 +7,7 @@ import (
 )
 
 // UserStoreProvider returns a UserStore scoped to a specific user.
-// For SQLite, this returns a store wrapping the per-user SQLite DB from the pool.
-// For Postgres, this returns a store scoped to the user_id in shared tables.
+// The Postgres provider returns a store scoped to the user_id in shared tables.
 type UserStoreProvider interface {
 	ForUser(ctx context.Context, userID int) (UserStore, error)
 	Close() error
@@ -16,7 +15,7 @@ type UserStoreProvider interface {
 
 // SectionOverrideEnumerator is the optional read-only capability used by
 // account-wide maintenance tasks that must discover profile-created sections.
-// Both production user-store implementations provide it.
+// The Postgres provider implements it.
 type SectionOverrideEnumerator interface {
 	ListAllSectionOverrides(ctx context.Context) ([]SectionOverride, error)
 }

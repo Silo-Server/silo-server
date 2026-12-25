@@ -11,8 +11,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/userdb"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 func historyPG(t *testing.T) *pgxpool.Pool {
@@ -243,62 +241,5 @@ func TestPrivateResumeBelongsToHostUntilPlayback(t *testing.T) {
 		if !ok || snap.ResumePositionSeconds != want {
 			t.Errorf("socket role %v received resume %v, want %v", snap.SelfRole, snap.ResumePositionSeconds, want)
 		}
-	}
-}
-
-type unavailablePartyCleanup struct{ *Repository }
-
-func (unavailablePartyCleanup) RemoveHistoryItems(context.Context, int, string, []string, time.Time) error {
-	return context.DeadlineExceeded
-}
-
-// A committed SQLite removal stays hidden even while its delivery is
-// pending in PostgreSQL. The other viewer can still recover their copy.
-func TestPendingSQLiteRemovalCannotResurfacePG(t *testing.T) {
-	ctx := t.Context()
-	pool := historyPG(t)
-	repo := NewRepository(pool)
-	provider := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()})).WithPartyCleanup(ctx, unavailablePartyCleanup{repo})
-	t.Cleanup(func() { _ = provider.Close() })
-	repo.SetExternalProfiles(provider)
-	for _, member := range []MemberSummary{{UserID: 7, ProfileID: "host"}, {UserID: 7, ProfileID: "guest"}} {
-		store, err := provider.ForUser(ctx, member.UserID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := store.CreateProfile(ctx, userstore.Profile{ID: member.ProfileID, Name: member.ProfileID}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(ctx, "DELETE FROM user_profiles"); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	room := baseRoom(now)
-	room.SelectedContentID, room.SelectedFileID = new("first"), new(10)
-	s := newServiceForTest(now, &stubRepo{room: room}, nil, nil, nil)
-	t.Cleanup(s.Close)
-	s.repo = repo
-	s.SetHistoryScopeResolver(historyScopes{})
-	state := roomRuntime{SelectionRevision: 1, Members: map[string]runtimeMember{
-		"7:host":  {UserID: 7, ProfileID: "host", Connected: true, SessionID: "player1", PlayedInRoom: true},
-		"7:guest": {UserID: 7, ProfileID: "guest", Connected: true, SessionID: "player2", PlayedInRoom: true},
-	}}
-	checkpointStoppedHistory(t, pool, s, room, state, false)
-	host, err := provider.ForUser(ctx, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := host.RemoveHistoryItems(ctx, "host", []string{"first"}, now); err != nil {
-		t.Fatal(err)
-	}
-	if items, err := s.SharedHistory(ctx, 7, "host", nil, catalog.AccessFilter{}); err == nil || len(items) != 0 {
-		t.Errorf("picker exposed a removed row: %v %v", items, err)
-	}
-	if pos, err := s.sharedResume(ctx, room, nil); err == nil || pos != 0 {
-		t.Errorf("staging reused a cleared bookmark: %v %v", pos, err)
-	}
-	if items, err := s.SharedHistory(ctx, 7, "guest", nil, catalog.AccessFilter{}); err != nil || len(items) != 1 {
-		t.Errorf("guest lost their copy: %v %v", items, err)
 	}
 }

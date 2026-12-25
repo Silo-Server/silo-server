@@ -8,7 +8,7 @@ import (
 // NotInterestedBatchUpdater is an optional store capability that atomically
 // marks and unmarks Not interested items for one profile in a single
 // transaction, returning only the IDs that actually transitioned.
-type NotInterestedBatchUpdater interface { //nolint:iface // implemented by both stores, asserted by PersonalDataHandler
+type NotInterestedBatchUpdater interface { //nolint:iface // implemented by pgstore, asserted by PersonalDataHandler
 	UpdateNotInterestedBatch(
 		ctx context.Context,
 		profileID string,

@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -17,31 +16,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 func newValuesTestHandler(t *testing.T) (*SettingValuesHandler, userstore.UserStore) {
 	t.Helper()
 
-	dsn := "file:" + strings.NewReplacer("/", "_", " ", "_").Replace(t.Name()) +
-		"?mode=memory&cache=shared"
-	db, err := sql.Open("sqlite3", dsn)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("init schema: %v", err)
-	}
-
-	store := userdb.NewSQLiteUserStore(db)
-	if err := store.CreateProfile(context.Background(),
-		userstore.Profile{ID: "profile-1", Name: "Main"}); err != nil {
-		t.Fatalf("create profile: %v", err)
-	}
-
+	store := pgstoretest.New(t, "profile-1")
 	contract, err := settingscontract.Load()
 	if err != nil {
 		t.Fatalf("loading contract: %v", err)

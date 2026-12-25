@@ -490,7 +490,7 @@ func (s *System) Wait() {
 }
 
 // PurgeProfile removes all notification state for a deleted profile.
-// Profiles may live in per-user SQLite stores, so Postgres cascades cannot
+// Not every table here has a foreign key to profiles, so cascades cannot
 // cover this. Interest rows, series mutes, deliveries, preferences,
 // destinations, and email prefs are removed for the profile on userID's
 // account only.

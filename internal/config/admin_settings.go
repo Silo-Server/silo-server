@@ -514,10 +514,6 @@ var adminSettingDefaults = map[string]string{
 	"s3.public_token_ttl":        "10800",
 	"s3.private_path_style":      "true",
 	"s3.metadata_presign_expiry": "4h",
-	"s3.user_db_path_style":      "true",
-	"userdb.backend":             "postgres",
-	"userdb.pool_max_open":       "500",
-	"userdb.idle_timeout":        "12h",
 
 	"scanner.workers":                      "8",
 	MetadataImageWorkersSettingKey:         "0",
@@ -897,7 +893,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"notifications.server_channels.mention_requesters", "notifications.web_push_enabled",
 		"notifications.apple_push_delivery_enabled", "notifications.android_push_delivery_enabled",
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
-		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
+		"s3.public_path_style", "s3.private_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
@@ -952,8 +948,6 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "database.max_connections":
 		return normalizeAdminInt(key, value, 1, 10000)
-	case "userdb.pool_max_open":
-		return normalizeAdminInt(key, value, 1, 100000)
 	case "scanner.workers", "matcher.workers",
 		"scanner.max_concurrent_libraries", "scanner.max_concurrent_scoped":
 		return normalizeAdminInt(key, value, 1, 1024)
@@ -1070,7 +1064,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case "recommendations.diversity_lambda", "catalog.search.meilisearch.semantic_ratio":
 		return normalizeAdminFloat(key, value, 0, 1)
 
-	case "auth.access_token_expiry", "auth.refresh_token_expiry", "userdb.idle_timeout",
+	case "auth.access_token_expiry", "auth.refresh_token_expiry",
 		"download.period_duration", "jellyfin_compat.session_ttl",
 		"jellyfin_compat.playback_session_ttl", "s3.metadata_presign_expiry",
 		"recommendations.embeddings_job_timeout":
@@ -1097,7 +1091,9 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		// it as an alias for "warn".
 		return normalizeAdminEnum(key, value, "debug", "info", "warn", "warning", "error")
 	case "userdb.backend":
-		return normalizeAdminEnum(key, value, "postgres", "sqlite")
+		// Nothing reads it any more, but a server refuses to start while an
+		// older release's "sqlite" is stored (cmd/silo checkUserStoreBackend).
+		return normalizeAdminEnum(key, value, "postgres")
 	case "playback.hw_accel":
 		return normalizeAdminEnum(key, value, "auto", "qsv", "vaapi", "nvenc", "videotoolbox", "none")
 	case PlaybackTranscodePresetSettingKey:
@@ -1163,7 +1159,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "server.public_url", "jellyfin_compat.public_url",
 		"s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
-		"s3.user_db_endpoint", "catalog.search.meilisearch.url":
+		"catalog.search.meilisearch.url":
 		return normalizeAdminURL(key, value)
 	case ServerLocalURLSettingKey:
 		return normalizeLocalURL(value)

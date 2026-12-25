@@ -137,7 +137,6 @@ var envSettingVars = []EnvSettingVar{
 	{"SILO_MDBLIST_API_KEY", "mdblist.api_key", EnvScopeStored},
 
 	{"SILO_DB_MAX_CONNECTIONS", "database.max_connections", EnvScopeProcess},
-	{"SILO_USERDB_POOL_MAX_OPEN", "userdb.pool_max_open", EnvScopeProcess},
 	{"SILO_SCANNER_WORKERS", "scanner.workers", EnvScopeProcess},
 	{"SILO_MATCHER_WORKERS", "matcher.workers", EnvScopeProcess},
 }

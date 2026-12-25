@@ -876,7 +876,7 @@ func (h *ItemsHandler) collectionViewerAccess(ctx context.Context, session *Sess
 
 // libraryCollectionPage pages collection's members in the resolved order and
 // reports ok. When the selected user store cannot run that order (a saved sort
-// on viewer state a SQLite store does not hold), a smart collection whose own
+// on viewer state it does not hold), a smart collection whose own
 // sort is by a rating clients are not shown pages in the order every other
 // viewer gets, so its hidden sort never ranks the list. Any other collection
 // reports ok false, listing nothing: the caller serves it as it does without a

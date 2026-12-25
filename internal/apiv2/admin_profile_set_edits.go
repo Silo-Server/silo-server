@@ -53,7 +53,7 @@ type AdminProfileSetEdit struct {
 
 // AdminProfileSetEdits is the listAdminUserProfileSetEdits answer.
 type AdminProfileSetEdits struct {
-	Edits []AdminProfileSetEdit `json:"edits" doc:"Every record, ordered by sync_id then field. Empty for an account with none, and where profiles are not kept in PostgreSQL"`
+	Edits []AdminProfileSetEdit `json:"edits" doc:"Every record, ordered by sync_id then field. Empty for an account with none"`
 }
 
 // AdminProfileSetEditsOutput is the listAdminUserProfileSetEdits response.
@@ -118,7 +118,7 @@ type AdminProfileSetHiddenInput struct {
 	SyncID string `path:"sync_id" format:"uuid" doc:"The removed profile's sync_id" example:"6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"`
 }
 
-const adminProfileSetEditsRule = " Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL."
+const adminProfileSetEditsRule = " Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported when profile sets are unavailable."
 
 func registerAdminProfileSetEdits(reg *Registry) {
 	list := adminAccountOperation(http.MethodGet, "/{id}/profile-set/edits", "listAdminUserProfileSetEdits", false)

@@ -28,7 +28,7 @@ type WatchedBatchResult struct {
 }
 
 // WatchedBatchApplier applies both sides of a profile edit atomically.
-type WatchedBatchApplier interface { //nolint:iface // implemented by both stores, asserted by watchstate.Service
+type WatchedBatchApplier interface { //nolint:iface // implemented by pgstore, asserted by watchstate.Service
 	ApplyWatchedBatch(
 		ctx context.Context,
 		profileID string,

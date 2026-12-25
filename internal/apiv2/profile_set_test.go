@@ -110,7 +110,7 @@ func TestPutProfileSetAuthority(t *testing.T) {
 		{name: "main profile PIN not proven", body: testSessionSet, headers: map[string]string{"Authorization": "Bearer " + householdToken, profileHeader: "p-primary-locked"}, want: TypeProfileVerificationRequired},
 		{name: "both forms", body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln","set":{"version":1,"base_version":0,"intent":"join","selected":[]}}`, enabled: true, want: TypeValidationFailed},
 		{name: "neither form", body: `{}`, enabled: true, want: TypeValidationFailed},
-		{name: "SQLite user store", body: testSessionSet, sets: fakeProfileSets{unsupported: true}, want: TypeCapabilityUnsupported},
+		{name: "store without profile sets", body: testSessionSet, sets: fakeProfileSets{unsupported: true}, want: TypeCapabilityUnsupported},
 		{name: "signed with a stale profile header", body: testEnvelope, enabled: true, signed: true,
 			headers: map[string]string{"Authorization": "Bearer " + memberToken, profileHeader: "p-gone"}},
 	} {

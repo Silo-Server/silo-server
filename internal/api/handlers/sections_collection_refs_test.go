@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // requireRefError fails unless err is a *SectionCollectionRefError at member,
@@ -27,7 +28,7 @@ func requireRefError(t *testing.T, err error, member string, wrongType bool) {
 // one row newly name a collection the profile cannot see because another row
 // once held it.
 func TestCheckWrittenCollectionsGrandfathersPerRow(t *testing.T) {
-	store := newAccountProfileStore(t, "refs", "p1", "p2")
+	store := pgstoretest.New(t, "p1", "p2")
 	private := createPersonalCollection(t, store, "p2", false)
 	h := &SectionHandler{StoreProvider: accountStores{1: store}}
 	named := `{"user_collection_id":"` + private + `"}`

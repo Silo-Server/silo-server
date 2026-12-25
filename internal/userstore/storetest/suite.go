@@ -1,5 +1,5 @@
 // Package storetest provides a shared conformance test suite for UserStore
-// implementations. Both SQLite and Postgres backends run these same tests.
+// implementations. pgstore runs them against PostgreSQL.
 package storetest
 
 import (

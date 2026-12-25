@@ -40,7 +40,7 @@ type Querier interface {
 // system tells them the title arrived.
 type Arrivals struct {
 	// ExternalStores verifies promoted entries when the profile watchlist
-	// lives outside the PostgreSQL transaction, as it does with SQLite.
+	// lives outside the PostgreSQL transaction.
 	ExternalStores userstore.UserStoreProvider
 }
 
@@ -88,8 +88,8 @@ func (a *Arrivals) ClaimRetries(ctx context.Context, tx pgx.Tx, limit int) ([]Ar
 //     predates the item.
 //
 // The second rule keeps a profile that reads its watchlist between the item's
-// arrival and the notification fanout from losing the notice. For SQLite
-// the record is a candidate until the profile store confirms it.
+// arrival and the notification fanout from losing the notice. With
+// ExternalStores the record is a candidate until the profile store confirms it.
 //
 // contentIDs is expected to be one fanout claim's items (at most 100): they
 // go to the database as one array, and each arrived item costs its own reads.
@@ -192,7 +192,7 @@ func recordPromotion(ctx context.Context, q Querier, userID int, profileID strin
 	return nil
 }
 
-// BindLegacyPromotions records the original source before a SQLite batch can
+// BindLegacyPromotions records the original source before a store's batch can
 // remove the only copy of it. If the batch fails, the original entry still
 // matches. A concurrent promotion always writes its own source, so the update
 // cannot overwrite it.
@@ -232,10 +232,10 @@ func BindLegacyPromotions(ctx context.Context, q Querier, store userstore.UserSt
 	return err
 }
 
-// PrepareBatchRemoval orders a SQLite batch with promoteOne. Take the same
+// PrepareBatchRemoval orders an external store's batch with promoteOne. Take the same
 // locks, including for items with no promotion yet, in a stable order. The
 // caller commits only after the profile edit succeeds. A retry can also clear
-// records left by an interrupted edit whose SQLite entries are already gone.
+// records left by an interrupted edit whose entries are already gone.
 func PrepareBatchRemoval(ctx context.Context, tx pgx.Tx, userID int, profileID string, ids []string) error {
 	if _, err := tx.Exec(ctx, `
 		SELECT pg_advisory_xact_lock($1::integer, key)
@@ -449,7 +449,7 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 	}
 	if len(failedUsers) > 0 {
 		// Binding a legacy source updates xmin even if the subsequent edit
-		// fails. Keep the retry for that promotion. A new SQLite promotion
+		// fails. Keep the retry for that promotion. A new promotion
 		// creates a fresh row with its own promotion time and source.
 		if _, err := q.Exec(ctx, `
 			UPDATE watchlist_title_promotions p SET retry_at = clock_timestamp() + interval '1 minute'
@@ -465,7 +465,7 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 	return waiters, nil
 }
 
-// A SQLite insert can commit before its PostgreSQL promotion. Two entries
+// An external store's insert can commit before its promotion record. Two entries
 // can have the same added_at, so match the exact source whenever recorded.
 func (a *Arrivals) currentPromotion(ctx context.Context, w Waiter, contentID string, source *string, addedAt time.Time) (bool, error) {
 	if a.ExternalStores == nil {
@@ -489,7 +489,7 @@ func (a *Arrivals) currentPromotion(ctx context.Context, w Waiter, contentID str
 	return matchesLegacyPromotion(entry, addedAt), nil
 }
 
-// Pre-upgrade promotions kept only the title date. SQLite stores it at
+// Pre-upgrade promotions kept only the title date, which entries carry at
 // second precision. An ordinary add never has a title source.
 func matchesLegacyPromotion(entry *userstore.WatchlistEntry, addedAt time.Time) bool {
 	return entry != nil && strings.HasPrefix(entry.Version, promotionSourcePrefix) && entry.AddedAt == addedAt.UTC().Format(time.RFC3339)

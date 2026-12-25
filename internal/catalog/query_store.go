@@ -10,7 +10,7 @@ import (
 var ErrCatalogStorageUnsupported = errors.New("the selected user store does not support personalized catalog queries")
 
 // requireQueryStore prevents PostgreSQL query predicates from silently reading
-// unrelated or empty viewer state when the selected provider is SQLite.
+// unrelated or empty viewer state when the user store keeps it elsewhere.
 func (r *CatalogResolver) requireQueryStore(ctx context.Context, def QueryDefinition, access AccessFilter) error {
 	if !def.IsPersonalized() {
 		return nil

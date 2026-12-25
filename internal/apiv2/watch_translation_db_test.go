@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -15,8 +14,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // translatedBullet is a bullet of a recap section with the line it cites.
@@ -74,19 +73,9 @@ func portugueseWorld(t *testing.T, options ...recapOption) (*recapWorld, recapSe
 // language language set, so the handler finds it in the profile.
 func withAppLanguage(t *testing.T, language string) recapOption {
 	t.Helper()
-	db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	db.DB.SetMaxOpenConns(1)
-	store := userdb.NewSQLiteUserStore(db.DB)
-	ctx := context.Background()
-	if err := store.CreateProfile(ctx, userstore.Profile{ID: dialogueOwner, Name: "Owner"}); err != nil {
-		t.Fatal(err)
-	}
+	store := pgstoretest.New(t, dialogueOwner)
 	id := userstore.SettingIdentity{Key: settingskeys.UiAppLanguage, Scope: settingscontract.ScopeProfile, ProfileID: dialogueOwner}
-	if _, err := store.UpsertSettingValue(ctx, id, json.RawMessage(strconv.Quote(language))); err != nil {
+	if _, err := store.UpsertSettingValue(t.Context(), id, json.RawMessage(strconv.Quote(language))); err != nil {
 		t.Fatal(err)
 	}
 	return func(w *recapWorld) { w.stores = singleStoreProvider{store: store} }

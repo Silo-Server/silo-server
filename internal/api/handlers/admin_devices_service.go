@@ -26,9 +26,8 @@ import (
 // When the user store keeps every account in this handler's database (the
 // Postgres provider), the read is a fixed number of statements however many
 // accounts there are: one over users and one batch of four over the inventory
-// tables. The device list reads it once per page. Otherwise, which is the
-// SQLite provider (one database per account), it reads each account's store,
-// eight at a time.
+// tables. The device list reads it once per page. Otherwise it reads each
+// account's store, eight at a time.
 func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSummaryView, error) {
 	if h.userRepo == nil || h.storeProv == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
@@ -340,9 +339,8 @@ var ErrPeerNamesIncomplete = errors.New("peer names are incomplete")
 // When the user store keeps every account in this handler's database (the
 // Postgres provider), the read is a fixed number of statements however many
 // accounts there are: one over users and one batch of four over the inventory
-// tables. Otherwise, which is the SQLite provider (one database per account),
-// it reads each account with ReadAdminUserDevices' own reads; the count then
-// grows with the accounts, an accepted exception.
+// tables. Otherwise it reads each account with ReadAdminUserDevices' own reads;
+// the count then grows with the accounts, an accepted exception.
 func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (map[int]AdminAccountPeerNames, error) {
 	if h.userRepo == nil || h.storeProv == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")

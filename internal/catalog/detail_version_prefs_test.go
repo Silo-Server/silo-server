@@ -2,15 +2,14 @@ package catalog
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type testDetailUserStoreProvider struct {
@@ -25,25 +24,7 @@ func (p testDetailUserStoreProvider) Close() error { return nil }
 
 func newDetailTestStore(t *testing.T) userstore.UserStore {
 	t.Helper()
-
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
-
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("init schema: %v", err)
-	}
-
-	store := userdb.NewSQLiteUserStore(db)
-	if err := store.CreateProfile(context.Background(), userstore.Profile{ID: "profile-1", Name: "Main"}); err != nil {
-		t.Fatalf("create profile: %v", err)
-	}
-
-	return store
+	return pgstoretest.New(t, "profile-1")
 }
 
 // setProfileAudioLanguage stores the profile's preferred audio language as a

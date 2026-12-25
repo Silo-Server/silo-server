@@ -15,9 +15,6 @@ too, so like mark unwatched it ends the drop. Imported history keeps its origina
 re-importing old plays never undrops a series. An inactive row means the same as no row;
 watch sync removes it.
 
-The rule reads `user_watch_progress` in PostgreSQL, so on deployments that keep watch
-state in the SQLite user store a drop never ends by watching; it ends only when undone.
-
 A v2 Home dismissal (`PUT /api/v2/home/dismissals/{surface}/{item_id}`) of an episode or
 a series drops the series, from either surface.
 Undoing the dismissal (`DELETE` on the same path) undrops it. Movies, audiobooks, and
@@ -102,4 +99,4 @@ undrop a show that is watched.
 Maintenance keeps both tables with their series: orphan cleanup treats them as
 references, and catalog merges and splits move them. When a profile dropped both series
 of a merge, the later drop wins, and a moved agreed row is reset to unconfirmed. Deleting
-a profile deletes its drops on either user store backend.
+a profile deletes its drops.

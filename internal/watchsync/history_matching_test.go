@@ -5,17 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 func TestServiceExportWatchedConsumesEachRemotePlayOnce(t *testing.T) {
 	for _, remoteCount := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d remote plays", remoteCount), func(t *testing.T) {
-			db := openUserDB(t)
+			store := pgstoretest.New(t)
 			minute := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 			for i := range 2 {
-				if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
+				if err := store.AddHistory(t.Context(), userstore.WatchHistoryEntry{
 					ID: fmt.Sprintf("history-%d", i), ProfileID: "profile-1", MediaItemID: testMovieMediaID,
 					WatchedAt: minute.Add(time.Duration(10+i*20) * time.Second).Format(time.RFC3339),
 					Completed: true, Source: userstore.WatchHistorySourcePlayback,
@@ -33,7 +33,7 @@ func TestServiceExportWatchedConsumesEachRemotePlayOnce(t *testing.T) {
 				provider.remote = append(provider.remote, RemotePlay{ProviderItemKey: "tmdb:603", WatchedAt: minute})
 			}
 			repo := newServiceFakeRepo()
-			service := NewService(repo, NewRegistry()).WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
+			service := NewService(repo, NewRegistry()).WithUserStoreProvider(staticStoreProvider{store: store})
 			conn := repo.withConnection(Connection{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1"})
 			result, err := service.ExportWatched(t.Context(), conn, ServerConfig{}, provider)
 			if err != nil {

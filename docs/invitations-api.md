@@ -36,11 +36,11 @@ false and uses the path forms there. It must not take a `404` from a body
 operation to mean an older server: `404` is the answer for a dead link.
 
 Capabilities use the shared `revision` and `state` head, plus `default_profile`
-and `profileless`. `default_profile` reflects the actual selected provider's
-transaction capability, including its notification wrapper. It is false for
-SQLite; profileless acceptance remains available. Capability is not a live
-storage health check. A claim lookup's `acceptance_available` is false when that
-particular invitation requires an unsupported default profile. The route remains
+and `profileless`. `default_profile` reflects whether the store can provision a
+default profile in the account-creation transaction; profileless acceptance
+remains available when it is false. Capability is not a live storage health
+check. A claim lookup's `acceptance_available` is false when that particular
+invitation requires an unsupported default profile. The route remains
 present and a refused operation returns a typed capability problem. The
 administrator capability adds `email_delivery`: whether email is configured, so
 an invitation can be created with `delivery: "email"`. The public capability
@@ -154,7 +154,7 @@ edit must add a transactional configuration precondition.
 All three POST operations are **non-retryable**, including authentication-refresh
 replay. Revoke is naturally idempotent. See
 [the storage invariants](architecture/invitations-onboarding.md) for transaction,
-SQLite, expiry, login, and delivery boundaries.
+expiry, login, and delivery boundaries.
 
 
 ## Signup invite codes

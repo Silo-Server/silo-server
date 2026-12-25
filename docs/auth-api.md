@@ -1122,18 +1122,16 @@ uploaded, not of a re-encoded copy. The hash is a label the server keeps
 with the picture:
 it never fetches, compares or deduplicates files by it, and choosing a preset
 or deleting the avatar clears it. `GET /api/v2/profiles/set` reports it as the
-profile's `picture`, `sha256:<hex>`. Only the PostgreSQL user store keeps the
-label; the SQLite user store accepts `source_sha256` and drops it.
+profile's `picture`, `sha256:<hex>`.
 
 ### The profile set
 
 A profile set is the account's household as one versioned document that the
 person's app keeps and sends to each server the person uses. The design (who
 may send it, the version rule, what it changes and what it leaves alone) is in
-[app-keys.md](architecture/app-keys.md#the-profile-set). Both operations need
-the PostgreSQL user store: elsewhere they answer 501
-`capability_unsupported`, and `getAppKeyCapability` reports `profile_set`
-`false`.
+[app-keys.md](architecture/app-keys.md#the-profile-set). When profile sets
+are unavailable, both operations answer 501 `capability_unsupported`, and
+`getAppKeyCapability` reports `profile_set` `false`.
 
 | Operation | Caller | Notes |
 | --- | --- | --- |
@@ -2375,13 +2373,11 @@ initial setup, invited signup, device pairing, OAuth completion, and account
 password management. Login and device-start submissions create fresh durable
 state and must not be automatically replayed after an uncertain response.
 
-Invited signup commits invite consumption and account creation together. With the
-PostgreSQL profile provider, the optional default profile joins that transaction.
-The transaction rechecks public-signup and local-password policy while holding
-the settings mutation lock. If disabling signup commits first, the in-flight
-signup is refused without creating an account or spending the invite.
-SQLite profile storage remains a separate-store boundary; this does not certify
-an atomic cross-store operation or activate backend conversion.
+Invited signup commits invite consumption, account creation, and the optional
+default profile in one transaction. The transaction rechecks public-signup and
+local-password policy while holding the settings mutation lock. If disabling
+signup commits first, the in-flight signup is refused without creating an
+account or spending the invite.
 
 The bundled web client uses these routes. Its OAuth sign-in buttons
 are links to `GET /api/v2/auth/oauth/{install_id}/start` (`startOAuthLogin`);

@@ -47,7 +47,6 @@ const (
 	ReasonGroupNotOnThisServer = "group_not_on_this_server"
 	ReasonLoginTaken           = "login_taken"
 	ReasonProfileLimit         = "profile_limit"
-	ReasonUserStore            = "user_store_unsupported"
 	// ReasonNeedsPrimary: an account without a primary profile here whose
 	// selection leaves out the backup's primary profile.
 	ReasonNeedsPrimary = "needs_primary_profile"
@@ -190,9 +189,6 @@ type userPlanner struct {
 	sourceID   string
 	sameServer bool
 	libMap     map[int]int
-	// userStore is false when this server's user store cannot take restored
-	// accounts (the SQLite bridge backend).
-	userStore bool
 	// pending, set for a preview, counts what a matched account's restore
 	// would change; nil (a restore) skips the count.
 	pending *pendingCompare
@@ -203,12 +199,7 @@ type userPlanner struct {
 }
 
 func (s *Service) newUserPlanner(rs *RestoreSet, q queryer, serverID string, libMap map[int]int) *userPlanner {
-	backend := ""
-	if s.opts.UserStoreBackend != nil {
-		backend = strings.ToLower(strings.TrimSpace(s.opts.UserStoreBackend()))
-	}
-	return &userPlanner{q: q, sourceID: rs.Index.ServerID, sameServer: rs.Index.ServerID == serverID, libMap: libMap, userStore: backend != "sqlite",
-		users: rs.Users}
+	return &userPlanner{q: q, sourceID: rs.Index.ServerID, sameServer: rs.Index.ServerID == serverID, libMap: libMap, users: rs.Users}
 }
 
 // plan matches one account and its profiles.
@@ -224,12 +215,6 @@ func (u *userPlanner) plan(ctx context.Context, doc *UserDocument) (accountPlan,
 		acct.Group = a.Group.Name
 	}
 	plan.item.Account = acct
-	if !u.userStore {
-		plan.item.Status, plan.item.Reason = ItemNotOnThisServer, ReasonUserStore
-		plan.item.Message = "This server uses the SQLite user store. Import it into PostgreSQL before restoring accounts."
-		acct.Match, acct.Target = MatchNew, TargetNew
-		return plan, nil
-	}
 	match, localID, reason, message, err := u.matchAccount(ctx, a)
 	if err != nil {
 		return plan, err

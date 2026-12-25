@@ -2,12 +2,10 @@ package apiv2
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"net/netip"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,8 +17,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type directUserStores struct{ store userstore.UserStore }
@@ -30,21 +28,13 @@ func (p directUserStores) ForUser(context.Context, int) (userstore.UserStore, er
 }
 func (directUserStores) Close() error { return nil }
 
-// newDirectDeviceHandler is the real device handler over an in-memory user
-// store that knows devices "tv" and "phone" for profile p-owner.
+// newDirectDeviceHandler is the real device handler over a user store
+// that knows devices "tv" and "phone" for profile p-owner.
 func newDirectDeviceHandler(t *testing.T, revoker handlers.DirectRevoker) *handlers.DeviceHandler {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+strings.NewReplacer("/", "_", " ", "_").Replace(t.Name())+"?mode=memory&cache=shared")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatal(err)
-	}
-	store := userdb.NewSQLiteUserStore(db)
+	store := pgstoretest.New(t)
 	for _, device := range []string{"tv", "phone"} {
-		if err := store.RegisterDevice(t.Context(), userstore.DeviceEntry{ProfileID: "p-owner", DeviceID: device, DeviceName: device, DevicePlatform: "tvOS"}); err != nil {
+		if err := store.(userstore.DeviceRegistry).RegisterDevice(t.Context(), userstore.DeviceEntry{ProfileID: "p-owner", DeviceID: device, DeviceName: device, DevicePlatform: "tvOS"}); err != nil {
 			t.Fatal(err)
 		}
 	}

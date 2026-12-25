@@ -23,7 +23,6 @@ func LockPartyWriters(ctx context.Context, tx pgx.Tx, users []int, profiles []st
 
 // RemovePartyHistory deletes the requesting viewer's copies through the
 // removal cutoff. The caller holds LockImportedHistory in this transaction.
-// The SQLite outbox replays exactly the same cutoff after a restart.
 func RemovePartyHistory(ctx context.Context, tx pgx.Tx, userID int, profileID string, ids []string, at time.Time) error {
 	_, err := tx.Exec(ctx, `WITH removed AS (
 		DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2
@@ -34,10 +33,4 @@ func RemovePartyHistory(ctx context.Context, tx pgx.Tx, userID int, profileID st
 		return fmt.Errorf("delete watch party history: %w", err)
 	}
 	return nil
-}
-
-// PartyHistoryFlusher makes a SQLite account's outstanding personal removals
-// visible to a party picker or a new shared resume before reading PostgreSQL.
-type PartyHistoryFlusher interface { //nolint:iface // Implemented by SQLite and forwarded by the notifications decorator.
-	FlushPartyHistory(context.Context, string) error
 }

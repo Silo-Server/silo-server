@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -24,8 +23,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
@@ -109,34 +108,14 @@ func (l testEpisodeLookup) GetByID(context.Context, string) (*models.Episode, er
 
 func newPlaybackTestStore(t *testing.T) userstore.UserStore {
 	t.Helper()
-
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	// Every connection to ":memory:" opens its own empty database, so a second
-	// pooled connection (playback start writes preferences concurrently) would
-	// see no tables.
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
-
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("init schema: %v", err)
-	}
-
-	store := userdb.NewSQLiteUserStore(db)
-	if err := store.CreateProfile(context.Background(), userstore.Profile{ID: "profile-1", Name: "Main"}); err != nil {
-		t.Fatalf("create profile: %v", err)
-	}
-
-	return store
+	return pgstoretest.New(t, "profile-1")
 }
 
-func newAuthorizedPlaybackContext() context.Context {
+func newAuthorizedPlaybackContext() context.Context { return playbackContextFor(1) }
+
+func playbackContextFor(userID int) context.Context {
 	ctx := context.Background()
-	ctx = apimw.SetClaims(ctx, &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess})
+	ctx = apimw.SetClaims(ctx, &auth.Claims{UserID: userID, Role: "user", TokenType: auth.TokenTypeAccess})
 	return apimw.SetProfileID(ctx, "profile-1")
 }
 

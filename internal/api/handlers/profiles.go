@@ -49,8 +49,8 @@ type ProfileHandler struct {
 	// removes the artwork of the collections it deleted.
 	ArtworkStore blobstore.Store
 	// DeviceLibraryPurger removes a deleted profile's device rows (and, via
-	// cascade, its managed downloads and subscriptions). Profiles may live
-	// outside Postgres, so no FK cascade covers these shared tables.
+	// cascade, its managed downloads and subscriptions). No FK cascade from
+	// the profile covers these tables.
 	DeviceLibraryPurger interface {
 		PurgeProfileDevices(ctx context.Context, userID int, profileID string) error
 	}
@@ -260,11 +260,11 @@ type ProfileListView struct {
 // conflict.
 //
 // This early check answers the common case without opening a transaction.
-// There is no unique index on names (neither user store carries one); a
-// create and a rename check again inside their transaction, after the
-// account's preference-settings lock (profileNameTaken), as the profile set,
-// the owner's clear of a name and an administrator's change of the account's
-// username do, so two overlapping writes can't both take one name.
+// There is no unique index on names; a create and a rename check again inside
+// their transaction, after the account's preference-settings lock
+// (profileNameTaken), as the profile set, the owner's clear of a name and an
+// administrator's change of the account's username do, so two overlapping
+// writes can't both take one name.
 func profileNameConflicts(profiles []userstore.Profile, name, excludeID string) bool {
 	for _, p := range profiles {
 		if p.ID != excludeID && sameProfileName(p.Name, name) {

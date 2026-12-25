@@ -83,16 +83,6 @@ func ratingReader(repo *catalog.RatingsRepo) itemRatingReader {
 	return repo
 }
 
-// WithUserStoreOutsidePostgres records whether the user store keeps watch
-// progress, favorites and watchlist outside Postgres (the SQLite backend), and
-// returns the reader. Signal checks then read the store.
-func (r *Reader) WithUserStoreOutsidePostgres(outside bool) *Reader {
-	if r != nil && r.signals != nil {
-		r.signals.storeOutsidePostgres = outside
-	}
-	return r
-}
-
 // WithPersonalRows sets whether the reader serves personal rows (the main
 // For You row, cluster rows, Because You Watched and Similar Users) and
 // returns it. Recommendations are disabled without them: reads then serve

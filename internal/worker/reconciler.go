@@ -114,8 +114,7 @@ type SessionSyncProvider func() []SessionSync
 // no longer included in the snapshot sent to the database.
 type PreSyncHook func()
 
-// Reconciler performs background reconciliation of user data from per-user
-// SQLite databases into the central PostgreSQL instance.
+// Reconciler periodically writes this node's playback sessions to PostgreSQL.
 type Reconciler struct {
 	pool            *pgxpool.Pool
 	nodeName        string

@@ -54,9 +54,9 @@ type fakeAppKeys struct {
 func (f *fakeAppKeys) ActsAsVerifiedMainProfile(ctx context.Context, userID int, profileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error) {
 	rule := handlers.NewAuthHandler(nil, nil, nil)
 	if f.households != nil {
-		rule.SetHouseholdStores(f.households, false)
+		rule.SetHouseholdStores(f.households)
 	} else {
-		rule.SetHouseholdStores(fakeHouseholds{}, false)
+		rule.SetHouseholdStores(fakeHouseholds{})
 	}
 	return rule.ActsAsVerifiedMainProfile(ctx, userID, profileID, verify)
 }

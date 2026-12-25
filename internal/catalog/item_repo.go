@@ -2661,8 +2661,7 @@ func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []s
 // EnsureListedIDs is EnsureAccessibleIDs for a listing: with no library
 // restriction it also requires a library membership (InSomeLibraryWhere), so
 // an item the file removal grace holds is left out, as library pages leave it
-// out. A personal list page read from a SQLite user store checks its entries
-// with it.
+// out. A personal list page read in batches checks its entries with it.
 func (r *ItemRepository) EnsureListedIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
 	return ensureAccessibleIDs(ctx, r.pool, contentIDs, filter, true)
 }

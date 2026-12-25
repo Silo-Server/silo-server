@@ -3,10 +3,9 @@
 //
 // The rules are subtle enough — and the cost of getting them wrong high enough,
 // since this runs once against every user's data — that they live here as
-// ordinary Go rather than twice in two SQL dialects. Both backends read their
-// own rows, hand them to Plan, and write what comes back. The interesting
-// decisions are then testable without a database, and SQLite and Postgres
-// cannot drift apart in what they decide.
+// ordinary Go rather than SQL. The migration reads the rows, hands them to
+// Plan, and writes what comes back. The interesting decisions are then
+// testable without a database.
 //
 // Nothing here touches storage. Plan is a pure function from legacy rows to
 // canonical rows plus rejects.
@@ -44,11 +43,9 @@ type LegacyDeviceSetting struct {
 
 // LegacyProfile carries the preference columns on a profile row.
 //
-// Every field is a pointer or a "set" flag because the two backends disagree
-// about nullability: Postgres declares these NOT NULL with defaults while
-// SQLite leaves them nullable, so "the user chose the default" and "nobody ever
-// wrote here" are spelled differently per backend. The caller resolves that
-// when it reads; Plan sees one shape.
+// Every field is a pointer or a "set" flag so "the user chose the default" and
+// "nobody ever wrote here" stay apart. The columns are NOT NULL with defaults;
+// the caller resolves that when it reads.
 type LegacyProfile struct {
 	ID string
 
@@ -72,9 +69,8 @@ type LegacySeriesPreference struct {
 	ProfileID string
 	SeriesID  string
 	// AudioSourceTable and SubtitleSourceTable preserve which physical legacy
-	// table supplied each half of this merged record. PostgreSQL and per-user
-	// SQLite use different table names, and rejected rows must point operators
-	// back to the table that actually owns the value.
+	// table supplied each half of this merged record: rejected rows must point
+	// operators back to the table that actually owns the value.
 	AudioSourceTable    string
 	SubtitleSourceTable string
 
@@ -88,8 +84,7 @@ type LegacySeriesPreference struct {
 type LegacyLibraryPreference struct {
 	ProfileID string
 	LibraryID int
-	// SourceTable is backend-specific: user_library_playback_preferences in
-	// PostgreSQL and library_playback_preferences in per-user SQLite.
+	// SourceTable names the table for a rejected row.
 	SourceTable string
 
 	AudioLanguage       *string
@@ -135,11 +130,10 @@ type Row struct {
 // user_setting_migration_rejects so an operator can see exactly what did not
 // survive, rather than discovering it from a support ticket.
 //
-// Identity is JSON because both backends store it as one: Postgres declares the
-// column jsonb NOT NULL and SQLite guards it with a json_valid CHECK. A
-// free-form description would violate the schema on write, and a structured one
-// is queryable — "every reject for profile p1" is a jsonb predicate rather than
-// a LIKE over prose.
+// Identity is JSON because the column is jsonb NOT NULL. A free-form
+// description would violate the schema on write, and a structured one is
+// queryable — "every reject for profile p1" is a jsonb predicate rather than a
+// LIKE over prose.
 type Reject struct {
 	SourceTable string
 	SourceKey   string
@@ -155,7 +149,7 @@ func identityJSON(fields map[string]any) json.RawMessage {
 	encoded, err := json.Marshal(fields)
 	if err != nil {
 		// Only strings and ints reach here, so this cannot fire; an empty
-		// object still satisfies both backends' JSON constraint.
+		// object still satisfies the column's JSON constraint.
 		return json.RawMessage(`{}`)
 	}
 	return encoded
@@ -548,8 +542,7 @@ func dropOrphanProfileRows(rows []Row, profiles []LegacyProfile, res *Result) []
 // legacy tables key on the stored spelling, so one device can legitimately hold
 // both player.next_up_prompt_seconds and playback.next_up_prompt_seconds; after
 // the rename both become one identity, and writing both would trip the unique
-// index — on SQLite that aborts NewUserDB and the user's store never opens
-// again.
+// index.
 //
 // The tiebreak mirrors how the rows got there: the runtime handler writes the
 // canonical key first and only best-effort-deletes the alias, so when the alias

@@ -683,7 +683,7 @@ func TestUserMatchingDB(t *testing.T) {
 	testGroup(t, pool, "family-"+sfx, 2)
 	testGroup(t, pool, "open-"+sfx, 0)
 
-	planner := &userPlanner{q: pool, sourceID: "other-" + sfx, libMap: map[int]int{7: lib}, userStore: true}
+	planner := &userPlanner{q: pool, sourceID: "other-" + sfx, libMap: map[int]int{7: lib}}
 	plan := func(doc UserDocument) accountPlan {
 		t.Helper()
 		p, err := planner.plan(t.Context(), &doc)

@@ -217,17 +217,13 @@ func canonicalUploadID(id string) bool {
 }
 
 // UploadsAvailable reports whether this server takes uploads: it has a
-// destination for their parts and a PostgreSQL user store, without which
-// the restore's own backup could not run.
+// destination for their parts and a database.
 func (s *Service) UploadsAvailable() bool { return s.uploadReady() == nil }
 
 // uploadReady refuses what no upload on this server could be restored from.
 // Uploads always go to the operational store, whatever the backup
 // destination is.
 func (s *Service) uploadReady() error {
-	if s.sqliteUserStore() {
-		return ErrSQLiteUserStore
-	}
 	if s.opts.Destination == nil {
 		return ErrNoDestination
 	}

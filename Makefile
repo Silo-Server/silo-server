@@ -466,7 +466,7 @@ migrate-status:
 # This is a RANGE, not a list: everything newer than VERSION comes off, including
 # migrations belonging to other features that happen to sort in between. Check
 # `make migrate-status` and read the down of each one you are about to revert.
-# Take a backup first regardless; the per-user SQLite stores have no down path.
+# Take a backup first regardless.
 #
 # Usage: make migrate-down-to VERSION=<timestamp from migrate-status>
 migrate-down-to:

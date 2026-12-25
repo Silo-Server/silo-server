@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,8 +15,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type compatDetailFiles []*models.MediaFile
@@ -60,18 +59,7 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 	})
 
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatal(err)
-	}
-	store := userdb.NewSQLiteUserStore(db)
-	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "profile-1", Name: "Main"}); err != nil {
-		t.Fatal(err)
-	}
+	store := pgstoretest.New(t, "profile-1")
 	for key, value := range map[string]string{
 		settingskeys.PlaybackSubtitleMode:     "always",
 		settingskeys.PlaybackSubtitleLanguage: "en",

@@ -1,0 +1,10 @@
+# An imported watch replaces the resume point only when it is newer.
+./internal/watchstate TestImportedWatchIfNewerAgainstExistingResume
+# An import doesn't bring back a watch the viewer removed.
+./internal/watchstate TestImportedWatchIfNewerSuppressesHiddenOlderWatch
+# A retried Mark Watched is sent to linked services once.
+./internal/watchstate TestManualMarkRetryWithStalePreflightEmitsOnce
+# Marking a series watched never stops halfway when the app disconnects.
+./internal/watchstate TestManualMarkWatchedSeriesIsAtomicOnCancel
+# A play reported by several stops is one row in watch history.
+./internal/watchstate TestRecordPlaybackStopOnceRecordsAPlayOnce

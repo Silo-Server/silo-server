@@ -26,9 +26,8 @@ movie.
 A sync upload names the item and not the file. An app that played a part offline sends the
 position inside that part with its length, which reads as a position in the part last played when
 the lengths match. One that is newest applies as it is, so finishing any part offline marks the
-whole item watched. `LatchCompletion` ignores a finish that arrives after newer progress in a part:
-on Postgres by the item's files, and on both stores by a set `last_file_position_seconds`. On
-SQLite a late finish therefore still counts when that column is null, such as after an offline play.
+whole item watched. `LatchCompletion` ignores a finish that arrives after newer progress in a part,
+checked by the item's files and by a set `last_file_position_seconds`.
 
 Two kinds of older rows can't be told apart and resume in the wrong part until the item plays
 again. Before the column `GetMediaDuration` returned the longest part's length, so a multipart

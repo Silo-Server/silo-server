@@ -25,11 +25,11 @@ const (
 // background caller, resolves it here, with the administrator's defaults
 // (nil: contract defaults) standing in for a profile that has not chosen.
 //
-// The legacy account-wide next_up_mode setting is no longer read. The Postgres
-// migration materialize_retired_settings_fallbacks and SQLite schema v26
-// copied it onto every profile that had no canonical row, so each profile
-// keeps the mode the fallback used to supply. A failed read degrades to
-// combined, the presentation an absent value has always meant.
+// The legacy account-wide next_up_mode setting is no longer read. The migration
+// materialize_retired_settings_fallbacks copied it onto every profile that had
+// no canonical row, so each profile keeps the mode the fallback used to supply.
+// A failed read degrades to combined, the presentation an absent value has
+// always meant.
 func NextUpMode(ctx context.Context, store userstore.UserStore, adminDefaults settingsresolve.ServerSettings, profileID string) string {
 	if profileID == "" {
 		return NextUpModeCombined

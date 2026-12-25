@@ -335,20 +335,15 @@ export function retentionNote({
 
 /**
  * Whether the server refuses every backup until the admin acts: no storage
- * to write them to (capabilities `not_configured`), the SQLite user store,
- * or encryption with an unconfirmed key. The nightly run still fires and
+ * to write them to (capabilities `not_configured`), or encryption with an
+ * unconfirmed key. The nightly run still fires and
  * fails, so the page forecasts no run while this holds.
  */
 export function backupsPaused(
   configured: boolean,
   warnings: readonly AdminBackupWarning[],
 ): boolean {
-  return (
-    !configured ||
-    warnings.some(
-      (warning) => warning.code === "sqlite_user_store" || warning.code === "key_not_confirmed",
-    )
-  );
+  return !configured || warnings.some((warning) => warning.code === "key_not_confirmed");
 }
 
 /**
@@ -490,8 +485,6 @@ export function backUpNowBlocker({
   destinationAvailable: boolean;
 }): string | null {
   if (!configured) return t("web.admin.backups.backUpNow.noStorage");
-  const sqlite = warnings.find((warning) => warning.code === "sqlite_user_store");
-  if (sqlite) return sqlite.message;
   // The status area explains the pause and offers the confirmation.
   if (warnings.some((warning) => warning.code === "key_not_confirmed")) {
     return t("web.admin.backups.backUpNow.keyNotConfirmed");

@@ -41,7 +41,6 @@ export const REASON_SENTENCES: Record<RestoreReason, MessageKey> = {
   login_taken: "web.admin.backups.restore.reason.loginTaken",
   profile_limit: "web.admin.backups.restore.reason.profileLimit",
   needs_primary_profile: "web.admin.backups.restore.reason.needsPrimaryProfile",
-  user_store_unsupported: "web.admin.backups.restore.reason.userStoreUnsupported",
   template_not_available: "web.admin.backups.restore.reason.templateNotAvailable",
   collection_not_mapped: "web.admin.backups.restore.reason.collectionNotMapped",
   unreadable: "web.admin.backups.restore.reason.unreadable",

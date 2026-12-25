@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"testing"
@@ -10,8 +9,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // accountStores hands each account its own store, so a write addressed to
@@ -27,26 +26,6 @@ func (s accountStores) ForUser(_ context.Context, userID int) (userstore.UserSto
 }
 
 func (accountStores) Close() error { return nil }
-
-func newAccountProfileStore(t *testing.T, name string, profiles ...string) userstore.UserStore {
-	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+t.Name()+"-"+name+"?mode=memory&cache=shared")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("init schema: %v", err)
-	}
-	store := userdb.NewSQLiteUserStore(db)
-	for _, id := range profiles {
-		if err := store.CreateProfile(context.Background(), userstore.Profile{ID: id, Name: id}); err != nil {
-			t.Fatalf("create profile %s: %v", id, err)
-		}
-	}
-	return store
-}
 
 // adminContext is an administrator (account 1, profile p-admin) acting on
 // someone else's account.
@@ -81,8 +60,8 @@ func overrideSections(t *testing.T, store userstore.UserStore, profileID string)
 }
 
 func TestAccountProfileOverridesActOnlyOnTheAddressedProfile(t *testing.T) {
-	family := newAccountProfileStore(t, "family", "p-main", "p-kid")
-	other := newAccountProfileStore(t, "other", "p-other")
+	family := pgstoretest.New(t, "p-main", "p-kid")
+	other := pgstoretest.New(t, "p-other")
 	h := &SectionHandler{StoreProvider: accountStores{7: family, 8: other}}
 	seedOverrides(t, family, "p-main", "s-continue", "s-recent")
 	seedOverrides(t, family, "p-kid", "s-recent")
@@ -135,8 +114,8 @@ func TestAccountProfileOverridesActOnlyOnTheAddressedProfile(t *testing.T) {
 }
 
 func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
-	family := newAccountProfileStore(t, "family", "p-main")
-	other := newAccountProfileStore(t, "other", "p-other")
+	family := pgstoretest.New(t, "p-main")
+	other := pgstoretest.New(t, "p-other")
 	h := &SectionHandler{StoreProvider: accountStores{7: family, 8: other}}
 	seedOverrides(t, other, "p-other", "s-recent")
 	audited := captureAuditLogs(t)
@@ -164,7 +143,7 @@ func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
 // role. Saving an admin-only recipe section onto a regular account's profile
 // is refused, because that profile's own next save would be refused too.
 func TestSaveAccountProfileOverridesGatesRecipesOnTheOwningAccount(t *testing.T) {
-	store := newAccountProfileStore(t, "member", "p-member")
+	store := pgstoretest.New(t, "p-member")
 	h := &SectionHandler{StoreProvider: accountStores{2: store}}
 	q := SectionOverridesQuery{UserID: 2, ProfileID: "p-member", Scope: "home"}
 	writes := []SectionOverrideWrite{{IsUserAdded: true, UserSectionType: "admin_curated_list", UserConfig: []byte(`{"item_ids":["a"]}`)}}

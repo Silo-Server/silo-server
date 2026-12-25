@@ -147,15 +147,12 @@ differences:
   `user-collection-images/{collection}/poster/` and `.../backdrop/` images of every collection it
   removed once the delete commits, and leaves the collage images to the collector (the delete
   trigger above queues them): the profile delete returns the IDs of the collections it deleted, and the account
-  delete reads them from Postgres in its transaction before the `users` cascade removes them,
-  so deleting an account on the per-user SQLite store leaves its collections' artwork. A failed
-  cleanup only logs, and nothing retries it.
+  delete reads them from Postgres in its transaction before the `users` cascade removes them.
+  A failed cleanup only logs, and nothing retries it.
 - `catalog.PersonalCollectionCollages.Posters` is the read path. Callers group collections by
   owner, resolve each owner once, and pass only collections without an assigned poster
   (`ownerScopedCollectionReads` in `internal/api/handlers`).
 - A create, edit, membership change, poster removal or sync calls `Refresh`, which waits about
   two seconds so a burst of changes to one collection shares one build, then builds the acting
   profile's collage (the owner's filter for a scheduled sync) through the build queue.
-- Accounts on the per-user SQLite store keep their collections outside Postgres and have no
-  collage.
 - Jellyfin clients never see personal collections, so jellycompat has no personal collage path.

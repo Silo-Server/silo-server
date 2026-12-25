@@ -16,10 +16,9 @@ import (
 //
 // This is the self-service twin of the admin device routes. The important
 // difference is scoping. The store's ListDevices is account-wide by
-// construction — "WHERE user_id" in Postgres, and no WHERE at all in the
-// per-user SQLite backend, which keeps one database per account — so every
-// read here filters to a profile in the handler. Returning the store's rows
-// unfiltered would show every household member's devices to everyone.
+// construction, so every read here filters to a profile in the handler.
+// Returning the store's rows unfiltered would show every household member's
+// devices to everyone.
 type DeviceHandler struct {
 	storeProvider userstore.UserStoreProvider
 
@@ -44,8 +43,8 @@ func NewDeviceHandler(provider userstore.UserStoreProvider) *DeviceHandler {
 // device that no profile on the account registers any more. Callers run it
 // after the deletion of a registration commits, so of two concurrent deletions
 // the one that checks last sees both and deletes the rows. The registry is the
-// account's user store, Postgres or SQLite. A failure is only logged: the
-// registration is already gone, and retention removes the rows.
+// account's user store. A failure is only logged: the registration is already
+// gone, and retention removes the rows.
 func forgetPlaybackConnections(ctx context.Context, connections *connectionstore.Store, registry userstore.DeviceRegistry, userID int, devices []string) {
 	if connections == nil || registry == nil || len(devices) == 0 {
 		return

@@ -13,17 +13,13 @@ gate (`access.VerifyProfileForRequest`) and the household-management check
 The signed claims are `user_id`, `session_id`, `profile_id` and `pin_revision`.
 A token is accepted only while all four still match: the request's account and
 login session, the profile it names, and that profile's current
-`pin_revision` (`user_profiles.pin_revision` in Postgres, `profiles.pin_revision`
-in the per-user SQLite store).
+`pin_revision` (`user_profiles.pin_revision`).
 
 `pin_revision` advances in the same statement that sets, changes or clears the
-profile's PIN, and on no other write. A database trigger does it whenever
-`pin_hash` changes, so every writer advances it exactly once, including code
-that does not know the column (an older node, manual SQL); the profile stores
-do not bump it themselves. Postgres has `user_profiles_pin_revision`. The
-per-user SQLite store, which `cmd/silo` uses instead of Postgres when
-`userdb.backend` is `sqlite`, has `profiles_pin_revision`; schema version 30
-adds its column, starting at 0, when a user's file is next opened. So:
+profile's PIN, and on no other write. A database trigger
+(`user_profiles_pin_revision`) does it whenever `pin_hash` changes, so every
+writer advances it exactly once, including code that does not know the column
+(an older node, manual SQL); the profile store does not bump it itself. So:
 
 - Changing or clearing a profile's PIN ends that profile's outstanding tokens,
   and only that profile's.
@@ -76,9 +72,9 @@ while another request changes the primary PIN.
   its body reads it first (`handlers.readHouseholdRequestBody`).
 - Profile create and update repeat the comparison inside their write
   transaction (`PreferenceSettingsWriter.CheckProfilePINRevision`), which locks
-  the primary row in Postgres and runs in the writer transaction in SQLite, so a
-  PIN change cannot commit between the check and the write. Other household
-  writes keep the short gap between the check and the write.
+  the primary row, so a PIN change cannot commit between the check and the
+  write. Other household writes keep the short gap between the check and the
+  write.
 
 ## Upgrade and rolling deploys
 
@@ -101,12 +97,6 @@ account revision, as it always has. During a rolling deploy:
   tokens for the replaced PIN.
 - A new node refuses an old token, so a client whose PIN entry lands on an older
   node may be asked for the PIN again until the rollout completes.
-
-With the SQLite backend the same rules hold. The per-user file carries an
-equivalent `profiles_pin_revision` trigger, so a process from an older release
-that still holds a connection it opened before the v30 migration advances the
-revision too. An older process cannot open a file that is already migrated: it
-refuses a schema version newer than its own.
 
 So a stale PIN proof is refused in every combination; the worst case is an
 extra PIN prompt. The `policy_revision` claim can be dropped once no node from

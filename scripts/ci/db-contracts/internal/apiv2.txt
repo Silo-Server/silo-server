@@ -40,11 +40,21 @@
 ./internal/apiv2 TestAnAttemptRequestMustNameItsFileDB
 # An unsupported or missing app language gets the recap as written with no request.
 ./internal/apiv2 TestAnUnsupportedAppLanguageGetsTheOriginalDB
+# A child profile can't change another profile's picture through the API.
+./internal/apiv2 TestAvatarWritesActAsTheGatedProfile
+# Two people editing one collection can't overwrite each other's change without noticing.
+./internal/apiv2 TestCollectionHTTPPreconditionsAndConcurrentCAS
+# Another profile can read a shared collection but not change it, and can't see a private one.
+./internal/apiv2 TestCollectionHTTPProfileAccess
+# A revoked device loses its direct connection at once.
+./internal/apiv2 TestDirectSignalingRevocation
 # An off library has no earlier items, and the earlier page skips an episode the profile may not play.
 ./internal/apiv2 TestEarlierIsOffWithTheLibraryDB
 ./internal/apiv2 TestEarlierListsOnlyTheViewersEligibleEpisodesDB
 # A granted app cannot request a recap: it gets 403.
 ./internal/apiv2 TestGrantedAppsCannotRequestRecapsDB
+# A household change sent slowly is refused when the parent's PIN changed before it arrived in full.
+./internal/apiv2 TestHouseholdMutationRechecksPINAfterSlowBody
 # A recap accepted while its library was on sends nothing once the library is off, whether the run waits for transcripts, waits for an AI slot or is between a failed attempt and its retry, and its claim is released with no cooldown.
 ./internal/apiv2 TestRecapConsentIsCheckedAtEverySendDB
 # A recap request counts against the account's own limit even when a stored recap answers it, and a refusal answers 429 before anything else.

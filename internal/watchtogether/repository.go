@@ -9,16 +9,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 var ErrRoomNotFound = errors.New("watch together room not found")
 var ErrRoomStateConflict = errors.New("watch together room state conflict")
 
 type Repository struct {
-	pool             *pgxpool.Pool
-	externalProfiles userstore.UserStoreProvider
+	pool *pgxpool.Pool
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {

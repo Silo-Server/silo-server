@@ -3,10 +3,8 @@ package main
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"net/netip"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,8 +13,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/directconn"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // revocationFixture is a coordination store holding two devices of account 7
@@ -182,24 +180,11 @@ func TestProfileDeleteWithdrawsItsEnrollments(t *testing.T) {
 	shared := enrollDevice(t, f.coord, 7, "p-b", "shared", 14)
 	otherAccountA := enrollDevice(t, f.coord, 8, "p-a", "tv-a", 15)
 
-	db, err := sql.Open("sqlite3", "file:"+strings.NewReplacer("/", "_", " ", "_").Replace(t.Name())+"?mode=memory&cache=shared")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatal(err)
-	}
-	store := userdb.NewSQLiteUserStore(db)
-	for _, id := range []string{"p-owner", "p-a", "p-b"} {
-		if err := store.CreateProfile(ctx, userstore.Profile{ID: id, Name: id}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	store := pgstoretest.New(t, "p-owner", "p-a", "p-b")
 	handler := handlers.NewProfileHandler(singleStoreProvider{store: store})
 	handler.DirectRevoker = f.coord // as router.go wires deps.DirectRevoker, which main.go sets to the coordination
 
-	err = handler.DeleteProfile(ctx, handlers.ProfileDeleteCommand{
+	err := handler.DeleteProfile(ctx, handlers.ProfileDeleteCommand{
 		UserID: 7, ProfileID: "p-a", ActiveProfileID: "p-owner",
 		VerifyProfile: func(*userstore.Profile) error { return nil },
 	})

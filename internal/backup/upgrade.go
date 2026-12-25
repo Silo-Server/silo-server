@@ -70,10 +70,9 @@ const upgradeHeartbeat = 30 * time.Second
 // It fails closed: a backup that fails, or a setting it cannot read, returns
 // the error and releases the lock, and startup stops. It skips the backup,
 // holding the lock all the same, when opts.Skip is set, when backups are
-// off, when backup.before_upgrade is off, on the SQLite user store (backups
-// refuse there, and that must not block the upgrade), when there is no
-// destination, and when the destination is a bucket (encrypted) and the
-// SECRET_KEY is not confirmed. Each skip is logged with its reason.
+// off, when backup.before_upgrade is off, when there is no destination, and
+// when the destination is a bucket (encrypted) and the SECRET_KEY is not
+// confirmed. Each skip is logged with its reason.
 func (s *Service) BeforeUpgrade(ctx context.Context, opts UpgradeOptions) (Held, error) {
 	held, err := s.lockForUpgrade(ctx, opts.Wait)
 	if err != nil {
@@ -253,8 +252,6 @@ func (s *Service) skipBeforeUpgrade(ctx context.Context, override bool) (reason 
 	switch {
 	case err == nil:
 		return "", false, nil
-	case errors.Is(err, ErrSQLiteUserStore):
-		return "the user store is SQLite, which backups cannot include. Back up the database and the SQLite file yourself before upgrading", true, nil
 	case errors.Is(err, ErrNoDestination), errors.Is(err, ErrS3NotConfigured), errors.Is(err, ErrNoArchiveKey):
 		return "there is nowhere to write it: " + err.Error(), true, nil
 	case errors.Is(err, ErrKeyNotConfirmed):

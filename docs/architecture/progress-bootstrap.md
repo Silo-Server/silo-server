@@ -2,8 +2,8 @@
 
 `internal/progresssync` stores immutable full-replacement progress snapshots in
 PostgreSQL. The typed API and production service expose full replacement and bounded cleanup.
-They do not change a selected backend or native sync behavior.
-SQLite and incremental delta delivery are outside this implementation. See
+They do not change native sync behavior.
+Incremental delta delivery is outside this implementation. See
 [the wire contract](../progress-api.md).
 
 A snapshot belongs to an account, resolved household profile, installation,
@@ -83,9 +83,9 @@ implemented.
 
 ## Production service composition
 
-The service accepts only the selected account's explicit PostgreSQL snapshot
+The service accepts only the account's explicit PostgreSQL snapshot
 source. Its pool and account ID must match the central authority database and
-request; notification decorators forward both values. SQLite remains unsupported.
+request; notification decorators forward both values.
 A generic PostgreSQL-looking wrapper or unrelated feature marker is insufficient.
 
 Account, group, profile, canonical preferences and catalog visibility use their
@@ -98,6 +98,6 @@ the operation. The transport supplies that callback from authenticated request s
 callback is rejected.
 
 Application lifecycle wiring starts RunCleanup with its cancellable context.
-It runs at startup and once per minute, bounds each pass to 30 seconds, and does
-not change provider selection. Cleanup errors must be logged without raw database
-error text, account IDs or source values.
+It runs at startup and once per minute and bounds each pass to 30 seconds.
+Cleanup errors must be logged without raw database error text, account IDs or
+source values.

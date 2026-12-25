@@ -347,7 +347,6 @@ func (f *latestParityFixture) wire(provider userstore.UserStoreProvider) {
 	}
 	browseRepo := catalog.NewBrowseRepository(pool)
 	content := newDirectContentService(browseRepo, itemRepo, seasonRepo, episodeRepo, detailSvc, folderRepo, provider, accessFn, nil)
-	content.catalogUserState = true
 	userData := newDirectUserDataService(provider, itemRepo, episodeRepo, nil, detailSvc, catalog.NewContinueWatchingProgressFilter(pool), nil, nil)
 	f.handler = NewItemsHandler(content, userData, NewResourceIDCodec(), &config.Config{Auth: config.AuthConfig{JWTSecret: "secret"}}, nil, browseRepo, nil, detailSvc, itemRepo, episodeRepo, seasonRepo, AccessFilterResolver(accessFn), nil)
 }
