@@ -65,7 +65,6 @@ import type {
   PlayerPictureInPictureChange,
   PlayerPlaybackStateChange,
 } from "@/player/types";
-import { PlayerLoadingCover } from "@/player/components/PlayerLoadingCover";
 import { useSeriesEpisodes } from "@/player/hooks/useSeriesEpisodes";
 import { formatTime } from "@/player/utils/formatTime";
 import { PlaybackConfigProvider } from "./PlaybackConfigProvider";
@@ -265,13 +264,20 @@ function buildWatchLocationState(request: WatchRouteRequest) {
 /**
  * `sameCover` is for a play that started from a line: the stages after this one
  * show the player's black cover with its spinner, so this one does too, and the
- * viewer sees one loading view, not three.
+ * viewer sees one loading view, not three. It is drawn here, not with
+ * PlayerLoadingCover, which would load the player's stylesheet on every page.
  */
 function PlaybackPreparingScreen({ sameCover = false }: { sameCover?: boolean }) {
   const t = useT();
   if (sameCover) {
     return (
-      <PlayerLoadingCover label={t("web.player.watch.preparing")} className="fixed inset-0 z-50" />
+      <div
+        role="status"
+        aria-label={t("web.player.watch.preparing")}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+      >
+        <div className="size-9 animate-spin rounded-full border-3 border-white/20 border-t-white" />
+      </div>
     );
   }
   return (

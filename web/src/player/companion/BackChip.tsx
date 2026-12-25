@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from "lucide-react";
 
-import { useT } from "@/i18n";
+import { codeNumber, useT } from "@/i18n";
 import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
 
 import type { PlayerReturnTarget } from "../types";
@@ -24,8 +24,8 @@ export function BackChip({ target, onStart, onDismiss }: BackChipProps) {
     "part" in target
       ? t("web.player.companion.backChip.part", { part: target.part, time })
       : t("web.player.companion.backChip.episode", {
-          season: target.season,
-          episode: target.episode,
+          season: codeNumber(target.season),
+          episode: codeNumber(target.episode),
           time,
         });
 

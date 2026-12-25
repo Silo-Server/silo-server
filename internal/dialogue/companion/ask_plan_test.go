@@ -184,11 +184,13 @@ func newAskMovie(r *rand.Rand) *askCase {
 		c.own.file.PresentationGroupKey = "movie"
 	}
 	c.own.file.EditionKey, c.own.file.PresentationPartIndex = edition(), r.IntN(4)
+	c.own.file.PresentationPartTotal = 3
 	c.in.Playing = catalog.DialogueFile{File: c.own.file}
 	for range r.IntN(9) {
 		f := c.add(r, "")
 		f.file.PresentationGroupKey = []string{"movie", "movie", "movie", "movie", "movie", "movie", "other", ""}[r.IntN(8)]
 		f.file.EditionKey, f.file.PresentationPartIndex = edition(), r.IntN(4)
+		f.file.PresentationPartTotal = 3
 		c.spoil(r, f)
 	}
 	return c
@@ -459,5 +461,23 @@ func TestAskPlanLeavesOutALongEpisodeRange(t *testing.T) {
 	}
 	if got := plan.fileIDs(); !slices.Equal(got, []int{1, 3}) {
 		t.Fatalf("files read = %v, want the playing file and the single-episode one", got)
+	}
+}
+
+// The scanner keeps the part number of a lone file such as "Mockingjay - Part 2"
+// and gives it no part total: it is a whole movie, not a part of one.
+func TestAskPlanReadsALonePartNamedFileAsAMovie(t *testing.T) {
+	playing := catalog.DialogueFile{File: &models.MediaFile{
+		ID: 1, MediaFolderID: 1, PresentationGroupKey: "movie", PresentationPartIndex: 2,
+	}}
+	plan, err := BuildAskPlan(AskInput{
+		Playing: playing, Files: []catalog.DialogueFile{playing},
+		Languages: map[int][]string{1: {"en"}}, At: time.Minute, MovieID: "movie",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.playing.label != "FILM" || plan.playing.part != 0 {
+		t.Fatalf("playing source is %s, part %d, want FILM with no part", plan.playing.label, plan.playing.part)
 	}
 }

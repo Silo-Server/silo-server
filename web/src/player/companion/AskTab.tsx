@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, Play, RotateCcw } from "lucide-react";
 
 import { V2ProblemError, V2TransportError } from "@/api/v2/request";
-import { useT } from "@/i18n";
+import { codeNumber, useT } from "@/i18n";
 
 import { PlaybackPositionError } from "../hooks/useWatchProgress";
 import { formatTime } from "../utils/formatTime";
@@ -149,7 +149,8 @@ export function AskTab({
           {/* No browser autofill: it would keep the question after the player forgets it. */}
           <input
             type="text"
-            dir="auto"
+            // Empty, the field follows the page, so a translated placeholder sits at its start.
+            dir={session.draft ? "auto" : undefined}
             autoComplete="off"
             enterKeyHint="send"
             className="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-[var(--hud-ash)] focus-visible:shadow-none focus-visible:outline-none"
@@ -370,8 +371,8 @@ function SourceRow({
       : t("web.player.companion.ask.sourcePart", { part, time });
   } else if (!sameFile) {
     place = t("web.player.companion.bullet.seasonEpisodeTime", {
-      season: season!,
-      episode: episode!,
+      season: codeNumber(season!),
+      episode: codeNumber(episode!),
       time,
     });
   } else if (movie) {
@@ -432,8 +433,8 @@ function SourceRow({
           part !== undefined
             ? t("web.player.companion.ask.playPartAria", { part, ...values })
             : t("web.player.companion.ask.playEpisodeAria", {
-                season: season!,
-                episode: episode!,
+                season: codeNumber(season!),
+                episode: codeNumber(episode!),
                 ...values,
               })
         }

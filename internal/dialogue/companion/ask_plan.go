@@ -152,7 +152,8 @@ func (p *AskPlan) addEpisodes(rules PlanInput) {
 func (p *AskPlan) addParts(rules PlanInput, movieID string) {
 	current := rules.Playing.File
 	p.playing.label, p.playing.contentID = "FILM", movieID
-	if current.PresentationGroupKey == "" || current.PresentationPartIndex <= 0 {
+	// A lone file with a part in its title has a part number but no total.
+	if current.PresentationGroupKey == "" || current.PresentationPartIndex <= 0 || current.PresentationPartTotal <= 1 {
 		return
 	}
 	p.playing.part = current.PresentationPartIndex

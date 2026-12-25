@@ -18,7 +18,7 @@ func askSplitPlan(t testing.TB, at time.Duration, markers ...models.MarkerSegmen
 	t.Helper()
 	part := func(n int) catalog.DialogueFile {
 		return catalog.DialogueFile{File: &models.MediaFile{
-			ID: n, MediaFolderID: 1, Duration: 7200, PresentationGroupKey: "movie", PresentationPartIndex: n,
+			ID: n, MediaFolderID: 1, Duration: 7200, PresentationGroupKey: "movie", PresentationPartIndex: n, PresentationPartTotal: 2,
 		}}
 	}
 	first, second := part(1), part(2)
