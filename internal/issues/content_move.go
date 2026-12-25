@@ -108,10 +108,12 @@ func scanMovingIssue(row pgx.CollectableRow) (movingIssue, error) {
 // The order in which issues survive a merge. A filed issue sends no report
 // again, so any report may join it. One still to file sends the words and name
 // of its oldest report, so it never takes in reports from an issue that stays
-// in Silo: that issue outranks it.
+// in Silo: that issue outranks it. One whose create is unanswered comes last:
+// dismissed, it keeps its tracker until that create is settled, and a closed
+// issue is never filed.
 const (
-	rankToFile = iota
-	rankAttempted
+	rankAttempted = iota
+	rankToFile
 	rankInSilo
 	rankFiled
 )
@@ -232,7 +234,8 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 		return fmt.Errorf("issues: delete merged issue: %w", err)
 	}
 	// Both still to file, for different trackers: the reports stay in Silo.
-	// Without its connection, no answer still on its way queues it again.
+	// Without its connection, no answer still on its way queues it again. When
+	// both have an unanswered create, a copy this one left is forgotten.
 	if keep.mergeRank() < rankInSilo && keep.connectionID != drop.connectionID {
 		if _, err := tx.Exec(ctx, `UPDATE media_issues SET tracker_connection_id = NULL, tracker_state = 'detached',
 			next_tracker_at = NULL, last_tracker_error = $2 WHERE id = $1`, keep.id, mergedTrackersReason); err != nil {

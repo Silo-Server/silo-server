@@ -95,14 +95,19 @@ the new ID, and an issue's reports would go with it.
   since nothing is filed for it again. Otherwise one that stays in Silo (never
   bound for a tracker, or detached) survives over one still to be filed, which
   would send its oldest report: joining never sends a report to a tracker it
-  wasn't bound for. For the same reason, two that wait for different trackers
-  leave the survivor detached. The other is deleted, or, when a tracker may hold
-  a copy of it too, dismissed with a note, which closes a copy still mirrored. Words queued for a deleted issue's tracker, and the
-  reports that joined, stay in Silo.
+  wasn't bound for. Of two still to be filed, one whose create is unanswered
+  gives way: once dismissed, it looks for the copy that create may have left and
+  closes it. To keep reports from the wrong tracker, two that wait for different
+  trackers leave the survivor detached; if both have an unanswered create, a
+  copy the survivor's left is not looked for. The other is deleted, or, when a
+  tracker may hold a copy of it too, dismissed with a note, which closes a copy
+  still mirrored. Words queued for a deleted issue's tracker, and the reports
+  that joined, stay in Silo.
 - In a split, an issue that names a moved file goes with it, and so does an
-  issue on an episode left without a file. Other issues stay on the source, and
-  so do episode issues when the target show has no provider match to tell its
-  episodes by.
+  issue on an episode left without a file. Other issues stay on the source. So
+  do episode issues when Silo can't tell which target episode is meant: the
+  target show has no provider match, or an order change gave the episode's ID to
+  another one.
 
 The snapshots keep what was recorded when the problem was reported, so an
 issue still shows the title as it was matched then.

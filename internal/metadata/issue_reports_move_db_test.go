@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -178,6 +179,22 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 	})
 }
 
+// insertIssueTestMovies adds two copies of a movie that can merge.
+func insertIssueTestMovies(t *testing.T, pool *pgxpool.Pool) (source, canonical string) {
+	t.Helper()
+	suffix := uuid.NewString()
+	source, canonical = "issue-merge-source-"+suffix, "issue-merge-canonical-"+suffix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, canonical})
+	})
+	for _, id := range []string{source, canonical} {
+		if err := catalog.NewItemRepository(pool).Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Title: "Movie", Status: "matched"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return source, canonical
+}
+
 // Two copies of a movie merge while each has an open issue for the same
 // problem. Both reports end up on one issue. That issue must not file in a
 // tracker a report that wasn't bound for it, and an issue a tracker may hold is
@@ -199,6 +216,7 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		source, canonical string // tracker states; each issue has its own tracker
+		attempted         bool   // a create for the source's issue is unanswered
 		canonicalKept     bool
 		state             string // the surviving issue's
 		left, closing     int    // of the issue merged away: rows, and closes due in the tracker
@@ -209,26 +227,21 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 		{name: "one to file joins one never shared", source: issues.TrackerPending, canonical: issues.TrackerNone, canonicalKept: true, state: issues.TrackerNone},
 		{name: "one to file joins a detached one", source: issues.TrackerPending, canonical: issues.TrackerDetached, canonicalKept: true, state: issues.TrackerDetached},
 		{name: "both to file in different trackers", source: issues.TrackerPending, canonical: issues.TrackerPending, canonicalKept: true, state: issues.TrackerDetached},
+		// The unanswered create may have landed, so its tracker is still asked.
+		{name: "one of them has an unanswered create", source: issues.TrackerPending, attempted: true, canonical: issues.TrackerPending, canonicalKept: true, state: issues.TrackerDetached, left: 1, closing: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reporters := newIssueReporters(t, pool)
-			suffix := uuid.NewString()
-			source, canonical := "issue-merge-source-"+suffix, "issue-merge-canonical-"+suffix
-			items := catalog.NewItemRepository(pool)
-			for _, id := range []string{source, canonical} {
-				if err := items.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "movie", Title: "Movie", Status: "matched"}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			t.Cleanup(func() {
-				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, canonical})
-			})
+			source, canonical := insertIssueTestMovies(t, pool)
 			mine, theirs := reporters.report(t, 0, issues.KindMovie, source), reporters.report(t, 1, issues.KindMovie, canonical)
-			for i, issue := range []struct{ id, state string }{{mine.Issue.ID, tc.source}, {theirs.Issue.ID, tc.canonical}} {
+			for i, issue := range []struct {
+				id, state string
+				attempted bool
+			}{{mine.Issue.ID, tc.source, tc.attempted}, {theirs.Issue.ID, tc.canonical, false}} {
 				if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = $2, remote_status_seen = 'open',
 					tracker_connection_id = CASE WHEN $2 = 'none' THEN NULL ELSE $3 END,
-					external_id = CASE WHEN $2 IN ('sent', 'detached') THEN 'ext-' || id ELSE '' END WHERE id = $1`,
-					issue.id, issue.state, trackers[i]); err != nil {
+					external_id = CASE WHEN $2 IN ('sent', 'detached') THEN 'ext-' || id ELSE '' END,
+					tracker_create_attempted = $4 WHERE id = $1`, issue.id, issue.state, trackers[i], issue.attempted); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -249,7 +262,7 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 			}
 			var left, closing int
 			if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status = 'dismissed'
-				AND desired_status_gen > pushed_status_gen AND next_tracker_at IS NOT NULL)
+				AND desired_status_gen > pushed_status_gen AND next_tracker_at IS NOT NULL AND tracker_connection_id IS NOT NULL)
 				FROM media_issues WHERE id = $1`, merged).Scan(&left, &closing); err != nil {
 				t.Fatal(err)
 			}
@@ -257,5 +270,52 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 				t.Errorf("merged issue: rows = %d, tracker closes due = %d, want %d and %d", left, closing, tc.left, tc.closing)
 			}
 		})
+	}
+}
+
+// noticeSink records the reports whose reporters were told of an entry.
+type noticeSink map[string][]string
+
+func (noticeSink) CanOpen(context.Context, int, string, string) (bool, error) { return true, nil }
+
+func (s noticeSink) NotifyReporter(_ context.Context, n issues.ReporterNotice) error {
+	s[n.Activity.ID] = append(s[n.Activity.ID], n.ReportID)
+	return nil
+}
+
+// Two movies merge just as the notice of an administrator's reply looks up who
+// to tell. The notice must not count as sent with nobody told, or the reporter
+// never hears of the reply.
+func TestMergeKeepsQueuedReplyNoticeDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	source, canonical := insertIssueTestMovies(t, pool)
+	mine := reporters.report(t, 0, issues.KindMovie, source)
+	reporters.report(t, 1, issues.KindMovie, canonical)
+	reply, err := reporters.service.AdminReply(ctx, issues.Admin{UserID: reporters.viewers[1].UserID}, mine.Issue.ID, mine.Report.ID, "Looking into it.")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	merged := false
+	hooked := smallPool(t, 2, queryHook(func(sql string, args []any) {
+		if merged || !strings.Contains(sql, "SELECT DISTINCT ON (user_id, profile_id)") || (args[0] != reply.ID && args[0] != mine.Issue.ID) {
+			return
+		}
+		merged = true
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, true, conflictMerge{}); err != nil {
+			t.Errorf("merge: %v", err)
+		}
+	}))
+	told := noticeSink{}
+	if _, err := issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil).DeliverNotifications(ctx, told, 100); err != nil {
+		t.Fatal(err)
+	}
+	if !merged {
+		t.Fatal("the reply's notice was not picked up")
+	}
+	if got := told[reply.ID]; len(got) != 1 || got[0] != mine.Report.ID {
+		t.Errorf("reports told of the reply = %v, want %s", got, mine.Report.ID)
 	}
 }

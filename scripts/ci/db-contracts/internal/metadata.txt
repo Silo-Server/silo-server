@@ -13,6 +13,9 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Merging two copies of a movie drops the notice of an administrator's reply that
+# was about to go out.
+./internal/metadata TestMergeKeepsQueuedReplyNoticeDB
 # Merging two copies of a movie loses a report, sends an outside tracker one
 # that was never meant for it, or loses an issue whose copy it still holds.
 ./internal/metadata TestMergedMoviesKeepTrackedIssuesDB
