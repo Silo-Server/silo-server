@@ -857,6 +857,12 @@
       "value": "Sesli kitaplara kaldığınız yerden devam edin."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "E-kitaplara kaldığınız yerden devam edin."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Bitirdiğiniz serilerdeki sıradaki sesli kitap."
+      "value": "Bitirdiğiniz serilerdeki sıradaki kitap."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Son eklenen sesli kitaplar"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Son eklenen kitaplar"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Son çıkan sesli kitaplar"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Son çıkan kitaplar"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2998,7 +3016,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Sesli kitap kitaplıklarını gezinmede gösterir."
+      "value": "Sesli kitapları gezinmede gösterir."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3863,6 +3881,12 @@
     {
       "type": 0,
       "value": "Sesli kitaplar"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27004,6 +27028,12 @@
       "value": "Kaydediliyor…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Bu kitaplıkta dosya olduğundan Kitaplar türüne veya bu türden başka bir türe geçirilemez. Bunun yerine yeni bir kitaplık oluşturun."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27038,6 +27068,60 @@
     {
       "type": 0,
       "value": "Kaydediliyor…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Sesli kitaplar"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca sesli kitapları tarar. E-kitap dosyaları atlanır."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Her ikisi"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Sesli kitapları ve e-kitapları tarar. Sesli kitap klasöründeki PDF’ler e-kitap değil, ek içerik sayılır."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-kitaplar"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Yalnızca e-kitapları tarar. Sesli kitap dosyaları atlanır."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Bir biçimi kapatmak, o biçimdeki baskıları gizler ve taranmalarını durdurur. Hiçbir şey silinmez. Baskıları herkesin ilerlemesiyle birlikte geri yüklemek için biçimi yeniden açın."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Biçimler"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Yalnızca boş bir kitaplık Kitaplar türüne veya bu türden başka bir türe geçirilebilir. Bu kitaplıkta zaten dosya varsa bunun yerine yeni bir kitaplık oluşturun."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -101724,6 +101808,12 @@
       "value": "Diğer dinledikleriniz"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Okuduğunuz diğer kitaplar"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -101782,6 +101872,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Şu anda okuduğunuz"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -105357,6 +105453,12 @@
     {
       "type": 0,
       "value": "Sesli kitaplar"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -114159,6 +114261,12 @@
       "value": "Sesli kitaplar"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -117533,6 +117641,12 @@
       "value": "Sesli kitaplar"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -120277,6 +120391,22 @@
       "value": "Devam et"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Diğer işlemler: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Baskılar"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -120291,6 +120421,298 @@
     {
       "type": 0,
       "value": "Bu seride"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " baskının tümü"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " baskının tümü"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Bu kitap artık meta verileri ve kapağı için “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” baskısını kullanıyor."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Kitabı bağla"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Yine de bağla"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Kitap meta verileri ve kapağı için kullan"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Ayrı bir kitabı bağlayarak baskılarının bu kitabın altında görünmesini sağlayın. Dosyalar ve her baskının ilerlemesi değişmez. Favoriler ve puanlar tek kitapta ortak olur."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” bu kitaba bağlandı."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Ayrı bir kitaba taşı"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ayrı bir kitaba taşındı."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": " tarafından seslendirilen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ayrı bir kitaba taşındı."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") ayrı bir kitaba taşındı."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Başka kitap bulunamadı."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Bu kitap şu anda güncelleniyor. Birazdan tekrar deneyin."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "O zamandan beri bir baskı değiştiği için bu işlem artık geri alınamaz."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Bu kitap veya baskı artık mevcut değil."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Bu baskıları barındıran tüm kitaplıklara erişiminiz olmalıdır."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Sunucu yanıt vermedi, bu nedenle kitap değişmemiş olabilir. Bağlantınızı kontrol edip tekrar deneyin."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Yalnızca başka bir kitap, sesli kitap veya e-kitap bağlanabilir."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Bu baskı artık bir kitaplıkta olmadığı için bağlanamaz."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Bu, kitabın tek baskısı."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Bu kitabın baskıları, siz kitabı açtıktan sonra değişti. Baskıları kontrol edip tekrar deneyin."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Bunlar daha önce farklı kitaplar olarak ayrılmıştı. Bunu geçersiz kılmak için yine de bağlayın."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Bunlar daha önce farklı kitaplar olarak ayrılmıştı. Yine de bağlamak için bir baskı seçin."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Bu sunucu, iki kitap bağlandıktan sonra favorileri ve puanları ayıramaz. Bunun yerine baskıyı ayrı bir kitaba taşıyın."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Bu değişiklik zaten geri alındı veya geri alınamayacak kadar eski."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Bulunan kitaplar"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Bağlanacak bir kitap ara"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Aranıyor…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Baskı bağla"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Geri al"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Değişiklik geri alındı."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” kitabından bağlanacak olanlar"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Dinle · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -120319,10 +120741,56 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Sayfa"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Oku"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Oku · %"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Seçili"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Bu baskıya geç: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -124757,6 +125225,12 @@
       "value": "Sesli kitaplar"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -125364,6 +125838,12 @@
     {
       "type": 0,
       "value": "sesli kitaplar"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "kitaplar"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -127543,7 +128023,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Her izleyicinin yarıda bıraktığı kitaplar"
+      "value": "Her izleyicinin yarıda bıraktığı e-kitaplar"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -127885,7 +128365,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Her izleyicinin bitirdiği her serideki sonraki sesli kitap"
+      "value": "Her izleyicinin bitirdiği her serideki sıradaki kitap"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -127909,7 +128389,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Yarıda bıraktığınız kitaplar"
+      "value": "Yarıda bıraktığınız e-kitaplar"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -127927,7 +128407,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Bitirdiğiniz her serideki sonraki sesli kitap"
+      "value": "Bitirdiğiniz her serideki sıradaki kitap"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -128061,6 +128541,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Bu kitaplıktaki en yeni e-kitaplar"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Bu kitaplıktaki en yeni kitaplar"
             }
           ]
@@ -128177,6 +128665,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-kitaplar"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "kitaplar"
             }
           ]
@@ -128250,6 +128746,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-kitaplar"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -128367,6 +128871,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-kitaplar"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Kitaplar"
             }
           ]
@@ -128474,6 +128986,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-kitaplar"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129397,7 +129917,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Sesli kitaplar (beta): izleyicinin bitirdiği her serideki sıradaki kitap."
+      "value": "Kitaplar (beta): izleyicinin bitirdiği her serideki sıradaki kitap."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -130990,6 +131510,12 @@
       "value": "Sesli kitaplar"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Kitaplar"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -131522,6 +132048,12 @@
     {
       "type": 0,
       "value": "Sakin pazar"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-kitaplar"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -133401,6 +133933,12 @@
     {
       "type": 0,
       "value": "Az önce eklendi"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Sesli kitap ve e-kitap"
     }
   ],
   "web.item.card.deselect": [
@@ -136444,7 +136982,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Sesli kitaplara göz atma ölçütü"
+      "value": "Kitaplara göz atma ölçütü"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -136599,6 +137137,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Biçime göre filtrele"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -144907,13 +145451,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Desteklenmeyen kitap biçimi"
+      "value": "Desteklenmeyen e-kitap biçimi"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Desteklenmeyen veya bozuk kitap dosyası"
+      "value": "Desteklenmeyen veya bozuk e-kitap dosyası"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -148074,6 +148618,12 @@
     {
       "type": 0,
       "value": "Sesli kitap"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Kitap"
     }
   ],
   "web.search.typeEbook": [

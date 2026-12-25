@@ -857,6 +857,12 @@
       "value": "ספרי שמע להמשך מהמקום שבו הפסקת."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "המשך קריאה של ספרים אלקטרוניים מהמקום שבו הפסקת."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "ספר השמע הבא בסדרות שסיימת."
+      "value": "הספר הבא בסדרות שסיימת."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "ספרי שמע שנוספו לאחרונה"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "ספרים שנוספו לאחרונה"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "ספרי שמע שיצאו לאחרונה"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "ספרים שיצאו לאחרונה"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3002,7 +3020,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "הצגת ספריות של ספרי שמע בניווט."
+      "value": "הצגת ספרי שמע בניווט."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3867,6 +3885,12 @@
     {
       "type": 0,
       "value": "ספרי שמע"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "ספרים"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -29572,6 +29596,12 @@
       "value": "מתבצעת שמירה…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "יש קבצים בספרייה הזו, ולכן לא ניתן לשנות את הסוג שלה ל”ספרים” או מ”ספרים”. במקום זאת, יש ליצור ספרייה חדשה."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29606,6 +29636,60 @@
     {
       "type": 0,
       "value": "מתבצעת שמירה…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "ספרי שמע"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "נסרקים ספרי שמע בלבד. קובצי ספרים אלקטרוניים לא נסרקים."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "שניהם"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "נסרקים ספרי שמע וספרים אלקטרוניים. קובצי PDF בתיקייה של ספר שמע נחשבים לתוספות, לא לספרים אלקטרוניים."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "ספרים אלקטרוניים"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "נסרקים ספרים אלקטרוניים בלבד. קובצי ספרי שמע לא נסרקים."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "כיבוי של פורמט מסתיר את המהדורות שלו ומפסיק את הסריקה שלהן. שום דבר לא נמחק. הפעלה מחדש של הפורמט תשחזר אותן יחד עם ההתקדמות של כל המשתמשים."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "פורמטים"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "אפשר לשנות לסוג ”ספרים” או מהסוג ”ספרים” רק ספרייה ריקה. אם כבר יש קבצים בספרייה הזו, יש ליצור ספרייה חדשה במקום זאת."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -110469,6 +110553,12 @@
       "value": "בהאזנה גם"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "ספרים נוספים בקריאה"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -110531,6 +110621,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "בקריאה כעת"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -114301,6 +114397,12 @@
     {
       "type": 0,
       "value": "ספרי שמע"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "ספרים"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -124289,6 +124391,12 @@
       "value": "ספרי שמע"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "ספרים"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -127997,6 +128105,12 @@
       "value": "ספרי שמע"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "ספרים"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -131071,6 +131185,22 @@
       "value": "המשך"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "פעולות נוספות למהדורה "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "מהדורות"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -131085,6 +131215,314 @@
     {
       "type": 0,
       "value": "בסדרה הזו"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "המהדורה היחידה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " המהדורות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " המהדורות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "הספר הזה משתמש עכשיו במהדורה ”"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” למטא-נתונים ולכריכה שלו."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "קישור הספר"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "קישור בכל זאת"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "שימוש למטא-נתונים ולכריכה של הספר"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "קישור של ספר נפרד כדי שהמהדורות שלו יופיעו תחת הספר הזה. הקבצים וההתקדמות בכל מהדורה לא משתנים. המועדפים והדירוגים יהפכו למשותפים לספר המאוחד."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "הספר ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” קושר לספר הזה."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "העברה לספר נפרד"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "המהדורה ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” הועברה לספר נפרד."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "המהדורה ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " בקריינות "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” הועברה לספר נפרד."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "המהדורה ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") הועברה לספר נפרד."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "לא נמצאו ספרים אחרים."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "הספר הזה מתעדכן כרגע. אפשר לנסות שוב בעוד רגע."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "מהדורה השתנתה מאז, ולכן כבר לא ניתן לבטל את הפעולה."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "הספר או המהדורה כבר לא זמינים."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "נדרשת גישה לכל הספריות שמכילות את המהדורות האלה."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "השרת לא הגיב, ולכן ייתכן שהספר לא השתנה. יש לבדוק את החיבור ולנסות שוב."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "אפשר לקשר רק ספר, ספר שמע או ספר אלקטרוני אחר."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "המהדורה הזו כבר לא נמצאת בספרייה, ולכן לא ניתן לקשר אותה."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "זו המהדורה היחידה של הספר."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "המהדורות של הספר הזה השתנו מאז שפתחת אותו. יש לבדוק אותן ולנסות שוב."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "הפריטים האלה הופרדו בעבר כספרים שונים. אפשר לקשר אותם בכל זאת כדי לעקוף את ההפרדה."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "הפריטים האלה הופרדו בעבר כספרים שונים. יש לבחור מהדורה כדי לקשר אותה בכל זאת."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "השרת הזה לא יכול להפריד בין מועדפים ודירוגים אחרי קישור של שני ספרים. במקום זאת, אפשר להעביר את המהדורה לספר נפרד."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "השינוי הזה כבר בוטל, או שהוא ישן מכדי לבטל אותו."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "ספרים שנמצאו"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "חיפוש ספר לקישור"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "מתבצע חיפוש…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "קישור מהדורה"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "ביטול"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "השינוי בוטל."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "מה לקשר מהספר ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "האזנה · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -131113,10 +131551,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "עמודים"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "קריאה"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "קריאה · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "נבחרה"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "מעבר למהדורה הזו: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -135888,6 +136376,12 @@
       "value": "ספרי שמע"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "ספרים"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -136534,6 +137028,12 @@
     {
       "type": 0,
       "value": "ספרי שמע"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "ספרים"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -138827,7 +139327,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "ספרים שכל צופה התחיל ולא סיים"
+      "value": "ספרים אלקטרוניים שכל צופה התחיל ולא סיים"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -139177,7 +139677,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "ספר השמע הבא בכל סדרה שצופה סיים"
+      "value": "הספר הבא בכל סדרה שצופה סיים"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -139201,7 +139701,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "ספרים שהתחלת ולא סיימת"
+      "value": "ספרים אלקטרוניים שהתחלת ולא סיימת"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -139219,7 +139719,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "ספר השמע הבא בכל סדרה שסיימת"
+      "value": "הספר הבא בכל סדרה שסיימת"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -139373,6 +139873,14 @@
           "value": [
             {
               "type": 0,
+              "value": "הספרים האלקטרוניים החדשים ביותר בספרייה הזו"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "הספרים החדשים ביותר בספרייה הזו"
             }
           ]
@@ -139489,6 +139997,14 @@
           "value": [
             {
               "type": 0,
+              "value": "הספרים האלקטרוניים"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "הספרים"
             }
           ]
@@ -139562,6 +140078,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הספרים האלקטרוניים"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -139679,6 +140203,14 @@
           "value": [
             {
               "type": 0,
+              "value": "ספרים אלקטרוניים"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "ספרים"
             }
           ]
@@ -139752,6 +140284,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ספרים אלקטרוניים התואמים"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -140789,7 +141329,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "ספרי שמע (בטא): הספר הבא בכל סדרה שצופה סיים."
+      "value": "ספרים (בטא): הספר הבא בכל סדרה שצופה סיים."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -142450,6 +142990,12 @@
       "value": "ספרי שמע"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "ספרים"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -142994,6 +143540,12 @@
     {
       "type": 0,
       "value": "יום ראשון רגוע"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "ספרים אלקטרוניים"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -145020,6 +145572,12 @@
     {
       "type": 0,
       "value": "הוספה: הרגע"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "ספר שמע וספר אלקטרוני"
     }
   ],
   "web.item.card.deselect": [
@@ -148229,7 +148787,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "עיון בספרי שמע לפי"
+      "value": "עיון בספרים לפי"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -148416,6 +148974,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "סינון לפי פורמט"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -157266,13 +157830,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "פורמט הספר לא נתמך"
+      "value": "פורמט הספר האלקטרוני לא נתמך"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "קובץ הספר לא נתמך או פגום"
+      "value": "קובץ הספר האלקטרוני לא נתמך או פגום"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -160595,6 +161159,12 @@
     {
       "type": 0,
       "value": "ספר שמע"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "ספר"
     }
   ],
   "web.search.typeEbook": [

@@ -857,6 +857,12 @@
       "value": "Jätkake audioraamatuid sealt, kus pooleli jäite."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Jätkake e-raamatute lugemist sealt, kus pooleli jäite."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Järgmine audioraamat sarjast, mille olete lõpetanud."
+      "value": "Järgmine raamat sarjas, mille olete lõpetanud."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Hiljuti lisatud audioraamatud"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Hiljuti lisatud raamatud"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Hiljuti ilmunud audioraamatud"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Hiljuti ilmunud raamatud"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Näitab navigeerimises audioraamatute meediakogusid."
+      "value": "Näitab navigeerimises audioraamatuid."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Audioraamatud"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Raamatud"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27520,6 +27544,12 @@
       "value": "Salvestamine…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Selles meediakogus on faile, seega ei saa selle tüüpi muuta tüübiks „Raamatud“ ega tüübist „Raamatud“ muuks. Looge selle asemel uus meediakogu."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27554,6 +27584,60 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audioraamatud"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannib ainult audioraamatuid. E-raamatute failid jäetakse vahele."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Mõlemad"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Skannib audioraamatuid ja e-raamatuid. Audioraamatu kaustas olevaid PDF-faile loetakse lisamaterjalideks, mitte e-raamatuteks."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-raamatud"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannib ainult e-raamatuid. Audioraamatute failid jäetakse vahele."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Vormingu väljalülitamisel peidetakse selle väljaanded ja nende skannimine peatatakse. Midagi ei kustutata. Lülitage vorming uuesti sisse, et need koos kõigi kasutajate edenemisega taastada."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Vormingud"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Tüübiks „Raamatud“ või tüübist „Raamatud“ muuks saab muuta ainult tühja meediakogu. Kui selles meediakogus on juba faile, looge selle asemel uus."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -103344,6 +103428,12 @@
       "value": "Samuti kuulamisel"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Veel pooleli"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -103402,6 +103492,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Praegu lugemisel"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -107013,6 +107109,12 @@
     {
       "type": 0,
       "value": "Audioraamatud"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Raamatud"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -116045,6 +116147,12 @@
       "value": "Audioraamatud"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Raamatud"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -119499,6 +119607,12 @@
       "value": "Audioraamatud"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Raamatud"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -122367,6 +122481,26 @@
       "value": "Jätka"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Väljaande "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " muud toimingud"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Väljaanded"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -122381,6 +122515,306 @@
     {
       "type": 0,
       "value": "Sellest sarjast"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kõik "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " väljaanne"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kõik "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " väljaannet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Selle raamatu metaandmed ja kaanepilt võetakse nüüd väljaandest „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Seo raamat"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Seo ikkagi"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Kasuta raamatu metaandmete ja kaanepildi jaoks"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Siduge eraldi raamat, et selle väljaanded kuvataks selle raamatu all. Failid ja iga väljaande edenemine ei muutu. Lemmikud ja hinnangud kuuluvad edaspidi ühele ühisele raamatule."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Raamat „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ seoti selle raamatuga."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Teisalda eraldi raamatuks"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Väljaanne „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ teisaldati eraldi raamatuks."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Väljaanne „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", lugeja "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "“ teisaldati eraldi raamatuks."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Väljaanne „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") teisaldati eraldi raamatuks."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Teisi raamatuid ei leitud."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Seda raamatut praegu värskendatakse. Proovige hetke pärast uuesti."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Mõnda väljaannet on vahepeal muudetud, seega ei saa seda enam tagasi võtta."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "See raamat või väljaanne pole enam saadaval."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Teil peab olema juurdepääs kõigile meediakogudele, kus need väljaanded asuvad."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Server ei vastanud, seega ei pruukinud raamat muutuda. Kontrollige ühendust ja proovige uuesti."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Siduda saab ainult teise raamatu, audioraamatu või e-raamatu."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Seda väljaannet pole enam üheski meediakogus, seega ei saa seda siduda."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "See on raamatu ainus väljaanne."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Selle raamatu väljaanded on pärast avamist muutunud. Kontrollige neid ja proovige uuesti."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Need on varem eraldatud kui erinevad raamatud. Selle eiramiseks siduge need ikkagi."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Need on varem eraldatud kui erinevad raamatud. Valige väljaanne, et see ikkagi siduda."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "See server ei saa pärast kahe raamatu sidumist lemmikuid ja hinnanguid uuesti lahutada. Teisaldage selle asemel väljaanne eraldi raamatuks."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "See muudatus on juba tagasi võetud või on liiga vana, et seda tagasi võtta."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Leitud raamatud"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Otsi seotavat raamatut"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Otsimine…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Seo väljaanne"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Võta tagasi"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Muudatus võeti tagasi."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Mida siduda raamatust „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Kuula · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -122409,10 +122843,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Lehekülgi"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Loe"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Loe · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Valitud"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Lülitu sellele väljaandele: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -126911,6 +127395,12 @@
       "value": "Audioraamatud"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Raamatud"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -127530,6 +128020,12 @@
     {
       "type": 0,
       "value": "audioraamatuid"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "raamatuid"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -129721,7 +130217,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Iga vaataja pooleli olevad raamatud"
+      "value": "Iga vaataja pooleli olevad e-raamatud"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -130063,7 +130559,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Järgmine audioraamat igas sarjas, mille vaataja on lõpetanud"
+      "value": "Järgmine raamat igas sarjas, mille vaataja on lõpetanud"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -130087,7 +130583,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Teie pooleli olevad raamatud"
+      "value": "Teie pooleli olevad e-raamatud"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -130105,7 +130601,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Järgmine audioraamat igas sarjas, mille olete lõpetanud"
+      "value": "Järgmine raamat igas sarjas, mille olete lõpetanud"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -130243,6 +130739,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Selle meediakogu uusimad e-raamatud"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Selle meediakogu uusimad raamatud"
             }
           ]
@@ -130359,6 +130863,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-raamatud"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "raamatud"
             }
           ]
@@ -130432,6 +130944,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-raamatud"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130549,6 +131069,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-raamatud"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Raamatud"
             }
           ]
@@ -130622,6 +131150,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-raamatud"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -131627,7 +132163,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Audioraamatud (beeta): järgmine raamat igast sarjast, mille vaataja lõpetas."
+      "value": "Raamatud (beeta): järgmine raamat igas sarjas, mille vaataja on lõpetanud."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -133296,6 +133832,12 @@
       "value": "Audioraamatud"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Raamatud"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -133828,6 +134370,12 @@
     {
       "type": 0,
       "value": "Vaikne pühapäev"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-raamatud"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -135747,6 +136295,12 @@
     {
       "type": 0,
       "value": "Lisatud just praegu"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Audioraamat ja e-raamat"
     }
   ],
   "web.item.card.deselect": [
@@ -138830,7 +139384,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Audioraamatute sirvimise alus"
+      "value": "Raamatute sirvimise alus"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -138985,6 +139539,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtreeri vormingu järgi"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -147397,13 +147957,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Toetamata raamatuvorming"
+      "value": "Toetamata e-raamatu vorming"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Toetamata või rikutud raamatufail"
+      "value": "Toetamata või rikutud e-raamatu fail"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -150608,6 +151168,12 @@
     {
       "type": 0,
       "value": "Audioraamat"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Raamat"
     }
   ],
   "web.search.typeEbook": [

@@ -857,6 +857,12 @@
       "value": "Reprenez vos livres audio là où vous les avez laissés."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Reprenez vos livres numériques là où vous en étiez."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Le livre audio suivant des séries que vous avez terminées."
+      "value": "Le livre suivant des séries que vous avez terminées."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Livres audio ajoutés récemment"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Livres ajoutés récemment"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Livres audio sortis récemment"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Livres sortis récemment"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3011,7 +3029,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Affiche les bibliothèques de livres audio dans la navigation."
+      "value": "Affiche les livres audio dans la navigation."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3876,6 +3894,12 @@
     {
       "type": 0,
       "value": "Livres audio"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Livres"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -29567,6 +29591,12 @@
       "value": "Enregistrement…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Cette bibliothèque contient des fichiers, son type ne peut donc pas devenir Livres ni cesser de l’être. Créez plutôt une nouvelle bibliothèque."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29601,6 +29631,60 @@
     {
       "type": 0,
       "value": "Enregistrement…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Livres audio"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Analyse uniquement les livres audio. Les fichiers de livres numériques sont ignorés."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Les deux"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Analyse les livres audio et les livres numériques. Les PDF d’un dossier de livre audio comptent comme des bonus, pas comme des livres numériques."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Livres numériques"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Analyse uniquement les livres numériques. Les fichiers de livres audio sont ignorés."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Désactiver un format masque ses éditions et arrête leur analyse. Rien n’est supprimé. Réactivez-le pour les restaurer avec la progression de tout le monde."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formats"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Seule une bibliothèque vide peut devenir de type Livres ou cesser de l’être. Si cette bibliothèque contient déjà des fichiers, créez-en plutôt une nouvelle."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -110918,6 +111002,12 @@
       "value": "Également en écoute"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Autres lectures en cours"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -110976,6 +111066,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Lecture en cours"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -114853,6 +114949,12 @@
     {
       "type": 0,
       "value": "Livres audio"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Livres"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -124993,6 +125095,12 @@
       "value": "Livres audio"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Livres"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -128721,6 +128829,12 @@
       "value": "Livres audio"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Livres"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -131807,6 +131921,22 @@
       "value": "Continuer"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Plus d’actions pour "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Éditions"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -131821,6 +131951,321 @@
     {
       "type": 0,
       "value": "Dans cette série"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Toutes les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éditions"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Toutes les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’éditions"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Toutes les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éditions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Ce livre utilise désormais « "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " » pour ses métadonnées et sa couverture."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Lier le livre"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Lier quand même"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Utiliser pour les métadonnées et la couverture du livre"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Liez un livre distinct pour que ses éditions apparaissent sous ce livre. Les fichiers et la progression de chaque édition ne changent pas. Les favoris et les notes deviennent communs à ce seul livre."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " » lié à ce livre."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Séparer en livre distinct"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " » est désormais un livre distinct."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " lu par "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": " » est désormais un livre distinct."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " » ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") est désormais un livre distinct."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Aucun autre livre trouvé."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Ce livre est en cours de mise à jour. Réessayez dans un instant."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Une édition a changé depuis, cette action ne peut donc plus être annulée."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Ce livre ou cette édition n’est plus disponible."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Vous devez avoir accès à toutes les bibliothèques qui contiennent ces éditions."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Le serveur n’a pas répondu, le livre n’a donc peut-être pas changé. Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Seul un autre livre, livre audio ou livre numérique peut être lié."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Cette édition n’est plus dans une bibliothèque, elle ne peut donc pas être liée."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "C’est la seule édition de ce livre."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Les éditions de ce livre ont changé depuis que vous l’avez ouvert. Vérifiez-les et réessayez."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Ces livres ont déjà été séparés comme livres distincts. Liez-les quand même pour passer outre."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Ces livres ont déjà été séparés comme livres distincts. Choisissez une édition pour la lier quand même."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas séparer les favoris et les notes après la liaison de deux livres. Séparez plutôt l’édition en livre distinct."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Cette modification a déjà été annulée, ou elle est trop ancienne pour être annulée."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Livres trouvés"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Rechercher un livre à lier"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Recherche…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Lier une édition"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "La modification a été annulée."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Éléments de « "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " » à lier"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Écouter · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -131849,10 +132294,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Pages"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Lire"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Lire · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Sélectionnée"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Passer à cette édition : "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -136650,6 +137145,12 @@
       "value": "Livres audio"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Livres"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -137296,6 +137797,12 @@
     {
       "type": 0,
       "value": "les livres audio"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "livres"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -139637,7 +140144,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Livres en cours de lecture pour chaque personne"
+      "value": "Livres numériques en cours de lecture pour chaque personne"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -140015,7 +140522,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Le livre audio suivant de chaque série terminée, pour chaque personne"
+      "value": "Le livre suivant de chaque série terminée, pour chaque personne"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -140039,7 +140546,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Livres que vous avez commencés"
+      "value": "Livres numériques que vous avez commencés"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -140057,7 +140564,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Le livre audio suivant de chaque série que vous avez terminée"
+      "value": "Le livre suivant de chaque série que vous avez terminée"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -140206,6 +140713,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Les livres numériques les plus récents de cette bibliothèque"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Les livres les plus récents de cette bibliothèque"
             }
           ]
@@ -140318,6 +140833,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Tous les livres numériques"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Tous les livres"
             }
           ]
@@ -140387,6 +140910,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tous les livres numériques"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -140504,6 +141035,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Livres numériques"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Livres"
             }
           ]
@@ -140577,6 +141116,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Livres numériques"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -141605,7 +142152,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Livres audio (bêta) : le tome suivant de chaque série dont une personne a terminé un livre."
+      "value": "Livres (bêta) : le livre suivant de chaque série terminée par une personne."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -143281,6 +143828,12 @@
       "value": "Livres audio"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Livres"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -143833,6 +144386,12 @@
     {
       "type": 0,
       "value": "Dimanche tranquille"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Livres numériques"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -145874,6 +146433,12 @@
     {
       "type": 0,
       "value": "Ajouté à l’instant"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Livre audio et livre numérique"
     }
   ],
   "web.item.card.deselect": [
@@ -149113,7 +149678,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Parcourir les livres audio par"
+      "value": "Parcourir les livres par"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -149316,6 +149881,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtrer par format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -158252,13 +158823,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Format de livre non pris en charge"
+      "value": "Format de livre numérique non pris en charge"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Fichier de livre non pris en charge ou corrompu"
+      "value": "Fichier de livre numérique non pris en charge ou corrompu"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -161603,6 +162174,12 @@
     {
       "type": 0,
       "value": "Livre audio"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Livre"
     }
   ],
   "web.search.typeEbook": [

@@ -857,6 +857,12 @@
       "value": "Pokračujte v audioknihách tam, kde ste prestali."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Pokračujte v čítaní e-kníh tam, kde ste prestali."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Ďalšia audiokniha v sériách, ktoré ste dokončili."
+      "value": "Ďalšia kniha v sériách, ktoré ste dokončili."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Nedávno pridané audioknihy"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Nedávno pridané knihy"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Nedávno vydané audioknihy"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Nedávno vydané knihy"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3044,7 +3062,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zobrazí v navigácii knižnice audiokníh."
+      "value": "Zobrazí audioknihy v navigácii."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3909,6 +3927,12 @@
     {
       "type": 0,
       "value": "Audioknihy"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Knihy"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -32230,6 +32254,12 @@
       "value": "Ukladá sa…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Táto knižnica obsahuje súbory, preto sa nedá zmeniť na typ Knihy ani z typu Knihy. Namiesto toho vytvorte novú knižnicu."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -32264,6 +32294,60 @@
     {
       "type": 0,
       "value": "Ukladá sa…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audioknihy"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Skenuje iba audioknihy. Súbory e-kníh sa preskočia."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Oboje"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Skenuje audioknihy aj e-knihy. Súbory PDF v priečinku audioknihy sa považujú za bonusový obsah, nie za e-knihy."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-knihy"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Skenuje iba e-knihy. Súbory audiokníh sa preskočia."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Vypnutím formátu sa skryjú jeho vydania a prestanú sa skenovať. Nič sa neodstráni. Keď formát znova zapnete, vydania sa obnovia aj s postupom všetkých používateľov."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formáty"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Na typ Knihy alebo z typu Knihy sa dá zmeniť iba prázdna knižnica. Ak táto knižnica už obsahuje súbory, vytvorte namiesto toho novú."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -120536,6 +120620,12 @@
       "value": "Tiež počúvate"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Ďalšie rozčítané"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -120594,6 +120684,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Práve čítate"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -124593,6 +124689,12 @@
     {
       "type": 0,
       "value": "Audioknihy"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Knihy"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -136075,6 +136177,12 @@
       "value": "Audioknihy"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knihy"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -140157,6 +140265,12 @@
       "value": "Audioknihy"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Knihy"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -143613,6 +143727,22 @@
       "value": "Pokračovať"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Ďalšie akcie pre vydanie "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Vydania"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -143627,6 +143757,332 @@
     {
       "type": 0,
       "value": "V tejto sérii"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Všetky vydania: "
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Všetky "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vydania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Všetkých "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vydania"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Všetkých "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vydaní"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Táto kniha teraz používa metadáta a obálku z vydania „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Prepojiť knihu"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Napriek tomu prepojiť"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Použiť pre metadáta a obálku knihy"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Prepojte samostatnú knihu, aby sa jej vydania zobrazovali pod touto knihou. Súbory ani postup jednotlivých vydaní sa nezmenia. Obľúbené a hodnotenia budú spoločné pre jednu výslednú knihu."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Kniha „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ bola prepojená s touto knihou."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Presunúť do samostatnej knihy"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Vydanie „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ bolo presunuté do samostatnej knihy."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Vydanie „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", číta "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "“ bolo presunuté do samostatnej knihy."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Vydanie „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") bolo presunuté do samostatnej knihy."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Nenašli sa žiadne ďalšie knihy."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Táto kniha sa práve aktualizuje. Skúste to znova o chvíľu."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Niektoré vydanie sa medzitým zmenilo, preto sa táto zmena už nedá vrátiť späť."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Táto kniha alebo vydanie už nie je k dispozícii."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Potrebujete prístup ku všetkým knižniciam, ktoré obsahujú tieto vydania."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Server neodpovedal, preto sa kniha možno nezmenila. Skontrolujte pripojenie a skúste to znova."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Prepojiť možno iba inú knihu, audioknihu alebo e-knihu."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Toto vydanie už nie je v žiadnej knižnici, preto sa nedá prepojiť."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Toto je jediné vydanie knihy."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Vydania tejto knihy sa od jej otvorenia zmenili. Skontrolujte ich a skúste to znova."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Tieto položky boli predtým oddelené ako rôzne knihy. Ak to chcete zmeniť, prepojte ich napriek tomu."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Tieto položky boli predtým oddelené ako rôzne knihy. Ak ich chcete napriek tomu prepojiť, vyberte vydanie."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Tento server po prepojení dvoch kníh nedokáže znova oddeliť obľúbené a hodnotenia. Namiesto toho presuňte vydanie do samostatnej knihy."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Táto zmena už bola vrátená alebo je príliš stará na vrátenie."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Nájdené knihy"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Hľadať knihu na prepojenie"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Hľadá sa…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Prepojiť vydanie"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Vrátiť späť"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Zmena bola vrátená."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Čo prepojiť z knihy „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Počúvať · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -143655,10 +144111,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Strany"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Čítať"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Čítať · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Vybrané"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Prepnúť na toto vydanie: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -148879,6 +149385,12 @@
       "value": "Audioknihy"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knihy"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -149616,6 +150128,12 @@
     {
       "type": 0,
       "value": "audioknihy"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "knihy"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -152223,7 +152741,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Rozčítané knihy každého diváka"
+      "value": "E-knihy, ktoré má každý divák rozčítané"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -152661,7 +153179,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Ďalšia audiokniha z každej série, ktorú divák dokončil"
+      "value": "Ďalšia kniha z každej série, ktorú divák dokončil"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -152685,7 +153203,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Knihy, ktoré máte rozčítané"
+      "value": "E-knihy, ktoré máte rozčítané"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -152703,7 +153221,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Ďalšia audiokniha z každej série, ktorú ste dokončili"
+      "value": "Ďalšia kniha z každej série, ktorú ste dokončili"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -152863,6 +153381,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Najnovšie e-knihy v tejto knižnici"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Najnovšie knihy v tejto knižnici"
             }
           ]
@@ -152979,6 +153505,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-knihy"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "knihy"
             }
           ]
@@ -153052,6 +153586,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-knihy"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -153169,6 +153711,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-knihy"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Knihy"
             }
           ]
@@ -153242,6 +153792,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-knihy"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -154349,7 +154907,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Audioknihy (beta): ďalšia kniha z každej knižnej série, ktorú divák dokončil."
+      "value": "Knihy (beta): ďalšia kniha z každej knižnej série, ktorú divák dokončil."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -156084,6 +156642,12 @@
       "value": "Audioknihy"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Knihy"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -156656,6 +157220,12 @@
     {
       "type": 0,
       "value": "Pokojná nedeľa"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-knihy"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -158851,6 +159421,12 @@
     {
       "type": 0,
       "value": "Pridané práve teraz"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Audiokniha a e-kniha"
     }
   ],
   "web.item.card.deselect": [
@@ -162322,7 +162898,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Prehliadať audioknihy podľa"
+      "value": "Prehliadať knihy podľa"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -162573,6 +163149,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtrovať podľa formátu"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -172141,13 +172723,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Nepodporovaný formát knihy"
+      "value": "Nepodporovaný formát e-knihy"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Nepodporovaný alebo poškodený súbor knihy"
+      "value": "Nepodporovaný alebo poškodený súbor e-knihy"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -175702,6 +176284,12 @@
     {
       "type": 0,
       "value": "Audiokniha"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Kniha"
     }
   ],
   "web.search.typeEbook": [

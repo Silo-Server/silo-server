@@ -857,6 +857,12 @@
       "value": "Fortsæt med lydbøger, hvor du slap."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Fortsæt med e-bøger, hvor du slap."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Den næste lydbog i serier, du har hørt færdig."
+      "value": "Den næste bog i serier, du er færdig med."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Senest tilføjede lydbøger"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Nyligt tilføjede bøger"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Senest udgivne lydbøger"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Nyligt udgivne bøger"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Vis lydbogsbiblioteker i navigationen."
+      "value": "Vis lydbøger i navigationen."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Lydbøger"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Bøger"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27112,6 +27136,12 @@
       "value": "Gemmer…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Dette bibliotek indeholder filer, så det kan ikke ændres til eller fra Bøger. Opret et nyt bibliotek i stedet."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27146,6 +27176,60 @@
     {
       "type": 0,
       "value": "Gemmer…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Lydbøger"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Scanner kun lydbøger. E-bogsfiler springes over."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Begge"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Scanner lydbøger og e-bøger. PDF’er i en lydbogsmappe tæller som ekstramateriale, ikke som e-bøger."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-bøger"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Scanner kun e-bøger. Lydbogsfiler springes over."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Når du slår et format fra, skjules dets udgaver, og de scannes ikke længere. Intet slettes. Slå det til igen for at gendanne dem med alles fremskridt."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formater"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Kun et tomt bibliotek kan ændres til eller fra Bøger. Hvis biblioteket allerede indeholder filer, skal du oprette et nyt i stedet."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -102436,6 +102520,12 @@
       "value": "Lytter også til"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Læser også"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102494,6 +102584,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Læser nu"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106195,6 +106291,12 @@
     {
       "type": 0,
       "value": "Lydbøger"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Bøger"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115227,6 +115329,12 @@
       "value": "Lydbøger"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Bøger"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118661,6 +118769,12 @@
       "value": "Lydbøger"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Bøger"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121469,6 +121583,22 @@
       "value": "Fortsæt"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Flere handlinger for "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Udgaver"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121483,6 +121613,306 @@
     {
       "type": 0,
       "value": "I denne serie"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " udgaver"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " udgaver"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Denne bog bruger nu ”"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” til sine metadata og sit omslag."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Tilknyt bog"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Tilknyt alligevel"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Brug til bogens metadata og omslag"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Tilknyt en separat bog, så dens udgaver vises under denne bog. Filer og hver udgaves fremskridt ændres ikke. Favoritter og bedømmelser bliver fælles for den samlede bog."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” er tilknyttet denne bog."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Flyt til egen bog"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” er flyttet til sin egen bog."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " indlæst af "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” er flyttet til sin egen bog."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") er flyttet til sin egen bog."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Der blev ikke fundet andre bøger."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Bogen opdateres lige nu. Prøv igen om et øjeblik."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "En udgave er blevet ændret siden da, så dette kan ikke længere fortrydes."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Denne bog eller udgave er ikke længere tilgængelig."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Du skal have adgang til alle de biblioteker, der indeholder disse udgaver."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Serveren svarede ikke, så bogen er muligvis ikke ændret. Tjek din forbindelse, og prøv igen."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Kun en anden bog, lydbog eller e-bog kan tilknyttes."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Denne udgave er ikke længere i et bibliotek, så den kan ikke tilknyttes."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Dette er bogens eneste udgave."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Bogens udgaver er ændret, siden du åbnede den. Tjek dem, og prøv igen."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Disse er tidligere blevet adskilt som forskellige bøger. Tilknyt dem alligevel for at tilsidesætte dette."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Disse er tidligere blevet adskilt som forskellige bøger. Vælg en udgave for at tilknytte den alligevel."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Denne server kan ikke adskille favoritter og bedømmelser, når to bøger er tilknyttet hinanden. Flyt udgaven til sin egen bog i stedet."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Denne ændring er allerede fortrudt, eller den er for gammel til at blive fortrudt."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Fundne bøger"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Søg efter en bog at tilknytte"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Søger…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Tilknyt udgave"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Fortryd"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Ændringen blev fortrudt."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Hvad der skal tilknyttes fra ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Lyt · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121511,10 +121941,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Sider"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Læs"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Læs · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Valgt"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Skift til denne udgave: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125981,6 +126461,12 @@
       "value": "Lydbøger"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Bøger"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -126592,6 +127078,12 @@
     {
       "type": 0,
       "value": "lydbøger"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "bøger"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128787,7 +129279,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Bøger, hver seer er midt i"
+      "value": "E-bøger, hver seer er midt i"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129125,7 +129617,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Den næste lydbog i hver serie, en seer har gjort færdig"
+      "value": "Den næste bog i hver serie, en seer er færdig med"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129149,7 +129641,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Bøger, du er midt i"
+      "value": "E-bøger, du er midt i"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129167,7 +129659,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Den næste lydbog i hver serie, du har gjort færdig"
+      "value": "Den næste bog i hver serie, du er færdig med"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129305,6 +129797,14 @@
           "value": [
             {
               "type": 0,
+              "value": "De nyeste e-bøger i dette bibliotek"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "De nyeste bøger i dette bibliotek"
             }
           ]
@@ -129421,6 +129921,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-bøger"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "bøger"
             }
           ]
@@ -129494,6 +130002,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-bøger"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129611,6 +130127,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-bøger"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Bøger"
             }
           ]
@@ -129684,6 +130208,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-bøger"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130649,7 +131181,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Lydbøger (beta): den næste bog i hver serie, en seer har gjort færdig."
+      "value": "Bøger (beta): den næste bog i hver serie, en seer er færdig med."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132266,6 +132798,12 @@
       "value": "Lydbøger"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Bøger"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -132798,6 +133336,12 @@
     {
       "type": 0,
       "value": "Stille søndag"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-bøger"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134693,6 +135237,12 @@
     {
       "type": 0,
       "value": "Tilføjet lige nu"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Lydbog og e-bog"
     }
   ],
   "web.item.card.deselect": [
@@ -137756,7 +138306,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Gennemse lydbøger efter"
+      "value": "Gennemse bøger efter"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137911,6 +138461,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtrer efter format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -146295,13 +146851,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Bogformatet understøttes ikke"
+      "value": "E-bogsformatet understøttes ikke"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Bogfilen understøttes ikke eller er beskadiget"
+      "value": "E-bogsfilen understøttes ikke eller er beskadiget"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -149474,6 +150030,12 @@
     {
       "type": 0,
       "value": "Lydbog"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Bog"
     }
   ],
   "web.search.typeEbook": [

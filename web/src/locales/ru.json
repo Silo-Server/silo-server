@@ -857,6 +857,12 @@
       "value": "Продолжите слушать аудиокниги с того места, где остановились."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Продолжите читать электронные книги с того места, где остановились."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Следующая аудиокнига из цикла, который вы начали и дочитали."
+      "value": "Следующая книга из цикла, который вы закончили."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1529,6 +1535,12 @@
       "value": "Недавно добавленные аудиокниги"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Недавно добавленные книги"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1577,6 +1589,12 @@
     {
       "type": 0,
       "value": "Недавно вышедшие аудиокниги"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Недавно вышедшие книги"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3092,7 +3110,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Показывать медиатеки с аудиокнигами в навигации."
+      "value": "Показывать аудиокниги в навигации."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3957,6 +3975,12 @@
     {
       "type": 0,
       "value": "Аудиокниги"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Книги"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -32850,6 +32874,12 @@
       "value": "Сохранение…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "В этой медиатеке есть файлы, поэтому её нельзя переключить на тип «Книги» или с него. Создайте новую медиатеку."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -32884,6 +32914,60 @@
     {
       "type": 0,
       "value": "Сохранение…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Аудиокниги"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Сканируются только аудиокниги. Файлы электронных книг пропускаются."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Оба формата"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Сканируются аудиокниги и электронные книги. PDF-файлы в папке аудиокниги считаются дополнительными материалами, а не электронными книгами."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Электронные книги"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Сканируются только электронные книги. Файлы аудиокниг пропускаются."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Если выключить формат, его издания будут скрыты и перестанут сканироваться. Ничего не удаляется. Включите формат снова, чтобы восстановить их вместе с прогрессом всех пользователей."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Форматы"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Переключить на тип «Книги» или с него можно только пустую медиатеку. Если в этой медиатеке уже есть файлы, создайте новую."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -121451,6 +121535,12 @@
       "value": "Также слушаете"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Также читаете"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -121509,6 +121599,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Сейчас читаете"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -125519,6 +125615,12 @@
     {
       "type": 0,
       "value": "Аудиокниги"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Книги"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -137021,6 +137123,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -141095,6 +141203,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -144479,6 +144593,22 @@
       "value": "Продолжить"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Другие действия: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Издания"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -144497,6 +144627,336 @@
     {
       "type": 0,
       "value": "Другие книги цикла"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " издание"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " издания"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " изданий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " издания"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Теперь эта книга использует метаданные и обложку издания «"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Связать книгу"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Всё равно связать"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Использовать для метаданных и обложки книги"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Свяжите другую книгу, чтобы её издания отображались в этой книге. Файлы и прогресс каждого издания не изменятся. Избранное и оценки станут общими для объединённой книги."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Книга «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» связана с этой книгой."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Выделить в отдельную книгу"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Издание «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» выделено в отдельную книгу."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Издание «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» (чтец: "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": ") выделено в отдельную книгу."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Издание «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") выделено в отдельную книгу."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Другие книги не найдены."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Эта книга сейчас обновляется. Повторите попытку чуть позже."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "С тех пор издание изменилось, поэтому это действие больше нельзя отменить."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Эта книга или издание больше недоступны."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Вам нужен доступ ко всем медиатекам, в которых есть эти издания."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Сервер не ответил, поэтому книга могла не измениться. Проверьте подключение и повторите попытку."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Связать можно только другую книгу, аудиокнигу или электронную книгу."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Этого издания больше нет в медиатеке, поэтому его нельзя связать."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Это единственное издание книги."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Издания этой книги изменились с тех пор, как вы её открыли. Проверьте их и повторите попытку."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Ранее их разделили как разные книги. Всё равно свяжите их, чтобы отменить это разделение."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Ранее их разделили как разные книги. Выберите издание, чтобы всё равно связать его."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Этот сервер не может разделить избранное и оценки после связывания двух книг. Вместо этого выделите издание в отдельную книгу."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Это изменение уже отменено или слишком давнее, чтобы его отменить."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Найденные книги"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Поиск книги для связывания"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Поиск…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Связать издание"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Отменить"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Изменение отменено."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Что связать из книги «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Слушать · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -144525,10 +144985,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Страниц"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Читать"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Читать · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Выбрано"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Переключиться на это издание: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -149797,6 +150307,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -150486,6 +151002,12 @@
     {
       "type": 0,
       "value": "аудиокниги"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "книги"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -152971,7 +153493,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Недочитанные книги каждого зрителя"
+      "value": "Недочитанные электронные книги каждого зрителя"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -153417,7 +153939,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Следующая аудиокнига в каждом цикле, который зритель дослушал"
+      "value": "Следующая книга в каждом цикле, который зритель закончил"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -153441,7 +153963,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Книги, которые вы не дочитали"
+      "value": "Электронные книги, которые вы не дочитали"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -153459,7 +153981,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Следующая аудиокнига в каждом цикле, который вы дослушали"
+      "value": "Следующая книга в каждом цикле, который вы закончили"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -153635,6 +154157,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Новые электронные книги в этой медиатеке"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Новые книги в этой медиатеке"
             }
           ]
@@ -153747,6 +154277,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Все электронные книги"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Все книги"
             }
           ]
@@ -153816,6 +154354,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все электронные книги"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -153933,6 +154479,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Электронные книги"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Книги"
             }
           ]
@@ -154006,6 +154560,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Электронные книги"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -155105,7 +155667,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Аудиокниги (бета): следующая книга каждого цикла, который дослушал зритель."
+      "value": "Книги (бета): следующая книга в каждом цикле, который закончил зритель."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -156852,6 +157414,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -157444,6 +158012,12 @@
     {
       "type": 0,
       "value": "Тихое воскресенье"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Электронные книги"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -159662,6 +160236,12 @@
     {
       "type": 0,
       "value": "Добавлено только что"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Аудиокнига и электронная книга"
     }
   ],
   "web.item.card.deselect": [
@@ -163121,7 +163701,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Группировка аудиокниг"
+      "value": "Группировка книг"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -163372,6 +163952,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Фильтр по формату"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -172920,13 +173506,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Неподдерживаемый формат книги"
+      "value": "Неподдерживаемый формат электронной книги"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Файл книги не поддерживается или повреждён"
+      "value": "Файл электронной книги не поддерживается или повреждён"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -176509,6 +177095,12 @@
     {
       "type": 0,
       "value": "Аудиокнига"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Книга"
     }
   ],
   "web.search.typeEbook": [

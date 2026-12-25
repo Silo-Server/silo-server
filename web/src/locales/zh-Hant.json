@@ -857,6 +857,12 @@
       "value": "從上次停下的地方繼續聆聽有聲書。"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "從上次中斷處繼續閱讀電子書。"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "你已聽完的系列中的下一本有聲書。"
+      "value": "你已完成的系列中的下一本書。"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "最近新增的有聲書"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "最近新增的書籍"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "最近發行的有聲書"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "最近發行的書籍"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2953,7 +2971,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "在導覽中顯示有聲書媒體庫。"
+      "value": "在導覽中顯示有聲書。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3818,6 +3836,12 @@
     {
       "type": 0,
       "value": "有聲書"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "書籍"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24965,6 +24989,12 @@
       "value": "正在儲存……"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "此媒體庫含有檔案，因此無法與「書籍」類型互相變更。請改為建立新的媒體庫。"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24999,6 +25029,60 @@
     {
       "type": 0,
       "value": "正在儲存……"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "有聲書"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "只掃描有聲書，略過電子書檔案。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "兩者"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "掃描有聲書和電子書。有聲書資料夾中的 PDF 會視為附加內容，而非電子書。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "只掃描電子書，略過有聲書檔案。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "關閉某種格式會隱藏其版本並停止掃描，不會刪除任何內容。重新開啟即可還原這些版本，以及所有人的進度。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "格式"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "只有空白的媒體庫可以與「書籍」類型互相變更。如果此媒體庫已有檔案，請改為建立新的媒體庫。"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -94841,6 +94925,12 @@
       "value": "其他收聽中"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "其他閱讀中"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -94903,6 +94993,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "正在閱讀"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -98459,6 +98555,12 @@
     {
       "type": 0,
       "value": "有聲書"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "書籍"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -106393,6 +106495,12 @@
       "value": "有聲書"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "書籍"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -109549,6 +109657,12 @@
       "value": "有聲書"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "書籍"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -112111,6 +112225,22 @@
       "value": "繼續"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " 的更多動作"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "版本"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 1,
@@ -112125,6 +112255,291 @@
     {
       "type": 0,
       "value": "此系列作品"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "全部 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個版本"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "這本書現在會使用「"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "」的中繼資料和封面。"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "連結書籍"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "仍要連結"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "用作書籍中繼資料和封面"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "連結另一本書，讓其版本顯示在這本書底下。檔案和各版本的進度不會變更。最愛和評分會改由這本書共用。"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "已將「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」連結至這本書。"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "移至獨立書籍"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "已將「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」移至獨立書籍。"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "已將「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "（"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": " 朗讀）」移至獨立書籍。"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "已將「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」（"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "）移至獨立書籍。"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "找不到其他書籍。"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "這本書正在更新中，請稍後再試一次。"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "之後已有版本變更，因此無法再復原此操作。"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "這本書或版本已無法使用。"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "你需要擁有存放這些版本的所有媒體庫的存取權。"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "伺服器沒有回應，書籍可能未變更。請檢查你的連線，然後再試一次。"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "只能連結其他書籍、有聲書或電子書。"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "此版本已不在任何媒體庫中，因此無法連結。"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "這是這本書唯一的版本。"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "自你開啟後，這本書的版本已有變更。請檢查後再試一次。"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "這些先前已分為不同的書籍。如要覆寫，請選擇「仍要連結」。"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "這些先前已分為不同的書籍。如仍要連結，請選擇一個版本。"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "此伺服器無法在連結兩本書後再分開最愛和評分。請改為將此版本移至獨立書籍。"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "此變更已復原，或已過久而無法復原。"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "找到的書籍"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "搜尋要連結的書籍"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "正在搜尋……"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "連結版本"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "已復原變更。"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "要從「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」連結的內容"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "聆聽 · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -112153,10 +112568,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "頁數"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "閱讀"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "閱讀 · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "已選取"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "切換至此版本："
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -116396,6 +116861,12 @@
       "value": "有聲書"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "書籍"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -116988,6 +117459,12 @@
     {
       "type": 0,
       "value": "有聲書"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "書籍"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -119087,7 +119564,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "每位觀眾尚未讀完的書籍"
+      "value": "每位觀眾讀到一半的電子書"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -119389,7 +119866,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "每位觀眾已聽完的每個系列中的下一本有聲書"
+      "value": "每位觀眾已完成的每個系列中的下一本書"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -119413,7 +119890,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "你尚未讀完的書籍"
+      "value": "你讀到一半的電子書"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -119431,7 +119908,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "你已聽完的每個系列中的下一本有聲書"
+      "value": "你已完成的每個系列中的下一本書"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -119558,6 +120035,14 @@
           "value": [
             {
               "type": 0,
+              "value": "此媒體庫中最新的電子書"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "此媒體庫中最新的書籍"
             }
           ]
@@ -119674,6 +120159,14 @@
           "value": [
             {
               "type": 0,
+              "value": "電子書"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "書籍"
             }
           ]
@@ -119747,6 +120240,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "電子書"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -119864,6 +120365,14 @@
           "value": [
             {
               "type": 0,
+              "value": "電子書"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "書籍"
             }
           ]
@@ -119964,6 +120473,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "電子書"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120891,7 +121408,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "有聲書（Beta）：每位觀眾看完的系列中的下一本書。"
+      "value": "書籍（Beta）：每位觀眾已完成的每個系列中的下一本書。"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -122477,6 +122994,12 @@
       "value": "有聲書"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "書籍"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -122989,6 +123512,12 @@
     {
       "type": 0,
       "value": "悠閒週日"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "電子書"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124773,6 +125302,12 @@
     {
       "type": 0,
       "value": "剛剛新增"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "有聲書和電子書"
     }
   ],
   "web.item.card.deselect": [
@@ -127656,7 +128191,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "有聲書瀏覽方式"
+      "value": "書籍瀏覽方式"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127763,6 +128298,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "依格式篩選"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -135684,13 +136225,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "不支援的書籍格式"
+      "value": "不支援的電子書格式"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "書籍檔案不受支援或已損毀"
+      "value": "電子書檔案不受支援或已損毀"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -138765,6 +139306,12 @@
     {
       "type": 0,
       "value": "有聲書"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "書籍"
     }
   ],
   "web.search.typeEbook": [

@@ -857,6 +857,12 @@
       "value": "从上次停下的地方继续收听有声书。"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "从上次停下的地方继续阅读电子书。"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "你已听完的系列中的下一本有声书。"
+      "value": "你已读完的系列中的下一本书。"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "最近添加的有声书"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "最近添加的图书"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "最新发布的有声书"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "最近发行的图书"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2953,7 +2971,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "在导航中显示有声书媒体库。"
+      "value": "在导航中显示有声书。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3818,6 +3836,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24881,6 +24905,12 @@
       "value": "正在保存……"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "此媒体库中已有文件，因此无法改为图书类型，也无法从图书类型改为其他类型。请改为创建新的媒体库。"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24915,6 +24945,60 @@
     {
       "type": 0,
       "value": "正在保存……"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "有声书"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "仅扫描有声书，跳过电子书文件。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "两者"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "扫描有声书和电子书。有声书文件夹中的PDF算作附加内容，而非电子书。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "电子书"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "仅扫描电子书，跳过有声书文件。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "关闭某种格式会隐藏其版本并停止扫描，不会删除任何内容。重新开启即可恢复这些版本，所有人的进度都会保留。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "格式"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "只有空的媒体库才能改为图书类型或从图书类型改为其他类型。如果此媒体库中已有文件，请改为创建新的媒体库。"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -94675,6 +94759,12 @@
       "value": "其他在听"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "其他在读"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -94737,6 +94827,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "正在阅读"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -98215,6 +98311,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -106129,6 +106231,12 @@
       "value": "有声书"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -109265,6 +109373,12 @@
       "value": "有声书"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -111807,6 +111921,22 @@
       "value": "继续阅读"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "的更多操作"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "版本"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 1,
@@ -111821,6 +111951,291 @@
     {
       "type": 0,
       "value": "本系列作品"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "全部"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个版本"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "此书现在使用“"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "”的元数据和封面。"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "关联图书"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "仍然关联"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "用作图书元数据和封面"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "关联另一本书，使其版本显示在此书下。文件和各版本的进度不会改变。收藏和评分将由这本书共享。"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”关联到此书。"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "移为独立图书"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "（"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "朗读）”移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”（"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "）移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "未找到其他图书。"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "此书正在更新，请稍后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "某个版本已发生变化，因此无法再撤销此操作。"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "此书或此版本已不可用。"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "你需要拥有包含这些版本的所有媒体库的访问权限。"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "服务器没有响应，图书可能未更改。请检查网络连接后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "只能关联其他图书、有声书或电子书。"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "此版本已不在任何媒体库中，因此无法关联。"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "这是此书唯一的版本。"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "自你打开此书后，它的版本已发生变化。请检查后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "这些之前已被拆分为不同的图书。选择仍然关联即可覆盖此设置。"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "这些之前已被拆分为不同的图书。请选择一个版本以仍然关联。"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "此服务器无法在关联两本书后再拆分收藏和评分。请改为将该版本移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "此更改已撤销，或时间过久无法撤销。"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "找到的图书"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "搜索要关联的图书"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "正在搜索……"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "关联版本"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "撤销"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "已撤销更改。"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "要从“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”关联的内容"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "收听 · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -111845,10 +112260,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "页数"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "阅读"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "阅读 · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "已选择"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "切换到此版本："
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -116080,6 +116545,12 @@
       "value": "有声书"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -116664,6 +117135,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -118669,7 +119146,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "每位观众未读完的书"
+      "value": "每位观众未读完的电子书"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -118967,7 +119444,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "每位观众已听完系列的下一本有声书"
+      "value": "每位观众已读完的系列中的下一本书"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -118991,7 +119468,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "你未读完的书"
+      "value": "你未读完的电子书"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -119009,7 +119486,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "你已听完系列的下一本有声书"
+      "value": "你已读完的系列中的下一本书"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -119136,7 +119613,15 @@
           "value": [
             {
               "type": 0,
-              "value": "此媒体库中最新的书"
+              "value": "此媒体库中最新的电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此媒体库中最新的图书"
             }
           ]
         },
@@ -119252,7 +119737,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119328,7 +119821,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119446,7 +119947,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119545,7 +120054,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -120465,7 +120982,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "有声书（测试版）：观看者听完的每个系列的下一本。"
+      "value": "图书（测试版）：观众已读完的每个系列的下一本书。"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -122007,6 +122524,12 @@
       "value": "有声书"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -122519,6 +123042,12 @@
     {
       "type": 0,
       "value": "安静的周日"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "电子书"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124303,6 +124832,12 @@
     {
       "type": 0,
       "value": "刚刚添加"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "有声书和电子书"
     }
   ],
   "web.item.card.deselect": [
@@ -127182,7 +127717,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "有声书浏览方式"
+      "value": "图书浏览方式"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127289,6 +127824,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "按格式筛选"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -135198,13 +135739,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "不支持的图书格式"
+      "value": "不支持的电子书格式"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "图书文件不受支持或已损坏"
+      "value": "电子书文件不受支持或已损坏"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -138271,6 +138812,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.search.typeEbook": [

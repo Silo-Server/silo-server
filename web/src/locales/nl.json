@@ -857,6 +857,12 @@
       "value": "Ga verder met luisterboeken waar je gebleven was."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Lees e-books verder waar je gebleven was."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Het volgende luisterboek in een serie die je hebt uitgeluisterd."
+      "value": "Het volgende boek in series die je hebt afgerond."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1533,6 +1539,12 @@
       "value": "Recent toegevoegde luisterboeken"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Recent toegevoegde boeken"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1577,6 +1589,12 @@
     {
       "type": 0,
       "value": "Recent uitgebrachte luisterboeken"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Recent uitgebrachte boeken"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2986,7 +3004,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Toon luisterboekbibliotheken in de navigatie."
+      "value": "Toon luisterboeken in de navigatie."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3851,6 +3869,12 @@
     {
       "type": 0,
       "value": "Luisterboeken"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Boeken"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27056,6 +27080,12 @@
       "value": "Opslaan…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Deze bibliotheek bevat bestanden en kan daarom niet naar of van het type Boeken worden gewijzigd. Maak in plaats daarvan een nieuwe bibliotheek."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27090,6 +27120,60 @@
     {
       "type": 0,
       "value": "Opslaan…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Luisterboeken"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Scant alleen luisterboeken. E-bookbestanden worden overgeslagen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Beide"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Scant luisterboeken en e-books. PDF’s in een luisterboekmap tellen als extra’s, niet als e-books."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-books"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Scant alleen e-books. Luisterboekbestanden worden overgeslagen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Als je een indeling uitzet, worden de edities ervan verborgen en niet meer gescand. Er wordt niets verwijderd. Zet de indeling weer aan om ze met ieders voortgang te herstellen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Indelingen"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Alleen een lege bibliotheek kan naar of van het type Boeken worden gewijzigd. Bevat deze bibliotheek al bestanden, maak dan een nieuwe."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -102176,6 +102260,12 @@
       "value": "Ook aan het luisteren"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Ook aan het lezen"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102234,6 +102324,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Nu aan het lezen"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -105837,6 +105933,12 @@
     {
       "type": 0,
       "value": "Luisterboeken"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Boeken"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -114657,6 +114759,12 @@
       "value": "Luisterboeken"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Boeken"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118051,6 +118159,12 @@
       "value": "Luisterboeken"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Boeken"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -120867,6 +120981,22 @@
       "value": "Verder lezen"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Meer acties voor "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Edities"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -120881,6 +121011,306 @@
     {
       "type": 0,
       "value": "In deze reeks"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edities"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edities"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Dit boek gebruikt nu “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” voor de metadata en cover."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Boek koppelen"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Toch koppelen"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Gebruiken voor boekmetadata en cover"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Koppel een apart boek zodat de edities ervan onder dit boek verschijnen. Bestanden en de voortgang van elke editie veranderen niet. Favorieten en beoordelingen gelden dan voor het ene boek samen."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” gekoppeld aan dit boek."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Verplaatsen naar een eigen boek"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” verplaatst naar een eigen boek."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", voorgelezen door "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” verplaatst naar een eigen boek."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") verplaatst naar een eigen boek."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Geen andere boeken gevonden."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Dit boek wordt op dit moment bijgewerkt. Probeer het zo opnieuw."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Er is sindsdien een editie gewijzigd, dus dit kan niet meer ongedaan worden gemaakt."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Dit boek of deze editie is niet meer beschikbaar."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Je hebt toegang nodig tot alle bibliotheken met deze edities."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "De server reageerde niet, dus het boek is mogelijk niet gewijzigd. Controleer je verbinding en probeer het opnieuw."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Je kunt alleen een ander boek, luisterboek of e-book koppelen."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Deze editie staat niet meer in een bibliotheek en kan daarom niet worden gekoppeld."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Dit is de enige editie van dit boek."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "De edities van dit boek zijn gewijzigd sinds je het hebt geopend. Controleer ze en probeer het opnieuw."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Deze zijn eerder als verschillende boeken gescheiden. Koppel ze toch om dit te negeren."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Deze zijn eerder als verschillende boeken gescheiden. Kies een editie om die toch te koppelen."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Deze server kan favorieten en beoordelingen niet meer scheiden nadat twee boeken zijn gekoppeld. Verplaats de editie in plaats daarvan naar een eigen boek."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Deze wijziging is al ongedaan gemaakt of is te oud om ongedaan te maken."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Gevonden boeken"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Zoek een boek om te koppelen"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Zoeken…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Editie koppelen"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Ongedaan maken"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "De wijziging is ongedaan gemaakt."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Te koppelen uit “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Luisteren · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -120909,10 +121339,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Pagina’s"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Lezen"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Lezen · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Geselecteerd"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Naar deze editie wisselen: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125355,6 +125835,12 @@
       "value": "Luisterboeken"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Boeken"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -125974,6 +126460,12 @@
     {
       "type": 0,
       "value": "luisterboeken"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "boeken"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128153,7 +128645,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Boeken waarmee elke kijker bezig is"
+      "value": "E-books waarmee elke kijker bezig is"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -128503,7 +128995,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Het volgende luisterboek in elke serie die een kijker heeft afgerond"
+      "value": "Het volgende boek in elke serie die een kijker heeft afgerond"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -128527,7 +129019,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Boeken waarmee je bezig bent"
+      "value": "E-books waarmee je bezig bent"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -128545,7 +129037,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Het volgende luisterboek in elke serie die je hebt afgerond"
+      "value": "Het volgende boek in elke serie die je hebt afgerond"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -128683,6 +129175,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Nieuwste e-books in deze bibliotheek"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Nieuwste boeken in deze bibliotheek"
             }
           ]
@@ -128799,6 +129299,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-books"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "boeken"
             }
           ]
@@ -128872,6 +129380,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-books"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -128989,6 +129505,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-books"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Boeken"
             }
           ]
@@ -129062,6 +129586,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-books"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130031,7 +130563,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Luisterboeken (bèta): het volgende boek in elke serie die een kijker heeft uitgeluisterd."
+      "value": "Boeken (bèta): het volgende boek in elke serie die een kijker heeft afgerond."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -131652,6 +132184,12 @@
       "value": "Luisterboeken"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Boeken"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -132184,6 +132722,12 @@
     {
       "type": 0,
       "value": "Rustige zondag"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-books"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134067,6 +134611,12 @@
     {
       "type": 0,
       "value": "Zojuist toegevoegd"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Luisterboek en e-book"
     }
   ],
   "web.item.card.deselect": [
@@ -137114,7 +137664,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Luisterboeken doorbladeren op"
+      "value": "Boeken doorbladeren op"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137269,6 +137819,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filteren op indeling"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -145661,13 +146217,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Niet-ondersteunde boekindeling"
+      "value": "Niet-ondersteunde e-bookindeling"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Niet-ondersteund of beschadigd boekbestand"
+      "value": "Niet-ondersteund of beschadigd e-bookbestand"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -148836,6 +149392,12 @@
     {
       "type": 0,
       "value": "Luisterboek"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Boek"
     }
   ],
   "web.search.typeEbook": [

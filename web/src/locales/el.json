@@ -857,6 +857,12 @@
       "value": "Συνεχίστε τα ηχητικά βιβλία από εκεί που σταματήσατε."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Συνεχίστε τα ηλεκτρονικά βιβλία από εκεί που σταματήσατε."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Το επόμενο ηχητικό βιβλίο στις σειρές που ολοκληρώσατε."
+      "value": "Το επόμενο βιβλίο στις σειρές που ολοκληρώσατε."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Ηχητικά βιβλία που προστέθηκαν πρόσφατα"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Βιβλία που προστέθηκαν πρόσφατα"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Ηχητικά βιβλία που κυκλοφόρησαν πρόσφατα"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Βιβλία που κυκλοφόρησαν πρόσφατα"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Εμφάνιση των βιβλιοθηκών ηχητικών βιβλίων στην πλοήγηση."
+      "value": "Εμφάνιση ηχητικών βιβλίων στην πλοήγηση."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Ηχητικά βιβλία"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27220,6 +27244,12 @@
       "value": "Αποθήκευση…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Αυτή η βιβλιοθήκη περιέχει αρχεία, οπότε δεν είναι δυνατή η αλλαγή του τύπου της από ή σε «Βιβλία». Δημιουργήστε μια νέα βιβλιοθήκη."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27254,6 +27284,60 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Ηχητικά βιβλία"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Σαρώνονται μόνο ηχητικά βιβλία. Τα αρχεία ηλεκτρονικών βιβλίων παραλείπονται."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Και τα δύο"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Σαρώνονται ηχητικά και ηλεκτρονικά βιβλία. Τα PDF σε φάκελο ηχητικού βιβλίου θεωρούνται επιπλέον υλικό, όχι ηλεκτρονικά βιβλία."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Ηλεκτρονικά βιβλία"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Σαρώνονται μόνο ηλεκτρονικά βιβλία. Τα αρχεία ηχητικών βιβλίων παραλείπονται."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Αν απενεργοποιήσετε μια μορφή, οι εκδόσεις της αποκρύπτονται και σταματά η σάρωσή τους. Τίποτα δεν διαγράφεται. Ενεργοποιήστε την ξανά για να τις επαναφέρετε μαζί με την πρόοδο όλων."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Μορφές"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Μόνο μια κενή βιβλιοθήκη μπορεί να αλλάξει τύπο από ή σε «Βιβλία». Αν αυτή η βιβλιοθήκη έχει ήδη αρχεία, δημιουργήστε μια νέα."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -102976,6 +103060,12 @@
       "value": "Ακούτε επίσης"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Επίσης σε ανάγνωση"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -103034,6 +103124,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Σε ανάγνωση τώρα"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106681,6 +106777,12 @@
     {
       "type": 0,
       "value": "Ηχητικά βιβλία"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115819,6 +115921,12 @@
       "value": "Ηχητικά βιβλία"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -119305,6 +119413,12 @@
       "value": "Ηχητικά βιβλία"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -122141,6 +122255,22 @@
       "value": "Συνέχεια"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Περισσότερες ενέργειες για την έκδοση "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Εκδόσεις"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -122155,6 +122285,306 @@
     {
       "type": 0,
       "value": "Σε αυτή τη σειρά"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Όλες οι "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " εκδόσεις"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Όλες οι "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " εκδόσεις"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Αυτό το βιβλίο χρησιμοποιεί πλέον την έκδοση «"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "» για τα μεταδεδομένα και το εξώφυλλό του."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Σύνδεση βιβλίου"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Σύνδεση παρ’ όλα αυτά"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Χρήση για τα μεταδεδομένα και το εξώφυλλο του βιβλίου"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Συνδέστε ένα ξεχωριστό βιβλίο ώστε οι εκδόσεις του να εμφανίζονται κάτω από αυτό το βιβλίο. Τα αρχεία και η πρόοδος κάθε έκδοσης δεν αλλάζουν. Τα Αγαπημένα και οι βαθμολογίες γίνονται κοινά για το ενιαίο βιβλίο."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Το βιβλίο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» συνδέθηκε με αυτό το βιβλίο."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Μετακίνηση σε ξεχωριστό βιβλίο"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Η έκδοση «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» μετακινήθηκε σε ξεχωριστό βιβλίο."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Η έκδοση «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " – αφήγηση: "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "» μετακινήθηκε σε ξεχωριστό βιβλίο."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Η έκδοση «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") μετακινήθηκε σε ξεχωριστό βιβλίο."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Δεν βρέθηκαν άλλα βιβλία."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Αυτό το βιβλίο ενημερώνεται αυτήν τη στιγμή. Δοκιμάστε ξανά σε λίγο."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Μια έκδοση έχει αλλάξει από τότε, οπότε αυτή η αλλαγή δεν μπορεί πλέον να αναιρεθεί."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Αυτό το βιβλίο ή η έκδοση δεν είναι πλέον διαθέσιμα."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Χρειάζεστε πρόσβαση σε όλες τις βιβλιοθήκες που περιέχουν αυτές τις εκδόσεις."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Ο διακομιστής δεν απάντησε, οπότε το βιβλίο ίσως να μην άλλαξε. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Μπορεί να συνδεθεί μόνο άλλο βιβλίο, ηχητικό βιβλίο ή ηλεκτρονικό βιβλίο."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Αυτή η έκδοση δεν βρίσκεται πλέον σε βιβλιοθήκη, οπότε δεν μπορεί να συνδεθεί."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Αυτή είναι η μόνη έκδοση του βιβλίου."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Οι εκδόσεις αυτού του βιβλίου άλλαξαν από τη στιγμή που το ανοίξατε. Ελέγξτε τις και δοκιμάστε ξανά."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Αυτά είχαν διαχωριστεί στο παρελθόν ως διαφορετικά βιβλία. Επιλέξτε «Σύνδεση παρ’ όλα αυτά» για να το παρακάμψετε."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Αυτά είχαν διαχωριστεί στο παρελθόν ως διαφορετικά βιβλία. Επιλέξτε μια έκδοση για να τη συνδέσετε παρ’ όλα αυτά."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Αυτός ο διακομιστής δεν μπορεί να διαχωρίσει τα Αγαπημένα και τις βαθμολογίες μετά τη σύνδεση δύο βιβλίων. Μετακινήστε την έκδοση σε ξεχωριστό βιβλίο."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Αυτή η αλλαγή έχει ήδη αναιρεθεί ή είναι πολύ παλιά για να αναιρεθεί."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Βιβλία που βρέθηκαν"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση βιβλίου για σύνδεση"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Σύνδεση έκδοσης"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Αναίρεση"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Η αλλαγή αναιρέθηκε."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Τι θα συνδεθεί από το βιβλίο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Ακρόαση · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -122183,10 +122613,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Σελίδες"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Ανάγνωση"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Ανάγνωση · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Επιλεγμένη"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Αλλαγή σε αυτήν την έκδοση: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -126677,6 +127157,12 @@
       "value": "Ηχητικά βιβλία"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -127288,6 +127774,12 @@
     {
       "type": 0,
       "value": "ηχητικά βιβλία"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "βιβλία"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -129485,7 +129977,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Βιβλία που έχει αφήσει στη μέση κάθε θεατής"
+      "value": "Ηλεκτρονικά βιβλία που έχει αφήσει στη μέση κάθε θεατής"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129843,7 +130335,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Το επόμενο ηχητικό βιβλίο σε κάθε σειρά που ολοκλήρωσε ένας θεατής"
+      "value": "Το επόμενο βιβλίο σε κάθε σειρά που ολοκλήρωσε ένας θεατής"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129867,7 +130359,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Βιβλία που έχετε αφήσει στη μέση"
+      "value": "Ηλεκτρονικά βιβλία που έχετε αφήσει στη μέση"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129885,7 +130377,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Το επόμενο ηχητικό βιβλίο σε κάθε σειρά που ολοκληρώσατε"
+      "value": "Το επόμενο βιβλίο σε κάθε σειρά που ολοκληρώσατε"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129991,7 +130483,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Οι νεότερες ταινίες σε αυτή τη βιβλιοθήκη"
+              "value": "Οι νεότερες ταινίες σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -129999,7 +130491,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Οι νεότερες σειρές σε αυτή τη βιβλιοθήκη"
+              "value": "Οι νεότερες σειρές σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130007,7 +130499,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Τα νεότερα επεισόδια σε αυτή τη βιβλιοθήκη"
+              "value": "Τα νεότερα επεισόδια σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130015,7 +130507,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Τα νεότερα ηχητικά βιβλία σε αυτή τη βιβλιοθήκη"
+              "value": "Τα νεότερα ηχητικά βιβλία σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130023,7 +130515,15 @@
           "value": [
             {
               "type": 0,
-              "value": "Τα νεότερα βιβλία σε αυτή τη βιβλιοθήκη"
+              "value": "Τα νεότερα ηλεκτρονικά βιβλία σε αυτήν τη βιβλιοθήκη"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τα νεότερα βιβλία σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130031,7 +130531,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Τα νεότερα manga σε αυτή τη βιβλιοθήκη"
+              "value": "Τα νεότερα manga σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130039,7 +130539,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Οι νεότερες ταινίες και σειρές σε αυτή τη βιβλιοθήκη"
+              "value": "Οι νεότερες ταινίες και σειρές σε αυτήν τη βιβλιοθήκη"
             }
           ]
         },
@@ -130047,7 +130547,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Οι νεότερες προσθήκες σε αυτή τη βιβλιοθήκη"
+              "value": "Οι νεότερες προσθήκες σε αυτήν τη βιβλιοθήκη"
             }
           ]
         }
@@ -130135,6 +130635,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Όλα τα ηλεκτρονικά βιβλία"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Όλα τα βιβλία"
             }
           ]
@@ -130204,6 +130712,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Όλα τα ηλεκτρονικά βιβλία"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130321,6 +130837,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Ηλεκτρονικά βιβλία"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Βιβλία"
             }
           ]
@@ -130394,6 +130918,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ηλεκτρονικά βιβλία"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -131383,7 +131915,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Ηχητικά βιβλία (beta): το επόμενο βιβλίο κάθε σειράς που ολοκλήρωσε ένας θεατής."
+      "value": "Βιβλία (beta): το επόμενο βιβλίο σε κάθε σειρά που ολοκλήρωσε ένας θεατής."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -133024,6 +133556,12 @@
       "value": "Ηχητικά βιβλία"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Βιβλία"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -133556,6 +134094,12 @@
     {
       "type": 0,
       "value": "Ήσυχη Κυριακή"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Ηλεκτρονικά βιβλία"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -135467,6 +136011,12 @@
     {
       "type": 0,
       "value": "Προστέθηκε μόλις τώρα"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Ηχητικό και ηλεκτρονικό βιβλίο"
     }
   ],
   "web.item.card.deselect": [
@@ -138538,7 +139088,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Περιήγηση στα ηχητικά βιβλία ανά"
+      "value": "Περιήγηση στα βιβλία ανά"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -138693,6 +139243,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα κατά μορφή"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -147153,13 +147709,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Μη υποστηριζόμενη μορφή βιβλίου"
+      "value": "Μη υποστηριζόμενη μορφή ηλεκτρονικού βιβλίου"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Μη υποστηριζόμενο ή κατεστραμμένο αρχείο βιβλίου"
+      "value": "Μη υποστηριζόμενο ή κατεστραμμένο αρχείο ηλεκτρονικού βιβλίου"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -150360,6 +150916,12 @@
     {
       "type": 0,
       "value": "Ηχητικό βιβλίο"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Βιβλίο"
     }
   ],
   "web.search.typeEbook": [
