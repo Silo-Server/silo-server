@@ -25,7 +25,6 @@ COMMENT ON COLUMN download_transfers.sent IS
     'Whether the client got any of the file since it last took the slot.';
 COMMENT ON COLUMN download_transfers.settled IS
     'Whether the client got any of the file under the same charge before that, so that the charge stays.';
-CREATE INDEX download_transfers_expires_idx ON download_transfers (expires_at);
 
 -- +goose Down
 DROP TABLE download_transfers;

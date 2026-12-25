@@ -137,7 +137,7 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 			hold.ID = uuid.NewString()
 			if limits.concurrent > 0 {
 				// The download's own row holds the slot it is about to use.
-				active, err := countActive(ctx, tx, key.UserID, []string{key.DownloadID}, nil)
+				active, err := countActive(ctx, tx, key.UserID, awaitsSendingPredicate, []string{key.DownloadID}, nil)
 				if err != nil {
 					return err
 				}

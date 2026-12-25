@@ -130,7 +130,12 @@ const (
 // account's concurrent limit: an entry whose file is being prepared, and an
 // account-level row that waits to be sent. A file that is being sent counts as
 // a transfer (download_transfers), whatever its row says.
-const concurrentSlotPredicate = `(status = 'preparing' OR (device_id IS NULL AND status = 'queued'))`
+const concurrentSlotPredicate = `(status = 'preparing' OR ` + awaitsSendingPredicate + `)`
+
+// awaitsSendingPredicate matches the rows of those that hold a place among the
+// files being sent. A file being prepared holds none there: otherwise files
+// that take an hour to prepare would keep a finished one from being fetched.
+const awaitsSendingPredicate = `(device_id IS NULL AND status = 'queued')`
 
 // paidDownloadPredicate matches the registered downloads that spend the period
 // quota since $2.
@@ -144,16 +149,16 @@ type rowQuerier interface {
 // CountActiveByUser returns how many slots of the concurrent limit a user
 // holds, leaving out the downloads named in except.
 func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except ...string) (int, error) {
-	return countActive(ctx, r.pool, userID, except, except)
+	return countActive(ctx, r.pool, userID, concurrentSlotPredicate, except, except)
 }
 
 // countActive counts the files being sent (download_transfers), except those
-// of the downloads exceptSent, and the download rows that hold a slot of their
-// own, except exceptRows. A row whose file is being sent counts once.
-func countActive(ctx context.Context, q rowQuerier, userID int, exceptRows, exceptSent []string) (int, error) {
+// of the downloads exceptSent, and the download rows that slotPredicate says hold
+// a slot of their own, except exceptRows. A row whose file is being sent counts once.
+func countActive(ctx context.Context, q rowQuerier, userID int, slotPredicate string, exceptRows, exceptSent []string) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
-		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+concurrentSlotPredicate+`
+		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+slotPredicate+`
 		     AND id <> ALL($2::text[])
 		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > now()))
 		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > now()

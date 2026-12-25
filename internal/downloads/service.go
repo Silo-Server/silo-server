@@ -1475,10 +1475,10 @@ func (s *Service) continueTransfer(ctx context.Context, id string) error {
 	return fmt.Errorf("download transfer is no longer active: %w", ErrDownloadNotActive)
 }
 
-// renewTransferLease keeps an account-level original row's concurrent slot
-// while this process serves its bytes (see transferLease), and returns the
-// function that stops renewing. A transfer that dies with the process stops
-// renewing with it, so its slot frees on every node without a startup reset.
+// renewTransferLease keeps an account-level original row servable while this
+// process serves its bytes (see transferLease), and returns the function that
+// stops renewing. A transfer that dies with the process stops renewing with it,
+// so its row lapses on every node without a startup reset.
 func (s *Service) renewTransferLease(ctx context.Context, dl *Download) (stop func()) {
 	if dl.Format != FormatOriginal {
 		return func() {}

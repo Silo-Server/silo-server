@@ -149,6 +149,25 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 		t.Fatalf("an abandoned download still holds %d slots, %v", n, err)
 	}
 
+	// Files that are still being prepared fill the limit for new downloads, but
+	// may not keep a finished one from being fetched.
+	reset()
+	var preparing string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO downloads (id, user_id, media_file_id, content_id, format, status) VALUES ($1, $2, $3, $4, 'transcode', 'preparing') RETURNING id`,
+		uuid.NewString(), f.userID, f.fileID, f.contentID).Scan(&preparing); err != nil {
+		t.Fatal(err)
+	}
+	if err := limiter.Check(ctx, f.userID, 1); !errors.Is(err, ErrConcurrentLimitReached) {
+		t.Fatalf("creating a download while one is prepared = %v", err)
+	}
+	if _, err := admit(key("tv", 5)); err != nil {
+		t.Fatalf("a file being prepared kept a finished one from being sent: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, preparing); err != nil {
+		t.Fatal(err)
+	}
+	reset()
+
 	// The period quota: a file costs one, whoever asks for it, and one that
 	// sent nothing costs none.
 	limiter.Reload(0, 1, time.Hour)

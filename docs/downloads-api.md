@@ -2141,9 +2141,13 @@ in `preparing`, account-level rows in `queued`, and every library file being
 sent as a download: direct downloads, `/api/v2/downloads/{id}/file` for
 managed and account-level entries, Jellyfin `/Items/{id}/Download`, and any of
 these served through a proxy node. An entry whose row already holds a slot
-while queued or preparing counts once while its file is being sent. Managed
-entries reported as `downloading` do not hold a slot on their own, so an
-abandoned device transfer cannot hold a place.
+while queued counts once while its file is being sent. Managed entries reported
+as `downloading` do not hold a slot on their own, so an abandoned device
+transfer cannot hold a place.
+
+Creating a download is checked against all of these. Sending a file is checked
+only against queued account-level rows and other files being sent, so entries in
+`preparing` never stop a finished file from being fetched.
 
 One transfer slot covers one client's download of one file, whatever number of
 connections or byte ranges it opens. A client is identified by
