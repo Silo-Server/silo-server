@@ -36985,7 +36985,7 @@ export interface components {
       room_id: string;
       /**
        * Format: int64
-       * @description Changes with every new title; read the session again for that title
+       * @description Changes when playback starts, stops or moves to another title. Staging a title in the lobby changes only generation
        */
       selection_revision: number;
       self_ignore_wait: boolean;
