@@ -72,7 +72,11 @@ the private bucket ([Destinations](#destinations), [Encryption](#encryption)).
   holds more objects than a listing reads of it (below), is `unreadable`:
   listed with that status and the `backup_unreadable` warning, never
   rotated, not counted toward `backup.keep`, and never swept. A failed or
-  capped listing skips rotation and the sweep for that run.
+  capped listing skips rotation and the sweep for that run. Every backup
+  sweeps before its free-space check and again after its manifest. The first
+  sweep keeps what failed more than a day ago from taking the space a later
+  backup, the one before an upgrade included, needs. Backups that failed
+  within the last day stay and can still do so.
 - **Listings are bounded.** Anyone who can write a bucket, or answer for its
   endpoint, could otherwise hold enough keys, or page without end, to
   exhaust the server's memory on every scheduled backup. Every listing pages
@@ -192,9 +196,10 @@ path (every Silo that writes manifests signs them):
    names exists (and, for a bucket, where backups are encrypted, the confirmed
    key check value is this server's; see [Encryption](#encryption)), its id
    is reserved, `pg_dump` and `pg_restore` are installed,
-   and a local destination has free space of at least 1.5 times the previous
-   backup plus 1 GB. The default destination shares a disk with the database,
-   and filling it would take PostgreSQL down.
+   the sweep has run (a folder it cannot delete is a warning), and a local
+   destination has free space of at least 1.5 times the previous backup plus
+   1 GB. The default destination shares a disk with the database, and filling
+   it would take PostgreSQL down.
 2. Open a `REPEATABLE READ`, read-only transaction and call
    `pg_export_snapshot()`. In the same transaction read the server and schema
    versions, the table inventory, and, except for `before-upgrade`, the
@@ -228,14 +233,16 @@ path (every Silo that writes manifests signs them):
    from a pipe and exits without reading the data; the tee then drops its copy
    and the upload continues. If the piped check fails, the check reads the
    stored object back. The manifest records which happened (`pipe` or
-   `read_back`).
+   `read_back`). When `pg_dump` exits with an error, the write fails with it
+   and the destination stores no `db.dump`.
 5. Every kind except `before-upgrade` writes `restore-set.tar` (see
    [Restore set](#restore-set)): its documents and plugin archives come from
    the same snapshot transaction, then the snapshot closes and the section
    blobs are copied, as blobs.tar's are.
 6. Except for `before-upgrade`, copy the blobs into `blobs.tar`.
-7. Write the manifest, then rotate and sweep. A failure in any earlier step
-   leaves an incomplete folder and deletes nothing.
+7. Write the manifest, then rotate and sweep. A failure in an earlier step
+   rotates nothing away and leaves what the backup stored as an incomplete
+   folder, for the sweep of a backup more than a day later.
 
 Missing fingerprints are safe to leave out: existing markers live elsewhere,
 and intro detection recomputes a season's fingerprints only when the season's
@@ -419,7 +426,7 @@ operation that writes or deletes backups, or restores from one, holds it: the
 nightly and manual backup, rotation, deletion, the sweep, upload completion,
 the deletion of a complete upload, and the restore job.
 
-- Rotation and the sweep run inside the backup that holds the lock.
+- Rotation and both sweeps run inside the backup that holds the lock.
 - "Back up now" takes the lock in the request and hands it to the task run it
   starts, so there is no window between the check and the backup. It and
   "Delete" answer 409 when the lock is held.

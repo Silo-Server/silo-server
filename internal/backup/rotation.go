@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -146,6 +147,34 @@ func planSweep(folders []folder, now time.Time) []string {
 	}
 	sort.Strings(deletes)
 	return deletes
+}
+
+// sweepIncomplete deletes the folders planSweep picks from folders, a
+// complete listing made under the subsystem lock the caller still holds. A
+// folder it cannot delete is a warning.
+func sweepIncomplete(ctx context.Context, t target, serverID string, folders []folder, now time.Time) (swept, warnings []string) {
+	for _, id := range planSweep(folders, now) {
+		if err := deleteBackupFolder(ctx, t, folderPrefix(serverID, id)); err != nil {
+			warnings = append(warnings, fmt.Sprintf("could not delete incomplete %s: %v", id, err))
+			continue
+		}
+		swept = append(swept, id)
+	}
+	return swept, warnings
+}
+
+// sweepBeforeBackup sweeps the incomplete folders prep listed and returns
+// those it deleted. It only logs: a backup that then fails returns no result,
+// and after one that succeeds rotate sweeps again and reports what is left.
+func sweepBeforeBackup(ctx context.Context, prep backupPrep, now time.Time) []string {
+	swept, warnings := sweepIncomplete(ctx, prep.t, prep.serverID, prep.folders, now)
+	if len(swept) > 0 {
+		slog.InfoContext(ctx, "deleted incomplete backup folders over a day old", "component", "backup", "ids", swept)
+	}
+	for _, w := range warnings {
+		slog.WarnContext(ctx, "sweep before the backup", "component", "backup", "warning", w)
+	}
+	return swept
 }
 
 // folders lists this server's backup folders at t, reading each manifest
