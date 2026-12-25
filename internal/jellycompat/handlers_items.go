@@ -3556,7 +3556,7 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 	mixed := len(query.specificCollectionIDs) > 0 || query.specificView
 	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.sortExplicit)
 	// An empty type list would otherwise become an unrestricted catalog query.
-	if (browse || query.isNotFolder) && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
+	if browse && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
 		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}

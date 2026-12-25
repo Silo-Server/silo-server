@@ -192,6 +192,7 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1"}, "series", []string{"ep-1"}},
 		{"IncludeItemTypes=Movie&Recursive=true", []string{"movie-1"}, "series", nil},
 		{"SortBy=SortName", []string{"movie-1", "ep-2"}, "series", []string{"ep-2"}},
+		{"IsFolder=false", []string{"movie-1", "ep-1"}, "series", []string{"ep-1"}},
 		// A collection ParentId keeps only its members, the episodes of an
 		// episode-scoped smart collection included; one the viewer can't see
 		// keeps none.

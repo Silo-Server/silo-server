@@ -343,6 +343,7 @@ such a lookup to its own episodes, as in Jellyfin, and a collection
 episode-scoped smart collection included. For a collection `ParentId`, that
 also applies to lookups that neither filter nor sort, and to lists that name
 another collection or the Collections view.
+
 `Filters=IsNotFolder` and `IsFolder=false` exclude series, seasons, BoxSets,
 and library views before paging and counting on `/Items`. They preserve
 collection order and the membership limit of a smart collection. A bare
@@ -358,13 +359,13 @@ example, `MediaTypes=Audio&IsFolder=false` returns no named videos and
 counts none toward `TotalRecordCount`, even with `Limit=0`. When a folder filter
 is the only filter and there is no sort, the reply keeps the order of `Ids`.
 
-A recursive lookup that asks for the collection's playable leaves (an
-`IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
-`Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
-returns: movies and episodes, and, when it allows `Episode`, the episodes of
-member series in place of the series. It leaves out other members, such as
-series. A recursive lookup with no filter keeps the named members and the
-episodes of member series. A catalog, search, or user-state filter
+Under a collection `ParentId`, a recursive `Ids` lookup for playable leaves
+(an `IncludeItemTypes` that names `Episode` without `Series` or `Season`, or
+`Filters=IsNotFolder` or `IsFolder=false`) keeps only the movies and episodes
+a playable-leaves browse returns, with episodes of member series in place of
+the series when `Episode` is allowed. It leaves out other members, such as
+series. A recursive `Ids` lookup with no filter keeps the named members and
+the episodes of member series. A catalog, search, or user-state filter
 keeps it to the direct members, as it does the listing. Without
 `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
@@ -384,9 +385,11 @@ When `Limit` is omitted, episode listings on this route and series/season
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
-item the viewer can see, as in Jellyfin. Filtered, searched, or sorted lookups are
-capped at 1,000 rows when only media IDs remain. Collection and view IDs
+item the viewer can see, as in Jellyfin. Filtered, searched, or sorted lookups
+are capped at 1,000 rows when only media IDs remain; collection and view IDs
 discarded by a collection parent or a folder exclusion do not bypass this cap.
+A lookup whose only filter is a folder filter (`Filters=IsNotFolder` or
+`IsFolder=false`), with no sort, has no such cap.
 
 Paged reads of movie, series, and episode lists continue after the last row
 returned when the next page arrives within a minute, in order or a few pages
