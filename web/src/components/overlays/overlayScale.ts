@@ -17,9 +17,8 @@ export const WATCH_STATUS_GAP = 3;
 const WATCH_STATUS_MAX_TEXT_FACTOR = 1.35;
 export const TEXT_SCALE_FACTOR_CSS = `clamp(1, var(--ui-root-text-ratio, 1), ${WATCH_STATUS_MAX_TEXT_FACTOR})`;
 
-// container: container query units; legacy: CSS variables a ResizeObserver
-// fills from the measured width; fixed: reference pixels (wide cards).
-export type ScalingMode = "container" | "legacy" | "fixed";
+// container: container query units; fixed: reference pixels (wide cards).
+export type ScalingMode = "container" | "fixed";
 
 export type CardOverlayVariant = "poster" | "wide";
 
@@ -66,13 +65,6 @@ export function resolveStaticWatchStatus(
   return left !== null ? { kind: "remaining", count: left } : null;
 }
 
-export interface WatchStatusMetrics {
-  checkDiameter: number;
-  countHeight: number;
-  fontSize: number;
-  inset: number;
-}
-
 export interface WatchStatusCss {
   checkDiameter: string;
   countHeight: string;
@@ -80,114 +72,21 @@ export interface WatchStatusCss {
   inset: string;
 }
 
-export const WATCH_STATUS_VARS = {
-  checkDiameter: "--card-watch-status-check",
-  countHeight: "--card-watch-status-count",
-  fontSize: "--card-watch-status-font",
-  inset: "--card-watch-status-inset",
-} as const;
-
-function clampRounded(value: number, min: number, max: number): number {
-  return Math.min(Math.max(Math.round(value), min), max);
-}
-
 /**
- * Bounded watch-status sizing from final artwork dimensions, matching Apple's
+ * Bounded watch-status sizing from the artwork's dimensions, matching Apple's
  * handheld WatchStatusMetrics and Android handheld WatchStatusMetrics.
  */
-function watchStatusMetrics(
-  artworkWidth: number,
-  artworkHeight: number,
-  variant: CardOverlayVariant,
-  textFactor = 1,
-): WatchStatusMetrics {
-  const clampedText = Math.min(Math.max(textFactor, 1), WATCH_STATUS_MAX_TEXT_FACTOR);
-  const checkDiameter =
-    variant === "wide"
-      ? clampRounded(artworkHeight * 0.125, 18, 24) * clampedText
-      : clampRounded(artworkWidth * 0.11, 16, 20) * clampedText;
-  const countHeight = clampRounded(artworkWidth * 0.14, 20, 24) * clampedText;
-  const fontSize = clampRounded(artworkWidth * 0.085, 11, 13) * clampedText;
-  const inset = clampRounded(Math.min(artworkWidth, artworkHeight) * 0.045, 5, 9) * clampedText;
-  return { checkDiameter, countHeight, fontSize, inset };
-}
-
-// Reference fallback sizes when neither container units nor ResizeObserver are available.
-const REFERENCE_POSTER_STATUS = watchStatusMetrics(185, 277.5, "poster", 1);
-const REFERENCE_WIDE_STATUS = watchStatusMetrics(280, 157.5, "wide", 1);
-
-export function watchStatusCss(variant: CardOverlayVariant, mode: ScalingMode): WatchStatusCss {
-  if (mode === "container") {
-    const checkBase =
-      variant === "wide" ? "clamp(18px, 12.5cqh, 24px)" : "clamp(16px, 11cqi, 20px)";
-    return {
-      checkDiameter: `calc(${checkBase} * ${TEXT_SCALE_FACTOR_CSS})`,
-      countHeight: `calc(clamp(20px, 14cqi, 24px) * ${TEXT_SCALE_FACTOR_CSS})`,
-      fontSize: `calc(clamp(11px, 8.5cqi, 13px) * ${TEXT_SCALE_FACTOR_CSS})`,
-      inset: `calc(clamp(5px, 4.5cqmin, 9px) * ${TEXT_SCALE_FACTOR_CSS})`,
-    };
-  }
-  const fallback = variant === "wide" ? REFERENCE_WIDE_STATUS : REFERENCE_POSTER_STATUS;
-  if (mode === "legacy") {
-    return {
-      checkDiameter: `calc(var(${WATCH_STATUS_VARS.checkDiameter}, ${fallback.checkDiameter}px) * ${TEXT_SCALE_FACTOR_CSS})`,
-      countHeight: `calc(var(${WATCH_STATUS_VARS.countHeight}, ${fallback.countHeight}px) * ${TEXT_SCALE_FACTOR_CSS})`,
-      fontSize: `calc(var(${WATCH_STATUS_VARS.fontSize}, ${fallback.fontSize}px) * ${TEXT_SCALE_FACTOR_CSS})`,
-      inset: `calc(var(${WATCH_STATUS_VARS.inset}, ${fallback.inset}px) * ${TEXT_SCALE_FACTOR_CSS})`,
-    };
-  }
+export function watchStatusCss(variant: CardOverlayVariant): WatchStatusCss {
+  const checkBase = variant === "wide" ? "clamp(18px, 12.5cqh, 24px)" : "clamp(16px, 11cqi, 20px)";
   return {
-    checkDiameter: `calc(${fallback.checkDiameter}px * ${TEXT_SCALE_FACTOR_CSS})`,
-    countHeight: `calc(${fallback.countHeight}px * ${TEXT_SCALE_FACTOR_CSS})`,
-    fontSize: `calc(${fallback.fontSize}px * ${TEXT_SCALE_FACTOR_CSS})`,
-    inset: `calc(${fallback.inset}px * ${TEXT_SCALE_FACTOR_CSS})`,
+    checkDiameter: `calc(${checkBase} * ${TEXT_SCALE_FACTOR_CSS})`,
+    countHeight: `calc(clamp(20px, 14cqi, 24px) * ${TEXT_SCALE_FACTOR_CSS})`,
+    fontSize: `calc(clamp(11px, 8.5cqi, 13px) * ${TEXT_SCALE_FACTOR_CSS})`,
+    inset: `calc(clamp(5px, 4.5cqmin, 9px) * ${TEXT_SCALE_FACTOR_CSS})`,
   };
 }
 
-export function applyLegacyWatchStatusScale(
-  element: HTMLElement,
-  width: number,
-  height: number,
-  variant: CardOverlayVariant,
-) {
-  if (width <= 0 || height <= 0) return;
-  const metrics = watchStatusMetrics(width, height, variant, 1);
-  element.style.setProperty(WATCH_STATUS_VARS.checkDiameter, `${metrics.checkDiameter}px`);
-  element.style.setProperty(WATCH_STATUS_VARS.countHeight, `${metrics.countHeight}px`);
-  element.style.setProperty(WATCH_STATUS_VARS.fontSize, `${metrics.fontSize}px`);
-  element.style.setProperty(WATCH_STATUS_VARS.inset, `${metrics.inset}px`);
-}
-
-export function overlayLength(pixels: number, mode: ScalingMode, legacyVariable: string): string {
+export function overlayLength(pixels: number, mode: ScalingMode): string {
   if (mode === "fixed") return `${pixels}px`;
-  if (mode === "legacy") return `var(${legacyVariable}, ${pixels}px)`;
   return `${Number(((pixels / POSTER_REFERENCE_WIDTH) * 100).toFixed(6))}cqi`;
-}
-
-// Every poster card asks on every render, so the answer is cached. It is keyed
-// to the `CSS` object so a replaced global (as in tests) is asked again.
-let containerQueryUnitsSupport: { css: typeof CSS; supported: boolean } | null = null;
-
-export function supportsContainerQueryUnits(): boolean {
-  if (typeof CSS === "undefined" || typeof CSS.supports !== "function") return false;
-  if (containerQueryUnitsSupport?.css !== CSS) {
-    containerQueryUnitsSupport = {
-      css: CSS,
-      supported:
-        CSS.supports("container-type", "size") &&
-        CSS.supports("width", "1cqi") &&
-        CSS.supports("height", "1cqh") &&
-        CSS.supports("width", "1cqmin"),
-    };
-  }
-  return containerQueryUnitsSupport.supported;
-}
-
-export function setLegacyLength(
-  element: HTMLElement,
-  variable: string,
-  pixels: number,
-  scale: number,
-) {
-  element.style.setProperty(variable, `${Number((pixels * scale).toFixed(4))}px`);
 }

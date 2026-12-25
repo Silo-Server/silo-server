@@ -6,7 +6,7 @@ import type { OverlayPreset, PresetId } from "./types";
 // badgeStyle() is called with the resolved accent color and returns the
 // inline style applied to the badge container. CardOverlays overrides the
 // fixed Tailwind geometry with card-relative values; those classes remain as
-// the settings-picker rendering and as a fallback without container units.
+// the settings-picker rendering.
 
 export const OVERLAY_PRESETS: Record<PresetId, OverlayPreset> = {
   minimal: {

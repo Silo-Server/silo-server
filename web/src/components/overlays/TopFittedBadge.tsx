@@ -4,7 +4,7 @@ import { WORDMARK_TEXT, readableTextOn } from "@/lib/overlays";
 import type { OverlayPreset } from "@/lib/overlays";
 
 import { Badge, UploadedImage } from "./OverlayBadge";
-import { POSTER_VARS, buildBadgeGeometry, type ResolvedBadge } from "./overlayBadgeGeometry";
+import { buildBadgeGeometry, type ResolvedBadge } from "./overlayBadgeGeometry";
 import { POSTER_REFERENCE_WIDTH, overlayLength, type ScalingMode } from "./overlayScale";
 import {
   TOP_BADGE_COMPACT_ICON_GAP,
@@ -72,8 +72,6 @@ function StackedRatingBadge({
   const activeScale = scaleState.key === key ? scaleState.scale : 1;
   const activeHidden = scaleState.key === key ? scaleState.hidden : false;
   const chipColor = badge.accentColor ?? "#ffffff";
-  const length = (pixels: number, legacyVariable: string) =>
-    overlayLength(pixels, scalingMode, legacyVariable);
 
   const resetNaturalLine = useCallback(() => {
     naturalLineRef.current = null;
@@ -182,7 +180,7 @@ function StackedRatingBadge({
     compact: true,
     contentScale: activeScale,
   });
-  const baseIconSize = length(preset.iconSize, POSTER_VARS.iconSize);
+  const baseIconSize = overlayLength(preset.iconSize, scalingMode);
   const iconSize =
     activeScale === 1 ? baseIconSize : `calc(${baseIconSize} * ${Number(activeScale.toFixed(4))})`;
 
@@ -553,7 +551,7 @@ export function TopFittedBadge({
     return (
       <div
         className="flex max-w-full min-w-0 flex-col items-start"
-        style={{ gap: overlayLength(preset.stackGap, scalingMode, POSTER_VARS.stackGap) }}
+        style={{ gap: overlayLength(preset.stackGap, scalingMode) }}
       >
         {effectiveBadge.formatLines.map((line, index) => (
           <TopFittedBadge

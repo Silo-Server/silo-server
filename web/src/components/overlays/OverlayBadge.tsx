@@ -5,7 +5,6 @@ import type { OverlayPreset } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
 
 import {
-  POSTER_VARS,
   buildBadgeGeometry,
   labelRedundantWithIcon,
   valueImageHeight,
@@ -89,8 +88,7 @@ export function Badge({
     setFailedImages((current) => new Set(current).add(ref));
     onMediaError?.(ref);
   };
-  const length = (pixels: number, legacyVariable: string) =>
-    overlayLength(pixels, scalingMode, legacyVariable);
+  const length = (pixels: number) => overlayLength(pixels, scalingMode);
   const dataAttributes = {
     "data-overlay-badge": "",
     "data-overlay-id": badge.def.id,
@@ -103,7 +101,7 @@ export function Badge({
         <UploadedImage
           imageRef={badge.valueImage}
           alt={badge.label}
-          height={length(valueImageHeight(preset), POSTER_VARS.imageHeight)}
+          height={length(valueImageHeight(preset))}
           onError={() => failed(badge.valueImage as string)}
           onLoad={onMediaLoad}
         />
@@ -115,7 +113,7 @@ export function Badge({
   const geometry = buildBadgeGeometry(badge, preset, scalingMode, { rail, compact });
 
   const iconImage = showIcon && badge.image && !failedImages.has(badge.image) ? badge.image : null;
-  const iconSize = length(preset.iconSize, POSTER_VARS.iconSize);
+  const iconSize = length(preset.iconSize);
   // An uploaded image beside a rating stands for its source, so the label
   // drops the mark; the plate preset draws the mark as a chip instead.
   const sourceChip = !iconImage && preset.sourceChips && badge.sourceMark !== null;
