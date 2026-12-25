@@ -102,12 +102,17 @@ bucket, can still be restored into a new install:
 
    If it stops because the backup records another storage location (the old
    install used its own artwork path or dates from before the omnibus image), run
-   it again with `--database-only`, then unpack the backup's files yourself:
+   it again with `--database-only`, then unpack the backup's files into the default
+   artwork directory, with `SILO_ARTWORK_PATH` unset on the new install:
 
    ```sh
    docker compose exec silo /command/s6-setuidgid silo tar -xf /config/silo/<backup>/blobs.tar \
      --strip-components=1 -C /config/silo/artwork
    ```
+
+   A backup taken with `backup.include_subtitles` off has no files for subtitles
+   downloaded from a provider: copy `subtitles/` from the old artwork directory
+   too, or they stay listed and fail to open.
 
    When it has finished, `docker compose restart silo` starts Silo again.
 
