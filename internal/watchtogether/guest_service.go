@@ -259,27 +259,19 @@ func (s *Service) GuestSnapshot(ctx context.Context, p GuestPrincipal) (GuestSna
 // ConnectGuest connects a guest to the room, replacing their earlier
 // connection. The seat is read again under the room lock, which the host's
 // removal also holds, so a removed guest cannot come back in.
-func (s *Service) ConnectGuest(ctx context.Context, p GuestPrincipal, conn RoomConnection) (*Registration, GuestSnapshot, error) {
+func (s *Service) ConnectGuest(ctx context.Context, p GuestPrincipal, conn RoomConnection) (*Registration, error) {
 	store, err := s.guestStore()
 	if err != nil {
-		return nil, GuestSnapshot{}, err
+		return nil, err
 	}
-	var snapshot GuestSnapshot
-	reg, err := withRoomOperation(ctx, s, p.RoomID, func(ctx context.Context) (*Registration, error) {
+	return withRoomOperation(ctx, s, p.RoomID, func(ctx context.Context) (*Registration, error) {
 		seat, err := store.seat(ctx, `g.id = $1`, p.GuestID)
 		if err != nil {
 			return nil, err
 		}
 		reg, _, err := s.connect(ctx, p.RoomID, 0, p.ProfileID(), conn, seat.DisplayName, "", false)
-		if err != nil {
-			return nil, err
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		snapshot = s.guestSnapshotLocked(s.rooms[p.RoomID], p.ProfileID())
-		return reg, nil
+		return reg, err
 	})
-	return reg, snapshot, err
 }
 
 // HandleGuestMessage applies one message from a guest's socket. A guest

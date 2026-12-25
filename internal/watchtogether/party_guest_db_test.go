@@ -519,12 +519,12 @@ func TestRemovedGuestLeavesEveryServerDB(t *testing.T) {
 	guest, _ := f.seat()
 	remote := f.newService()
 	conn := &closingGuestConn{ended: make(chan struct{}, 1)}
-	reg, snapshot, err := remote.ConnectGuest(t.Context(), guest, conn)
+	reg, err := remote.ConnectGuest(t.Context(), guest, conn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Members) != 2 || !snapshot.CanStart {
-		t.Fatalf("guest's first view: %+v", snapshot)
+	if snapshot, err := remote.GuestSnapshot(t.Context(), guest); err != nil || len(snapshot.Members) != 2 || !snapshot.CanStart {
+		t.Fatalf("guest's first view: %+v, %v", snapshot, err)
 	}
 	views, _, err := f.s.ListGuests(t.Context(), f.roomID, f.hostID, "host")
 	if err != nil || len(views) != 1 || !views[0].Connected || views[0].DisplayName != "Alex" {
@@ -547,7 +547,7 @@ func TestRemovedGuestLeavesEveryServerDB(t *testing.T) {
 		t.Fatal("a removed guest's message was accepted")
 	}
 	var ended *GuestEndedError
-	if _, _, err := remote.ConnectGuest(t.Context(), guest, new(recordingConn)); !errors.As(err, &ended) || ended.Reason != GuestEndRemoved {
+	if _, err := remote.ConnectGuest(t.Context(), guest, new(recordingConn)); !errors.As(err, &ended) || ended.Reason != GuestEndRemoved {
 		t.Fatalf("removed guest came back: %v", err)
 	}
 }
@@ -563,7 +563,7 @@ func (c *closingGuestConn) CloseGuestEnded() { c.ended <- struct{}{} }
 func TestGuestAttachesOnlyTheirStreamDB(t *testing.T) {
 	f := newPartyGuestFixture(t, databasetest.New(t))
 	guest, _ := f.seat()
-	reg, _, err := f.s.ConnectGuest(t.Context(), guest, new(recordingConn))
+	reg, err := f.s.ConnectGuest(t.Context(), guest, new(recordingConn))
 	if err != nil {
 		t.Fatal(err)
 	}

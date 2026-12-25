@@ -107,7 +107,7 @@ func (h *WatchPartyGuestHandler) serveGuestConnection(ctx context.Context, cance
 		_ = realtimeConn.Close()
 	}()
 
-	reg, _, err := h.Room.Service.ConnectGuest(ctx, guest, realtimeConn)
+	reg, err := h.Room.Service.ConnectGuest(ctx, guest, realtimeConn)
 	if err != nil {
 		var ended *watchtogether.GuestEndedError
 		switch {
