@@ -4108,23 +4108,6 @@ func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int,
 	return fromClause, conditions, args, argIdx
 }
 
-func fetchSortClause(sort, order string) string {
-	dir := "DESC"
-	if order == "asc" {
-		dir = "ASC"
-	}
-	switch sort {
-	case "rating":
-		return fmt.Sprintf("ORDER BY mi.rating_imdb %s NULLS LAST", dir)
-	case "year":
-		return fmt.Sprintf("ORDER BY mi.year %s", dir)
-	case "title":
-		return fmt.Sprintf("ORDER BY mi.sort_title %s", dir)
-	default:
-		return fmt.Sprintf("ORDER BY mi.created_at %s", dir)
-	}
-}
-
 // applyConfigTypeFilter adds a WHERE condition for the config's filter_type.
 func applyConfigTypeFilter(alias string, filterType string, conditions *[]string, args *[]any, argIdx *int) {
 	if filterType == "" {
@@ -4154,19 +4137,6 @@ func applyMediaTypesFilter(alias string, types []string, conditions *[]string, a
 	*conditions = append(*conditions, fmt.Sprintf("%s.type = ANY($%d)", alias, *argIdx))
 	*args = append(*args, types)
 	*argIdx++
-}
-
-func matchesContinueWatchingFilter(filterType string, itemType string) bool {
-	switch filterType {
-	case "movie", "series", "episode":
-		return ContinueTypeMatchesItem(ContinueTypeWatching, itemType)
-	case "audiobook":
-		return ContinueTypeMatchesItem(ContinueTypeListening, itemType)
-	case "ebook":
-		return ContinueTypeMatchesItem(ContinueTypeReading, itemType)
-	default:
-		return true
-	}
 }
 
 const (
@@ -4388,9 +4358,14 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 }
 
 // fetchReturningShows returns series the profile has watched that received a
-// brand-new season (episodes in a season newer than any the profile has
-// watched, with at least one present file) within the lookback window,
-// newest arrivals first.
+// brand-new season (newer than any the profile has watched, with at least one
+// present file) within the lookback window, newest arrivals first.
+//
+// A season arrives with its first episode, so later episodes of it don't bring
+// the series back. The time is episode_availability.released_at, as for Next
+// Up's nextUpReleaseLateral: a library's first scan is not an arrival, and
+// neither is a replaced file. episodes.created_at can't stand in for it: the
+// provider can list a season months before its first file.
 func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
 	if userID <= 0 || profileID == "" {
 		return []*models.MediaItem{}, 0, nil
@@ -4405,10 +4380,10 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		days = 30
 	}
 
-	// The new-season file check below must only count files in libraries the
-	// viewer can actually reach: section scope intersected with the viewer's
-	// allowed set, minus disabled libraries. Without this, a file that only
-	// exists in an out-of-scope folder would surface the series here.
+	// The new season's arrival and file must both be in libraries the viewer
+	// can actually reach: section scope intersected with the viewer's allowed
+	// set, minus disabled libraries. Without this, a file that only exists in
+	// an out-of-scope folder would surface the series here.
 	scopeIDs := libraryIDs
 	if libraryID != nil {
 		scopeIDs = []int{*libraryID}
@@ -4425,37 +4400,21 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	args = append(args, userID, profileID, days)
 	argIdx := 4
 
-	fileScopeCond := ""
+	arrivalScopeCond, fileScopeCond := "", ""
 	if len(allowedFolders) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND mf.media_folder_id = ANY($%d)", argIdx)
+		arrivalScopeCond += fmt.Sprintf(" AND lib.id = ANY($%d)", argIdx)
+		fileScopeCond += fmt.Sprintf(" AND mf.media_folder_id = ANY($%d)", argIdx)
 		args = append(args, allowedFolders)
 		argIdx++
 	}
 	if len(filter.DisabledLibraryIDs) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND NOT (mf.media_folder_id = ANY($%d))", argIdx)
+		arrivalScopeCond += fmt.Sprintf(" AND NOT (lib.id = ANY($%d))", argIdx)
+		fileScopeCond += fmt.Sprintf(" AND NOT (mf.media_folder_id = ANY($%d))", argIdx)
 		args = append(args, filter.DisabledLibraryIDs)
 		argIdx++
 	}
 
-	conditions = append(conditions,
-		"mi.type = 'series'",
-		// A season newer than any the profile has watched (joined from
-		// `watched` below) arrived recently with at least one playable file
-		// in an in-scope library.
-		fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM episodes ne
-			WHERE ne.series_id = mi.content_id
-			  AND ne.season_number > 0
-			  AND ne.created_at > NOW() - make_interval(days => $3)
-			  AND ne.season_number > COALESCE(w.max_season, 0)
-			  AND EXISTS (
-				SELECT 1 FROM media_files mf
-				WHERE mf.episode_id = ne.content_id
-				  AND mf.missing_since IS NULL%s
-			  )
-		)`, fileScopeCond),
-	)
+	conditions = append(conditions, "mi.type = 'series'", "new_season.arrived_at IS NOT NULL")
 
 	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
 	conditions = append(conditions, libConditions...)
@@ -4473,6 +4432,12 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	// series let Postgres's cached generic plan (which can't see how much
 	// history $1/$2 select) rescan the whole history once per watched series,
 	// turning a ~0.5s query into 10-40s for long-history profiles.
+	//
+	// `new_season` is the latest arrival among the seasons past that one. A
+	// season counts only if its earliest availability row is a release. The
+	// table keeps rows for deleted libraries, and for episodes a corrected
+	// match removed, so both are joined to leave those out. Episodes join by
+	// number: one created again keeps its row under the old ID.
 	query := fmt.Sprintf(
 		`WITH watched AS MATERIALIZED (
 			SELECT we.series_id, MAX(we.season_number) AS max_season
@@ -4483,15 +4448,35 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			  AND `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
 			GROUP BY we.series_id
 		)
-		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id WHERE %s
-		ORDER BY (
-			SELECT MAX(ord.created_at)
-			FROM episodes ord
-			WHERE ord.series_id = mi.content_id
-			  AND ord.created_at > NOW() - make_interval(days => $3)
-		) DESC NULLS LAST, mi.content_id ASC
+		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id
+		CROSS JOIN LATERAL (
+			SELECT MAX(s.arrived_at) AS arrived_at
+			FROM (
+				SELECT ea.season_number, MIN(ea.available_at) AS arrived_at
+				FROM media_folders lib
+				JOIN episode_availability ea ON ea.library_id = lib.id
+				JOIN episodes e ON e.series_id = ea.series_id
+				 AND e.season_number = ea.season_number
+				 AND e.episode_number = ea.episode_number
+				WHERE ea.series_id = mi.content_id
+				  AND ea.season_number > GREATEST(w.max_season, 0)%s
+				GROUP BY ea.season_number
+				HAVING MIN(ea.available_at) = MIN(ea.released_at)
+				   AND MIN(ea.available_at) > NOW() - make_interval(days => $3)
+			) s
+			WHERE EXISTS (
+				SELECT 1
+				FROM episodes ne
+				JOIN media_files mf ON mf.episode_id = ne.content_id
+				WHERE ne.series_id = mi.content_id
+				  AND ne.season_number = s.season_number
+				  AND mf.missing_since IS NULL%s
+			)
+		) new_season
+		WHERE %s
+		ORDER BY new_season.arrived_at DESC, mi.content_id ASC
 		LIMIT $%d`,
-		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), argIdx,
+		itemColumns("mi"), fromClause, arrivalScopeCond, fileScopeCond, strings.Join(conditions, " AND "), argIdx,
 	)
 	args = append(args, limit)
 

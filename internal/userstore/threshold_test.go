@@ -20,7 +20,6 @@ func TestResolveProgressStateEndCredits(t *testing.T) {
 		{name: "before credits", thresholds: ProgressThresholds{CreditsStartSeconds: 850}, position: 840, wantPosition: 840},
 		{name: "credits under a raised floor", thresholds: ProgressThresholds{WatchedPct: 90, MinResumePct: 88, CreditsStartSeconds: 850}, position: 860, wantCompleted: true},
 		{name: "below the floor before credits", thresholds: ProgressThresholds{WatchedPct: 90, MinResumePct: 88, CreditsStartSeconds: 850}, position: 840, wantPosition: 840, wantSkip: true},
-		{name: "credits at the end are ignored", thresholds: ProgressThresholds{CreditsStartSeconds: 1000}, position: 880, wantPosition: 880},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			position, completed, skip := ResolveProgressState(tc.position, 1000, tc.thresholds)

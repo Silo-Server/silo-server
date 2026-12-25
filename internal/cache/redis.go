@@ -12,8 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 // ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ const (
 
 	// ChannelRemotePlayback tells the other API nodes that a viewer's Remote
 	// devices changed. It names the viewer only, so a node that holds none of
-	// their devices ignores it. Only a server with Remote enabled subscribes,
+	// their devices ignores it. Only a server that coordinates them subscribes,
 	// and a refusal only slows delivery, so eventBusChannels leaves it out.
 	ChannelRemotePlayback = "silo:playback:remote"
 )
@@ -752,13 +753,6 @@ func (r *RedisEventBus) Close() error {
 // ---------------------------------------------------------------------------
 // Redis client factory
 // ---------------------------------------------------------------------------
-
-// NewRedisClient creates a Redis client based on the config.
-// Returns nil and no error if no Redis URL is provided.
-// Returns an error if configuration is present but invalid.
-func NewRedisClient(cfg config.RedisConfig) (*redis.Client, error) {
-	return NewRedisClientForRole(cfg, "application")
-}
 
 // NewRedisClientForRole associates all standalone or Sentinel operations and
 // pool pressure with a bounded operational role.

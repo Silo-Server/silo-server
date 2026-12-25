@@ -1300,10 +1300,6 @@ type updateSettingRequest struct {
 	Value string `json:"value"`
 }
 
-type updateSettingsRequest struct {
-	Values map[string]string `json:"values"`
-}
-
 type updateSettingsResponse struct {
 	// CommittedSnapshot is captured under the settings write lock and never serialized.
 	CommittedSnapshot *AdminSettingsSnapshot `json:"-"`

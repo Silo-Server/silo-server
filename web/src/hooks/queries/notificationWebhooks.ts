@@ -1,4 +1,4 @@
-import { v2, v2ErrorText } from "@/api/v2/request";
+import { readableErrorText, v2, v2ErrorText } from "@/api/v2/request";
 import { requireNotificationAuthority } from "@/api/v2/notifications";
 import { useRef } from "react";
 import { testNotificationDestination } from "@/api/v2/notificationDestinationTests";
@@ -117,9 +117,7 @@ export function useUpdateNotificationWebhook() {
         return;
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t("web.common.toast.notificationWebhooks.updateFailed"),
+        readableErrorText(error, t("web.common.toast.notificationWebhooks.updateFailed")),
       );
     },
   });
