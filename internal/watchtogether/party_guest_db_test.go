@@ -155,7 +155,7 @@ func (f *partyGuestFixture) waitBlocked(backend uint32) {
 		if blocked {
 			return
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity, the only place a lock wait shows
 	}
 	f.t.Fatal("nothing waited for the transaction")
 }
@@ -382,6 +382,41 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 				t.Fatalf("invite after the change: %v", err)
 			}
 		})
+	}
+}
+
+// The rooms read the permission in SQL. What they offer a host, let them do and
+// let their guests do agrees, and an account's own value wins over its group's.
+func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	for _, test := range []struct {
+		role  string
+		group bool
+		own   *bool
+		want  bool
+	}{
+		{"user", true, nil, true},
+		{"user", false, nil, false},
+		{"user", false, new(true), true},
+		{"user", true, new(false), false},
+		{"admin", false, nil, true},
+		{"admin", true, new(false), false},
+	} {
+		f.exec(`UPDATE access_groups SET watch_party_guests_allowed = $2 WHERE id = $1`, f.groupID, test.group)
+		f.exec(`UPDATE users SET role = $2, watch_party_guests_allowed = $3 WHERE id = $1`, f.hostID, test.role, test.own)
+		offered, _, err := f.s.GuestInvitesAvailable(t.Context(), f.hostID)
+		if err != nil || offered != test.want {
+			t.Errorf("%+v: offered %v, %v", test, offered, err)
+		}
+		invite, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+		if test.want != (err == nil) || err != nil && !errors.Is(err, ErrGuestsNotAllowed) {
+			t.Errorf("%+v: invite %v", test, err)
+		}
+		if err == nil {
+			if _, err := f.s.LookupGuestInvite(t.Context(), invite.Token); err != nil {
+				t.Errorf("%+v: use %v", test, err)
+			}
+		}
 	}
 }
 

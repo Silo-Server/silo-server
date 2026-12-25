@@ -137,11 +137,10 @@ func (g *GuestStore) maxGuests(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	limit, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil || limit < 1 || limit > maxMaxGuests {
-		return defaultMaxGuests, nil
+	if limit, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && limit >= 1 && limit <= maxMaxGuests {
+		return limit, nil
 	}
-	return limit, nil
+	return defaultMaxGuests, nil
 }
 
 // featureAllowed reports GuestFeatureSQL for an account.
@@ -432,12 +431,13 @@ func (g *GuestStore) bind(ctx context.Context, attemptID, sessionID string, file
 	return err
 }
 
+func validSessionID(sessionID string) bool { return uuid.Validate(sessionID) == nil }
+
 func (g *GuestStore) authorized(ctx context.Context, sessionID string) (GuestStream, bool, error) {
-	id, err := uuid.Parse(sessionID)
-	if err != nil {
+	if !validSessionID(sessionID) {
 		return GuestStream{}, false, nil
 	}
-	found, err := g.streams(ctx, `SELECT `+guestStreamColumns+` FROM `+guestStreamFromSQL+` WHERE s.session_id = $1 AND `+GuestStreamAuthoritySQL, id)
+	found, err := g.streams(ctx, `SELECT `+guestStreamColumns+` FROM `+guestStreamFromSQL+` WHERE s.session_id = $1::text::uuid AND `+GuestStreamAuthoritySQL, sessionID)
 	if err != nil || len(found) == 0 {
 		return GuestStream{}, false, err
 	}
@@ -494,18 +494,17 @@ func (g *GuestStore) finishStream(ctx context.Context, attemptID string, revoke 
 // one statement. It returns the seat's ID, or "" when the session is not a
 // guest's.
 func (g *GuestStore) endBySession(ctx context.Context, sessionID, reason string) (string, error) {
-	id, err := uuid.Parse(sessionID)
-	if err != nil {
+	if !validSessionID(sessionID) {
 		return "", nil
 	}
 	var guestID string
-	err = g.pool.QueryRow(ctx, `
-		WITH stream AS (SELECT attempt_id, guest_id FROM watch_together_guest_streams WHERE session_id = $1),
+	err := g.pool.QueryRow(ctx, `
+		WITH stream AS (SELECT attempt_id, guest_id FROM watch_together_guest_streams WHERE session_id = $1::text::uuid),
 		seat AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = $2
 			WHERE id = (SELECT guest_id FROM stream) AND ended_at IS NULL),
 		revoked AS (UPDATE watch_together_guest_streams SET revoked_at = now()
 			WHERE attempt_id = (SELECT attempt_id FROM stream) AND revoked_at IS NULL)
-		SELECT guest_id::text FROM stream`, id, reason).Scan(&guestID)
+		SELECT guest_id::text FROM stream`, sessionID, reason).Scan(&guestID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -527,12 +526,15 @@ func (g *GuestStore) names(ctx context.Context, sessionIDs []string) (map[string
 	if err != nil {
 		return nil, err
 	}
-	var id, name string
-	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
 		names[id] = name
-		return nil
-	})
-	return names, err
+	}
+	return names, rows.Err()
 }
 
 // purge drops seats and streams that ended longer ago than guestRetention.

@@ -239,6 +239,10 @@ miss the scene.
   decision. A larger jump or a pause mismatch still moves the room. A stalled host's position bounds where the
   room pauses, measured from where the room is when the stall is reported.
 
+- A guest without an account always catches up alone. Their stall never pauses the room, their
+  `ready` neither resumes nor re-anchors it, and the host counts as a viewer with nobody else
+  watching when only guests are left ([guests](watch-together-rooms.md#guests-without-an-account)).
+
 Stall times and the last buffering pause live in the room runtime, so every API
 server applies the same limits and a reconnect through another server does not
 reset them.
@@ -317,6 +321,10 @@ cannot safely write alongside the new coordinator. Before enabling the new fleet
 4. Reconnect viewers through the updated fleet and verify membership, seek, and
    pause across API instances. Returning to the old coordinator also requires a
    complete stop/start; never mix coordinator generations during rollback.
+
+Watch Party guests need no stop. An older server that adopts a room with a guest treats them
+as an ordinary member and waits for them, so leave `watch_party.guests_enabled` off, its
+default, until every server runs a release that has it.
 
 A single API instance follows the same stop-before-start order. A rolling update
 from the old coordinator is unsupported. Use this order for the first deployment

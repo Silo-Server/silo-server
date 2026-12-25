@@ -240,6 +240,7 @@ var secretTables = []secretTable{
 	{name: "history_import_connect_sessions", handling: secretLeftOut, why: "Jellyfin Connect sign-ins of a history import in progress"},
 	{name: "watch_together_rooms", handling: secretLeftOut, why: watchTogether},
 	{name: "watch_together_guests", handling: secretLeftOut, why: watchTogether},
+	{name: "watch_together_guest_streams", handling: secretLeftOut, why: watchTogether},
 	{name: "watch_together_suggestions", handling: secretLeftOut, why: watchTogether},
 	{name: "watch_together_votes", handling: secretLeftOut, why: watchTogether},
 	{name: "history_import_run_credentials", handling: secretLeftOut, why: "the provider credentials of a history import in progress"},

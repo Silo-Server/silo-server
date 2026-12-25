@@ -100,6 +100,12 @@ response (omitted when the server could not read it, and on a remote-playback
 handoff), so a client can stop offering a new profile once the household is
 full.
 
+`watch_party_guests_allowed` says whether an account may invite people without an account to
+the Watch Parties it hosts. On an account it is a nullable override (`null` inherits the access
+group), and an access group created without a value allows it. It has an effect only while the
+`watch_party.guests_enabled` server setting is on. Taking it away ends the account's guests
+and unused invitations at once and for good ([Watch Party guests](auth-api.md#watch-party-guests)).
+
 `POST /api/v2/admin/users` returns 201 with `{ "id": "..." }` and `Location`.
 Default-profile creation, when requested, uses the existing transactional
 provisioner. Unsupported transactional profile storage fails before account

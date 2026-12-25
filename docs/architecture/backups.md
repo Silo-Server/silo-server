@@ -205,7 +205,8 @@ path (every Silo that writes manifests signs them):
    secrets of [Credentials](#credentials) (login sessions and refresh
    tokens, Jellyfin and Audiobookshelf sessions, device-code, OIDC,
    account-link, password-reset, email-verification, Discord-link,
-   watch-provider, and history-import sign-in flows, Watch Together rooms),
+   watch-provider, and history-import sign-in flows, Watch Together rooms,
+   their guests and the guests' streams),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
    (their parts are not in the backup), `marker_season_checks` (its rows name
@@ -2095,7 +2096,8 @@ the notice, without the lists: its account ids are other people.
 that holds a bearer secret or a public capability, each one way:
 
 - Left out: short-lived secrets and capabilities (sessions, sign-in flows,
-  reset and verification tokens, Watch Together join codes, Audiobookshelf
+  reset and verification tokens, Watch Together join codes, guest invitations
+  and passes, Audiobookshelf
   playback sessions, whose id alone opens the public track route). The dump leaves their
   rows out, so a restore never brings back a session or token revoked
   after the backup, and after a full restore every client signs in again.

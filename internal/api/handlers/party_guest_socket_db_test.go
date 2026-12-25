@@ -117,14 +117,15 @@ func TestPartyGuestSocketDB(t *testing.T) {
 	if room["room_id"] != f.guest.RoomID || room["code"] != nil {
 		t.Fatalf("snapshot %v", room)
 	}
-	for body, code := range map[string]string{
-		`{"type":"transport_request","action":"pause"}`: "forbidden",
-		`{"type":"party_start"}`:                        "bad_request",
-		`{"type":"ready","session_id":["a"]}`:           "bad_request",
-		`[[]]`:                                          "bad_request",
-		`{"type":"attach_session","session_id":"not-a-session"}`:         "bad_request",
-		`{"type":"state_report","session_id":"x","position_seconds":{}}`: "bad_request",
+	for _, message := range [][2]string{
+		{`{"type":"transport_request","action":"pause"}`, "forbidden"},
+		{`{"type":"party_start"}`, "bad_request"},
+		{`{"type":"ready","session_id":["a"]}`, "bad_request"},
+		{`[[]]`, "bad_request"},
+		{`{"type":"attach_session","session_id":"not-a-session"}`, "bad_request"},
+		{`{"type":"state_report","session_id":"x","position_seconds":{}}`, "bad_request"},
 	} {
+		body, code := message[0], message[1]
 		if err := first.WriteMessage(websocket.TextMessage, []byte(body)); err != nil {
 			t.Fatal(err)
 		}

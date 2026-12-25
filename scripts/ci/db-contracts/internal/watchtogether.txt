@@ -9,6 +9,8 @@
 ./internal/watchtogether TestGuestInviteSeatsOnePersonDB
 # Two servers cannot invite more guests than the party may have.
 ./internal/watchtogether TestGuestLimitHoldsForConcurrentInvitesDB
+# Who may invite guests follows the account's value, then its group's, and administrators may.
+./internal/watchtogether TestGuestPermissionResolvesOneWayDB
 # A guest has one stream at a time, and a retried start gives the same one.
 ./internal/watchtogether TestGuestStartReplacesTheirLastDB
 # A guest's stream stops when the party moves on or its host stops watching or signs out.
