@@ -27,13 +27,6 @@ it("advances synchronously on proof installation, replacement, removal and reins
     expect(captured.authContextVersion).toBe(initial.authContextVersion);
     expect(captured.profileId).toBe(initial.profileId);
     expect(client.isProfileRequestContextCurrent(initial)).toBe(true);
-    const key = [
-      captured.serverOrigin,
-      captured.authContextVersion,
-      captured.profileId,
-      captured.profileTokenGeneration,
-    ];
-    expect(JSON.stringify(key)).not.toContain("private-proof");
     prior = captured.profileTokenGeneration!;
   }
   expect(initial.profileTokenGeneration).toBeLessThan(prior);

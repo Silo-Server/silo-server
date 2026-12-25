@@ -352,12 +352,18 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 			return audited(auditmutation.WithDomainAudit(ctx), in)
 		}
 	}
-	var in I
-	var out O
-	inType := reflect.TypeOf(in)
-	outType := reflect.TypeOf(out)
+	inType, outType := reflect.TypeFor[I](), reflect.TypeFor[O]()
+	descriptions := reg.prepareOperation(&op, inType, outType)
+	huma.Register(reg.api, op.Operation, handler)
+	reg.documentOperation(op, outType, descriptions)
+}
+
+// prepareOperation checks and completes a declaration before Huma reads it. It
+// and documentOperation are not generic because the compiler copies Register
+// for every operation, and there are more than a thousand.
+func (reg *Registry) prepareOperation(op *Operation, inType, outType reflect.Type) map[string]string {
 	if !reg.fromSnapshot {
-		validateRegistration(op, inType, outType)
+		validateRegistration(*op, inType, outType)
 	}
 	if op.Metadata == nil {
 		op.Metadata = map[string]any{}
@@ -366,7 +372,7 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	op.Metadata[metaPermission] = op.Permission
 	op.Metadata[metaLibraryScoped] = op.LibraryScoped
 	op.Metadata[metaDemoRestricted] = op.DemoRestricted
-	recordOriginDecisions(&op)
+	recordOriginDecisions(op)
 	op.Metadata[metaSameOrigin] = op.SameOrigin
 	op.Metadata[metaProfileOptional] = op.ProfileOptional
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
@@ -383,7 +389,7 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	}
 	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || (declaresHeader(outType, etagField) && !op.WeakValidator)
 	op.Metadata[metaWeakValidator] = op.WeakValidator
-	documentDeclaration(&op, inType)
+	documentDeclaration(op, inType)
 	limit := op.MaxBodyBytes
 	if limit == 0 {
 		limit = MaxJSONBodyBytes
@@ -415,9 +421,13 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	// restored after.
 	var descriptions map[string]string
 	if !reg.fromSnapshot {
-		descriptions = declaredResponseDescriptions(op)
+		descriptions = declaredResponseDescriptions(*op)
 	}
-	huma.Register(reg.api, op.Operation, handler)
+	return descriptions
+}
+
+// documentOperation completes the OpenAPI document after Huma registered op.
+func (reg *Registry) documentOperation(op Operation, outType reflect.Type, descriptions map[string]string) {
 	if !reg.fromSnapshot {
 		documentCapabilityScope(reg, op, outType)
 		documentDeclaredResponseDescriptions(reg.api.OpenAPI(), op, descriptions)
