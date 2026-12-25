@@ -109,9 +109,9 @@ function prefetchMetadataDialogs() {
 
 type MediaItemType = ItemDetail["type"];
 
-// Favorites and the watchlist are kept at the title level. The server rejects
-// season writes, and the lists' default views and Home rows leave episodes
-// out, so neither offers to be added.
+// The server rejects season writes, and the Home rows of both lists leave
+// episodes out, so generic cards offer to add neither. A page about one show
+// opts its episode cards in to the watchlist with canAddEpisodeToWatchlist.
 function canAddToPersonalLists(mediaType: MediaItemType) {
   return mediaType !== "season" && mediaType !== "episode";
 }
@@ -164,6 +164,7 @@ interface BuildMediaItemMenuModelOptions {
   isAdmin: boolean;
   canCurateMetadata?: boolean;
   showCollectionActions?: boolean;
+  canAddEpisodeToWatchlist?: boolean;
   dismissLabel?: string;
   /** Formats the entry labels; components pass `useT()`. */
   t: Translate;
@@ -177,9 +178,11 @@ interface MediaItemMenuProps {
   variant?: "poster" | "wide";
   /**
    * When false, hides favorites and watchlist actions. Defaults to true. Seasons and episodes
-   * never offer adding to either list; see canAddToPersonalLists.
+   * offer adding to neither list by default; see canAddToPersonalLists.
    */
   showCollectionActions?: boolean;
+  /** Offers Add to Watchlist on an episode. */
+  canAddEpisodeToWatchlist?: boolean;
   /** Hides only the poster heart shortcut while retaining collection actions in the menu. */
   showFavoriteShortcut?: boolean;
   dismissAction?: DismissHomeItemVariables;
@@ -214,6 +217,7 @@ function buildMediaItemMenuModel({
   isAdmin,
   canCurateMetadata = isAdmin,
   showCollectionActions = true,
+  canAddEpisodeToWatchlist = false,
   dismissLabel,
   t,
 }: BuildMediaItemMenuModelOptions): MediaItemMenuEntry[] {
@@ -291,7 +295,8 @@ function buildMediaItemMenuModel({
         ),
       });
     }
-    if (canAdd || userState.in_watchlist) {
+    const canAddToWatchlist = canAdd || (mediaType === "episode" && canAddEpisodeToWatchlist);
+    if (canAddToWatchlist || userState.in_watchlist) {
       entries.push({
         kind: "action",
         key: "toggleWatchlist",
@@ -1227,10 +1232,11 @@ function MediaItemMenuEngine({
       }
       case "toggleWatchlist": {
         if (!currentUserState) return;
-        await watchlistMutation.mutateAsync(currentUserState.in_watchlist);
-        setCurrentUserState((prev) =>
-          prev ? { ...prev, in_watchlist: !prev.in_watchlist } : prev,
-        );
+        const saved = currentUserState.in_watchlist;
+        await watchlistMutation.mutateAsync(saved);
+        // Set, not flipped: a card that follows the item's cached detail
+        // already shows the new state by now.
+        setCurrentUserState((prev) => (prev ? { ...prev, in_watchlist: !saved } : prev));
         return;
       }
       case "toggleNotInterested": {
@@ -1360,6 +1366,7 @@ export default function MediaItemMenu({
   userState,
   variant = "poster",
   showCollectionActions = true,
+  canAddEpisodeToWatchlist = false,
   showFavoriteShortcut = true,
   dismissAction,
   hasPartialProgress = false,
@@ -1445,6 +1452,7 @@ export default function MediaItemMenu({
     isAdmin,
     canCurateMetadata,
     showCollectionActions,
+    canAddEpisodeToWatchlist,
     dismissLabel,
     t,
   });

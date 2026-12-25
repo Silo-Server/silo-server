@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Play } from "lucide-react";
 import type { EpisodeListItem } from "@/api/types";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
@@ -7,6 +7,7 @@ import MediaItemMenu from "@/components/MediaItemMenu";
 import UnreadableFileBadge, { episodeFilesUnreadable } from "@/components/UnreadableFileBadge";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
@@ -68,9 +69,24 @@ export default function EpisodeCard({
   };
   const unreadable = episodeFilesUnreadable(playbackEpisode);
   const playable = (playbackEpisode.files ?? []).some((file) => !file.unreadable);
+  // Episode rows don't say whether the watchlist holds the episode; its detail
+  // does, and the card's link already prefetches that on hover. Read it once
+  // the viewer reaches for the card, so an idle season costs no requests.
+  const [engaged, setEngaged] = useState(false);
+  const { data: detail } = useCatalogItemDetail(
+    engaged ? episode.content_id : undefined,
+    episodeLibraryId,
+  );
+  const savedState = detail?.user_state;
+  const engage = () => setEngaged(true);
 
   return (
-    <div ref={cardRef} className="group/card media-card-longpress">
+    <div
+      ref={cardRef}
+      className="group/card media-card-longpress"
+      onPointerEnter={engage}
+      onFocus={engage}
+    >
       <div className="group/media relative">
         <ViewTransitionLink
           to={episodeHref}
@@ -132,9 +148,13 @@ export default function EpisodeCard({
           libraryId={episodeLibraryId}
           contentId={episode.content_id}
           mediaType="episode"
-          userState={toEpisodeUserState(episode.user_data)}
+          userState={{
+            ...toEpisodeUserState(episode.user_data),
+            in_watchlist: savedState?.in_watchlist ?? false,
+          }}
           variant="wide"
-          showCollectionActions={false}
+          showCollectionActions={savedState !== undefined}
+          canAddEpisodeToWatchlist
           showWatchedShortcut
           hasPartialProgress={hasPartialProgress}
           hasResumePosition={(episode.user_data?.position_seconds ?? 0) > 0}
