@@ -51258,7 +51258,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Media files sent outside a playback session. The server measures each transfer and keeps history for 90 days."
+      "value": "Media files sent outside a playback session. The server measures each transfer and keeps history for up to 90 days."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118423,6 +118423,12 @@
     {
       "type": 0,
       "value": "Reload this collection before editing; its version is unavailable."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "This account has reached its download limit. Wait for another download to finish or try again later."
     }
   ],
   "web.common.errors.downloadUnavailable": [
