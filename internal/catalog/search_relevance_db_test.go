@@ -107,7 +107,7 @@ func TestSearchRelevancePostgres(t *testing.T) {
 		// "The Godfather Part II" and the four-word alias tie at rank 1/5,
 		// which a real rank could not carry across a page boundary.
 		for _, query := range []string{"the godfather", "star wars", "the god place", "dexter"} {
-			if got, want := searchPages(t, repo, query, filter), search(t, query); !slices.Equal(got, want) {
+			if got, want := searchPages(t, repo, query, nil, filter), search(t, query); !slices.Equal(got, want) {
 				t.Fatalf("%q one row per page = %v, want %v", query, got, want)
 			}
 		}
@@ -141,15 +141,39 @@ func TestSearchRelevancePostgres(t *testing.T) {
 			t.Fatalf("results = %v, want exact, then the shorter leading title, then the rest", got)
 		}
 	})
+	t.Run("a lone three-letter word matches as a complete word", func(t *testing.T) {
+		episodes := ids("bts-finale", "bts-pilot", "bts-special")
+		for _, tc := range []struct {
+			query string
+			types []string
+			want  []string
+		}{
+			{"BTS", nil, append(ids("bts", "bts-year", "bts-live", "break-the-silence", "road-to-bts"), episodes...)},
+			// One library and only episodes: the first page comes from the
+			// exact-title tier, a later one from the general query.
+			{"BTS", []string{"episode"}, episodes},
+			{"bt", nil, nil},
+			// "The" alone would match a quarter of a catalog.
+			{"the", nil, ids("the")},
+		} {
+			page, err := repo.SearchCursorPage(ctx, tc.query, tc.types, 1, nil, filter, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := searchPages(t, repo, tc.query, tc.types, filter); !slices.Equal(got, tc.want) || page.Total != len(tc.want) {
+				t.Errorf("%q in %v = %v with total %d, want %v", tc.query, tc.types, got, page.Total, tc.want)
+			}
+		}
+	})
 }
 
 // searchPages collects a search one result per cursor page.
-func searchPages(t *testing.T, repo *ItemRepository, query string, filter AccessFilter) []string {
+func searchPages(t *testing.T, repo *ItemRepository, query string, itemTypes []string, filter AccessFilter) []string {
 	t.Helper()
 	var ids []string
 	var after *SearchCursor
 	for range 50 {
-		page, err := repo.SearchCursorPage(t.Context(), query, nil, 1, after, filter, false)
+		page, err := repo.SearchCursorPage(t.Context(), query, itemTypes, 1, after, filter, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,6 +251,13 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 		{"ravens-big", "audiobook", "The Nine Ravens' Big Audiobook", ""},
 		{"dexter", "series", "Dexter", ""},
 		{"dexter-new-blood", "series", "Dexter: New Blood", ""},
+		{"the", "movie", "The", ""},
+		{"bts", "movie", "BTS", ""},
+		{"bts-year", "movie", "BTS (2000)", ""},
+		{"bts-live", "movie", "BTS Comeback Live", ""},
+		{"break-the-silence", "movie", "Break Silence", "BTS Break the Silence: The Movie"},
+		{"road-to-bts", "movie", "Road to BTS", ""},
+		{"btsx", "movie", "BTSX Files", ""},
 	} {
 		exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,$2,$3,2000)`, id(item.name), item.kind, item.title)
 		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id(item.name), library)
@@ -239,8 +270,15 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 	for _, alias := range []string{"Harbor", "The Harbor", "Old Harbor", "Harbor Days"} {
 		addAlias("harbor-tales", alias)
 	}
-	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Dexter')`, id("dexter-pilot"), id("dexter"))
-	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, id("dexter-pilot"), library)
+	for i, episode := range []struct{ name, series, title string }{
+		{"dexter-pilot", "dexter", "Dexter"},
+		{"bts-pilot", "shogun", "BTS"},
+		{"bts-finale", "shogun", "BTS"},
+		{"bts-special", "shogun", "BTS Special"},
+	} {
+		exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,$3,$4)`, id(episode.name), id(episode.series), i+1, episode.title)
+		exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, id(episode.name), library)
+	}
 	return library, id
 }
 
