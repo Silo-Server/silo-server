@@ -92,7 +92,11 @@ the new ID, and an issue's reports would go with it.
 - When both titles have an open issue for the same version and category, the
   reports and the timeline of one move to the other, as if everyone had
   reported it on one title. The one with a live copy in the tracker survives,
-  then one still to be filed. The other is deleted, or, when a tracker may hold
+  since nothing is filed for it again. Otherwise one that stays in Silo (never
+  bound for a tracker, or detached) survives over one still to be filed, which
+  would send its oldest report: joining never sends a report to a tracker it
+  wasn't bound for. For the same reason, two that wait for different trackers
+  leave the survivor detached. The other is deleted, or, when a tracker may hold
   a copy of it too, dismissed with a note, which closes a copy still mirrored. Words queued for a deleted issue's tracker, and the
   reports that joined, stay in Silo.
 - In a split, an issue that names a moved file goes with it, and so does an

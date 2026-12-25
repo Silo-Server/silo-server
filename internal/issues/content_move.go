@@ -24,6 +24,9 @@ import (
 // another one. Only administrators see it: the closed issue has no reporter.
 const mergedIssueNote = "Its reports joined another open issue for the same problem when Silo matched both to the same title."
 
+// mergedTrackersReason is why a merged issue was detached, for administrators.
+const mergedTrackersReason = "This issue joined one that was waiting for a different tracker, so it stays in Silo."
+
 // MoveContentIDs moves issues along when content IDs are replaced: a rename, a
 // merge, or one episode folded into another. pairs holds the titles, seasons
 // and episodes with a known new ID. Any other season or episode issue of a
@@ -84,7 +87,7 @@ type movingIssue struct {
 	season, episode               int
 	fileID                        int // 0: all versions
 	category                      string
-	trackerState                  string
+	trackerState, connectionID    string
 	// inTracker is whether an outside tracker may hold a copy, which is what
 	// keeps an issue with no reports (media_issue_reports_drop_orphan_issue).
 	inTracker bool
@@ -92,28 +95,37 @@ type movingIssue struct {
 
 const movingIssueSQL = `SELECT id, target_kind, target_content_id, COALESCE(series_content_id, ''), COALESCE(season_number, 0),
 	COALESCE(episode_number, 0), COALESCE(media_file_id, 0), category, tracker_state,
+	COALESCE(tracker_connection_id, ''),
 	external_id <> '' OR tracker_create_attempted
 	FROM media_issues `
 
 func scanMovingIssue(row pgx.CollectableRow) (movingIssue, error) {
 	var it movingIssue
 	return it, row.Scan(&it.id, &it.kind, &it.contentID, &it.seriesID, &it.season, &it.episode, &it.fileID,
-		&it.category, &it.trackerState, &it.inTracker)
+		&it.category, &it.trackerState, &it.connectionID, &it.inTracker)
 }
 
-// mirrored ranks how much of a mirror in the outside tracker the issue has: a
-// filed copy, one that may be filed, one still to file, or none. A detached
-// issue has none, though it keeps the ID of its old copy.
-func (it movingIssue) mirrored() int {
+// The order in which issues survive a merge. A filed issue sends no report
+// again, so any report may join it. One still to file sends the words and name
+// of its oldest report, so it never takes in reports from an issue that stays
+// in Silo: that issue outranks it.
+const (
+	rankToFile = iota
+	rankAttempted
+	rankInSilo
+	rankFiled
+)
+
+func (it movingIssue) mergeRank() int {
 	switch {
 	case it.trackerState == TrackerSent:
-		return 3
-	case it.trackerState == TrackerDetached || it.trackerState == TrackerNone:
-		return 0
+		return rankFiled
+	case it.trackerState == TrackerNone || it.trackerState == TrackerDetached:
+		return rankInSilo
 	case it.inTracker:
-		return 2
+		return rankAttempted
 	default:
-		return 1
+		return rankToFile
 	}
 }
 
@@ -190,14 +202,14 @@ func moveIssue(ctx context.Context, tx pgx.Tx, it movingIssue) error {
 
 // mergeOpenIssues joins the open issue it with holder, which covers the same
 // problem on its new target, as if every reporter had reported it on one: the
-// reports and the timeline of one move to the other. The better mirrored one
-// survives, else holder. The other is deleted, unless a tracker may hold a
-// copy of it: then it is dismissed, which closes a copy still mirrored. Both
-// must be locked. Comments still queued for a deleted issue's tracker stay in
-// Silo.
+// reports and the timeline of one move to the other. The higher mergeRank
+// survives, else holder, so that no report goes to a tracker it wasn't bound
+// for. The other is deleted, unless a tracker may hold a copy of it: then it is
+// dismissed, which closes a copy still mirrored. Both must be locked. Comments
+// still queued for a deleted issue's tracker stay in Silo.
 func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) error {
 	keep, drop := holder, it
-	if it.mirrored() > holder.mirrored() {
+	if it.mergeRank() > holder.mergeRank() {
 		keep, drop = it, holder
 	}
 	for _, move := range []string{
@@ -218,6 +230,17 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 		}
 	} else if _, err := tx.Exec(ctx, `DELETE FROM media_issues WHERE id = $1`, drop.id); err != nil {
 		return fmt.Errorf("issues: delete merged issue: %w", err)
+	}
+	// Both still to file, for different trackers: the reports stay in Silo.
+	// Without its connection, no answer still on its way queues it again.
+	if keep.mergeRank() < rankInSilo && keep.connectionID != drop.connectionID {
+		if _, err := tx.Exec(ctx, `UPDATE media_issues SET tracker_connection_id = NULL, tracker_state = 'detached',
+			next_tracker_at = NULL, last_tracker_error = $2 WHERE id = $1`, keep.id, mergedTrackersReason); err != nil {
+			return fmt.Errorf("issues: detach merged issue: %w", err)
+		}
+		if err := cancelQueuedComments(ctx, tx, `issue_id = $1`, keep.id); err != nil {
+			return err
+		}
 	}
 	// holder may still name a series that is gone.
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET series_content_id = NULLIF($2, ''), revision = revision + 1, updated_at = now()

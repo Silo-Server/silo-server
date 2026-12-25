@@ -179,21 +179,36 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 }
 
 // Two copies of a movie merge while each has an open issue for the same
-// problem. Both reports end up on one issue, the one with a live copy in the
-// outside tracker, and an issue the tracker may hold is never deleted: Silo
-// would lose track of its copy.
+// problem. Both reports end up on one issue. That issue must not file in a
+// tracker a report that wasn't bound for it, and an issue a tracker may hold is
+// never deleted: Silo would lose track of its copy.
 func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
+	var trackers [2]string
+	for i := range trackers {
+		trackers[i] = "issue-merge-tracker-" + uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO issue_tracker_connections (id, name, plugin_id, capability_id, enabled)
+			VALUES ($1, $1, 'test', 'test', false)`, trackers[i]); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM issue_tracker_connections WHERE id = $1`, trackers[i])
+		})
+	}
 	for _, tc := range []struct {
-		name           string
-		canonicalState string
-		canonicalKept  bool
-		left, closing  int // of the issue merged away: rows, and closes due in the tracker
+		name              string
+		source, canonical string // tracker states; each issue has its own tracker
+		canonicalKept     bool
+		state             string // the surviving issue's
+		left, closing     int    // of the issue merged away: rows, and closes due in the tracker
 	}{
-		{name: "only the duplicate's is in the tracker", canonicalState: issues.TrackerNone},
-		{name: "both are in the tracker", canonicalState: issues.TrackerSent, canonicalKept: true, left: 1, closing: 1},
-		{name: "the canonical's is detached", canonicalState: issues.TrackerDetached, left: 1},
+		{name: "only the duplicate's is filed", source: issues.TrackerSent, canonical: issues.TrackerNone, state: issues.TrackerSent},
+		{name: "both are filed", source: issues.TrackerSent, canonical: issues.TrackerSent, canonicalKept: true, state: issues.TrackerSent, left: 1, closing: 1},
+		{name: "the canonical's is detached", source: issues.TrackerSent, canonical: issues.TrackerDetached, state: issues.TrackerSent, left: 1},
+		{name: "one to file joins one never shared", source: issues.TrackerPending, canonical: issues.TrackerNone, canonicalKept: true, state: issues.TrackerNone},
+		{name: "one to file joins a detached one", source: issues.TrackerPending, canonical: issues.TrackerDetached, canonicalKept: true, state: issues.TrackerDetached},
+		{name: "both to file in different trackers", source: issues.TrackerPending, canonical: issues.TrackerPending, canonicalKept: true, state: issues.TrackerDetached},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reporters := newIssueReporters(t, pool)
@@ -209,9 +224,11 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, canonical})
 			})
 			mine, theirs := reporters.report(t, 0, issues.KindMovie, source), reporters.report(t, 1, issues.KindMovie, canonical)
-			for issueID, state := range map[string]string{mine.Issue.ID: issues.TrackerSent, theirs.Issue.ID: tc.canonicalState} {
+			for i, issue := range []struct{ id, state string }{{mine.Issue.ID, tc.source}, {theirs.Issue.ID, tc.canonical}} {
 				if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = $2, remote_status_seen = 'open',
-					external_id = CASE WHEN $2 = 'none' THEN '' ELSE 'ext-' || id END WHERE id = $1`, issueID, state); err != nil {
+					tracker_connection_id = CASE WHEN $2 = 'none' THEN NULL ELSE $3 END,
+					external_id = CASE WHEN $2 IN ('sent', 'detached') THEN 'ext-' || id ELSE '' END WHERE id = $1`,
+					issue.id, issue.state, trackers[i]); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -224,8 +241,10 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 				survivor, merged = merged, survivor
 			}
 			for viewer, before := range []issues.ReportView{mine, theirs} {
-				if got := reporters.readable(t, viewer, before, canonical); got.Issue.ID != survivor || got.Issue.Status != issues.StatusOpen {
-					t.Errorf("report %d is on issue %s (%s), want it on %s, open", viewer, got.Issue.ID, got.Issue.Status, survivor)
+				got := reporters.readable(t, viewer, before, canonical).Issue
+				if got.ID != survivor || got.Status != issues.StatusOpen || got.Tracker.State != tc.state {
+					t.Errorf("report %d is on issue %s (%s, tracker %s), want it on %s (open, tracker %s)",
+						viewer, got.ID, got.Status, got.Tracker.State, survivor, tc.state)
 				}
 			}
 			var left, closing int

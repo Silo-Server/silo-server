@@ -13,8 +13,8 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
-# Merging two copies of a movie loses a report, or an issue whose copy an
-# outside tracker still holds.
+# Merging two copies of a movie loses a report, sends an outside tracker one
+# that was never meant for it, or loses an issue whose copy it still holds.
 ./internal/metadata TestMergedMoviesKeepTrackedIssuesDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
