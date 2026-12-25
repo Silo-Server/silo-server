@@ -26,6 +26,7 @@ import { useAppLanguage, useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { formatHoursMinutes } from "@/lib/audiobooks/duration";
 import { artworkQuery } from "@/lib/artworkWidths";
+import { bookOf } from "@/lib/books";
 import { cn } from "@/lib/utils";
 
 import { editionLine, editionName } from "./bookText";
@@ -35,7 +36,7 @@ type FoundBook = Awaited<ReturnType<typeof fetchCatalogPage>>["items"][number];
 
 /** The value for every edition of the book, beside those of its editions. */
 const ALL = "all";
-/** The value after the chosen edition went away: nothing, until something is chosen again. */
+/** The value after the book's editions changed: nothing, until something is chosen again. */
 const NONE = "";
 const RESULTS = 20;
 
@@ -93,12 +94,21 @@ function LinkEditionForm({
   const picked = results.find((found) => found.content_id === pickedId);
   const [editionId, setEditionId] = useState(ALL);
   const change = useChangeBook(bookId);
-  const pickedBook = useCatalogItemDetail(picked?.content_id).data?.book;
-  const editions = pickedBook?.editions ?? [];
+  const lookup = useCatalogItemDetail(picked?.content_id);
+  const editions = lookup.data ? bookOf(lookup.data).editions : [];
   const edition = editions.find((candidate) => candidate.content_id === editionId);
-  // A choice that went away is not made again by itself, nor replaced by another.
+  // A choice, and the server's refusal of it, is about the editions that the book had then.
+  const editionIds = editions
+    .map((candidate) => candidate.content_id)
+    .sort()
+    .join();
+  const [chosenAmong, setChosenAmong] = useState("");
   if (pickedId && !picked && search.isSuccess) setPickedId(null);
-  if (pickedBook && !edition && editionId !== ALL && editionId !== NONE) setEditionId(NONE);
+  if (lookup.data && editionIds !== chosenAmong) {
+    setChosenAmong(editionIds);
+    if (chosenAmong) setEditionId(NONE);
+  }
+  const mustChoose = editions.length > 1 || editionId === NONE;
   // Somebody recorded that the two are different books. Only an edition by its own ID joins then.
   const separated = bookChangeRefusal(change.error) === "separated";
   const everyEdition = separated
@@ -108,15 +118,17 @@ function LinkEditionForm({
       : undefined
     : picked;
   const target = editionId === ALL ? everyEdition : edition;
+  const canLink = Boolean(target) && lookup.isSuccess && !lookup.isFetching && !change.isPending;
 
   function pick(id: string) {
     setPickedId(id);
     setEditionId(ALL);
+    setChosenAmong("");
     change.reset();
   }
 
   function link() {
-    if (!picked || !target || change.isPending) return;
+    if (!picked || !target || !canLink) return;
     change.mutate(
       {
         action: "link",
@@ -190,7 +202,12 @@ function LinkEditionForm({
             </>
           )}
         </div>
-        {picked && (editions.length > 1 || editionId === NONE) ? (
+        {lookup.isError ? (
+          <p role="alert" className="text-destructive text-sm">
+            {loadErrorDescription(lookup.error)}
+          </p>
+        ) : null}
+        {picked && mustChoose ? (
           <EditionChoice
             editions={editions}
             title={picked.title}
@@ -207,7 +224,7 @@ function LinkEditionForm({
             role="alert"
             className="border-warning/40 bg-warning/10 rounded-xl border px-3.5 py-3 text-sm leading-relaxed"
           >
-            {separated && editions.length > 1
+            {separated && mustChoose
               ? t("web.detail.books.link.refused.separatedChoose")
               : bookChangeErrorText(change.error)}
           </p>
@@ -219,12 +236,10 @@ function LinkEditionForm({
             {t("common.cancel")}
           </Button>
         </DialogClose>
-        <Button
-          className="h-11 flex-1 sm:h-9 sm:flex-none"
-          disabled={!picked || !target || change.isPending}
-          onClick={link}
-        >
-          {change.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+        <Button className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={!canLink} onClick={link}>
+          {change.isPending || lookup.isFetching ? (
+            <Loader2 className="animate-spin" aria-hidden="true" />
+          ) : null}
           {t(separated ? "web.detail.books.link.confirmAnyway" : "web.detail.books.link.confirm")}
         </Button>
       </div>

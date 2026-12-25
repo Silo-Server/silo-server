@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion } from "@/api/types";
@@ -46,6 +47,8 @@ vi.mock("@/reader/readest/libs/document", async () => {
 
 vi.mock("foliate-js/view.js", () => ({}));
 
+import { catalogKeys } from "@/hooks/queries/keys";
+import EbookReader from "@/pages/EbookReader";
 import FoliateBookReader, { ebookReaderProgressQueryKey } from "@/reader/FoliateBookReader";
 
 type DestroyableBook = BookDoc & { destroy: () => void };
@@ -316,6 +319,8 @@ describe("FoliateBookReader open flow", () => {
   it("ignores progress save responses that resolve out of order", async () => {
     const book = makeBook("A");
     mocks.loaderOpen.mockResolvedValue({ book });
+    const page = catalogKeys.itemDetail("work-1");
+    queryClient.setQueryData(page, { book: { editions: [{ content_id: "book-1" }] } });
     const firstPut = deferred<Record<string, unknown>>();
     const secondPut = deferred<Record<string, unknown>>();
     const puts = [firstPut, secondPut];
@@ -349,10 +354,52 @@ describe("FoliateBookReader open flow", () => {
       firstPut.resolve({ file_id: "7", location: "epubcfi(/6/2)", progress: 0.2 });
     });
 
-    expect(queryClient.getQueryData(ebookReaderProgressQueryKey("book-1"))).toMatchObject({
-      location: "epubcfi(/6/8)",
-      progress: 0.5,
+    expect(queryClient.getQueryData(page)).toMatchObject({
+      book: { editions: [{ progress_ratio: 0.5 }] },
     });
+  });
+
+  // The next page turn saves whatever opened, over the newer place.
+  it("opens the file and the place that another tab left, not the cached ones", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    queryClient.setDefaultOptions({ queries: { staleTime: 120_000, retry: false } });
+    const fileB = makeFile(8, "b.epub");
+    queryClient.setQueryData(catalogKeys.itemDetail("book-1"), {
+      content_id: "book-1",
+      type: "ebook",
+      title: "Book",
+      versions: [fileA, fileB],
+    });
+    queryClient.setQueryData(ebookReaderProgressQueryKey("book-1"), {
+      file_id: 7,
+      location: "fraction:0.25",
+      progress: 0.25,
+    });
+    mocks.progress.mockImplementation(async (options?: RequestInit) =>
+      options?.method === "PUT"
+        ? JSON.parse(String(options.body))
+        : { file_id: "8", location: "fraction:0.65", progress: 0.65 },
+    );
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/reader/ebook/book-1"]}>
+            <Routes>
+              <Route path="/reader/ebook/:contentId" element={<EbookReader />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await vi.waitFor(() => expect(createdViews).toHaveLength(1));
+    const view = viewAt(0);
+    await vi.waitFor(() => expect(view.goToFraction).toHaveBeenCalledWith(0.65));
+    await act(async () => {
+      view.dispatchEvent(relocateEvent(7));
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(JSON.parse(String(putCalls()[0]?.[1]?.body))).toMatchObject({ file_id: "8" });
   });
 
   // Each search parks until its gate opens, then yields `count` results. It

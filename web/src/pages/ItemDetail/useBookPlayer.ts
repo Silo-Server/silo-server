@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -18,12 +18,16 @@ export function useBookPlayer(item: ItemDetail, book: BookDetail, libraryId?: nu
   const controller = useAudiobookPlaybackController();
   const queryClient = useQueryClient();
   const queryKey = catalogKeys.itemDetail(item.content_id, libraryId);
-  const reading = useRef(false);
+  // The read that a click waits for. Only the newest wish counts: anything else that is started, here
+  // or in the player, ends the wait, and so does leaving the page.
+  const waiting = useRef<AbortController>(null);
+  useEffect(() => () => waiting.current?.abort(), [controller?.activeRequest]);
 
   const isOpen = (edition: BookEdition) =>
     controller?.activeRequest?.contentId === edition.content_id;
 
   function playAt(edition: BookEdition, seconds: number) {
+    waiting.current?.abort();
     controller?.startPlayback({
       contentId: edition.content_id,
       title: item.title,
@@ -41,16 +45,29 @@ export function useBookPlayer(item: ItemDetail, book: BookDetail, libraryId?: nu
     playAt(edition, saved ? coldResumePosition(saved, getAudiobookSmartRewind()) : 0);
   }
 
-  /** The edition as the server has it now, or undefined when the book has it no longer. */
-  async function readAgain(editionId: string): Promise<BookEdition | undefined> {
-    const detail = await queryClient.fetchQuery({
-      queryKey,
-      queryFn: ({ signal }) => fetchCatalogItemDetail(item.content_id, libraryId, { signal }),
-      staleTime: 0,
-      // Offline it fails at once, instead of answering a click much later.
-      networkMode: "always",
-    });
-    return bookOf(detail).editions.find(({ content_id: id }) => id === editionId);
+  /**
+   * Plays an edition as the server has it now, undefined when the book has it no longer. Without an
+   * answer, the page's copy is the best one known.
+   */
+  async function playAsReadAgain(
+    editionId: string,
+    play: (edition: BookEdition | undefined) => void,
+  ) {
+    waiting.current?.abort();
+    const { signal } = (waiting.current = new AbortController());
+    const shown = book.editions.find(({ content_id: id }) => id === editionId);
+    let current = shown;
+    try {
+      // Not through the page's query: a favorite or a rating cancels that one, and it then answers
+      // with its old copy.
+      const detail = await fetchCatalogItemDetail(item.content_id, libraryId, { signal });
+      current = bookOf(detail).editions.find(({ content_id: id }) => id === editionId);
+    } catch {
+      // Offline, for example.
+    }
+    if (signal.aborted) return;
+    play(current);
+    if (Boolean(current) !== Boolean(shown)) void queryClient.invalidateQueries({ queryKey });
   }
 
   return {
@@ -61,8 +78,9 @@ export function useBookPlayer(item: ItemDetail, book: BookDetail, libraryId?: nu
       (isOpen(edition) ? controller?.active?.currentTime : undefined) ?? edition.position_seconds,
     playAt,
     /** Goes on where the profile left off, or pauses what plays. */
-    async toggle(edition: BookEdition) {
+    toggle(edition: BookEdition) {
       if (isOpen(edition) && controller?.active) {
+        waiting.current?.abort();
         controller.toggleActivePlayback();
         return;
       }
@@ -73,20 +91,12 @@ export function useBookPlayer(item: ItemDetail, book: BookDetail, libraryId?: nu
         resume(edition);
         return;
       }
-      if (reading.current) return;
-      reading.current = true;
-      try {
-        const current = await readAgain(edition.content_id);
+      void playAsReadAgain(edition.content_id, (current) => {
         if (current) resume(current);
         else toast.error(t("web.detail.books.link.refused.gone"));
-      } catch {
-        // Without an answer, the position that the page shows is the best one known.
-        resume(edition);
-      } finally {
-        reading.current = false;
-      }
+      });
     },
-    readAgain,
+    playAsReadAgain,
   };
 }
 

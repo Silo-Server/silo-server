@@ -390,8 +390,19 @@ export function useCreateLibrary() {
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
-/** The admin's changes to a folder list, made to the list as it is now. */
-function rebasePaths(before: readonly string[], after: readonly string[], now: readonly string[]) {
+/**
+ * The admin's changes to a folder list, made to the list as it is now. With more than one list
+ * before, the server had one of them, so a folder that is not in all of them can be missing now
+ * without anybody else having removed it.
+ */
+function rebasePaths(
+  lists: ReadonlyArray<readonly string[]>,
+  after: readonly string[],
+  now: readonly string[],
+) {
+  const before = lists
+    .flat()
+    .filter((path) => now.includes(path) || lists.every((list) => list.includes(path)));
   const added = after.filter((path) => !before.includes(path) && !now.includes(path));
   return [...now.filter((path) => !before.includes(path) || after.includes(path)), ...added];
 }
@@ -406,15 +417,17 @@ export function useUpdateLibrary() {
     }: {
       id: number;
       body: V2Body<"PATCH /api/v2/libraries/{id}">;
-      /** The folders that `body.paths` was made from. */
-      pathsBefore?: readonly string[];
+      /** The folders that `body.paths` was made from, and those of earlier saves without an answer. */
+      pathsBefore?: ReadonlyArray<readonly string[]>;
     }): Promise<Library> => {
       let paths = body.paths;
       if (paths && pathsBefore) {
         // The server replaces the whole list and has no If-Match for it. Folders that somebody
         // else added since have to stay.
         const now = (await fetchAdminLibraries()).find((library) => library.id === id)?.paths;
-        if (now && !sameList(now, pathsBefore)) paths = rebasePaths(pathsBefore, paths, now);
+        if (now && !pathsBefore.some((before) => sameList(now, before))) {
+          paths = rebasePaths(pathsBefore, paths, now);
+        }
       }
       return v2("PATCH /api/v2/libraries/{id}", {
         path: { id: String(id) },
@@ -436,6 +449,8 @@ export function useUpdateLibrary() {
       // The library form shows this one beside the type.
       if (isLibraryTypeRefusal(err)) return;
       toast.error(err instanceof Error ? err.message : t("web.admin.libraries.toast.saveFailed"));
+      // It can have been saved all the same, and the list opens the form.
+      queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
     },
   });
 }
