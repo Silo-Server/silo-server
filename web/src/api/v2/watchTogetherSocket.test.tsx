@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import { setAccessToken, setProfileId, setProfileToken, setRefreshToken } from "@/api/client";
 import { useWatchTogetherRoomConnection } from "@/player/hooks/useWatchTogetherRoomConnection";
 import { getWatchTogetherRoom, type WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
@@ -307,6 +307,50 @@ it("renews a healthy five-minute connection and recovers from a transient networ
   expect(view.result.current.connectionState).toBe("connected");
   expect(view.result.current.replacementReason).toBeNull();
   expect(view.result.current.closedReason).toBeNull();
+});
+
+it("reconnects with a refreshed login when the access token expires during the party", async () => {
+  setRefreshToken("refresh-1");
+  let expired = false;
+  const roomProofs: (string | null)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url === "/api/v2/auth/refresh") {
+        return new Response(
+          JSON.stringify({ access_token: "renewed", refresh_token: "refresh-2", expires_in: 3600 }),
+          { headers: { "Content-Type": "application/json" } },
+        );
+      }
+      const headers = new Headers(init.headers);
+      if (expired && headers.get("Authorization") !== "Bearer renewed") {
+        return new Response(
+          JSON.stringify({
+            type: "https://siloserver.org/docs/api/v2/problems/authentication_required",
+            title: "Authentication required",
+            status: 401,
+          }),
+          { status: 401, headers: { "Content-Type": "application/problem+json" } },
+        );
+      }
+      roomProofs.push(headers.get("X-Room-Token"));
+      return ticket();
+    }),
+  );
+  const view = renderHook(() =>
+    useWatchTogetherRoomConnection({ roomId: "room", roomToken: "room-proof" }),
+  );
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  act(() => RoomSocket.all[0]!.open());
+
+  // The server ends the socket when the token it was opened with expires.
+  expired = true;
+  act(() => RoomSocket.all[0]!.close());
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(2), { timeout: 3_000 });
+  act(() => RoomSocket.all[1]!.open());
+  expect(view.result.current.connectionState).toBe("connected");
+  expect(view.result.current.closedReason).toBeNull();
+  expect(roomProofs).toEqual(["room-proof", "room-proof"]);
 });
 
 it("terminal ticket refusal opens no socket and does not reconnect", async () => {
