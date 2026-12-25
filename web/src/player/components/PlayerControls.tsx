@@ -1,5 +1,5 @@
 import type { SubtitleDynamicRange } from "@/lib/subtitleBrightness";
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   AudioLines,
   ListVideo,
@@ -142,6 +142,8 @@ interface PlayerControlsProps {
   /** Absent when fullscreen cannot work, such as engine playback on iPhone. */
   onFullscreenToggle?: () => void;
   onSurfaceTap?: (event: MouseEvent<HTMLElement>) => void;
+  /** The Watch Companion button; absent when the companion is not available. */
+  companionButton?: ReactNode;
 }
 
 /**
@@ -150,6 +152,13 @@ interface PlayerControlsProps {
  * transport moves over the picture.
  */
 const FULL_LAYOUT_MIN_REM = 64;
+
+/**
+ * Below this width (in rem) a bottom row holding the Companion button has no
+ * room for the transport, which then moves over the picture. Without the button
+ * player-hud.css makes that move below 48rem.
+ */
+const COMPANION_ROW_MIN_REM = 56;
 
 /** .hud-transport-btn's width. */
 const TRANSPORT_BUTTON_REM = 3;
@@ -230,6 +239,7 @@ export function PlayerControls({
   onMutedChange,
   onFullscreenToggle,
   onSurfaceTap,
+  companionButton,
 }: PlayerControlsProps) {
   const t = useT();
   const isCoarsePointer = useCoarsePointer();
@@ -239,6 +249,8 @@ export function PlayerControls({
   const [size, setSize] = useState({ width: 0, height: 0, rem: 16, dock: 0 });
   const narrowPlayer = size.width > 0 && size.width < FULL_LAYOUT_MIN_REM * size.rem;
   const compactControls = isCoarsePointer || narrowPlayer;
+  const companionCrowded =
+    Boolean(companionButton) && size.width > 0 && size.width < COMPANION_ROW_MIN_REM * size.rem;
   // The finish time follows the bar while it is dragged.
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const endsAt = usePlayerEndTime(scrubTime ?? currentTime, duration, playbackSpeed ?? 1, visible);
@@ -435,6 +447,7 @@ export function PlayerControls({
       ref={controlsRef}
       data-compact={compactControls}
       data-touch={isCoarsePointer}
+      data-companion-crowded={companionCrowded}
       className={`player-controls hud absolute inset-0 z-10 transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
@@ -577,6 +590,7 @@ export function PlayerControls({
               <TitleBlock {...titleProps} />
             )}
             {subtitleMenu}
+            {companionButton}
             {qualityMenu}
             <button
               type="button"
@@ -626,6 +640,7 @@ export function PlayerControls({
               )}
               {subtitleMenu}
               <ChaptersMenu chapters={chapters ?? []} currentTime={currentTime} onSeek={onSeek} />
+              {companionButton}
               <span aria-hidden="true" className="mx-1.5 h-6 w-px bg-white/15" />
               {qualityMenu}
               <MoreMenu

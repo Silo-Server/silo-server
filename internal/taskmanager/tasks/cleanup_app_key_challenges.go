@@ -81,7 +81,6 @@ func (t *AppKeyChallengeCleanupTask) Execute(ctx context.Context, progress taskm
 	data, _ := json.Marshal(result)
 	progress.SetResultData(data)
 	if err != nil {
-		slog.WarnContext(ctx, "app key challenge cleanup failed", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "App key challenge cleanup failed")
 		return err
 	}

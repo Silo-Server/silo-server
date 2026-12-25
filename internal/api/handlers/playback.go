@@ -249,6 +249,8 @@ type PlaybackHandler struct {
 	// history rows when the session itself does not carry one recovered from
 	// playback_sessions_sync.
 	ReportingNode string
+	// RemoteHistoryEnabled is set when this server coordinates Remote devices.
+	RemoteHistoryEnabled bool
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
@@ -273,11 +275,12 @@ type PlaybackHandler struct {
 	// outlive a node's in-memory stop fence. Without a usable store those remuxes
 	// use another legal route; tokenless HLS sessions replan instead of recovering.
 	NodeRecipeStore recipeCardStoreV3
-	// SessionRecipeStore keeps the committed recipe of a header-authenticated
-	// session, keyed by playback session id, so this server (after a restart, or
-	// any replica) can rebuild a session whose URLs carry no stream token. See
-	// playback_session_recipe.go. Without Redis behind it such a session answers
-	// 404 after a restart and the client starts a new attempt, as before.
+	// SessionRecipeStore keeps the committed recipe of every native session,
+	// keyed by playback session id, so this server (after a restart, or any
+	// replica) can rebuild one from a request that carries no stream token. See
+	// playback_session_recipe.go. Without Redis behind it a header-authenticated
+	// session answers 404 after a restart and the client starts a new attempt,
+	// and a control ticket waits for a media request to rebuild the session.
 	SessionRecipeStore sessionRecipeStoreV3
 	ItemAccess         PlaybackItemAccessChecker // optional; enables file authorization checks
 	// FileNamesVisible reports whether the caller may see file names
@@ -549,7 +552,13 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	// A stop or an expiry since the request loaded the session found no
+	// transcode to close, and nothing else would close this one.
+	if runtime != nil && h.tm.CloseTranscodeSessionIfSessionGone(sessionID, runtime, func() bool { return h.hasLiveSessionV3(sessionID) }) {
+		return nil, nil
+	}
+	return runtime, err
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -1125,6 +1134,10 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	if sample.Position <= 0 {
 		return false
 	}
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || !owner.Accepts(acceptedAt) {
+		return false
+	}
 
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
 	targetID := playbackProgressTarget(file)
@@ -1174,6 +1187,9 @@ type nativeStopKey struct{}
 // state, whichever server finishes it.
 type nativeStop struct {
 	historyID string
+	// sample is the last accepted position. Screens that play together save by
+	// it, and only the stop it names may.
+	sample userstore.PlaybackSample
 	// expiry or stop orders the final position against other sessions.
 	expiry *userstore.PlaybackSample
 	stop   *userstore.PlaybackSample
@@ -1190,10 +1206,11 @@ func (h *PlaybackHandler) withNativeStop(ctx context.Context, record *playback.A
 		}
 	}
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
-	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record)}
+	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record), StopID: receipt.StopID}
 	if receipt.Accepted != nil {
 		sample.Sequence = receipt.Accepted.Sequence
 	}
+	stop.sample = *sample
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
 		stop.expiry = sample
 	} else {
@@ -1224,10 +1241,26 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		return watchstate.PlaybackStopResult{}
 	}
 
-	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
-	targetID := playbackProgressTarget(file)
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil {
+		return watchstate.PlaybackStopResult{WatchStateErr: err}
+	}
 	nativeEnd := nativeStopFromContext(ctx)
 	historyID := nativeEnd.historyID
+	if owner.ViewingID != "" {
+		// A torn-down transport can still be rebuilt. Only the durable
+		// stop, with a sample this writer accepted, can finish a viewing.
+		if nativeEnd.sample.SessionID != session.ID || nativeEnd.sample.Sequence == 0 ||
+			!owner.AcceptsStop(nativeEnd.sample.AcceptedAt, nativeEnd.sample.StopID) {
+			return watchstate.PlaybackStopResult{}
+		}
+		historyID = uuid.NewSHA1(nativeStopHistoryNamespace, []byte("remote:"+owner.ViewingID)).String()
+		// Order the last position by acceptance, not by when a replica
+		// eventually recovers the stop. Both user stores enforce this.
+		nativeEnd.expiry, nativeEnd.stop = &nativeEnd.sample, nil
+	}
+	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
+	targetID := playbackProgressTarget(file)
 	if err != nil || targetID == "" {
 		if historyID != "" && err != nil && !isPlaybackFileLookupMissing(err) {
 			return watchstate.PlaybackStopResult{WatchStateErr: err}
@@ -1253,6 +1286,20 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	stoppedAt := time.Now().UTC()
 	hints := frame.hints
 	var result watchstate.PlaybackStopResult
+	if owner.Checkpoint {
+		store, storeErr := h.StoreProvider.ForUser(ctx, session.UserID)
+		if storeErr != nil {
+			return watchstate.PlaybackStopResult{WatchStateErr: storeErr}
+		}
+		written, completed, writeErr := userstore.WritePlaybackProgress(ctx, store, nativeEnd.sample, session.ProfileID, targetID, position, duration, thresholds, hints)
+		if errors.Is(writeErr, userstore.ErrPlaybackSampleNotLatest) {
+			writeErr = nil // Another screen of the viewing saves from here on.
+		}
+		if completed && h.CompletionObserver != nil {
+			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
+		}
+		return watchstate.PlaybackStopResult{ProgressWritten: written, WatchStateErr: writeErr}
+	}
 	if session.IsJellyfinCompat {
 		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, thresholds, compatPlayHistoryID(session.ID))
 	} else if historyID != "" {
@@ -1345,6 +1392,16 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 		return watchsync.ScrobbleEvent{}, false
 	}
 
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
+		return watchsync.ScrobbleEvent{}, false
+	}
+	// A stop below the resume threshold has no history row but still
+	// ends the provider session. Require a durable stop so tearing down
+	// a transport for recovery cannot close the viewing.
+	if owner.ViewingID != "" && (owner.StopID == "" || stopResult.AlreadyRecorded) {
+		return watchsync.ScrobbleEvent{}, false
+	}
 	mediaItemID := stopResult.MediaItemID
 	duration := stopResult.DurationSeconds
 	position := stopResult.FinalPositionSeconds
@@ -1360,12 +1417,18 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 		if !ok {
 			return watchsync.ScrobbleEvent{}, false
 		}
+		if owner.ViewingID != "" {
+			event.PlaybackSessionID = owner.ViewingID
+		}
 		event.HistoryID = stopResult.HistoryID
 		event.Completed = stopResult.Completed
 		return event, true
 	}
 
 	event := h.scrobbleEventForSession(ctx, session, mediaItemID, duration, position)
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
+	}
 	event.HistoryID = stopResult.HistoryID
 	event.Completed = stopResult.Completed
 	return event, true
@@ -1504,6 +1567,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		AdaptationReasons:      adaptationReasons,
 		ReportingNode:          reportingNode,
 		StreamLocation:         session.StreamLocation,
+		MediaTransport:         session.MediaTransport,
 		CompatOrigin:           session.IsJellyfinCompat,
 		RoutingExecution:       session.RoutingExecution,
 		RoutingExecutionNodeID: session.RoutingExecutionNodeID,
@@ -1652,23 +1716,27 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 	return result
 }
 
-// recordCommittedSubtitle gives a native play's entry the subtitle its
-// attempt's last replan committed. History keeps the subtitle recorded
-// latest, and a copy that missed a replan on another server, or whose own
-// replan failed, still holds an older one.
-func (h *PlaybackHandler) recordCommittedSubtitle(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
+// recordCommittedPlan gives a native play's entry the subtitle and media
+// transport its attempt's last replan committed. History keeps the ones
+// recorded latest, and a copy that missed a replan on another server, or whose
+// own replan failed, still holds older ones. A copy rebuilt from a stream
+// token has no transport at all.
+func (h *PlaybackHandler) recordCommittedPlan(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
 	// Only a native play's session ID, a UUID, can name an attempt.
 	if h.PlanStoreV3 == nil || session.IsJellyfinCompat || lifecycleIDParam(session.ID) == nil {
 		return
 	}
 	record, err := h.PlanStoreV3.GetAttempt(ctx, session.ID)
 	if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history subtitle", "component", "api", "session", session.ID, "error", err)
+		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history", "component", "api", "session", session.ID, "error", err)
 	}
 	if err != nil || record == nil || record.UserID != session.UserID || record.ProfileID != session.ProfileID || record.CurrentPlanID == "" {
 		return
 	}
 	entry.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
+	if transport := record.CurrentPlan.MediaTransport; transport != "" {
+		entry.MediaTransport = transport
+	}
 }
 
 // recordAdminStopHistory records a session's end in the admin log; see
@@ -1695,7 +1763,7 @@ func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.
 	// The sweep reads the route facts from the same row as the subtitle.
 	entry.RouteFactsAt = subtitleAt
 	if subtitleAt.IsZero() {
-		h.recordCommittedSubtitle(ctx, session, entry)
+		h.recordCommittedPlan(ctx, session, entry)
 	}
 	// An end goes through the session's lifecycle, which announces it;
 	// a teardown the client can recover from records its stretch only.
@@ -1739,6 +1807,13 @@ func (h *PlaybackHandler) scrobbleAbortedSession(ctx context.Context, session *p
 	event, ok := h.sessionScrobbleEvent(ctx, session, file)
 	if !ok {
 		return
+	}
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
+		return
+	}
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
 	}
 	event.SessionEnded = true
 	if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
@@ -1832,8 +1907,12 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is
-		// serving, and the node then refuses to rebuild that transport.
-		h.tm.CloseTranscodeSession(session.ID, "")
+		// serving, and the node then refuses to rebuild that transport. A
+		// request can have rebuilt the session here since the reap, and its
+		// transcode is not this copy's to close.
+		h.tm.CloseTranscodeSessionIfSessionGone(session.ID, h.tm.GetTranscodeSession(session.ID), func() bool {
+			return h.hasLiveSessionV3(session.ID)
+		})
 		return
 	}
 	if session.IsJellyfinCompat && h.playEndedElsewhere(ctx, session.ID) {
@@ -2131,6 +2210,7 @@ func fillEmptySessionFacts(session, live *playback.Session) {
 	fill(&session.ReportingNode, live.ReportingNode)
 	fill(&session.PlanID, live.PlanID)
 	fill(&session.StreamLocation, live.StreamLocation)
+	fill(&session.MediaTransport, live.MediaTransport)
 	fill(&session.RoutingExecution, live.RoutingExecution)
 	if session.RoutingExecutionNodeID == 0 {
 		session.RoutingExecutionNodeID = live.RoutingExecutionNodeID
@@ -2961,9 +3041,9 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(fullSize) {
 		_ = http.NewResponseController(w).Flush()
-		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation); ackErr != nil {
-			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
-		}
+		transcodeproxy.AcknowledgeAsync(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation, func(ackErr error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
+		})
 	}
 	return nil
 }

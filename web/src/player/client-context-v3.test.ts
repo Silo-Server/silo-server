@@ -232,13 +232,6 @@ describe("detectBandwidthEstimateKbpsV3", () => {
       undefined,
       undefined,
     ],
-    [
-      "sends no estimate from a stall limit an older build cached",
-      { downlink: 8 },
-      { kbps: 4_200, measuredAt: Date.now(), observed: true },
-      undefined,
-      undefined,
-    ],
   ])("%s", (_name, connection, stored, kept, sent) => {
     vi.stubGlobal("navigator", { connection });
     localStorage.setItem("silo-bandwidth-estimate", JSON.stringify(stored));

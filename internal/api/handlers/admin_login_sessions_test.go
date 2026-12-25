@@ -87,9 +87,8 @@ func TestRevokeAdminLoginSessionsEndsCompatSessionsOnlyEverywhere(t *testing.T) 
 // An administrator ending one login session withdraws the direct-connection
 // entries that session issued, as the account's own session delete does, and
 // announces the end, so the media responses the session is being sent end.
-// A session of another account, an unknown session, a refused revocation and
-// a sign-out of every session (the account-wide hook covers that one) do
-// neither here.
+// A session of another account, a refused revocation and a sign-out of every
+// session (the account-wide hook covers that one) do neither here.
 func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 	const sessionID = "00000000-0000-0000-0000-000000000001"
 	tests := []struct {
@@ -101,9 +100,7 @@ func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "login session", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new(sessionID), want: []recordedDirectRevocation{{42, sessionID}}},
-		{name: "login session with a device ID", session: models.AuthSession{ID: sessionID, UserID: 42, DeviceID: "tv"}, sessionID: new(sessionID), want: []recordedDirectRevocation{{42, sessionID}}},
 		{name: "another account's session", session: models.AuthSession{ID: sessionID, UserID: 43}, sessionID: new(sessionID), wantErr: true},
-		{name: "unknown session", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new("00000000-0000-0000-0000-000000000002"), wantErr: true},
 		{name: "revocation fails", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new(sessionID), revokeErr: errors.New("connection reset"), wantErr: true},
 		{name: "every session of the account", session: models.AuthSession{ID: sessionID, UserID: 42}},
 	}

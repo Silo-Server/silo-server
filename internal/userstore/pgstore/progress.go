@@ -68,8 +68,8 @@ func (s *PostgresUserStore) UpdateProgress(ctx context.Context, profileID, media
 }
 
 // WriteSequencedPlaybackProgress holds the attempt row through the watch-state
-// write. StopAttempt acquires the same row: either this write lands before
-// stop finalization, or the attempt is terminal and this write is skipped.
+// write. Heartbeats require a live attempt. A stop that won before expiry
+// can still checkpoint its accepted sample while its finalizer runs.
 func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints,
@@ -91,7 +91,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var current bool
-	err = tx.QueryRow(ctx, lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&current)
+	err = tx.QueryRow(ctx, lockSampleAttemptSQL, s.lockSampleAttemptArgs(sample, profileID)...).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, userstore.ErrPlaybackSampleNotLatest
 	}
@@ -178,13 +178,13 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	return written && !wasCompleted, tx.Commit(ctx)
 }
 
-// latestSampleSQL finds the attempt while it is live and the sample is still
-// its latest. lockSampleAttemptSQL also locks it.
-const (
+// latestSampleSQL finds the attempt while the sample is still its latest and
+// may be saved. lockSampleAttemptSQL also locks it.
+var (
 	latestSampleSQL = `
-		SELECT TRUE FROM playback_v3_attempts
+		SELECT TRUE FROM playback_v3_attempts a
 		WHERE session_id = $1::uuid AND last_sequence = $2 AND user_id = $3 AND profile_id = $4
-		  AND stopped_at IS NULL AND expires_at > NOW()`
+		  AND ` + sampleMaySaveSQL("$5::text", "$6::timestamptz")
 	lockSampleAttemptSQL = latestSampleSQL + `
 		FOR UPDATE`
 )
@@ -193,11 +193,29 @@ const (
 // know whether a newer one replaced it.
 func (s *PostgresUserStore) checkLatestSample(ctx context.Context, sample userstore.PlaybackSample, profileID string) error {
 	var latest bool
-	err := s.pool.QueryRow(ctx, latestSampleSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&latest)
+	err := s.pool.QueryRow(ctx, latestSampleSQL, s.lockSampleAttemptArgs(sample, profileID)...).Scan(&latest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return userstore.ErrPlaybackSampleNotLatest
 	}
 	return err
+}
+
+func (s *PostgresUserStore) lockSampleAttemptArgs(sample userstore.PlaybackSample, profileID string) []any {
+	return []any{sample.SessionID, sample.Sequence, s.userID, profileID, sample.StopID, sample.AcceptedAt}
+}
+
+// sampleMaySaveSQL is true for attempt a while it is live, or stopped by the
+// sample's own stop. When several screens play together, only the one that
+// saves for them may write.
+func sampleMaySaveSQL(stopID, acceptedAt string) string {
+	return `((` + stopID + ` = '' AND stopped_at IS NULL AND expires_at > NOW())
+		       OR (` + stopID + ` <> '' AND stopped_at IS NOT NULL AND stop_id::text = ` + stopID + `))
+		  AND NOT EXISTS (
+		    SELECT FROM playback_remote_history h
+		    WHERE h.user_id=a.user_id AND h.profile_id=a.profile_id AND h.playback_attempt_id=a.playback_attempt_id
+		      AND (h.writer_since > ` + acceptedAt + ` OR
+		           (h.role NOT IN ('writer','yield','finishing') AND NOT (h.role='yielded' AND ` + stopID + ` <> '')))
+		  )`
 }
 
 // writeHeartbeat writes a resume point and its file hints in one round trip:
@@ -209,11 +227,11 @@ func (s *PostgresUserStore) writeHeartbeat(ctx context.Context, profileID, media
 	sample := write.sample
 	batch := &pgx.Batch{}
 	latest := false
-	batch.Queue(lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Exec(func(tag pgconn.CommandTag) error {
+	batch.Queue(lockSampleAttemptSQL, s.lockSampleAttemptArgs(*sample, profileID)...).Exec(func(tag pgconn.CommandTag) error {
 		latest = tag.RowsAffected() > 0
 		return nil
 	})
-	args := append(s.updateProgressArgs(profileID, mediaItemID, write), sample.Sequence)
+	args := append(s.updateProgressArgs(profileID, mediaItemID, write), sample.Sequence, sample.StopID)
 	batch.Queue(heartbeatSQL, args...).Exec(func(tag pgconn.CommandTag) error {
 		written = tag.RowsAffected() > 0
 		return nil
@@ -372,12 +390,12 @@ func (s *PostgresUserStore) updateProgressArgs(profileID, mediaItemID string, wr
 var updateProgressSQL = progressUpsertSQL("")
 
 // heartbeatSQL is updateProgressSQL for a playback sample: it writes only
-// while the attempt is live at the sample's sequence ($19).
+// while the sample at sequence $19, from stop $20 if any, may be saved.
 var heartbeatSQL = progressUpsertSQL(`
 		CROSS JOIN (
-			SELECT 1 FROM playback_v3_attempts
+			SELECT 1 FROM playback_v3_attempts a
 			WHERE session_id = $8::text::uuid AND last_sequence = $19 AND user_id = $1 AND profile_id = $2
-			  AND stopped_at IS NULL AND expires_at > NOW()
+			  AND ` + sampleMaySaveSQL("$20::text", "COALESCE($7::timestamptz, 'epoch')") + `
 			FOR UPDATE
 		) attempt`)
 
@@ -1390,7 +1408,8 @@ var _ userstore.CatalogProgressRelationStore = (*PostgresUserStore)(nil)
 // applies only when catalog shares this account's database; separate databases
 // and other progress backends keep using ListProgressByMediaItems. updated_at
 // has the second precision ListProgressByMediaItems reports, so ordering ties
-// match the backend-neutral path.
+// match the backend-neutral path; written_at is the same time in full, which
+// ListProgress orders by, and event_at is the play date.
 func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
 	if s == nil || pool == nil || s.pool != pool || s.userID != userID {
 		return "", nil, false
@@ -1398,7 +1417,8 @@ func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID i
 	return fmt.Sprintf(`(
 		SELECT user_watch_progress.media_item_id, user_watch_progress.position_seconds,
 		       user_watch_progress.completed,
-		       date_trunc('second', user_watch_progress.updated_at) AS updated_at
+		       date_trunc('second', user_watch_progress.updated_at) AS updated_at,
+		       user_watch_progress.updated_at AS written_at, user_watch_progress.event_at
 		FROM user_watch_progress
 		WHERE user_watch_progress.user_id = $%d AND user_watch_progress.profile_id = $%d
 		  AND %s

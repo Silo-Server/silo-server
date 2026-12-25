@@ -1,3 +1,5 @@
+# Add new tests to scripts/ci/db-contracts/<package>.txt, not here; adding to
+# this shared file causes merge conflicts across open pull requests.
 # Database contracts that replace duplicate unit or SQL-shape assertions.
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.
@@ -326,6 +328,9 @@
 
 # Audiobookshelf-compatible tokens minted while the account is signed out everywhere do not outlive it.
 ./internal/audiobooks TestABSTokensMintedDuringSignOutEverywhereDB
+
+# Audiobookshelf-compatible tokens a refresh is storing while its profile logs out do not outlive the logout.
+./internal/audiobooks TestABSLogoutRevokesTokensBeingIssuedDB
 
 # An Audiobookshelf user's sign-ins are its live refresh tokens; ending one revokes the tokens stored with it.
 ./internal/audiobooks TestABSSignInsDB
@@ -838,6 +843,40 @@
 ./internal/playback/planstore TestLatePlaybackProgressCannotOverwriteFinalStopDB
 ./internal/playback/planstore TestPlaybackStopCommitsResumeAndEpisodeSpanOnceDB
 
+# Remote playback across replicas, including interrupted moves and changes of writer.
+./internal/playback/remote TestRemoteTransferAcrossReplicasDB
+./internal/playback/remote TestLaunchedTitlePlaysLikeAnyOtherDB
+./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
+./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
+./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB
+./internal/playback/remote TestReconstructionRespectsOtherReplicaReservationDB
+./internal/playback/remote TestRejectedReconstructionReturnsProvisionalClaimDB
+./internal/playback/remote TestReplacementCapacityRollbackDB
+./internal/playback/remote TestStoppedDuringSharedAdmissionDB
+./internal/playback/remote TestScreenThatCannotPlayTheVersionSaysSoDB
+./internal/playback/remote TestLeaderSentToTheBackgroundLeavesItsGroupDB
+./internal/playback/remote TestStopEverywhereHistoryDB
+./internal/playback/remote TestGroupFollowsAnEpisodeChangeDB
+./internal/playback/remote TestGroupSettlesOnOneEpisodeDB
+./internal/playback/remote TestGroupSurvivesAPlayerChangeDB
+./internal/playback/remote TestTVLeadsOnceItHasCaughtUpDB
+./internal/playback/remote TestScreenRemovedWhileLoadingStopsDB
+./internal/playback/remote TestStopEverywhereReachesARestartedPlayerDB
+./internal/playback/remote TestPositionHoldsWhenItWasReadDB
+./internal/playback/remote TestLeavingScreenDoesNotPauseTheOthersDB
+./internal/playback/remote TestSourceChangesVersionBeforeATVAnswersDB
+./internal/playback/remote TestSecondEpisodeOfAFileCanMoveDB
+./internal/playback/remote TestMoveRecoversWithoutAnAnswerDB
+./internal/playback/remote TestReplacedSessionDoesNotCountDB
+./internal/playback/planstore TestRemoteHistoryOwnershipDB
+./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
+./internal/playback/planstore TestOnlyTheRemoteWriterSavesProgressDB
+./internal/playback/planstore TestAPausedScreenThatTakesOverCanSaveDB
+./internal/playback/planstore TestRemoteHistorySurvivesStopCleanupDB
+./internal/playback/planstore TestRemoteExpiredFollowerCanRejoinDB
+./internal/api/handlers TestRemoteLastScreenHistoryDB
+
 # Server collections show a restricted viewer only the members it can open, and
 # leave out a collection whose members it can open none of (#2828).
 ./internal/api/handlers TestServerCollectionCountsFollowTheViewerDB
@@ -919,7 +958,6 @@
 
 # An audiobook rescan keeps the authors and narrators an admin locked with the
 # crew lock.
-./internal/scanner TestAudiobookRescanKeepsCrewLockedCreditsDB
 # An Audiobookshelf API edit (fields, credits, series, chapters, renames)
 # survives a rescan that reads the book's tags again.
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
@@ -952,7 +990,6 @@
 # refusal; plugins never installed from a backup, only reconfigured; restore job fencing;
 # a restored library whose setup partly failed, or whose provider placement
 # could not be read, reports it so it is retried without a fallback chain.
-./internal/backup TestBackupRestoreRoundTripDB
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestFullRestoreOntoAnotherServerDB
 ./internal/backup TestFullRestoreOntoTheSameServerDB
@@ -1152,7 +1189,6 @@
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
-./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB

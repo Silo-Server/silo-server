@@ -19,7 +19,15 @@ import type {
   BufferingSummary,
 } from "../buffering-quality";
 import { skipTarget } from "../utils/skipTarget";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { ParsedCue } from "../utils/parseVTT";
 import { resolveSubtitleAutoSelect } from "../utils/subtitleSort";
 import type HlsType from "hls.js";
@@ -32,6 +40,9 @@ import { BufferingQualityPill } from "./BufferingQualityPill";
 import { MarkerEditPanel } from "./MarkerEditPanel";
 import { usePlaybackRealtime } from "../hooks/usePlaybackRealtime";
 import { useWatchProgress } from "../hooks/useWatchProgress";
+import { useCompanion } from "../companion/useCompanion";
+import { usePlayStarted } from "../companion/usePlayStarted";
+import { canonicalLanguageWireValue } from "@/lib/languageTags";
 import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import type { PlaybackSessionEndReason } from "../player-fetch";
 import { useKeyboardShortcuts, type RemoteControls } from "../hooks/useKeyboardShortcuts";
@@ -418,6 +429,8 @@ interface VideoPlayerProps {
   partyPrepared?: boolean;
   watchTogetherRoomId?: string | null;
   watchTogetherConnection?: WatchTogetherRoomConnectionResult;
+  /** The movie or episode playing, for Watch Companion; the companion is absent without it. */
+  companionContentId?: string;
 }
 
 const EXIT_PROGRESS_FLUSH_TIMEOUT_MS = 1_000;
@@ -648,6 +661,7 @@ export function VideoPlayer({
   partyPrepared = false,
   watchTogetherRoomId,
   watchTogetherConnection,
+  companionContentId,
 }: VideoPlayerProps) {
   const t = useT();
   // Text built outside render (callbacks, effects, transport handlers) reads
@@ -2264,12 +2278,15 @@ export function VideoPlayer({
     watchTogether.room?.selection_revision,
     watchTogetherSync.attachedSessionId,
   ]);
+  const companionPlay = usePlayStarted(sessionId);
   const flushWatchProgress = useWatchProgress(
     pendingActivation ? null : sessionId,
     videoRef,
     timelineOffsetRef,
     markSessionEnded,
     restartLostSession,
+    companionPlay.onReportAccepted,
+    companionPlay.onPauseBegan,
   );
 
   const buildExitState = useCallback((): PlaybackExitState => {
@@ -6047,9 +6064,31 @@ export function VideoPlayer({
     await stopWatchTogetherPlayback(watchTogether.stopPlayback);
   }, [watchTogether]);
 
+  // -- Watch Companion --
+  const isPostrollVisible = displayMode === "postroll" && !hasEnded;
+  const activeSubtitle = effectiveSubtitleTracks.find(
+    (track) => track.index === activeSubtitleIndex,
+  );
+  const companionVersion = versions.find((version) => version.file_id === activeFileId);
+  const companion = useCompanion({
+    contentId: companionContentId,
+    fileId: activeFileId,
+    currentTime: roomHeldSeek ?? currentTime,
+    subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
+    canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
+    onReplay: handleViewerSeek,
+    enabled: !isDetached,
+    attemptId: playbackAttemptId,
+    playStarted: companionPlay.playStarted,
+    overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
+    paused: !playing,
+    pauseId: companionPlay.pauseId,
+    pauseReceipt: companionPlay.pauseReceipt,
+    splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
+  });
+
   // -- Render --
 
-  const isPostrollVisible = displayMode === "postroll" && !hasEnded;
   const bufferingShown =
     !isDetached &&
     ((stalled && !awaitingFirstFrame) || transportReloading) &&
@@ -6080,7 +6119,8 @@ export function VideoPlayer({
                   ? "var(--postroll-video-width)"
                   : `min(${miniPlayerWidth}px, var(--postroll-video-width))`,
             }
-          : undefined
+          : // The companion's side panel ends above the controls.
+            ({ "--player-dock-clearance": `${dockClearance}px` } as CSSProperties)
       }
       onClick={isPostrollVisible ? handleMiniPlayerClick : undefined}
       onMouseEnter={isDetached ? undefined : resetControlsTimer}
@@ -6192,7 +6232,7 @@ export function VideoPlayer({
           room={watchTogether.room}
           sendRoomMessage={watchTogether.partyUpgrades ? watchTogether.sendRoomMessage : undefined}
           connectionState={watchTogether.connectionState}
-          visible={controlsVisible}
+          visible={controlsVisible && !companion.open}
           onCopyInvite={() => void handleCopyWatchTogetherInvite()}
           onToggleGuestControl={(policy) => void handleToggleGuestControl(policy)}
           onEndRoom={() => void handleEndRoom()}
@@ -6616,8 +6656,12 @@ export function VideoPlayer({
           onNextEpisode={goToNextEpisode}
           title={hudTitle}
           subtitleLabel={hudSubtitle}
+          companionButton={companion.button}
         />
       )}
+      {companion.panel}
+      {companion.chip}
+      {companion.card}
 
       {/* Playback info overlay */}
       {!isDetached && showPlaybackInfo && (

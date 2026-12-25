@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -279,50 +280,59 @@ func newDebugLogMiddleware(logFile io.Writer, userAgentFilter string) func(http.
 
 			start := time.Now()
 			dw := &debugResponseWriter{ResponseWriter: w}
+			returned := false
+			// Deferred, because the recoverer that answers a handler's panic is
+			// outside this middleware.
+			defer func() {
+				elapsed := time.Since(start)
+
+				reqID := middleware.GetReqID(r.Context())
+				status := strconv.Itoa(statusOrDefault(dw.status))
+				if !returned {
+					status = fmt.Sprintf("handler panicked (wrote %d)", dw.status)
+				}
+				logURL := *r.URL
+				if masked := redactHLSPlaySessionID(logURL.Path); masked != logURL.Path {
+					logURL.Path, logURL.RawPath = masked, ""
+				}
+
+				mu.Lock()
+				defer mu.Unlock()
+
+				_, _ = fmt.Fprintf(logFile, "=== %s %s %s [%s] %dms ===\n",
+					start.Format("2006/01/02 15:04:05"),
+					r.Method,
+					logredact.SanitizeRequestURL(logURL.String()),
+					reqID,
+					elapsed.Milliseconds(),
+				)
+				_, _ = fmt.Fprintf(logFile, "Remote: %s  User-Agent: %s\n", r.RemoteAddr, r.UserAgent())
+				_, _ = fmt.Fprintf(logFile, "Status: %s\n", status)
+
+				if requestCapture != nil && requestCapture.body.Len() > 0 {
+					_, _ = fmt.Fprintf(logFile, "Request Body (%d bytes captured):\n", requestCapture.body.Len())
+					if requestCapture.truncated {
+						_, _ = fmt.Fprintf(logFile, "[truncated at %d bytes]\n", debugMaxBodyCapture)
+					}
+					writeIndentedJSON(logFile, requestCapture.body.Bytes())
+				}
+
+				switch {
+				case dw.body.Len() > 0:
+					_, _ = fmt.Fprintf(logFile, "Response (content-type=%s, %d bytes):\n", displayContentType(dw.contentType), dw.totalBytes)
+					if dw.captured >= debugMaxBodyCapture {
+						_, _ = fmt.Fprintf(logFile, "[truncated at %d bytes]\n", debugMaxBodyCapture)
+					}
+					writeIndentedJSON(logFile, dw.body.Bytes())
+				case dw.skipBody && dw.totalBytes > 0:
+					_, _ = fmt.Fprintf(logFile, "Response: [binary content-type=%s bytes=%d]\n", displayContentType(dw.contentType), dw.totalBytes)
+				default:
+					_, _ = fmt.Fprintln(logFile, "Response: (empty)")
+				}
+				_, _ = fmt.Fprintln(logFile)
+			}()
 			next.ServeHTTP(dw, r)
-			elapsed := time.Since(start)
-
-			reqID := middleware.GetReqID(r.Context())
-			status := statusOrDefault(dw.status)
-			logURL := *r.URL
-			if masked := redactHLSPlaySessionID(logURL.Path); masked != logURL.Path {
-				logURL.Path, logURL.RawPath = masked, ""
-			}
-
-			mu.Lock()
-			defer mu.Unlock()
-
-			fmt.Fprintf(logFile, "=== %s %s %s [%s] %dms ===\n",
-				start.Format("2006/01/02 15:04:05"),
-				r.Method,
-				logredact.SanitizeRequestURL(logURL.String()),
-				reqID,
-				elapsed.Milliseconds(),
-			)
-			fmt.Fprintf(logFile, "Remote: %s  User-Agent: %s\n", r.RemoteAddr, r.UserAgent())
-			fmt.Fprintf(logFile, "Status: %d\n", status)
-
-			if requestCapture != nil && requestCapture.body.Len() > 0 {
-				_, _ = fmt.Fprintf(logFile, "Request Body (%d bytes captured):\n", requestCapture.body.Len())
-				if requestCapture.truncated {
-					_, _ = fmt.Fprintf(logFile, "[truncated at %d bytes]\n", debugMaxBodyCapture)
-				}
-				writeIndentedJSON(logFile, requestCapture.body.Bytes())
-			}
-
-			switch {
-			case dw.body.Len() > 0:
-				fmt.Fprintf(logFile, "Response (content-type=%s, %d bytes):\n", displayContentType(dw.contentType), dw.totalBytes)
-				if dw.captured >= debugMaxBodyCapture {
-					fmt.Fprintf(logFile, "[truncated at %d bytes]\n", debugMaxBodyCapture)
-				}
-				writeIndentedJSON(logFile, dw.body.Bytes())
-			case dw.skipBody && dw.totalBytes > 0:
-				fmt.Fprintf(logFile, "Response: [binary content-type=%s bytes=%d]\n", displayContentType(dw.contentType), dw.totalBytes)
-			default:
-				fmt.Fprintln(logFile, "Response: (empty)")
-			}
-			fmt.Fprintln(logFile)
+			returned = true
 		})
 	}
 }

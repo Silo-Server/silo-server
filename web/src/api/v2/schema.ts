@@ -6114,6 +6114,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/settings/profile-metadata-languages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages. */
+    get: operations["getAdminProfileMetadataLanguages"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/settings/restart-keys": {
     parameters: {
       query?: never;
@@ -9806,6 +9823,23 @@ export interface paths {
     };
     /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has. state is disabled while an administrator has turned the feature off (catalog.show_unavailable_episodes); the list then answers no episodes and the request state none. */
     get: operations["getUnavailableEpisodesCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/capabilities/watch-companion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether this server offers the Watch Companion to the viewer, and which of its reads answer. */
+    get: operations["getWatchCompanionCapability"];
     put?: never;
     post?: never;
     delete?: never;
@@ -13881,6 +13915,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/playback/remote/operations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request. */
+    post: operations["requestRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/playback/remote/responses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge a command delivered to this device. Repeat the same response if delivery is uncertain. */
+    post: operations["respondRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/playback/remote/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report this device and wait for playback changes on the active profile. */
+    post: operations["syncRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/playback/route-events": {
     parameters: {
       query?: never;
@@ -16652,6 +16737,74 @@ export interface paths {
     };
     /** Get what is needed to play an item: its versions, subtitles, markers and the acting profile's progress. */
     get: operations["getWatchState"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch/{id}/companion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The Watch Companion's recaps for the file playing: Previously on and Last season as stored for the viewer's own sources. */
+    get: operations["getWatchCompanion"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch/{id}/companion/earlier": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Earlier episodes of the playing season beyond Previously on, newest first, each with what a stored digest says or its synopsis. Sends nothing to an AI provider. */
+    get: operations["listWatchCompanionEarlier"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch/{id}/companion/recaps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask for a Previously on, Last season or So far recap. Answers 200 with the recap when it is stored for the viewer's sources, else 202 while it is written; the request spends nothing when a stored recap matches. */
+    post: operations["requestWatchCompanionRecap"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/watch/{id}/dialogue/lines": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What was just said: the last lines of the playing file's transcript that ended in the 30 seconds before the playhead. */
+    get: operations["getWatchDialogueLines"];
     put?: never;
     post?: never;
     delete?: never;
@@ -22816,6 +22969,7 @@ export interface components {
         | "metadata_translation"
         | "transcription"
         | "embeddings"
+        | "dialogue_recap"
         | "other";
       /**
        * Format: int64
@@ -26236,6 +26390,8 @@ export interface components {
       ended_before: boolean;
       /** @description Entries carry lifecycle_seq */
       lifecycle_seq: boolean;
+      /** @description The list accepts media_transport and entries may carry it */
+      media_transport?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description The list accepts search, play_method, device_platform, client_name, source_video_codec, subtitle_burn_in, stream_location, adaptation_reason, library_id, started_after and started_before */
@@ -26345,6 +26501,11 @@ export interface components {
       media_item_id: string;
       /** @description Episode or item title; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the attempt's last plan used: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Absent when unknown, which includes attempts recorded before the server stored it, and Jellyfin-protocol and Audiobookshelf attempts
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       /** @description Delivered muxer/container (e.g. fmp4, mpegts); null when unreported */
@@ -26579,6 +26740,11 @@ export interface components {
       media_item_id?: string;
       /** @description Episode or item title, as admin playback history names it; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions.
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       node_display_name?: string;
@@ -26740,6 +26906,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description Rows may carry media_transport */
+      media_transport?: boolean;
       network_access_route: boolean;
       node_observations: boolean;
       node_routing: boolean;
@@ -27775,6 +27943,10 @@ export interface components {
        * @example https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week
        */
       url: string;
+    };
+    AdminProfileMetadataLanguages: {
+      /** @description BCP 47 tags, sorted, that at least one profile chose as its metadata language or as a per-language exception. Profiles that follow the library or each title's original language add none. */
+      languages: string[];
     };
     AdminProfileOverrideState: {
       /**
@@ -32940,7 +33112,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -37586,6 +37758,11 @@ export interface components {
        * @example true
        */
       chapter_thumbnails_supported: boolean;
+      /**
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
+       * @example false
+       */
+      dialogue_processing_enabled?: boolean;
       /** @example true */
       enabled: boolean;
       /**
@@ -37819,6 +37996,11 @@ export interface components {
        * @example false
        */
       chapter_thumbnails_enabled?: boolean;
+      /**
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps; omitted means false
+       * @example false
+       */
+      dialogue_processing_enabled?: boolean;
       /** @example false */
       intro_detection_enabled?: boolean;
       /**
@@ -38194,6 +38376,11 @@ export interface components {
       box_sets_in_search?: boolean;
       /** @example false */
       chapter_thumbnails_enabled?: boolean;
+      /**
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Turning it off needs no AI provider
+       * @example false
+       */
+      dialogue_processing_enabled?: boolean;
       /** @example true */
       enabled?: boolean;
       /**
@@ -43578,6 +43765,134 @@ export interface components {
        */
       refresh_token: string;
     };
+    RemoteCommand: {
+      action: string;
+      audio_track_id?: string;
+      content_id?: string;
+      /** Format: int64 */
+      execute_at_ms?: number;
+      /** Format: int64 */
+      expires_at_ms: number;
+      file_id?: string;
+      id: string;
+      operation_action: string;
+      operation_id: string;
+      paused: boolean;
+      playback_attempt_id?: string;
+      /** Format: double */
+      position: number;
+      requested_by?: string;
+      requested_by_name?: string;
+      session_id?: string;
+      source_name?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+    };
+    RemoteDevice: {
+      audio_track_id?: string;
+      content_id?: string;
+      file_id?: string;
+      group_id?: string;
+      id: string;
+      leader: boolean;
+      name: string;
+      paused: boolean;
+      platform: string;
+      /** Format: double */
+      position: number;
+      session_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+    };
+    RemoteGroup: {
+      device_ids: string[];
+      id: string;
+      name: string;
+    };
+    RemoteOperation: {
+      action: string;
+      id: string;
+      reason?: string;
+      skipped?: string[];
+      status: string;
+    };
+    RemoteOperationRequest: {
+      /** @enum {string} */
+      action:
+        | "launch"
+        | "move"
+        | "add"
+        | "remove"
+        | "only"
+        | "stop_all"
+        | "play"
+        | "pause"
+        | "seek"
+        | "save_group"
+        | "delete_group";
+      audio_track_id?: string;
+      content_id?: string;
+      file_id?: string;
+      group_id?: string;
+      /** Format: uuid */
+      id: string;
+      name?: string;
+      /** Format: double */
+      position?: number;
+      session_id?: string;
+      source_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+      target_ids?: string[];
+    };
+    RemoteResponseRequest: {
+      /** Format: uuid */
+      command_id: string;
+      /** Format: double */
+      position?: number;
+      /** @enum {string} */
+      result: "ready" | "declined" | "failed" | "ended" | "started" | "applied";
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
+      session_id?: string;
+    };
+    RemoteSnapshot: {
+      commands: components["schemas"]["RemoteCommand"][];
+      devices: components["schemas"]["RemoteDevice"][];
+      groups: components["schemas"]["RemoteGroup"][];
+      operations: components["schemas"]["RemoteOperation"][];
+      /** Format: int64 */
+      revision: number;
+      self_id: string;
+      /** Format: int64 */
+      server_ms: number;
+    };
+    RemoteSyncRequest: {
+      audio_track_id?: string;
+      content_id?: string;
+      features?: string[];
+      name: string;
+      paused?: boolean;
+      /** @enum {string} */
+      platform: "ios" | "android" | "tvos" | "android_tv" | "roku";
+      /** Format: double */
+      position?: number;
+      /** Format: int64 */
+      revision?: number;
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
+      session_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+      /** Format: int64 */
+      wait_ms?: number;
+    };
     RenderDeviceInfo: {
       description: string;
       gpu_uuid?: string;
@@ -46578,6 +46893,60 @@ export interface components {
       thumbnail_url?: string;
       title: string;
     };
+    WatchCompanionBody: {
+      /** @description True when the viewer finished the previous episode in the last 12 hours, so the start chip stays away */
+      chip_hidden: boolean;
+      /** @description Whether an earlier episode beyond Previously on has a stored digest or a synopsis to show */
+      earlier_available: boolean;
+      /** @description Last season: the closing episodes of the nearest earlier season, on a season's first episode; bullets only with open=last_season */
+      last_season: components["schemas"]["WatchRecapSection"];
+      /** @description Previously on: the nearest six earlier episodes of the playing episode's season */
+      previously: components["schemas"]["WatchRecapSection"];
+      /** @description So far: what happened up to the point named by at; present only when the request names at, or on a title page when the resume point is at least two minutes in */
+      so_far?: components["schemas"]["WatchRecapSection"];
+      /** @description Present on a title page read (no file_id, or title_page=true): what Play starts for the profile. The sections below are those of this file */
+      target?: components["schemas"]["WatchCompanionTarget"];
+    };
+    WatchCompanionCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description Whether the Just said read answers: the capability is available. It needs no AI provider */
+      just_said: boolean;
+      /** @description Whether the viewer can ask for recaps: the capability is available, a text provider is set and working, and the session is not a granted app */
+      recaps: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+      /**
+       * @description Whether the server has an AI text provider, for the disclosure of what recaps send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps send subtitle text to it once it works, and recaps may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set
+       * @enum {string}
+       */
+      text_provider: "none" | "set" | "unknown";
+    };
+    WatchCompanionTarget: {
+      /** @description True when the profile started the title and has not watched it for three days, so the page may offer to catch the viewer up. For an episode, a play of any episode of its season or the season before counts. When the request is for an episode itself, this is true only if the profile stopped partway through that episode, or finished the episode shown just before it and has not finished this one. It says nothing of whether a recap is stored */
+      catch_up_suggested: boolean;
+      /**
+       * @description The movie or episode Play starts for the profile: the item's own id, or for a series the episode its Play button opens
+       * @example episode:example-s03e15
+       */
+      content_id: string;
+      /**
+       * @description The version Play starts: the file_id the request names, else the one the profile last played while it is listed, else the recommended edition's default file
+       * @example 48213
+       */
+      file_id: string;
+      /**
+       * Format: double
+       * @description The profile's resume point in that version, in seconds; 0 with none
+       * @example 1325.5
+       */
+      resume_seconds: number;
+    };
     WatchDetail: {
       /**
        * Format: date
@@ -46647,6 +47016,62 @@ export interface components {
        * @example 1995
        */
       year?: number;
+    };
+    WatchDialogueLine: {
+      /**
+       * Format: double
+       * @description When the line goes away
+       * @example 1122.1
+       */
+      end_seconds: number;
+      /**
+       * Format: double
+       * @description When the line appears, in seconds from the start of the video; replay from one second before
+       * @example 1119.8
+       */
+      start_seconds: number;
+      /**
+       * @description The line as subtitles show it, markup removed
+       * @example So that's it, we're stranded?
+       */
+      text: string;
+    };
+    WatchDialogueLines: {
+      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read */
+      fallback: boolean;
+      /**
+       * @description The subtitle language read, as a BCP 47 tag
+       * @example en
+       */
+      language?: string;
+      /** @description Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null */
+      lines: components["schemas"]["WatchDialogueLine"][];
+      /**
+       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language
+       * @enum {string}
+       */
+      state: "ready" | "preparing" | "failed" | "no_subtitles";
+    };
+    WatchEarlier: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["WatchEarlierItem"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    WatchEarlierEvent: {
+      /** @description The subtitle line the event rests on */
+      line?: components["schemas"]["WatchRecapLine"];
+      /** @description What happened, in the model's words */
+      text: string;
+    };
+    WatchEarlierItem: {
+      episode: components["schemas"]["WatchRecapEpisode"];
+      /** @description What happened, when a stored digest matches the file's current subtitles */
+      events?: components["schemas"]["WatchEarlierEvent"][];
+      /** @description The episode's synopsis, when no digest shows */
+      synopsis?: string;
+      /** @description With recapped, present on events written in another language than the viewer's app language. not_started: a POST of kind episode starts it; while ready, the text of events is the translation */
+      translation?: components["schemas"]["WatchTranslation"];
     };
     WatchFileVersion: {
       /**
@@ -47111,6 +47536,134 @@ export interface components {
       /** Format: int64 */
       watchlist_removals_sent: number;
     };
+    WatchRecapBullet: {
+      /** @description The episode the bullet is about */
+      episode?: components["schemas"]["WatchRecapEpisode"];
+      /** @description The subtitle line the bullet rests on; absent for a bullet that rests on an episode synopsis */
+      line?: components["schemas"]["WatchRecapLine"];
+      /** @description One sentence of the recap, in the recap's language */
+      text: string;
+    };
+    WatchRecapEpisode: {
+      /**
+       * @description The episode's content id
+       * @example episode:example-s03e14
+       */
+      id: string;
+      /**
+       * Format: int64
+       * @example 14
+       */
+      number: number;
+      /**
+       * Format: int64
+       * @example 3
+       */
+      season: number;
+      /**
+       * @description The episode's title
+       * @example The One With the Storm
+       */
+      title?: string;
+    };
+    WatchRecapLine: {
+      /**
+       * Format: double
+       * @description When the line appears, in seconds from the start of the video
+       * @example 1119.8
+       */
+      start_seconds: number;
+      /**
+       * @description The line as subtitles show it
+       * @example So that's it, we're stranded?
+       */
+      text: string;
+    };
+    WatchRecapRange: {
+      /**
+       * Format: int64
+       * @example 8
+       */
+      first_episode: number;
+      /**
+       * Format: int64
+       * @example 10
+       */
+      last_episode: number;
+      /**
+       * Format: int64
+       * @example 2
+       */
+      season: number;
+    };
+    WatchRecapRequestBody: {
+      /**
+       * @description The interface language the client shows, as a BCP 47 tag. It is used only when the profile has no app language of its own; a ready recap in another language starts one translation into it
+       * @example fr
+       */
+      app_language?: string;
+      /**
+       * Format: double
+       * @description Required with so_far and playback_attempt_id: the paused position in seconds from the start of the video. It must be within 30 seconds of the attempt's last progress report and, rounded down to 30 seconds and to the file's duration, at least two minutes in. Without playback_attempt_id it must be absent
+       * @example 1213.4
+       */
+      at_seconds?: number;
+      /**
+       * @description Required with episode, and only then: an episode that listWatchCompanionEarlier lists with recapped
+       * @example episode:example-s03e14
+       */
+      episode_id?: string;
+      /**
+       * @description The file playing. Required with playback_attempt_id. Without one, the title page's request, it is the version the page will play: it must be a version of the movie or episode Play starts that the viewer may play, else 404; absent, the server takes the version Play starts
+       * @example 48213
+       */
+      file_id?: string;
+      /**
+       * @description Which recap to write. episode writes none: it translates what is stored of one episode Previously on covers into the viewer's app language
+       * @enum {string}
+       */
+      kind: "previously" | "last_season" | "so_far" | "episode";
+      /** @description The viewer's live playback attempt at file_id. Absent on a title page, which takes the file Play starts and, for so_far, the profile's resume point */
+      playback_attempt_id?: string;
+    };
+    WatchRecapSection: {
+      /** @description The recap, four to six bullets, when ready */
+      bullets?: components["schemas"]["WatchRecapBullet"][];
+      /** @description On So far: two to five events of what happened up to up_to_seconds, in order */
+      events?: components["schemas"]["WatchSoFarEvent"][];
+      /** @description On So far, with up_to_seconds: true when that point is the one asked for, false when an earlier stored point stands in while the asked one is written */
+      exact?: boolean;
+      /**
+       * @description The language the recap is written in, as a BCP 47 tag
+       * @example en
+       */
+      language?: string;
+      /** @description On Last season: the episodes the recap covers */
+      range?: components["schemas"]["WatchRecapRange"];
+      /**
+       * @description Why an empty section is empty
+       * @enum {string}
+       */
+      reason?: "nothing_earlier" | "not_an_episode" | "not_a_premiere";
+      /**
+       * Format: int64
+       * @description Seconds until a failed recap is tried again
+       */
+      retry_after_seconds?: number;
+      /**
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @enum {string}
+       */
+      state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
+      /** @description Present on a ready recap whose language differs from the viewer's app language; absent when the viewer needs no translation or asked for the original. While ready, the text of bullets and events is the translation; the cited lines and times are the recap's */
+      translation?: components["schemas"]["WatchTranslation"];
+      /**
+       * Format: int64
+       * @description On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file
+       * @example 1200
+       */
+      up_to_seconds?: number;
+    };
     WatchRollup: {
       /** Format: double */
       duration_seconds?: number;
@@ -47136,6 +47689,12 @@ export interface components {
       unplayed_count: number;
       /** Format: int64 */
       watched_count: number;
+    };
+    WatchSoFarEvent: {
+      /** @description The subtitle line the event rests on */
+      line?: components["schemas"]["WatchRecapLine"];
+      /** @description One sentence of what happened, in the recap's language */
+      text: string;
     };
     WatchSubtitle: {
       codec?: string;
@@ -47988,6 +48547,18 @@ export interface components {
        * @example 1995
        */
       year?: number;
+    };
+    WatchTranslation: {
+      /**
+       * @description The app language the recap is translated into, as a BCP 47 tag
+       * @example fr
+       */
+      language: string;
+      /**
+       * @description not_started: nothing is stored for the recap as it stands now and none is being written, a POST starts it; preparing: being written, ask again soon; ready: the section's text is the translation; failed: the last attempt failed and the server waits before trying again, the section's text is the recap as written
+       * @enum {string}
+       */
+      state: "not_started" | "preparing" | "ready" | "failed";
     };
     WatchTrickplay: {
       /**
@@ -88971,6 +89542,8 @@ export interface operations {
         limit?: number;
         /** @description Only attempts of this catalog item */
         media_item_id?: string;
+        /** @description Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all */
+        media_transport?: "all" | "regular" | "direct";
         /** @description Filter by finalized play method */
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
@@ -105282,6 +105855,112 @@ export interface operations {
       };
     };
   };
+  getAdminProfileMetadataLanguages: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProfileMetadataLanguages"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getAdminRestartKeys: {
     parameters: {
       query?: never;
@@ -114961,7 +115640,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -132868,6 +133547,138 @@ export interface operations {
       };
     };
   };
+  getWatchCompanionCapability: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchCompanionCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listCatalogItems: {
     parameters: {
       query?: {
@@ -132894,7 +133705,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -169245,6 +170056,447 @@ export interface operations {
       };
     };
   };
+  requestRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteOperationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  respondRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteResponseRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  syncRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteSyncRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   reportPlaybackRouteEvent: {
     parameters: {
       query?: never;
@@ -193162,6 +194414,552 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWatchCompanion: {
+    parameters: {
+      query?: {
+        /** @description The interface language the client shows, as a BCP 47 tag. It is used only when the profile has no app language of its own; a ready recap shows translated into it once the translation is stored */
+        app_language?: string;
+        /** @description The paused position in seconds from the start of the video, whole or with up to three decimals. With it the response holds the So far section for the point rounded down to 30 seconds; the point must be at least two minutes in. Refused with 422 on a title page read, which has no file_id or sets title_page: its So far section is at the profile's resume point */
+        at?: string;
+        /** @description The file playing; it must be one the viewer may play under the item. Absent on a title page: the response then holds target, the file Play starts for the profile, and the sections are those of that file. With title_page, the version the page will play: it must be a version of the movie or episode Play starts that the viewer may play, else 404 */
+        file_id?: string;
+        /** @description last_season: include the bullets of the Last season section */
+        open?: "last_season";
+        /** @description true: show every recap as written, with no translation */
+        original?: boolean;
+        /** @description true: a title page read that names file_id. The response holds target, with that file and the profile's resume point, and the sections of that file, So far at the resume point. Without file_id a read is always the title page's */
+        title_page?: boolean;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing, or the series or movie of a title page */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchCompanionBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listWatchCompanionEarlier: {
+    parameters: {
+      query: {
+        /** @description With recapped: the interface language the client shows, as a BCP 47 tag, used only when the profile has no app language of its own. Events show translated into it once their translation is stored */
+        app_language?: string;
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description The file playing; it must be one the viewer may play under the item */
+        file_id: string;
+        /** @description Page size; default and maximum 6 */
+        limit?: number;
+        /** @description With recapped: true shows events as written, with no translation */
+        original?: boolean;
+        /** @description true: list the episodes Previously on covers, the nearest six, instead of the ones before them */
+        recapped?: boolean;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing, or the series it belongs to */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchEarlier"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  requestWatchCompanionRecap: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WatchRecapRequestBody"];
+      };
+    };
+    responses: {
+      /** @description The recap is ready, empty or failed; nothing was started. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchRecapSection"];
+        };
+      };
+      /** @description Accepted */
+      202: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchRecapSection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWatchDialogueLines: {
+    parameters: {
+      query: {
+        /** @description The playhead, in seconds from the start of the video */
+        at: number;
+        /** @description The file playing; it must be one the viewer may play under the item */
+        file_id: string;
+        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language */
+        language?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing, or the series it belongs to */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchDialogueLines"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
