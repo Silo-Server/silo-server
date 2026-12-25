@@ -379,7 +379,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never

@@ -1374,8 +1374,8 @@ a link deletes its row and the account's link codes with it
 audit log: `user.sign_in_link_created` (by its maker, with the delivery and
 expiry), `user.sign_in_link_redeemed`, `user.app_code_redeemed` and
 `user.person_key_replaced` all name the link's `sign_in_link_id`, the last two
-with the account that made it, so a redeem ties to the link made and a link
-ended unredeemed still has its entry.
+with the account that made it (unless deleted before redeem), so a redeem ties
+to the link made and a link ended unredeemed still has its entry.
 
 **Redeeming.** The link is marked redeemed in the transaction that makes the
 app code; of two redemptions exactly one succeeds. Unknown, used, expired and
@@ -1394,7 +1394,9 @@ enrolled under it takes that binding, as a device that key introduces does.
 The code's `user.app_code_redeemed` row names the link (`sign_in_link_id`) and
 the account that made it (`sign_in_link_created_by`); a replacement is also
 recorded as `user.person_key_replaced`, with the person key before and after
-and the same two facts, never the token or the code.
+and the same two facts, never the token or the code. Both rows leave out
+`sign_in_link_created_by` when the account that made the link was deleted before
+the link was redeemed.
 
 What `person_key` in a redeem's sealed answer says, for every kind of code:
 

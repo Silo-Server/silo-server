@@ -242,17 +242,20 @@ a stream, a download, a setting, a credential, or household management, and
 
 ## Restricted discovery scopes
 
-The scope catalog includes two additional native read permissions:
+The scope catalog includes these additional native permissions:
 
-| Scope | Allowed reads |
+| Scope | Allowed routes |
 |---|---|
-| `libraries:read` | `/api/v2/user/libraries` and its `/capabilities` |
-| `admin:sessions:summary:read` | `/api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `libraries:read` | `GET /api/v2/user/libraries` and its `/capabilities` |
+| `admin:sessions:summary:read` | `GET /api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `admin:access-groups:read` | `GET /api/v2/admin/access-groups` and `/api/v2/admin/access-groups/{id}` |
+| `admin:users` | `GET` and `POST /api/v2/admin/users`; `GET`, `PUT` and `DELETE /api/v2/admin/users/{id}`; `GET /api/v2/admin/users/{id}/profiles`; and `GET /api/v2/admin/users/capabilities` and `/api/v2/admin/users/policy-defaults`. No other route under an account, such as `/devices` |
 
-Library discovery retains the owner's account/profile visibility. Session
-summaries require an administrator owner and can cover all accounts or a supplied
-account filter. Neither scope grants diagnostic session details, playback control,
-media playback, account editing, filesystem paths or API-key management.
+Library discovery retains the owner's account/profile visibility. The three `admin:`
+scopes require an administrator owner. Session summaries can cover all accounts or a
+supplied account filter. None of these scopes grants diagnostic session details,
+playback control, media playback, filesystem paths or API-key management, and only
+`admin:users` grants account editing.
 
 These additions do not change existing unscoped credentials or add client-specific
 permission rules. Scope catalogs and capability documents remain additive.
@@ -277,6 +280,7 @@ answers any owner.
 | Hosts and nodes | `/admin/system/resources`, `/admin/system/resources/capabilities`, `/admin/nodes/summary`, `/admin/nodes/capabilities`, `/admin/server/status` |
 | Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities`, `POST /admin/catalog/items/lookup` |
 | Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
+| Issues | `/admin/issues/counts` |
 
 The scope never returns filesystem paths, node addresses, storage keys, setting
 values or credentials. Operations that carry them stay outside it: item files, download

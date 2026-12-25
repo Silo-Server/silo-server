@@ -157,7 +157,8 @@ prepared for (for example a 4K source when 4K transcoding is off), are listed in
 
 Yes, manifests include metadata needed to make the offline item feel native:
 
-- Title, year, overview, runtime, content rating, genres.
+- Title, year, overview, runtime (in minutes; `duration_seconds` is the file's
+  length), content rating, genres.
 - Series, season, and episode context for episodes.
 - Poster/backdrop thumbhashes and authenticated artwork proxy URLs for poster,
   backdrop, and logo when available. Episode manifests also carry the parent
@@ -1060,7 +1061,7 @@ Manifests are stable and safe to persist offline.
   "title": "Example Movie",
   "year": 2024,
   "overview": "...",
-  "runtime": 7200,
+  "runtime": 120,
   "content_rating": "PG-13",
   "genres": ["Drama"],
 
@@ -1454,8 +1455,9 @@ files or existing download rows.
 ### 9.4 Ready/failed push events
 
 When an artifact completes or fails, the server publishes an event on the
-existing user-state events channel (the SSE/WebSocket events hub), scoped to
-the owning `(user, profile)`. The event type is `download` and the payload is:
+existing `user_state` channel of the [events socket](realtime-api.md)
+(`GET /api/v2/events/ws`), scoped to the owning `(user, profile)`. The event type
+is `download` and the payload is:
 
 ```json
 {

@@ -411,9 +411,8 @@ unchanged.
 
 Refresh nested form field, section, condition and validation types too. Plugin and
 watch-provider forms share the native form schemas; consumers should not retain
-separate generated copies of plugin implementation types. The schema ownership
-allowlist and explicit names live in `internal/apiv2/schema_ownership_test.go` and
-`internal/apiv2/schema_names.go`.
+separate generated copies of plugin implementation types. The explicit schema
+names live in `internal/apiv2/schema_names.go`.
 
 For each native repository, validate:
 

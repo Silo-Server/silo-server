@@ -35,6 +35,11 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Diagnostic reports](admin-diagnostics-api.md)
 - [Recommendations](admin-recommendations-api.md)
 - [Backups](backups-api.md)
+- In the [API contract](architecture/api-contract.md):
+  [policy documents](architecture/api-contract.md#administrator-policy-transport),
+  [request servers, routes and moderation](architecture/api-contract.md#request-administration),
+  [server collections](architecture/api-contract.md#administrator-collections-v2) and
+  [home and library sections](architecture/api-contract.md#administrator-section-definitions)
 
 ## Wire conventions
 
@@ -1625,7 +1630,7 @@ explaining why it could not be probed. The full report for one node — includin
 
 `getAdminStreamTelemetryParity` returns the cached global stream-telemetry view
 beside bounded reads of the two legacy live-session projections, PostgreSQL
-(`playback_sessions_sync`) and Redis (`node_sessions`), plus the diff between
+(`playback_sessions_sync`) and Redis (`node_sessions_redis`), plus the diff between
 them. It requires an acting administrator.
 
 It is a diagnostic: it compares and does not cut over. No admin read has been
@@ -1674,11 +1679,11 @@ successful comparison, because an empty report would read as agreement.
 
 Each entry in `sources`:
 
-| Field       | Type     | Meaning                                      |
-| ----------- | -------- | -------------------------------------------- |
-| `source`    | string   | `playback_sessions_sync` or `node_sessions`. |
-| `available` | bool     | The projection could be read.                |
-| `error`     | string   | A fixed summary when it could not be read.   |
+| Field       | Type     | Meaning                                            |
+| ----------- | -------- | -------------------------------------------------- |
+| `source`    | string   | `playback_sessions_sync` or `node_sessions_redis`. |
+| `available` | bool     | The projection could be read.                      |
+| `error`     | string   | A fixed summary when it could not be read.         |
 | `notes`     | string[] | Caveats that apply to this comparison, such as undecodable Redis records. |
 | `report`    | object   | The diff, when available.                    |
 | `legacy_scan_limit` | int | The cap on records read from the projection (60,000). |
@@ -4430,10 +4435,13 @@ identifies the acting administrator. Actor filters use
 | `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |
 | `user.person_key_revoked` | `revokeAdminUserPersonKey` | `person_key_kid` (before); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.app_keys_enrolled` | `enrollAppKeys` | `device_key_id` (after); `person_key_kid` (after) when the call enrolled the person key; `session_opened_via` (after), the enrolling session's `opened_via` (`password`, `provider` or `app_key`) |
-| `user.person_key_replaced` | `replacePersonKey` | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling; `denied_device_keys` count (after) when it denied waiting devices |
+| `user.person_key_replaced` | `replacePersonKey`; `redeemAppCode` with a sign-in link's code | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling, or, with a sign-in link's code, `sign_in_link_id` and `sign_in_link_created_by` (after; the latter is absent when the account that made the link was deleted before the link was redeemed); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.app_code_issued` | `createAppCode` | `app_code_kind` (`session`) and `expires_at` (after); never the code or its hash |
-| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join` or `session`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after); never the code |
+| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join`, `session` or `sign_in_link`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after). With a sign-in link's code also `sign_in_link_id` and `sign_in_link_created_by` (after; the latter as for `user.person_key_replaced`), `person_key_kid` (before) when it replaced a person key, and `denied_device_keys` count (after) when it denied waiting devices; never the code |
+| `user.sign_in_link_created` | `createAdminUserSignInLink` | `sign_in_link_id`, `delivery` and `expires_at` (after); never the link or its token |
+| `user.sign_in_link_redeemed` | `redeemSignInLink` | `sign_in_link_id` and `set_password_offered` (after), with `app_code_kind` (`sign_in_link`) and `expires_at` when it made an app code, otherwise `no_code_reason`; never a token or the code |
+| `user.sign_in_link_password_set` | `setSignInLinkPassword` | `password` (field name only) |
 | `user.app_grant_redeemed` | `redeemAppKeyGrant` | `device_key_id` (after) |
 | `user.device_sign_in_preapproved` | `preapproveDeviceLogin` | `device_login_request_id`, `device_name` and `expires_at` (after); never the device code or binding |
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
@@ -4455,12 +4463,13 @@ replaced by another. A profile row's `user_id` is the account that owns the
 profile. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
-refresh token, API key or its prefix, reset link, its token or digest, or an
+refresh token, API key or its prefix, reset or sign-in link, its token or digest, or an
 arbitrary request body or header. `completePasswordResetLink` takes the link
 token in its body, so its path has none; the path of the deprecated
 `completePasswordReset` is stored with its link token replaced by
 `[redacted]`. Neither row has a `user_id`, because the request is
-unauthenticated.
+unauthenticated; nor do those of `redeemSignInLink` and
+`setSignInLinkPassword`, which also take their token in the body.
 
 Nor do they contain an app code or its hash, a device sign-in's device code
 or binding, or any key material beyond a person key's public ID. The rows of
