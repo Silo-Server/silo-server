@@ -10,9 +10,7 @@ import { t } from "@/i18n";
 
 export type AdminPlaybackHistoryQuery = V2Query<"GET /api/v2/admin/playback-history">;
 export type AdminPlaybackHistoryEntry =
-  V2Result<"GET /api/v2/admin/playback-history">["items"][number] & {
-    watch_party_guest?: boolean;
-  };
+  V2Result<"GET /api/v2/admin/playback-history">["items"][number];
 
 /** The v2 page size ceiling; the administrator views ask for at most this. */
 export const ADMIN_PLAYBACK_HISTORY_MAX_LIMIT = 200;
@@ -80,7 +78,7 @@ export function adminPlaybackHistoryItemFromV2(
     username: entry.username,
     profile_id: entry.profile_id,
     profile_name: entry.profile_name,
-    watch_party_guest: entry.watch_party_guest === true,
+    watch_party_guest: entry.watch_party_guest,
     media_item_id: entry.media_item_id,
     media_file_id: Number(entry.media_file_id),
     media_title: entry.media_title,

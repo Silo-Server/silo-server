@@ -9,7 +9,7 @@ import type { AccessGroup, AccessGroupInput } from "@/api/types";
 import type { components } from "./schema";
 import { v2, type V2Body } from "./request";
 
-type Group = components["schemas"]["AdminAccessGroup"] & { watch_party_guests_allowed?: boolean };
+type Group = components["schemas"]["AdminAccessGroup"];
 export type AccessGroupEditor = {
   group: AccessGroup;
   etag: string;
@@ -27,7 +27,6 @@ function numericID(value: string) {
 function legacy(group: Group, memberCount = 0): AccessGroup {
   return {
     ...group,
-    watch_party_guests_allowed: group.watch_party_guests_allowed ?? true,
     id: numericID(group.id),
     library_ids: group.library_ids?.map(numericID) ?? null,
     allowed_permissions: group.allowed_permissions ?? null,

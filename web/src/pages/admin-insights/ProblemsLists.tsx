@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { exactAmount, useT, type Translate } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { formatAppVersion } from "@/lib/appVersion";
 import { cn } from "@/lib/utils";
 import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
@@ -109,7 +110,22 @@ function TitleCell({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function WhoCell({ user, profile }: { user: string; profile: string }) {
+function WhoCell({
+  t,
+  row,
+}: {
+  t: Translate;
+  row: Pick<
+    ProblemSession,
+    "user_id" | "user_name" | "profile_id" | "profile_name" | "watch_party_guest"
+  >;
+}) {
+  const user = row.user_name;
+  const profile = sessionProfileLabel(t, {
+    ...row,
+    username: user,
+    user_id: Number(row.user_id),
+  });
   return (
     <div className="space-y-0.5">
       <div className="bidi-text font-medium" dir="auto">
@@ -225,7 +241,7 @@ export function RecentProblems({
                       </button>
                     </TableCell>
                     <TableCell>
-                      <WhoCell user={problem.user_name} profile={problem.profile_name} />
+                      <WhoCell t={t} row={problem} />
                     </TableCell>
                     <TableCell>
                       <ClientCell t={t} row={problem} />
@@ -349,7 +365,7 @@ export function RefusedStarts({
                       <TitleCell title={title} detail={detail} />
                     </TableCell>
                     <TableCell>
-                      <WhoCell user={refusal.user_name} profile={refusal.profile_name} />
+                      <WhoCell t={t} row={refusal} />
                     </TableCell>
                     <TableCell>
                       <ClientCell t={t} row={refusal} />

@@ -1907,7 +1907,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     control: "select",
     values: [
       { value: "host_only", label: "Host only", introducedIn: 27 },
-      { value: "guest_play_pause", label: "Host and guests", introducedIn: 27 },
+      { value: "guest_play_pause", label: "Host and members", introducedIn: 27 },
     ],
   },
 };
