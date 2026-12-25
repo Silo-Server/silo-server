@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -33,6 +34,58 @@ func TestCurationScopeRefusalLeavesNoRefreshDebt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slowSweepRefreshDebtRepo keeps a series' debt pass busy past the refresh's
+// time limit, and settles no row on a finished context, as the database does.
+type slowSweepRefreshDebtRepo struct{ *fakeRefreshDebtRepo }
+
+func (r slowSweepRefreshDebtRepo) SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error) {
+	<-time.After(metadataOnDemandRefreshTimeout + time.Second)
+	return r.fakeRefreshDebtRepo.SnapshotEpisodeDebts(ctx, seriesID)
+}
+
+func (r slowSweepRefreshDebtRepo) MarkTargetSuccess(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.MarkTargetSuccess(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt)
+}
+
+func (r slowSweepRefreshDebtRepo) DeleteTargetDebt(ctx context.Context, targetType, contentID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.DeleteTargetDebt(ctx, targetType, contentID)
+}
+
+// A season refresh that stored its episodes but reached its time limit in the
+// series' debt pass must still settle the season's row. Otherwise the season
+// stays due and every page view refreshes it again.
+func TestSeasonStoredBeforeTimeLimitSettlesItsDebt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _, seasonID, _ := seedTargetRefreshHarness(&targetRefreshProvider{
+			episodesBySeason: map[int][]EpisodeResult{
+				5: {{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3", Overview: "Episode 3 overview"}},
+			},
+		})
+		debts := newFakeRefreshDebtRepo()
+		h.service.refreshDebtRepo = slowSweepRefreshDebtRepo{debts}
+		if err := h.service.RequestStaleMetadataRefresh(t.Context(), RefreshTargetSeason, seasonID); err != nil {
+			t.Fatal(err)
+		}
+		// The refresh runs in the background, so outlast it.
+		<-time.After(time.Hour)
+
+		episode, err := h.service.episodeRepo.GetByID(t.Context(), "episode-s05e03")
+		if err != nil || episode.Title != "Provider Episode 3" {
+			t.Fatalf("episode = %+v, error %v, want the provider's title stored", episode, err)
+		}
+		debt, err := debts.GetTarget(t.Context(), RefreshTargetSeason, seasonID)
+		if err == nil && (debt.LastSuccessAt == nil || !debt.NextRefreshAt.After(time.Now())) {
+			t.Fatalf("season debt = %+v, want it settled", debt)
+		}
+	})
 }
 
 func TestRefreshDebtReasonsForItem(t *testing.T) {

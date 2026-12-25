@@ -282,7 +282,7 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
-	// refreshFailureRecordTimeout bounds recording the failure of a refresh
+	// refreshFailureRecordTimeout bounds recording the outcome of a refresh
 	// that ran out of time, which cannot use the refresh's own context.
 	refreshFailureRecordTimeout = 10 * time.Second
 	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
@@ -2922,7 +2922,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
 		}
-		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
+		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
 				"content_id", result.ContentID,
 				"error", syncErr)
@@ -5261,7 +5261,8 @@ type timedOutRefreshKey struct{}
 
 // refreshFailureContext returns the context to record a refresh's failure on.
 // A refresh that timed out has no usable context left, so its failure gets a
-// detached one with a short limit.
+// detached one with a short limit. syncRefreshedTargetDebt settles a refresh
+// that stored its results too late on the same context.
 func refreshFailureContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if !refreshTimedOut(ctx) {
 		return ctx, func() {}
