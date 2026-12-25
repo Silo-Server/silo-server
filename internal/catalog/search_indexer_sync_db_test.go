@@ -600,8 +600,9 @@ func TestSearchIndexSyncLeavesALateCommitPendingDB(t *testing.T) {
 }
 
 // A run keeps reading while its reads come back full, so a backlog longer than
-// one batch clears in one run, and its stats cover every round. A round that
-// fails keeps what the rounds before it synced.
+// one batch clears in one run, and its stats cover every round. A larger round
+// that fails keeps what the rounds before it synced and costs no event an
+// attempt, so an event's last attempt is always at the normal size.
 func TestSearchIndexSyncClearsABacklogInOneRunDB(t *testing.T) {
 	t.Run("every round succeeds", func(t *testing.T) {
 		fx := newSearchSyncFixture(t, 2)
@@ -651,18 +652,27 @@ func TestSearchIndexSyncClearsABacklogInOneRunDB(t *testing.T) {
 		fx.requireProcessed(true, ids[:2]...)
 		fx.requireProcessed(false, ids[2:]...)
 
-		// The failed round read C, D and E, but backs off only one batch of them.
-		rows, err := fx.pool.Query(t.Context(),
-			`SELECT attempts FROM catalog_search_index_events WHERE id = ANY($1) ORDER BY id`, ids)
-		if err != nil {
-			t.Fatal(err)
+		requireAttempts := func(want ...int) {
+			t.Helper()
+			rows, err := fx.pool.Query(t.Context(),
+				`SELECT attempts FROM catalog_search_index_events WHERE id = ANY($1) ORDER BY id`, ids)
+			if err != nil {
+				t.Fatal(err)
+			}
+			attempts, err := pgx.CollectRows(rows, pgx.RowTo[int])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(attempts, want) {
+				t.Errorf("attempts = %v, want %v", attempts, want)
+			}
 		}
-		attempts, err := pgx.CollectRows(rows, pgx.RowTo[int])
-		if err != nil {
-			t.Fatal(err)
+		requireAttempts(0, 0, 0, 0, 0)
+
+		// The next run starts with C and D at the normal size and backs them off.
+		if _, err := fx.run(); err == nil {
+			t.Error("the next run succeeded, want its first round's error")
 		}
-		if want := []int{0, 0, 1, 1, 0}; !slices.Equal(attempts, want) {
-			t.Errorf("attempts = %v, want %v", attempts, want)
-		}
+		requireAttempts(0, 0, 1, 1, 0)
 	})
 }

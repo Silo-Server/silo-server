@@ -301,10 +301,10 @@ const searchIndexRebuildLockRetry = time.Second
 // no more than RebuildBatchSize, the number of titles a rebuild loads at a
 // time, or MaxMeilisearchSyncBatchSize, unless SyncBatchSize itself is larger.
 //
-// Each round marks or backs off its own events, so a failure keeps what the
-// earlier rounds synced. A run with a deadline (a trigger's maximum runtime)
-// starts no round in the second half of its time, so that limit does not cut
-// off a round the run did not have to start.
+// Each round marks its own events, so a failure keeps what the earlier rounds
+// synced. A run with a deadline (a trigger's maximum runtime) starts no round in
+// the second half of its time, so that limit does not cut off a round the run
+// did not have to start.
 func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
 	stats.DocumentCount = state.DocumentCount
@@ -369,16 +369,20 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, sess
 // the mark commits leaves every event the round read pending.
 //
 // Only a failure before the mark (a read, the document load or Meilisearch)
-// backs off anchors, and only the oldest settings.SyncBatchSize of them. The
-// rest, and the merged events, keep their attempts and stay pending. A larger
-// round that keeps failing where a normal one succeeds therefore does not carry
-// a whole backlog toward the dead-letter limit.
+// backs off the anchors, and only in a round no larger than
+// settings.SyncBatchSize; the merged events keep their attempts and stay
+// pending. A larger round backs off nothing, because its size may be what
+// failed. The failure ends the run, and the next run starts with the same oldest
+// events in a round of the normal size, which backs them off if it fails too.
 func (i *CatalogSearchIndexer) syncPendingRoundLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, batchSize int, client *meilisearchClient, state SearchIndexState, stats *CatalogSearchIndexSyncStats) (more bool, err error) {
 	anchors, err := i.events.ListPending(ctx, SearchProviderMeilisearch, batchSize)
 	if err != nil || len(anchors) == 0 {
 		return false, err
 	}
-	backOffIDs := searchIndexEventIDs(anchors[:min(len(anchors), settings.SyncBatchSize)])
+	var backOffIDs []int64
+	if batchSize <= settings.SyncBatchSize {
+		backOffIDs = searchIndexEventIDs(anchors)
+	}
 
 	ids, titles, err := i.mergePendingEvents(ctx, anchors, searchIndexFanOutBatchMultiple*batchSize)
 	if err != nil {
@@ -779,20 +783,29 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 }
 
 // waitForMaintenanceLock tries the maintenance lock until it gets it or
-// searchIndexRebuildLockWait has passed. It holds no pooled connection between
-// tries: the sync run it waits for needs the pool to finish.
+// searchIndexRebuildLockWait has passed, which also ends a try that is waiting
+// for a pooled connection. It holds no connection between tries: the sync run it
+// waits for needs the pool to finish.
 func (i *CatalogSearchIndexer) waitForMaintenanceLock(ctx context.Context) (*pglock.Lock, bool, error) {
-	deadline := time.Now().Add(searchIndexRebuildLockWait)
+	waitCtx, cancel := context.WithTimeout(ctx, searchIndexRebuildLockWait)
+	defer cancel()
 	for {
-		lock, locked, err := pglock.TryAcquire(ctx, i.pool, searchIndexMaintenanceLockID)
-		if err != nil || locked || !time.Now().Before(deadline) {
-			return lock, locked, err
+		lock, locked, err := pglock.TryAcquire(waitCtx, i.pool, searchIndexMaintenanceLockID)
+		if locked {
+			return lock, true, nil
 		}
-		select {
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
-		case <-time.After(searchIndexRebuildLockRetry):
+		if err == nil {
+			select {
+			case <-time.After(searchIndexRebuildLockRetry):
+				continue
+			case <-waitCtx.Done():
+				err = waitCtx.Err()
+			}
 		}
+		if waitCtx.Err() != nil && ctx.Err() == nil {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
 }
 

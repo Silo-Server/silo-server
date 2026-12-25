@@ -76,11 +76,14 @@ A round reads the outbox this way:
   A matching event that commits before the fan-out read can be read, and only
   the events a read returns are marked. An event that neither read returned,
   including one the cap left out, stays pending for a later round.
-- When a round fails before the mark (a read, loading the titles, or
-  Meilisearch), its oldest ready events, at most `sync_batch_size` of them, back
-  off and are dead-lettered after 10 attempts. The round's other events keep
-  their attempts and stay pending, so a large round that fails costs no more
-  attempts than a first one.
+- When a round of at most `sync_batch_size` fails before the mark (a read,
+  loading the titles, or Meilisearch), its oldest ready events back off and are
+  dead-lettered after 10 attempts. The events merged into it keep their attempts
+  and stay pending.
+- A larger round that fails backs off nothing, because its size may be the
+  cause. The failure ends the run. The next run starts with the same oldest
+  events in a round of `sync_batch_size`, which backs them off if it fails too,
+  so events that cannot be synced still leave the front of the queue.
 - A node lost before the mark commits leaves every event it read pending.
 - A rebuild marks exactly the events that were pending when it started, read
   by ID before it scans the catalog, and no others. Event IDs come from a
