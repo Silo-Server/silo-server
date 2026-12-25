@@ -113,7 +113,13 @@ func (p *AskPlan) addEpisodes(rules PlanInput) {
 	reached := regular(rules.Seasons.Current, func(e catalog.RecapEpisode) bool {
 		return posOf(e).before(first)
 	})
-	for _, src := range rules.sources(reached, p.language) {
+	// Serves leaves out the episodes a long range holds past MaxEpisodeSpan, the
+	// playing one perhaps among them, so such a file is no source.
+	bounded := rules
+	bounded.Files = slices.DeleteFunc(slices.Clone(rules.Files), func(f catalog.DialogueFile) bool {
+		return f.File != nil && f.File.MultiEpisodeEnd-f.File.MultiEpisodeStart > catalog.MaxEpisodeSpan
+	})
+	for _, src := range bounded.sources(reached, p.language) {
 		if src.SynopsisOnly {
 			continue
 		}

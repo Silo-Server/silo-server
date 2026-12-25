@@ -305,7 +305,8 @@ it returns.
   last progress sample, so a question cannot read past what the player has reported.
 - **Earlier episodes.** Every regular episode before the first one the playing file contains, from
   every season. Each contributes one file, chosen by the recap plan's rules: in the playing file's
-  library, playable by this viewer, and holding no current, later, special or unlisted episode.
+  library, playable by this viewer, and holding no current, later, special or unlisted episode. A file
+  named for a range of more than 11 episodes is not read, because Silo lists only its first 11.
 - **Earlier parts.** For a movie split across files, the parts before the playing one, in the same
   edition. A movie in one file has no earlier source.
 - **One language.** Chosen as for a recap. An earlier file with no subtitles in it is not read. Its

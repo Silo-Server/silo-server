@@ -431,3 +431,33 @@ func TestAskPlanBoundary(t *testing.T) {
 		t.Log(broken[rule])
 	}
 }
+
+// A file that spans more episodes than a lookup expands is listed without its
+// last ones, so it can hold the playing episode while it seems to end before it.
+func TestAskPlanLeavesOutALongEpisodeRange(t *testing.T) {
+	const playing = 12
+	playingFile := &models.MediaFile{ID: 1, MediaFolderID: 1}
+	compilation := &models.MediaFile{ID: 2, MediaFolderID: 1, MultiEpisodeStart: 1, MultiEpisodeEnd: playing}
+	single := &models.MediaFile{ID: 3, MediaFolderID: 1}
+	in := AskInput{
+		Playing: catalog.DialogueFile{File: playingFile, EpisodeID: "e12", Season: 1, Episode: playing},
+		Files: []catalog.DialogueFile{
+			{File: playingFile, EpisodeID: "e12"}, {File: compilation, EpisodeID: "e1"}, {File: single, EpisodeID: "e1"},
+		},
+		Serves:    map[int][]string{1: {"e12"}, 3: {"e1"}},
+		Languages: map[int][]string{1: {"en"}, 2: {"en"}, 3: {"en"}},
+		At:        time.Minute,
+	}
+	for n := 1; n < playing; n++ {
+		id := fmt.Sprintf("e%d", n)
+		in.Earlier = append(in.Earlier, catalog.RecapEpisode{ContentID: id, Season: 1, Number: n})
+		in.Serves[2] = append(in.Serves[2], id) // e12 is past catalog.MaxEpisodeSpan
+	}
+	plan, err := BuildAskPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.fileIDs(); !slices.Equal(got, []int{1, 3}) {
+		t.Fatalf("files read = %v, want the playing file and the single-episode one", got)
+	}
+}

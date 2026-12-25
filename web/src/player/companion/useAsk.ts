@@ -276,9 +276,10 @@ export function useAsk({
       const report = await reportCurrentProgress();
       // A seek, or another profile, attempt or file, ended the question while the report was out.
       if (asked.signal.aborted) return;
-      // The report reads the video, which keeps the old stream while a seek back is pending: its
-      // position is then later than anything the viewer has been shown.
-      if (report.position > currentTime + SEEK_SECONDS) {
+      // The report reads the video, which keeps the old stream while a seek is pending. After a seek
+      // back its position is later than anything the viewer has been shown, and after a seek ahead
+      // it is at the scene the viewer left.
+      if (Math.abs(report.position - currentTime) > SEEK_SECONDS) {
         throw new PlaybackPositionError("The video has not caught up with the playhead.");
       }
       // The video runs a little ahead of the playhead on screen. The moment sent never names a

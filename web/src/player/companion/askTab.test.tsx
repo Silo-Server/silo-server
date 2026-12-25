@@ -406,9 +406,10 @@ describe("a question in the Ask tab", () => {
     expect(stopped()).not.toBeNull();
 
     // Send again, then play on until the moment is more than 20 s behind.
+    update({ reportCurrentProgress: playingAt(playhead), currentTime: playhead });
     await user.click(screen.getByRole("button", { name: "Send question" }));
     await waitFor(() => expect(calls(ASK)).toHaveLength(12));
-    update({ ...props, currentTime: 51 });
+    update({ ...props, currentTime: playhead + 21 });
     await wait();
     expect(calls(ASK), "polls past the asked moment").toHaveLength(12);
     expect(stopped()).not.toBeNull();
@@ -440,6 +441,12 @@ describe("a question in the Ask tab", () => {
     update({ reportCurrentProgress: playingAt(3000) });
     await send(user);
     expect(unmatched(), "notice while the video is ahead of the screen").not.toBeNull();
+
+    // A seek ahead that has not landed: the video is still at the scene the viewer left.
+    update({ reportCurrentProgress: playingAt(5) });
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    expect(unmatched(), "notice while the video is behind the screen").not.toBeNull();
+    expect(calls(ASK), "question sent about the scene the viewer left").toHaveLength(1);
 
     // The stream being swapped in has no position at all.
     update({ reportCurrentProgress: playingAt(0, HTMLMediaElement.HAVE_NOTHING) });
