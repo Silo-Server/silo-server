@@ -4358,7 +4358,7 @@
   "settingsManifest.watch_party.guest_control_policy.option.guest_play_pause": [
     {
       "type": 0,
-      "value": "\u200F\u202EHost and guests\u202C"
+      "value": "\u200F\u202EHost and members\u202C"
     }
   ],
   "settingsManifest.watch_party.guest_control_policy.option.host_only": [
