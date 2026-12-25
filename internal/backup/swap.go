@@ -204,7 +204,14 @@ func RestoreSwap(ctx context.Context, src *Source, loader DatabaseLoader, ctl Co
 		if err != nil {
 			return discard(fmt.Errorf("reading the restored settings: %w", err))
 		}
-		if err := blobstore.CheckRecordedLocation(recorded, identityOf(opened.Assets), privateIdentity(opened)); err != nil {
+		assets := identityOf(opened.Assets)
+		if active := recorded[blobstore.IdentitySettingKey]; blobstore.SameLocalRoot(active, assets) {
+			// The backup names the live folder by another path, as one from
+			// before the server moved to the omnibus image does. Startup
+			// accepts that too.
+			assets = active
+		}
+		if err := blobstore.CheckRecordedLocation(recorded, assets, privateIdentity(opened)); err != nil {
 			return discard(fmt.Errorf("the backup records another storage location than this deployment uses: %w", err))
 		}
 	}
