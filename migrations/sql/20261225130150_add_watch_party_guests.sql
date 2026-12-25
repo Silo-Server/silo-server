@@ -55,6 +55,28 @@ CREATE INDEX idx_watch_together_guest_streams_open ON watch_together_guest_strea
 ALTER TABLE access_groups ADD COLUMN IF NOT EXISTS watch_party_guests_allowed boolean NOT NULL DEFAULT true;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS watch_party_guests_allowed boolean;  -- NULL inherits the group
 
+-- Keep access-group ETags accurate when the guest permission changes.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION advance_access_group_configuration_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP = 'INSERT' THEN
+  NEW.configuration_revision := nextval('access_group_configuration_revision_seq');
+ ELSIF ROW(NEW.id,NEW.name,NEW.description,NEW.library_ids,NEW.max_playback_quality,
+ NEW.download_allowed,NEW.download_transcode_allowed,NEW.transcode_allowed,NEW.audio_transcode_allowed,
+ NEW.max_streams,NEW.max_transcodes,NEW.max_remote_stream_bitrate_kbps,NEW.max_local_stream_bitrate_kbps,
+ NEW.max_profiles,NEW.allowed_permissions,NEW.requests_allowed,NEW.watch_party_guests_allowed,NEW.is_default,NEW.created_at,NEW.updated_at)
+ IS DISTINCT FROM ROW(OLD.id,OLD.name,OLD.description,OLD.library_ids,OLD.max_playback_quality,
+ OLD.download_allowed,OLD.download_transcode_allowed,OLD.transcode_allowed,OLD.audio_transcode_allowed,
+ OLD.max_streams,OLD.max_transcodes,OLD.max_remote_stream_bitrate_kbps,OLD.max_local_stream_bitrate_kbps,
+ OLD.max_profiles,OLD.allowed_permissions,OLD.requests_allowed,OLD.watch_party_guests_allowed,OLD.is_default,OLD.created_at,OLD.updated_at) THEN
+  NEW.configuration_revision := nextval('access_group_configuration_revision_seq');
+ ELSE
+  NEW.configuration_revision := OLD.configuration_revision;
+ END IF;
+ RETURN NEW;
+END $$;
+-- +goose StatementEnd
+
 -- Losing the feature ends seats and invites in the same transaction, whichever
 -- code path wrote it.
 -- +goose StatementBegin
@@ -96,6 +118,26 @@ DROP TRIGGER watch_party_guests_switched_off ON server_settings;
 DROP FUNCTION end_watch_party_guests_not_allowed();
 DROP FUNCTION end_watch_party_guests_switched_off();
 DROP TABLE watch_together_guest_streams;
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION advance_access_group_configuration_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP = 'INSERT' THEN
+  NEW.configuration_revision := nextval('access_group_configuration_revision_seq');
+ ELSIF ROW(NEW.id,NEW.name,NEW.description,NEW.library_ids,NEW.max_playback_quality,
+ NEW.download_allowed,NEW.download_transcode_allowed,NEW.transcode_allowed,NEW.audio_transcode_allowed,
+ NEW.max_streams,NEW.max_transcodes,NEW.max_remote_stream_bitrate_kbps,NEW.max_local_stream_bitrate_kbps,
+ NEW.max_profiles,NEW.allowed_permissions,NEW.requests_allowed,NEW.is_default,NEW.created_at,NEW.updated_at)
+ IS DISTINCT FROM ROW(OLD.id,OLD.name,OLD.description,OLD.library_ids,OLD.max_playback_quality,
+ OLD.download_allowed,OLD.download_transcode_allowed,OLD.transcode_allowed,OLD.audio_transcode_allowed,
+ OLD.max_streams,OLD.max_transcodes,OLD.max_remote_stream_bitrate_kbps,OLD.max_local_stream_bitrate_kbps,
+ OLD.max_profiles,OLD.allowed_permissions,OLD.requests_allowed,OLD.is_default,OLD.created_at,OLD.updated_at) THEN
+  NEW.configuration_revision := nextval('access_group_configuration_revision_seq');
+ ELSE
+  NEW.configuration_revision := OLD.configuration_revision;
+ END IF;
+ RETURN NEW;
+END $$;
+-- +goose StatementEnd
 ALTER TABLE users DROP COLUMN watch_party_guests_allowed;
 ALTER TABLE access_groups DROP COLUMN watch_party_guests_allowed;
 DROP TABLE watch_together_guests;

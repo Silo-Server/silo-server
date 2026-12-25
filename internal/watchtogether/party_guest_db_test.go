@@ -371,8 +371,14 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 
 // The rooms read the permission in SQL. What they offer a host, let them do and
 // let their guests do agrees, and an account's own value wins over its group's.
+// Changing the group's makes an administrator's older copy of the group stale.
 func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
 	f := newPartyGuestFixture(t, databasetest.New(t))
+	var advanced bool
+	if err := f.pool.QueryRow(t.Context(), `UPDATE access_groups g SET watch_party_guests_allowed = NOT g.watch_party_guests_allowed
+		FROM access_groups old WHERE g.id = $1 AND old.id = g.id RETURNING g.configuration_revision > old.configuration_revision`, f.groupID).Scan(&advanced); err != nil || !advanced {
+		t.Errorf("the group's revision advanced = %v, %v", advanced, err)
+	}
 	for _, test := range []struct {
 		role  string
 		group bool
