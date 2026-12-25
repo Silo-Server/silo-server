@@ -178,6 +178,9 @@ func TestMovieBoxSetDB(t *testing.T) {
 func TestBoxSetSearchDB(t *testing.T) {
 	f := seedBoxSets(t)
 	ctx := t.Context()
+	minTitles := boxSetSearchMinTitles
+	boxSetSearchMinTitles = 0
+	t.Cleanup(func() { boxSetSearchMinTitles = minTitles })
 	// A search narrows only when under a tenth of the collections match.
 	if _, err := f.pool.Exec(ctx, `INSERT INTO tmdb_movie_collections (tmdb_collection_id, name) SELECT $1::bigint + n, 'Filler ' || n FROM generate_series(1, 40) n`, f.single); err != nil {
 		t.Fatal(err)
@@ -187,7 +190,7 @@ func TestBoxSetSearchDB(t *testing.T) {
 	})
 	executor := &QueryExecutor{Pool: f.pool}
 	kappa := []string{"%kappa%"}
-	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
+	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []int{f.lib}, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
 		t.Fatalf("matches = %v, narrow = %v, %v; want the franchise, narrowed", ids, narrow, err)
 	}
 	everything := AccessFilter{AllowedLibraryIDs: []int{f.lib}}
