@@ -1288,6 +1288,57 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    { name: "plays on", played: true, asked: [], autoPlay: true },
+    { name: "stays paused", played: false, asked: [], autoPlay: false },
+    { name: "takes a pause asked for meanwhile", played: true, asked: [false], autoPlay: false },
+    { name: "takes the last of two", played: true, asked: [false, true], autoPlay: true },
+    {
+      name: "keeps the pause through a reconnect",
+      played: true,
+      asked: [false],
+      unreachable: true,
+      autoPlay: false,
+    },
+  ])(
+    "a plan replacing a failed browser engine $name",
+    async ({ played, asked, unreachable, autoPlay }) => {
+      const replacement = () =>
+        jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" })));
+      let answer: ((response: Response | Promise<Response>) => void) | undefined;
+      reconnectHarness({
+        initialPlan: fixturePlanV3({ delivery: "original_http" }),
+        replan: () =>
+          answer ? replacement() : new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      const { result, unmount } = await startPlaying();
+      act(() => {
+        result.current.reportFirstFrame();
+        result.current.updatePlaybackState(120, played);
+      });
+
+      act(() =>
+        result.current.recoverFromFailure(
+          {
+            classification: "browser_engine_audio_output_failed",
+            decoder_name: "silo-web-engine",
+          },
+          120,
+        ),
+      );
+      // The failed engine pauses itself while the server still decides.
+      act(() => result.current.updatePlaybackState(120, false));
+      act(() => asked.forEach((playing) => result.current.recordPlayIntent(playing)));
+      await advance(0);
+      answer?.(unreachable ? Promise.reject(new TypeError("Failed to fetch")) : replacement());
+      await advance(unreachable ? RECONNECT_BASE_DELAY_MS : 0);
+
+      expect(result.current.plan?.plan_id).toBe("plan:2222222222222222");
+      expect(result.current.shouldAutoPlay).toBe(autoPlay);
+      unmount();
+    },
+  );
+
   it("waits for the server and resumes the same route at the saved position", async () => {
     let serverUp = false;
     const harness = reconnectHarness({

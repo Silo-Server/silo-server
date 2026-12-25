@@ -9,30 +9,35 @@ const audioOutput = vi.hoisted(() => ({
   contextTime: 0,
 }));
 
-vi.mock("./audioOutput", () => ({
-  EngineAudioOutput: {
-    create: vi.fn(async () => ({
-      context: {
-        get state() {
-          return audioOutput.state;
-        },
-        sampleRate: 48_000,
-      },
-      channels: 2,
-      connect: () => new MessageChannel().port2,
-      setGeneration: vi.fn(),
-      setPlaying: vi.fn(),
-      setRate: vi.fn(),
-      setVolume: vi.fn(),
-      resume: vi.fn(async () => {
-        if (audioOutput.resumes) audioOutput.state = "running";
-        return audioOutput.resumes;
-      }),
-      audibleContextTime: () => audioOutput.contextTime,
-      close: vi.fn(),
-    })),
-  },
-}));
+vi.mock("./audioOutput", async (importActual) => {
+  const actual = await importActual<typeof import("./audioOutput")>();
+  const context = {
+    get state() {
+      return audioOutput.state;
+    },
+    sampleRate: 48_000,
+    // Like a browser's, a resume that cannot start the context never settles.
+    resume: () => {
+      if (!audioOutput.resumes) return new Promise<void>(() => {});
+      audioOutput.state = "running";
+      return Promise.resolve();
+    },
+  };
+  const create = vi.fn(async () => ({
+    context,
+    channels: 2,
+    connect: () => new MessageChannel().port2,
+    setGeneration: vi.fn(),
+    setPlaying: vi.fn(),
+    setRate: vi.fn(),
+    setVolume: vi.fn(),
+    resume: (timeoutMs?: number) =>
+      actual.EngineAudioOutput.prototype.resume.call({ context } as never, timeoutMs),
+    audibleContextTime: () => audioOutput.contextTime,
+    close: vi.fn(),
+  }));
+  return { ...actual, EngineAudioOutput: { create } };
+});
 import type { EngineMediaInfo, PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
 import type { EngineSourceSpec } from "./source";
 
@@ -464,6 +469,72 @@ describe("EnginePlayer", () => {
     );
     expect(player.paused).toBe(false);
     player.destroy();
+  });
+
+  describe("when the audio context never starts", () => {
+    async function pressPlay(policy: { isActive: boolean; autoplayPolicy?: string }) {
+      audioOutput.resumes = false;
+      audioOutput.state = "suspended";
+      vi.stubGlobal("navigator", {
+        userActivation: { hasBeenActive: true, isActive: policy.isActive },
+        ...(policy.autoplayPolicy && { getAutoplayPolicy: () => policy.autoplayPolicy }),
+      });
+      const session = start();
+      await open(session.worker, true);
+      feed(session.worker, 3);
+      await settle();
+      const played = session.player.play().then(
+        () => "played",
+        (error: DOMException) => error.name,
+      );
+      return { ...session, played };
+    }
+
+    it.each([
+      { name: "after a recent gesture", isActive: true },
+      { name: "when Firefox allows the context", isActive: false, autoplayPolicy: "allowed" },
+    ])("fails over once the output had time to open, $name", async (policy) => {
+      const { player, onFailure, played } = await pressPlay(policy);
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(onFailure).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+      );
+      expect(await played).toBe("NotSupportedError");
+      expect(player.paused).toBe(true);
+      player.destroy();
+    });
+
+    it.each([
+      { name: "without a recent gesture", isActive: false },
+      { name: "when Firefox refuses it", isActive: true, autoplayPolicy: "disallowed" },
+      { name: "when the tab was hidden meanwhile", isActive: true, hide: true },
+    ])("settles paused $name", async ({ hide, ...policy }) => {
+      const { player, onFailure, played } = await pressPlay(policy);
+      if (hide) {
+        const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(1_000);
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      await vi.advanceTimersByTimeAsync(5_100);
+      expect(await played).toBe("NotAllowedError");
+      expect(onFailure).not.toHaveBeenCalled();
+      expect(player.paused).toBe(true);
+      player.destroy();
+    });
+
+    it("plays on silently as soon as it is muted", async () => {
+      const { player, onFailure } = await pressPlay({ isActive: true });
+      player.muted = true;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(player.currentTime).toBeGreaterThan(0.5);
+      expect(player.paused).toBe(false);
+      expect(onFailure).not.toHaveBeenCalled();
+      player.destroy();
+    });
   });
 
   function hdrPlayer(output: "sdr" | "hdr" = "sdr") {
