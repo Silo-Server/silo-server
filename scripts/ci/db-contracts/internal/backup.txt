@@ -3,3 +3,5 @@
 # library's dialogue processing back on: a same-deployment restore keeps the live
 # server's off, and a restore with no live server turns it off.
 ./internal/backup TestBackupRestoreRoundTripDB
+# The restore page of a server with thousands of uploaded images in a bucket loads, and lists the same missing files as checking each one.
+./internal/backup TestPreviewComparesManyImagesDB
