@@ -3,10 +3,11 @@ package storagetransition
 import (
 	"crypto/tls"
 	"errors"
-	"io/fs"
 	"net"
 	"strings"
 	"syscall"
+
+	"github.com/aws/smithy-go"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -36,7 +37,9 @@ func targetFailureReason(target blobstore.Store, err error) string {
 		return s3TargetFailureReason(err)
 	}
 	switch {
-	case errors.Is(err, fs.ErrPermission):
+	// Not fs.ErrPermission, which also matches EPERM: a share whose files belong
+	// to another user answers that to a chmod after it took the write.
+	case errors.Is(err, syscall.EACCES):
 		return adminjob.StorageTargetNotWritable
 	case errors.Is(err, syscall.EROFS):
 		return adminjob.StorageTargetReadOnly
@@ -58,8 +61,12 @@ func s3TargetFailureReason(err error) string {
 		// The endpoint answered. Only the log says what is wrong with its certificate.
 		return ""
 	}
-	if _, ok := errors.AsType[net.Error](err); ok && s3client.HTTPStatus(err) == 0 {
-		return adminjob.StorageTargetUnreachable
+	// A timeout outside a request, such as a delete that ran out of time, is a
+	// net.Error too, but it doesn't mean the endpoint can't be reached.
+	if request, ok := errors.AsType[*smithy.OperationError](err); ok && s3client.HTTPStatus(err) == 0 {
+		if _, ok := errors.AsType[net.Error](request); ok {
+			return adminjob.StorageTargetUnreachable
+		}
 	}
 	return ""
 }

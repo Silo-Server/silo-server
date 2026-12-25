@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
@@ -30,6 +32,16 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 		t.Cleanup(server.Close)
 		return bucket(server.URL)
 	}
+	refusing := func(t *testing.T, codes map[string]string) blobstore.Store {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if code := codes[r.Method]; code != "" {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte("<Error><Code>" + code + "</Code></Error>"))
+			}
+		}))
+		t.Cleanup(server.Close)
+		return bucket(server.URL)
+	}
 	for _, tc := range []struct {
 		want   string
 		target func(*testing.T) blobstore.Store
@@ -48,6 +60,12 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			}
 			return store
 		}},
+		// A network share can take the write and refuse only the chmod, because
+		// the files belong to another user. Write access isn't what is missing.
+		{"", func(*testing.T) blobstore.Store {
+			refused := &fs.PathError{Op: "chmod", Path: ".tmp-1", Err: syscall.EPERM}
+			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: refused}
+		}},
 		{adminjob.StorageTargetFull, func(*testing.T) blobstore.Store {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: blobstore.ErrStorageFull}
 		}},
@@ -55,15 +73,16 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 		// Ceph answers a full quota with a 403, which says nothing about the
 		// keys, even when the cleanup is refused too.
 		{"", func(t *testing.T) blobstore.Store {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				code := map[string]string{http.MethodPut: "QuotaExceeded", http.MethodPost: "AccessDenied"}[r.Method]
-				if code != "" {
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte("<Error><Code>" + code + "</Code></Error>"))
-				}
-			}))
-			t.Cleanup(server.Close)
-			return bucket(server.URL)
+			return refusing(t, map[string]string{http.MethodPut: "QuotaExceeded", http.MethodPost: "AccessDenied"})
+		}},
+		// Some providers refuse the whole delete request, others each key in it.
+		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store {
+			return refusing(t, map[string]string{http.MethodPost: "AccessDenied"})
+		}},
+		// A delete that runs out of time comes back as a bare timeout. The
+		// bucket answered before that, so the endpoint isn't the problem.
+		{"", func(*testing.T) blobstore.Store {
+			return &failingTargetStore{memoryStore: &memoryStore{identity: "s3|https://new.example|bucket|", objects: map[string][]byte{}}, putErr: context.DeadlineExceeded}
 		}},
 		// A key that may write but not delete fails only when the probe cleans up.
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store {
