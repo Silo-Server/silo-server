@@ -20,6 +20,16 @@ export function decodeThumbhash(base64: string): string {
   return dataUrl;
 }
 
+/** The thumbhash as an image URL, or "" without one or for one that can't be decoded. */
+export function thumbhashUrl(thumbhash: string | undefined): string {
+  try {
+    return thumbhash ? decodeThumbhash(thumbhash) : "";
+  } catch {
+    // Provider artwork is stored unchecked.
+    return "";
+  }
+}
+
 // ── Ambient Color Extraction ────────────────────────────────────
 
 const colorCache = new Map<string, string>();
