@@ -160,13 +160,12 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 	return defs
 }
 
-// countAlternativePlans builds a plan per countAlternatives definition, for
-// countSQL to count the titles any of them matches. It returns nil where the
-// OR should stay whole: when the rows are already limited to candidates, which
-// are cheaper to probe one by one than to look for among every match, and when
-// they are grouped or come from a relation that may repeat a content ID. A
-// source that admits every row limits nothing.
-func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access AccessFilter) ([]previewPagePlan, error) {
+// alternativeDefinitions returns def's countAlternatives in e's scope. It
+// returns nil where the OR should stay whole: when the rows are already limited
+// to candidates, which are cheaper to probe one by one than to look for among
+// every match, and when they are grouped or come from a relation that may repeat
+// a content ID. A source that admits every row limits nothing.
+func (e *QueryExecutor) alternativeDefinitions(def QueryDefinition, access AccessFilter) []QueryDefinition {
 	def = def.Normalize()
 	scope := e.Scope
 	if scope == "" {
@@ -177,11 +176,17 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 		source.SourceWhere = ""
 	}
 	if e.GroupByWork || (e.BaseRelationSQL != "" && e.BaseRelationSQL != catalogBaseRelationForScope(scope)) || source.limitsCandidates(access) {
-		return nil, nil
+		return nil
 	}
+	return countAlternatives(def, scope)
+}
+
+// countAlternativePlans builds a plan per alternativeDefinitions definition,
+// for countSQL to count the titles any of them matches.
+func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access AccessFilter) ([]previewPagePlan, error) {
 	args := 0
 	var plans []previewPagePlan
-	for _, alternative := range countAlternatives(def, scope) {
+	for _, alternative := range e.alternativeDefinitions(def, access) {
 		plan, err := e.buildPreviewPagePlan(alternative, access, 1, 0)
 		if err != nil {
 			return nil, err
@@ -192,6 +197,13 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 		plans = append(plans, plan)
 	}
 	return plans, nil
+}
+
+// matchedIDsSQL selects the content ID of every title the plan matches, in no
+// order.
+func (p previewPagePlan) matchedIDsSQL() (string, []any) {
+	return fmt.Sprintf("%sSELECT mi.content_id %s %s", p.withClause(), p.fromClauseCount, p.whereClause),
+		slices.Concat(p.cteArgs, p.args)
 }
 
 // alternativesCountSQL is countSQL for a plan with countAlternatives. A limit
@@ -208,9 +220,9 @@ func (p previewPagePlan) alternativesCountSQL() (string, []any) {
 		limit = " LIMIT $1"
 	}
 	for i, alternative := range p.countAlternatives {
-		arm := fmt.Sprintf("%sSELECT mi.content_id %s %s", alternative.withClause(), alternative.fromClauseCount, alternative.whereClause)
+		arm, armArgs := alternative.matchedIDsSQL()
 		arms[i] = "(" + rebindSQLPlaceholders(arm, len(args)) + limit + ")"
-		args = append(append(args, alternative.cteArgs...), alternative.args...)
+		args = append(args, armArgs...)
 	}
 	if p.maxResults <= 0 || p.maxResults >= DefaultSmartCollectionItemLimit {
 		return fmt.Sprintf("SELECT COUNT(*) FROM (%s%s) %s", strings.Join(arms, " UNION "), limit, countAlternativesAlias), args

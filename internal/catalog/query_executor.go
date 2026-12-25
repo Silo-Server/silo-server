@@ -210,7 +210,12 @@ func (e *QueryExecutor) PreviewPage(
 
 	}
 
-	build, err := e.buildPreviewPagePlan(def, access, limit, offset)
+	pageLimit, pageOffset, _ := normalizePreviewPageBounds(def, limit, offset)
+	reader, err := e.listingMatches(ctx, def, access, pageOffset+pageLimit+1)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	build, err := reader.buildPreviewPagePlan(def, access, limit, offset)
 	if err != nil {
 		return nil, 0, false, err
 	}

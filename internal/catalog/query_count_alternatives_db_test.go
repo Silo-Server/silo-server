@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,9 @@ import (
 
 // A count splits an OR of file rules into alternatives. It must equal the
 // count of the whole OR for every viewer and item limit, and every file rule
-// must reach PostgreSQL as a join it can plan, not as a subplan of the OR.
+// must reach PostgreSQL as a join it can plan, not as a subplan of the OR. A
+// page that lists its matches first must hold the titles of the whole OR's, in
+// the same order.
 func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := t.Context()
@@ -103,19 +106,22 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 		// perTitle marks a definition that keeps a lookup per title by
 		// design: a second OR, or a rule about the viewer.
 		perTitle bool
+		// unlisted marks a definition whose page never lists its matches: no
+		// index holds them, or an alternative is about the viewer.
+		unlisted bool
 	}{
-		{"original or audio", "", "any", []QueryGroup{either(original, audio)}, false},
-		{"three languages, match all outside", "movie", "all", []QueryGroup{either(original, audio, subtitle)}, false},
-		{"file rules only", "series", "any", []QueryGroup{either(audio, vision, subtitle)}, false},
-		{"negated file rule", "", "any", []QueryGroup{either(original, rule("audio_language", "is_not", "en"))}, false},
-		{"same-file group with unindexed rules", "", "any", []QueryGroup{both(audio, rule("resolution", "is", "1080p"), rule("bitrate", "gt", 500)), both(comedy)}, false},
-		{"every rule in its own group", "", "any", []QueryGroup{both(original), both(audio), both(rule("rating_tmdb", "gt", 7)), {Match: "all"}}, false},
-		{"same-file group or other groups", "", "any", []QueryGroup{both(audio, vision), both(original, comedy), either(comedy, subtitle)}, false},
-		{"or beside required groups", "", "all", []QueryGroup{both(comedy), either(original, audio)}, false},
-		{"two ors", "", "all", []QueryGroup{either(original, audio), either(comedy, vision)}, true},
-		{"viewer rules", "", "any", []QueryGroup{either(watched, audio, rule("last_watched", "in_last", "7d"))}, true},
-		{"viewer rule beside an or", "movie", "all", []QueryGroup{either(original, audio), both(rule("watched", "is", false))}, true},
-		{"episode file rules", "episode", "any", []QueryGroup{either(audio, subtitle)}, false},
+		{"original or audio", "", "any", []QueryGroup{either(original, audio)}, false, false},
+		{"three languages, match all outside", "movie", "all", []QueryGroup{either(original, audio, subtitle)}, false, false},
+		{"file rules only", "series", "any", []QueryGroup{either(audio, vision, subtitle)}, false, false},
+		{"negated file rule", "", "any", []QueryGroup{either(original, rule("audio_language", "is_not", "en"))}, false, true},
+		{"same-file group with unindexed rules", "", "any", []QueryGroup{both(audio, rule("resolution", "is", "1080p"), rule("bitrate", "gt", 500)), both(comedy)}, false, false},
+		{"every rule in its own group", "", "any", []QueryGroup{both(original), both(audio), both(rule("rating_tmdb", "gt", 7)), {Match: "all"}}, false, false},
+		{"same-file group or other groups", "", "any", []QueryGroup{both(audio, vision), both(original, comedy), either(comedy, subtitle)}, false, false},
+		{"or beside required groups", "", "all", []QueryGroup{both(comedy), either(original, audio)}, false, false},
+		{"two ors", "", "all", []QueryGroup{either(original, audio), either(comedy, vision)}, true, false},
+		{"viewer rules", "", "any", []QueryGroup{either(watched, audio, rule("last_watched", "in_last", "7d"))}, true, true},
+		{"viewer rule beside an or", "movie", "all", []QueryGroup{either(original, audio), both(rule("watched", "is", false))}, true, false},
+		{"episode file rules", "episode", "any", []QueryGroup{either(audio, subtitle)}, false, false},
 	}
 	// These stay whole: no index lists the files that decide one alternative,
 	// so a split would read every file.
@@ -184,6 +190,17 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 				if got != want {
 					t.Errorf("%s: count = %d, want %d", name, got, want)
 				}
+				listing, err := (&QueryExecutor{Pool: pool}).listingMatches(ctx, def, filter, maxListingRows)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if listed := listing.SourceCTE != ""; listed == tc.unlisted {
+					t.Fatalf("%s: page lists its matches = %t", name, listed)
+				}
+				wantIDs, gotIDs := pageIDs(t, tx, executor, def, filter), pageIDs(t, tx, listing, def, filter)
+				if !slices.Equal(gotIDs, wantIDs) {
+					t.Errorf("%s: listed page = %v, want %v", name, gotIDs, wantIDs)
+				}
 				if viewerName != "libraries" || limit == 3 {
 					continue
 				}
@@ -243,6 +260,25 @@ func TestCollectionCountBatchesFitTheParameterLimit(t *testing.T) {
 	if got := strings.Join(ids, " "); got != "0 1 2 3 4 5 6 7 8 9 10 11" {
 		t.Errorf("batched counts = %s", got)
 	}
+}
+
+// pageIDs reads the page of def's titles that holds all of the test's.
+func pageIDs(t *testing.T, tx pgx.Tx, executor *QueryExecutor, def QueryDefinition, filter AccessFilter) []string {
+	t.Helper()
+	plan, err := executor.buildPreviewPagePlan(def, filter, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, args := plan.idPageSQL()
+	rows, err := tx.Query(t.Context(), sql, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
 }
 
 func explainText(t *testing.T, tx pgx.Tx, sql string, args []any) string {

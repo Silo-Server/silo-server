@@ -196,7 +196,7 @@ func (e *QueryExecutor) forCursorPage() *QueryExecutor {
 	return &page
 }
 
-func (e *QueryExecutor) prepareCursorPagePlan(def QueryDefinition, access AccessFilter, limit int, after *QueryCursor) (previewPagePlan, int, bool, error) {
+func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor) (previewPagePlan, int, bool, error) {
 	if e == nil || e.Pool == nil {
 		return previewPagePlan{}, 0, false, errors.New("query executor requires a database pool")
 	}
@@ -219,6 +219,10 @@ func (e *QueryExecutor) prepareCursorPagePlan(def QueryDefinition, access Access
 		}
 		limit = min(limit, *def.Limit-consumed)
 	}
+	e, err := e.listingMatches(ctx, def, access, limit+1)
+	if err != nil {
+		return previewPagePlan{}, 0, false, err
+	}
 	plan, err := e.buildPreviewPagePlan(def, access, limit, 0)
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
@@ -236,7 +240,7 @@ func (e *QueryExecutor) prepareCursorPagePlan(def QueryDefinition, access Access
 // when the first page holds the whole result. Page rows and optional count share
 // one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
-	plan, consumed, empty, err := e.forCursorPage().prepareCursorPagePlan(def, access, limit, after)
+	plan, consumed, empty, err := e.forCursorPage().prepareCursorPagePlan(ctx, def, access, limit, after)
 	if err != nil {
 		return QueryCursorPage{}, err
 	}
@@ -345,7 +349,7 @@ func (e *QueryExecutor) queryCursorPageRows(ctx context.Context, q rowQuerier, p
 // ordering predicates. Callers that only need ordered content IDs avoid
 // transferring the full 65-column item projection and manga count subqueries.
 func (e *QueryExecutor) PreviewCursorIDs(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor) (QueryCursorIDPage, error) {
-	plan, consumed, empty, err := e.prepareCursorPagePlan(def, access, limit, after)
+	plan, consumed, empty, err := e.prepareCursorPagePlan(ctx, def, access, limit, after)
 	if err != nil {
 		return QueryCursorIDPage{}, err
 	}
@@ -508,6 +512,10 @@ func (e *QueryExecutor) SeekCursor(ctx context.Context, def QueryDefinition, acc
 	}
 	if def.Limit != nil && *def.Limit > 0 && index >= *def.Limit {
 		return nil, pgx.ErrNoRows
+	}
+	e, err := e.listingMatches(ctx, def, access, index)
+	if err != nil {
+		return nil, err
 	}
 	plan, err := e.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
