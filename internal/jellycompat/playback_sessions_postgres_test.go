@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -457,6 +458,34 @@ func TestStreamGrantsFollowStoredActivityDB(t *testing.T) {
 	grants := there.FindStreamGrants(item, "source", client, client, staticStreamGrantIdle)
 	if len(grants) != 2 || grants[0].ID != active {
 		t.Fatalf("grants = %+v, want both plays, %s first", grants, active)
+	}
+}
+
+// Many people can share one address, behind a proxy or carrier NAT. Their newer
+// plays of other titles must not hide a play that still grants its stream,
+// however each request spells the item's id.
+func TestStreamGrantsSurviveBusyAddressDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.79"
+	clock := time.Now()
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, func() time.Time { return clock })
+	item := uuid.NewString()
+	put := func(id, routeItemID string) {
+		store.Put(PlaybackSession{
+			ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: routeItemID, ClientIP: client, ClientPeer: client,
+			MediaSources: []PlaybackMediaSource{{ID: "source"}},
+		})
+		t.Cleanup(func() { store.Delete(id) })
+	}
+	wanted := t.Name()
+	put(wanted, strings.ToUpper(item))
+	clock = clock.Add(time.Second)
+	for i := range 32 {
+		put(fmt.Sprintf("%s-%d", wanted, i), uuid.NewString())
+	}
+	grants := store.FindStreamGrants(strings.ReplaceAll(item, "-", ""), "source", client, client, staticStreamGrantIdle)
+	if len(grants) != 1 || grants[0].ID != wanted {
+		t.Fatalf("grants = %+v, want only the play of the requested item", grants)
 	}
 }
 

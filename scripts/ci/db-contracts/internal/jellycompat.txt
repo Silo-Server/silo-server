@@ -10,3 +10,6 @@
 # With address-only streaming on and two accounts playing one title from the same
 # address, a request without a credential is served as the wrong account.
 ./internal/jellycompat TestStreamGrantsFollowStoredActivityDB
+# With address-only streaming on, a seek is refused once 32 newer plays of other
+# titles share the viewer's address.
+./internal/jellycompat TestStreamGrantsSurviveBusyAddressDB

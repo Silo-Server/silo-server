@@ -1341,9 +1341,11 @@ func (d *DurableCompatPlaybackStore) FindFinalizableByClientPlaySessionID(
 	)
 }
 
-// FindStreamGrants finds candidate rows by client address across replicas,
-// then validates each through Get so cached and pending state stay
-// authoritative.
+// FindStreamGrants finds candidate rows by client address and item across
+// replicas, then validates each through Get so cached and pending state stay
+// authoritative. The item is part of the query so that other plays behind a
+// shared address can't use up the limit; like mediaSourceIDsEqual, it ignores
+// an id's case and dashes.
 func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer string, maxIdle time.Duration) []*PlaybackSession {
 	if d.pool == nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
@@ -1359,11 +1361,12 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 		FROM jellycompat_playback_sessions
 		WHERE expires_at > $1
 			AND data->>'ClientIP' = $2
+			AND replace(lower(data->>'RouteItemID'), '-', '') = replace(lower($4::text), '-', '')
 			AND COALESCE((data->>'Terminal')::boolean, false) = false
 			AND (data->>'UpdatedAt')::timestamptz >= $3
 		ORDER BY (data->>'UpdatedAt')::timestamptz DESC
 		LIMIT 32
-	`, d.now(), clientIP, activeSince)
+	`, d.now(), clientIP, activeSince, routeItemID)
 	if err != nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
 	}
