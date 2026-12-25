@@ -381,12 +381,15 @@ after an admission-session failure.
 
 Copy policies run an unfenced bulk pass followed by a full delta pass while
 public and private source mutations are fenced. The delta pass re-enumerates
-from the beginning, and reads the uploads above from the database again. It
-also takes `local/` artwork recorded with the revision collector in the last hour
-that no row names (`metadata.UnsavedLocalArtwork`), which covers an upload whose
-files are stored but whose row is not saved yet. A sidecar copy in the same state,
-or one a row stopped naming in that hour, is copied with them and collected later
-if nothing names it. The image cache's check for an
+from the beginning, and reads the uploads above from the database again. Both
+passes also take `local/` artwork recorded with the revision collector in the last
+hour that no row names (`metadata.UnsavedLocalArtwork`), which covers an upload
+whose files are stored but whose row is not saved yet. The exception is an upload
+with the same bytes as the sidecar copy its row still names: both have one key, so
+it counts as saved. A sidecar copy no row names yet, or an image a row stopped
+naming in that hour, is copied with them and collected later if nothing names it.
+Each adds a listing to the fenced pass, so a move soon after a large library is
+deleted pauses writes for longer. The image cache's check for an
 object it can reuse waits on the fence like a write, so an upload cannot reuse
 source files and save its row after that read.
 PostgreSQL checkpoint rows record each bulk-pass listing

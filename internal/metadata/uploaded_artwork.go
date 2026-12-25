@@ -78,8 +78,10 @@ func UploadedArtworkKeyQueries() []UploadedArtworkKeyQuery {
 // UnsavedLocalArtwork returns the original keys under local/ that were recorded
 // for storing in the last hour and that no row names. The image cache records an
 // image before it writes the first file, and an upload saves its row after the
-// last, so these include every upload in between. The rest are sidecar copies in
-// the same state and images a row stopped naming in that hour.
+// last, so these include the uploads in between. Only an upload with the same
+// bytes as the sidecar copy its row still names is missing, because both have
+// one key. The rest are sidecar copies in the same state and images a row
+// stopped naming in that hour.
 func UnsavedLocalArtwork(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	rows, err := pool.Query(ctx, `SELECT original_path FROM artwork_revision_gc_candidates
 		WHERE original_path LIKE 'local/%' AND updated_at > now() - interval '1 hour'`)
