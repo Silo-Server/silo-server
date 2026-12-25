@@ -97,11 +97,6 @@ BEGIN
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
-CREATE TRIGGER watch_party_guests_switched_off AFTER INSERT OR UPDATE ON server_settings FOR EACH ROW
-    WHEN (NEW.key = 'watch_party.guests_enabled' AND lower(btrim(NEW.value)) IS DISTINCT FROM 'true')
-    EXECUTE FUNCTION end_watch_party_guests_switched_off();
-CREATE TRIGGER watch_party_guests_switch_removed AFTER DELETE ON server_settings FOR EACH ROW
-    WHEN (OLD.key = 'watch_party.guests_enabled') EXECUTE FUNCTION end_watch_party_guests_switched_off();
 CREATE TRIGGER watch_party_guests_user_not_allowed
     AFTER UPDATE OF enabled, role, access_group_id, watch_party_guests_allowed ON users FOR EACH ROW
     EXECUTE FUNCTION end_watch_party_guests_not_allowed();
@@ -113,8 +108,6 @@ CREATE TRIGGER watch_party_guests_group_not_allowed
 -- +goose Down
 DROP TRIGGER watch_party_guests_group_not_allowed ON access_groups;
 DROP TRIGGER watch_party_guests_user_not_allowed ON users;
-DROP TRIGGER watch_party_guests_switch_removed ON server_settings;
-DROP TRIGGER watch_party_guests_switched_off ON server_settings;
 DROP FUNCTION end_watch_party_guests_not_allowed();
 DROP FUNCTION end_watch_party_guests_switched_off();
 DROP TABLE watch_together_guest_streams;
