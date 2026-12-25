@@ -15,6 +15,8 @@
 ./internal/watchtogether TestGuestStartReplacesTheirLastDB
 # A guest's stream stops when the party moves on or its host stops watching or signs out.
 ./internal/watchtogether TestGuestStreamFollowsThePartyDB
+# The server's log names a guest once when they join and once when they go, without what opens the party.
+./internal/watchtogether TestGuestsAreLoggedByNameDB
 # Only a party's host can invite, see and remove its guests.
 ./internal/watchtogether TestGuestsAreManagedByTheirHostDB
 # A guest the host removes is disconnected on every server and cannot come back.

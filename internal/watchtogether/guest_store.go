@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -240,7 +241,11 @@ func (g *GuestStore) claim(ctx context.Context, invite, pass []byte, name string
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return GuestPrincipal{}, err
 	}
+	claimed := err == nil
 	seat, err := g.seat(ctx, `g.invite_hash = $1 AND g.pass_hash = $2`, invite, pass)
+	if claimed && err == nil {
+		slog.InfoContext(ctx, "watch party guest joined", guestLogAttrs(seat)...)
+	}
 	var ended *GuestEndedError
 	if errors.Is(err, ErrGuestUnknown) || errors.As(err, &ended) {
 		return GuestPrincipal{}, ErrGuestInviteInvalid
@@ -282,25 +287,60 @@ func (g *GuestStore) roomOf(ctx context.Context, guestID string) (string, error)
 	return roomID, err
 }
 
+// endSeats runs an UPDATE that ends invites and seats, aliased g, and reports
+// whether it ended any. Every guest it ends is logged.
+func (g *GuestStore) endSeats(ctx context.Context, update string, args ...any) (bool, error) {
+	rows, err := g.db(ctx).Query(ctx, update+` RETURNING g.id::text, g.room_id, g.display_name, g.host_user_id, g.end_reason, g.claimed_at IS NOT NULL`, args...)
+	if err != nil {
+		return false, err
+	}
+	type endedSeat struct {
+		guest   GuestPrincipal
+		reason  string
+		claimed bool
+	}
+	seats, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seat endedSeat, err error) {
+		err = row.Scan(&seat.guest.GuestID, &seat.guest.RoomID, &seat.guest.DisplayName, &seat.guest.HostUserID, &seat.reason, &seat.claimed)
+		return seat, err
+	})
+	for _, seat := range seats {
+		if seat.claimed {
+			logGuestEnded(ctx, seat.guest, seat.reason)
+		}
+	}
+	return len(seats) > 0, err
+}
+
+// logGuestEnded logs the end of a guest's seat once it is committed.
+func logGuestEnded(ctx context.Context, guest GuestPrincipal, reason string) {
+	afterRoomCommit(ctx, func() {
+		slog.InfoContext(ctx, "watch party guest ended", append(guestLogAttrs(guest), "reason", reason)...)
+	})
+}
+
+func guestLogAttrs(guest GuestPrincipal) []any {
+	return []any{"component", "watchtogether", "room_id", guest.RoomID, "guest_id", guest.GuestID,
+		"guest_name", guest.DisplayName, "host_user_id", guest.HostUserID}
+}
+
 // end ends an invite or seat for the first reason it is given.
 func (g *GuestStore) end(ctx context.Context, guestID, reason string) error {
-	_, err := g.db(ctx).Exec(ctx, `UPDATE watch_together_guests SET ended_at = now(), end_reason = $2
-		WHERE id = $1 AND ended_at IS NULL`, guestID, reason)
+	_, err := g.endSeats(ctx, `UPDATE watch_together_guests g SET ended_at = now(), end_reason = $2
+		WHERE g.id = $1 AND g.ended_at IS NULL`, guestID, reason)
 	return err
 }
 
 // endAsHost is end for the room's host: an unused invite is revoked and a
 // guest removed.
 func (g *GuestStore) endAsHost(ctx context.Context, roomID, guestID string) error {
-	var found bool
-	err := g.db(ctx).QueryRow(ctx, `
-		WITH ended AS (
-			UPDATE watch_together_guests SET ended_at = now(),
-				end_reason = CASE WHEN claimed_at IS NULL THEN 'revoked' ELSE 'removed' END
-			WHERE id = $1 AND room_id = $2 AND ended_at IS NULL
-		)
-		SELECT EXISTS (SELECT 1 FROM watch_together_guests WHERE id = $1 AND room_id = $2)`, guestID, roomID).Scan(&found)
-	if err == nil && !found {
+	ended, err := g.endSeats(ctx, `UPDATE watch_together_guests g SET ended_at = now(),
+			end_reason = CASE WHEN g.claimed_at IS NULL THEN 'revoked' ELSE 'removed' END
+		WHERE g.id = $1 AND g.room_id = $2 AND g.ended_at IS NULL`, guestID, roomID)
+	if err != nil || ended {
+		return err
+	}
+	room, err := g.roomOf(ctx, guestID)
+	if err == nil && room != roomID {
 		err = ErrGuestNotFound
 	}
 	return err
@@ -450,15 +490,15 @@ func (g *GuestStore) open(ctx context.Context, guestID string) ([]GuestStream, e
 }
 
 func (g *GuestStore) reconcileSeats(ctx context.Context) error {
-	_, err := g.pool.Exec(ctx, `
-		UPDATE watch_together_guests t SET ended_at = now(), end_reason = due.reason
+	_, err := g.endSeats(ctx, `
+		UPDATE watch_together_guests g SET ended_at = now(), end_reason = due.reason
 		FROM (
-			SELECT g.id, CASE WHEN r.phase IN ('lobby', 'playing') THEN 'expired' ELSE 'room_ended' END AS reason
-			FROM watch_together_guests g JOIN watch_together_rooms r ON r.id = g.room_id
-			WHERE g.ended_at IS NULL AND (r.phase NOT IN ('lobby', 'playing') OR g.claimed_at IS NULL AND g.expires_at <= now())
-			FOR UPDATE OF g SKIP LOCKED
+			SELECT o.id, CASE WHEN r.phase IN ('lobby', 'playing') THEN 'expired' ELSE 'room_ended' END AS reason
+			FROM watch_together_guests o JOIN watch_together_rooms r ON r.id = o.room_id
+			WHERE o.ended_at IS NULL AND (r.phase NOT IN ('lobby', 'playing') OR o.claimed_at IS NULL AND o.expires_at <= now())
+			FOR UPDATE OF o SKIP LOCKED
 		) due
-		WHERE t.id = due.id`)
+		WHERE g.id = due.id`)
 	return err
 }
 
@@ -497,18 +537,23 @@ func (g *GuestStore) endBySession(ctx context.Context, sessionID, reason string)
 	if !validSessionID(sessionID) {
 		return "", nil
 	}
-	var guestID string
+	var guest GuestPrincipal
+	var ended bool
 	err := g.pool.QueryRow(ctx, `
-		WITH stream AS (SELECT attempt_id, guest_id FROM watch_together_guest_streams WHERE session_id = $1::text::uuid),
+		WITH stream AS (SELECT * FROM watch_together_guest_streams WHERE session_id = $1::text::uuid),
 		seat AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = $2
-			WHERE id = (SELECT guest_id FROM stream) AND ended_at IS NULL),
+			WHERE id = (SELECT guest_id FROM stream) AND ended_at IS NULL RETURNING id),
 		revoked AS (UPDATE watch_together_guest_streams SET revoked_at = now()
 			WHERE attempt_id = (SELECT attempt_id FROM stream) AND revoked_at IS NULL)
-		SELECT guest_id::text FROM stream`, sessionID, reason).Scan(&guestID)
+		SELECT guest_id::text, room_id, display_name, host_user_id, EXISTS (SELECT 1 FROM seat) FROM stream`, sessionID, reason).
+		Scan(&guest.GuestID, &guest.RoomID, &guest.DisplayName, &guest.HostUserID, &ended)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
-	return guestID, err
+	if ended {
+		logGuestEnded(ctx, guest, reason)
+	}
+	return guest.GuestID, err
 }
 
 func (g *GuestStore) names(ctx context.Context, sessionIDs []string) (map[string]string, error) {

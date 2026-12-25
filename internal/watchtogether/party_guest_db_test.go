@@ -1,10 +1,14 @@
 package watchtogether
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -36,6 +40,7 @@ type partyGuestFixture struct {
 	roomID    string
 	login     string
 	sessionID string
+	stream    string // a guest's session, where a test has one
 }
 
 func newPartyGuestFixture(t *testing.T, pool *pgxpool.Pool) *partyGuestFixture {
@@ -265,6 +270,78 @@ func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
 			end(f, invite)
 			if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); !errors.Is(err, ErrGuestInviteInvalid) {
 				t.Fatalf("claim: %v", err)
+			}
+		})
+	}
+}
+
+// The server's log says once who came and why they went, and holds nothing that
+// opens the party.
+func TestGuestsAreLoggedByNameDB(t *testing.T) {
+	pool := databasetest.New(t)
+	for reason, end := range map[string]func(*partyGuestFixture, GuestPrincipal) error{
+		GuestEndLeft: func(f *partyGuestFixture, guest GuestPrincipal) error {
+			return f.s.EndGuest(f.t.Context(), guest.GuestID, GuestEndLeft)
+		},
+		GuestEndRemoved: func(f *partyGuestFixture, guest GuestPrincipal) error {
+			return f.s.EndGuestAsHost(f.t.Context(), f.roomID, f.hostID, "host", guest.GuestID)
+		},
+		GuestEndRoomEnded: func(f *partyGuestFixture, _ GuestPrincipal) error {
+			f.exec(`UPDATE watch_together_rooms SET phase = 'ended' WHERE id = $1`, f.roomID)
+			return f.s.ReconcileGuestSeats(f.t.Context())
+		},
+		GuestEndAdmin: func(f *partyGuestFixture, guest GuestPrincipal) error {
+			_, err := f.s.EndGuestBySession(f.t.Context(), f.stream, GuestEndAdmin)
+			return err
+		},
+	} {
+		t.Run(reason, func(t *testing.T) {
+			f := newPartyGuestFixture(t, pool)
+			var logs bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			invite, pass := f.invite(), newTestGuestPass()
+			var guest GuestPrincipal
+			for range 2 {
+				var err error
+				if guest, err = f.s.ClaimGuestInvite(t.Context(), invite.Token, pass, "Alex"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.stream = f.startStream(guest, "guest-attempt-"+f.roomID)
+			for range 2 {
+				if err := end(f, guest); err != nil {
+					t.Fatal(err)
+				}
+			}
+			type entry struct {
+				Msg     string `json:"msg"`
+				GuestID string `json:"guest_id"`
+				Name    string `json:"guest_name"`
+				RoomID  string `json:"room_id"`
+				HostID  int    `json:"host_user_id"`
+				Reason  string `json:"reason"`
+			}
+			var got []entry
+			for line := range strings.Lines(logs.String()) {
+				var e entry
+				if err := json.Unmarshal([]byte(line), &e); err != nil {
+					t.Fatal(err)
+				}
+				if e.GuestID != "" {
+					got = append(got, e)
+				}
+			}
+			want := []entry{{"watch party guest joined", guest.GuestID, "Alex", f.roomID, f.hostID, ""},
+				{"watch party guest ended", guest.GuestID, "Alex", f.roomID, f.hostID, reason}}
+			if !slices.Equal(got, want) {
+				t.Errorf("logged %+v, want %+v", got, want)
+			}
+			for _, secret := range []string{invite.Token, pass} {
+				if strings.Contains(logs.String(), secret[len(guestPassPrefix):]) {
+					t.Errorf("the log holds a secret: %s", logs.String())
+				}
 			}
 		})
 	}

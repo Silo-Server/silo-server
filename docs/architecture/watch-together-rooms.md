@@ -172,6 +172,9 @@ A host can invite people who have no account (`internal/watchtogether/guest_*.go
   seats and invitations in the transaction that takes the right away, whichever code wrote it.
   Creating an invitation locks the same rows `FOR SHARE` (setting, group, account, in that
   order), so an invitation made during the change is ended by it or refused.
+- **The log** has one line when a guest joins and one when their seat ends, with the guest's
+  ID and name, the room, the host's account ID and the reason. Seats the triggers end have no
+  line: their cause is the administrator's change.
 - **Room membership** is a member with user 0 and the profile ID `guest:<seat>`
   (`playback.PartyGuestProfileID`). `memberState.isPartyGuest` derives it; nothing stores it.
   A restore refuses a profile whose ID has that prefix.
