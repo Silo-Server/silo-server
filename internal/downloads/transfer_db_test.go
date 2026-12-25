@@ -167,6 +167,11 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	if _, err := admit(key("tv", 102)); !errors.Is(err, ErrPeriodLimitReached) {
 		t.Fatalf("deleting the registration of a sent file = %v, want it still charged", err)
 	}
+	link := key("tv", 104)
+	link.DownloadID = id
+	if _, err := admit(link); !errors.Is(err, ErrPeriodLimitReached) {
+		t.Fatalf("a deleted registration's link = %v, want it charged like any download", err)
+	}
 	reset()
 	first, err := admit(key("tv", 101))
 	if err != nil {
@@ -186,6 +191,27 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	}
 	if err := limiter.Check(ctx, f.userID, 1); !errors.Is(err, ErrPeriodLimitReached) {
 		t.Fatalf("creating a download = %v; it must see the direct download's charge", err)
+	}
+
+	// Asking again for a file that was delivered, and getting none of it, neither
+	// keeps a slot nor takes the charge back.
+	reset()
+	limiter.Reload(1, 1, time.Hour)
+	delivered, err := admit(key("tv", 102))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(delivered, TransferEnd{Sent: true, Whole: true})
+	unchanged, err := admit(key("tv", 102))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(unchanged, TransferEnd{})
+	if n, err := f.repo.CountActiveByUser(ctx, f.userID); err != nil || n != 0 {
+		t.Fatalf("an answer without the file keeps %d slots, %v", n, err)
+	}
+	if _, err := admit(key("tv", 103)); !errors.Is(err, ErrPeriodLimitReached) {
+		t.Fatalf("a second file = %v; the first was delivered and stays paid", err)
 	}
 
 	// Ended transfers go once nothing counts them; a paid one still counts.

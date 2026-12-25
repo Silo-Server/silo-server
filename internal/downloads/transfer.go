@@ -162,7 +162,8 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 				VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8::interval)
 				ON CONFLICT (user_id, profile_id, client_key, media_file_id) DO UPDATE SET
 					id = excluded.id, download_id = excluded.download_id, charged_at = excluded.charged_at,
-					expires_at = excluded.expires_at, open_responses = 1, sent = download_transfers.sent AND excluded.charged_at IS NOT DISTINCT FROM download_transfers.charged_at`,
+					expires_at = excluded.expires_at, open_responses = 1, sent = false,
+					settled = (download_transfers.settled OR download_transfers.sent) AND excluded.charged_at IS NOT DISTINCT FROM download_transfers.charged_at`,
 				hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, chargedAt, transferHold)
 		}
 		if err != nil {
@@ -185,15 +186,20 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 // quota from. An account pays for a file once per period, whichever of its
 // clients asks again and whether it registered the file or not: all of them
 // share the time it was first paid for. A registered download is never refused
-// here, since registering it was the charge; it is noted so that deleting or
-// canceling the registration does not give back a file that was sent.
+// here, however long ago it was registered, since registering it was the
+// charge; it is noted so that deleting or canceling the registration does not
+// give back a file that was sent.
 func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transferLimits) (*time.Time, error) {
 	var paidAt *time.Time
 	if key.DownloadID != "" {
 		if err := tx.QueryRow(ctx, `SELECT min(created_at) FROM downloads WHERE id = $1`, key.DownloadID).Scan(&paidAt); err != nil {
 			return nil, fmt.Errorf("read registration charge: %w", err)
 		}
-		return paidAt, nil
+		// A proxy's link outlives a deleted registration, which then pays for
+		// nothing.
+		if paidAt != nil {
+			return paidAt, nil
+		}
 	}
 	now := time.Now()
 	since := now.Add(-limits.period)
@@ -221,10 +227,11 @@ func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transf
 // ContinueTransfer renews the slot id names for a response that is still open.
 // It returns ErrTransferSlotLost once the slot ran out: the response had to
 // stop by then, and another transfer may have it. A slot about to run out is
-// not renewed either, because an admission could not see that in time.
+// not renewed either, because an admission could not see that in time. The
+// clock is read again after a wait for the row.
 func (r *Repository) ContinueTransfer(ctx context.Context, id string) (TransferHold, error) {
 	hold := TransferHold{ID: id, Until: time.Now().Add(transferHold)}
-	tag, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now() + $2::interval WHERE id = $1 AND expires_at > now() + $3::interval`, id, transferHold, transferRenewalMargin)
+	tag, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = clock_timestamp() + $2::interval WHERE id = $1 AND expires_at > clock_timestamp() + $3::interval`, id, transferHold, transferRenewalMargin)
 	if err != nil {
 		return TransferHold{}, fmt.Errorf("renew download transfer: %w", err)
 	}
@@ -250,7 +257,7 @@ func (r *Repository) ReleaseTransfer(ctx context.Context, id string, end Transfe
 	if _, err := r.pool.Exec(ctx, `UPDATE download_transfers SET
 			open_responses = open_responses - 1, sent = sent OR $2,
 			expires_at = CASE WHEN open_responses <= 1 AND ($3 OR NOT (sent OR $2)) THEN LEAST(expires_at, now()) ELSE expires_at END,
-			charged_at = CASE WHEN open_responses <= 1 AND NOT (sent OR $2) THEN NULL ELSE charged_at END
+			charged_at = CASE WHEN open_responses <= 1 AND NOT (sent OR $2 OR settled) THEN NULL ELSE charged_at END
 		WHERE id = $1`, id, end.Sent, end.Whole); err != nil {
 		return fmt.Errorf("release download transfer: %w", err)
 	}
