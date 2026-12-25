@@ -1999,6 +1999,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
 			if episodeWinner != nil {
+				// A result with a TMDB, TVDB or IMDb ID is preferred over one that
+				// has only its own provider's ID, so wait if a search that could
+				// have returned one failed. Any error but a 404 counts: plugins
+				// report an exhausted 5xx in words hasTransientMatchError misses.
+				if providerIDRichness(episodeWinner.ProviderIDs) == 0 && slices.ContainsFunc(providerMatchErrors,
+					func(err error) bool { return !isProvider404(err) }) {
+					return nil, false
+				}
 				return episodeWinner, true
 			}
 			if partialRemoteSearch {

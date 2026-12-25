@@ -170,8 +170,13 @@ func validateSeriesMatchByEpisodes(
 	return &winner, errs
 }
 
+// episodeValidationContenders returns the candidates worth checking against the
+// provider's episodes, best first, and whether the cap left none out. Candidates
+// known only by their own provider's ID, such as a Sportarr league, are used only
+// when none has a TMDB, TVDB or IMDb ID, so they can't tie or block one that does.
 func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate) ([]MatchCandidate, bool) {
 	scored := make([]scoredMatchCandidate, 0, len(candidates))
+	var providerOnly []scoredMatchCandidate
 	for _, candidate := range candidates {
 		annotateCandidateMatch(&candidate, hints)
 		titleSimilarity, _ := bestCandidateTitleSimilarity(hints.Title, candidate, 0)
@@ -179,10 +184,18 @@ func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate)
 		crossProviderYearCandidate := hints.Year != 0 && candidate.Year == hints.Year &&
 			candidateCorroboratingSourceCount(candidate) >= 2
 		if (!exactTitleCandidate && !crossProviderYearCandidate) ||
-			!candidateTypeMatchesHint(hints.Type, candidate.ContentType) || providerIDRichness(candidate.ProviderIDs) == 0 {
+			!candidateTypeMatchesHint(hints.Type, candidate.ContentType) {
 			continue
 		}
-		scored = append(scored, scoredMatchCandidate{candidate: candidate, score: candidate.MatchScore})
+		entry := scoredMatchCandidate{candidate: candidate, score: candidate.MatchScore}
+		if providerIDRichness(candidate.ProviderIDs) > 0 {
+			scored = append(scored, entry)
+		} else if candidateHasSourceProviderID(candidate) {
+			providerOnly = append(providerOnly, entry)
+		}
+	}
+	if len(scored) == 0 {
+		scored = providerOnly
 	}
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
 	exhaustive := len(scored) <= maxEpisodeValidationCandidates
@@ -194,6 +207,15 @@ func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate)
 		out = append(out, candidate.candidate)
 	}
 	return out, exhaustive
+}
+
+// candidateHasSourceProviderID reports whether a corroborating provider that
+// returned the candidate also gave it an ID of its own.
+func candidateHasSourceProviderID(candidate MatchCandidate) bool {
+	return slices.ContainsFunc(candidate.Sources, func(source string) bool {
+		source = strings.ToLower(strings.TrimSpace(source))
+		return !nonCorroboratingSources[source] && strings.TrimSpace(candidate.ProviderIDs[source]) != ""
+	})
 }
 
 func selectEpisodeValidationProviders(candidate MatchCandidate, providers []Provider) []episodeValidationProvider {
