@@ -232,11 +232,11 @@ SubRip on-demand HLS windows, from the direct WebVTT writer
   FFmpeg exits 0 when a source read fails partway, and only its
   `Error during demuxing` line says so. That demux counts as failed: nothing
   written is cached or kept, and it doesn't run again for the same request. If
-  the reason is `Invalid data found when processing input` or
-  `Cannot allocate memory`, the file is damaged and every run stops there. Silo
-  still serves and caches the extract without keeping a copy. Bounded windows
-  log the error and end normally, since FFmpeg reads past them and they are
-  never cached or kept.
+  the reason is `Invalid data found when processing input`,
+  `Cannot allocate memory`, or `Not yet implemented in FFmpeg, patches welcome`,
+  the input counts as damaged and every run stops there. Silo still serves and
+  caches the extract without keeping a copy. Bounded windows log the error and
+  end normally, since FFmpeg reads past them and they are never cached or kept.
 
   The copy output flushes packets and has a 128 MiB `-fs` cutoff; the converted
   response continues to completion. FFmpeg may flush buffered output or a
