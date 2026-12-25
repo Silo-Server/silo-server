@@ -103,9 +103,10 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	}
 	result.sort, result.order = parseSort(q.Get("SortBy"), q.Get("SortOrder"), false)
 
-	result.genres = splitNonemptyGenres(q.Get("Genres"))
-	for year := range strings.SplitSeq(q.Get("Years"), ",") {
-		if n, err := strconv.Atoi(strings.TrimSpace(year)); err == nil && n > 0 {
+	// Genre names can contain commas, so Jellyfin joins them with "|".
+	result.genres = splitNonemptyGenres(strings.Join(q.Values("Genres"), "|"))
+	for _, year := range splitCommaValues(q.Values("Years")) {
+		if n, err := strconv.Atoi(year); err == nil && n > 0 {
 			result.years = append(result.years, n)
 		}
 	}
@@ -137,7 +138,6 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		}
 	}
 
-	result.isNotFolder = hasFilter(strings.Join(q.Values("Filters"), ","), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
 	// Every repeated Ids value counts.
 	if ids := splitCommaValues(q.Values("Ids")); len(ids) > 0 {
 		result.hasIDs = true
@@ -169,10 +169,14 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		result.specificCollectionIDs = normalizeContentIDs(result.specificCollectionIDs)
 		result.unmatchedItemIDs = len(result.specificIDs) == 0 && len(result.specificCollectionIDs) == 0 && !keepsRouting
 	}
-	if genreIDs := strings.TrimSpace(firstNonEmpty(q.Get("GenreIds"), q.Get("GenreItems"))); genreIDs != "" {
+	genreIDs := splitCommaValues(q.Values("GenreIds"))
+	if len(genreIDs) == 0 {
+		genreIDs = splitCommaValues(q.Values("GenreItems"))
+	}
+	if len(genreIDs) > 0 {
 		matched := false
-		for part := range strings.SplitSeq(genreIDs, ",") {
-			decoded, err := codec.DecodeStringID(EncodedIDGenre, strings.TrimSpace(part))
+		for _, raw := range genreIDs {
+			decoded, err := codec.DecodeStringID(EncodedIDGenre, raw)
 			if err == nil && decoded != "" {
 				result.genres = append(result.genres, decoded)
 				matched = true
@@ -181,13 +185,9 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		result.unmatchedIDFilter = !matched
 	}
 
-	if personIDs := strings.TrimSpace(q.Get("PersonIds")); personIDs != "" {
-		for part := range strings.SplitSeq(personIDs, ",") {
-			trimmed := strings.TrimSpace(part)
-			if trimmed == "" {
-				continue
-			}
-			if decoded, err := codec.DecodeIntID(EncodedIDPerson, trimmed); err == nil && decoded > 0 {
+	if personIDs := splitCommaValues(q.Values("PersonIds")); len(personIDs) > 0 {
+		for _, raw := range personIDs {
+			if decoded, err := codec.DecodeIntID(EncodedIDPerson, raw); err == nil && decoded > 0 {
 				result.personID = decoded
 				break
 			}
@@ -254,13 +254,15 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	}
 	result.hasRootFilter = hasAnyNonEmptyParam(q, jellyfinRootFilterParams)
 	result.hasIgnoredFilter = hasAnyNonEmptyParam(q, ignoredFilterParams)
-	result.isFavorite = hasFilter(q.Get("Filters"), "IsFavorite") || parseBool(q.Get("IsFavorite"), false)
-	result.isResumable = hasFilter(q.Get("Filters"), "IsResumable")
+	filters := strings.Join(q.Values("Filters"), ",")
+	result.isFavorite = hasFilter(filters, "IsFavorite") || parseBool(q.Get("IsFavorite"), false)
+	result.isResumable = hasFilter(filters, "IsResumable")
+	result.isNotFolder = hasFilter(filters, "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
 
-	if hasFilter(q.Get("Filters"), "IsPlayed") {
+	if hasFilter(filters, "IsPlayed") {
 		result.isPlayed = new(true)
 	}
-	if hasFilter(q.Get("Filters"), "IsUnplayed") {
+	if hasFilter(filters, "IsUnplayed") {
 		result.isPlayed = new(false)
 	}
 	// IsPlayed filter.
