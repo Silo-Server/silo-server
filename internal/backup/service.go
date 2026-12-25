@@ -32,7 +32,7 @@ import (
 
 var (
 	// ErrSQLiteUserStore refuses a backup that could not include user data.
-	ErrSQLiteUserStore = errors.New("Backups need the PostgreSQL user store, and this server keeps user data in SQLite. Silo can't import that data into PostgreSQL yet. With Silo stopped, back up the PostgreSQL database and /var/lib/silo/userdb yourself.") //nolint:staticcheck // shown to admins as written
+	ErrSQLiteUserStore = errors.New("Backups need the PostgreSQL user store, and this server keeps user data in SQLite. Silo can't import that data into PostgreSQL yet. With Silo stopped, back up the PostgreSQL database, /var/lib/silo/userdb, the artwork folder and any S3 buckets yourself, and keep a copy of SECRET_KEY.") //nolint:staticcheck // shown to admins as written
 	// ErrNoDestination reports that the default destination does not exist:
 	// an S3 artwork backend with no private bucket has no operational store.
 	ErrNoDestination = errors.New("this server has no private storage for backups; configure a private S3 bucket, or use local artwork storage")
