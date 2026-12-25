@@ -40,13 +40,14 @@ export default function WatchProgressBar({
         "pointer-events-none absolute inset-x-2.5 z-10 h-[3px] rounded-full bg-black/55",
         belowCornerLabel ? "bottom-1" : "bottom-2",
         "shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_1px_3px_rgba(0,0,0,0.45)]",
+        "forced-colors:bg-[Canvas] forced-colors:outline forced-colors:outline-[CanvasText]",
         className,
       )}
       {...rest}
     >
       <div
         className={cn(
-          "h-full rounded-full shadow-[0_0_0_0.5px_rgba(0,0,0,0.4)]",
+          "h-full rounded-full shadow-[0_0_0_0.5px_rgba(0,0,0,0.4)] forced-colors:bg-[CanvasText]!",
           animate && "transition-[width] duration-300 motion-reduce:transition-none",
         )}
         style={{ width: `${clamped}%`, background: fillColor }}
