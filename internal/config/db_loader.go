@@ -148,7 +148,7 @@ var defaultJellyfinCompatServerIDFromDB = uuid.NewSHA1(
 
 // LoadFromDB builds a Config from a map of server_settings key-value pairs.
 // The map keys use dot-notation (e.g., "auth.jwt_secret"). Missing or empty
-// keys fall back to the same defaults as setDefaults().
+// keys fall back to their defaults.
 func LoadFromDB(m map[string]string) (*Config, error) {
 	cfg := &Config{}
 

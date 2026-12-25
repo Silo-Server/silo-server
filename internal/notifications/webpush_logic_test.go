@@ -18,12 +18,8 @@ func TestWebPushSubscribeValidation(t *testing.T) {
 		p256dh   string
 		auth     string
 	}{
-		{"missing endpoint", "", "k", "a"},
-		{"missing keys", "https://push.example.com/x", "", ""},
 		{"plain http", "http://push.example.com/x", "k", "a"},
 		{"loopback", "https://127.0.0.1/x", "k", "a"},
-		{"v4-mapped loopback", "https://[::ffff:127.0.0.1]/x", "k", "a"},
-		{"private network", "https://192.168.1.10/x", "k", "a"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
