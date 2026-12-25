@@ -457,7 +457,7 @@ it.each([
   const back = await screen.findByRole(
     "button",
     { name: "Return to your party" },
-    { timeout: 5000 },
+    { timeout: 4000 },
   );
   expect(screen.getByText("This link doesn't work")).toBeInTheDocument();
   expect(sockets).toHaveLength(0);
@@ -499,7 +499,7 @@ it("finds the place again after a reload when the answer to joining was lost", a
   answers["POST /lookup"] = usedLink;
   answers["GET /session"] = down;
   open(`/party-guest#${INVITE}`);
-  await screen.findByText("Couldn't open the party", {}, { timeout: 5000 });
+  await screen.findByText("Couldn't open the party", {}, { timeout: 4000 });
   delete answers["GET /session"];
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("Waiting for Sam to start");
