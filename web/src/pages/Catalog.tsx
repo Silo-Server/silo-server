@@ -192,6 +192,24 @@ function CatalogResults({
     enabled: showWatchlistEpisodes,
   });
   const episodeTotal = showWatchlistEpisodes ? (watchlistEpisodes.data?.total ?? 0) : 0;
+  const episodesHaveMore =
+    watchlistEpisodes.data !== undefined &&
+    (watchlistEpisodes.data.has_more || episodeTotal > watchlistEpisodes.data.items.length);
+  // Offline, a first read is paused rather than failed, and nothing is known
+  // about the saved episodes until it runs.
+  const episodesFailed =
+    watchlistEpisodes.isError ||
+    (watchlistEpisodes.isPaused && watchlistEpisodes.data === undefined);
+  // Only a read that succeeded and found nothing lets the page say it is empty.
+  const noEpisodes =
+    watchlistEpisodes.isSuccess && watchlistEpisodes.data.items.length === 0 && !episodesHaveMore;
+  // The count adds two reads up, so it needs the current answer of both.
+  const combinedCountKnown =
+    catalogQuery.data?.totalExact === true &&
+    !catalogQuery.isError &&
+    !catalogQuery.isPlaceholderData &&
+    watchlistEpisodes.isSuccess &&
+    watchlistEpisodes.data.total_exact === true;
   // The server resolves a collection or personal list's effective order when
   // the URL carries no sort.
   // Reflect that back into the filter bar so the menu shows what is actually
@@ -320,7 +338,7 @@ function CatalogResults({
     requestTotal &&
     !catalogQuery.isPaused &&
     catalogQuery.data?.totalExact !== false &&
-    (!showWatchlistEpisodes || watchlistEpisodes.data?.total_exact === true);
+    (!showWatchlistEpisodes || combinedCountKnown);
   const titleTotal = catalogQuery.data?.totalItems ?? 0;
   const totalItems = titleTotal + episodeTotal;
   const shuffleCollectionId = isCollectionSource ? state.collection_id?.trim() : undefined;
@@ -514,9 +532,11 @@ function CatalogResults({
           {showWatchlistEpisodes ? (
             <WatchlistEpisodesRow
               items={watchlistEpisodes.data?.items ?? []}
-              total={episodeTotal}
+              hasMore={episodesHaveMore}
               viewAllHref={buildCatalogHref(episodesState)}
-              isError={watchlistEpisodes.isError}
+              failed={episodesFailed}
+              error={watchlistEpisodes.error}
+              retrying={watchlistEpisodes.isFetching}
               onRetry={() => void watchlistEpisodes.refetch()}
             />
           ) : null}
@@ -549,8 +569,9 @@ function CatalogResults({
                 loading={
                   catalogQuery.isLoading || (titleTotal === 0 && watchlistEpisodes.isLoading)
                 }
-                // Saved episodes above are results too, so an empty grid says nothing.
-                emptyState={episodeTotal > 0 ? <></> : undefined}
+                // Saved episodes above are results too, and a failed read of them
+                // leaves the result unknown, so an empty grid then says nothing.
+                emptyState={showWatchlistEpisodes && !noEpisodes ? <></> : undefined}
                 onVisibleRangeChange={handleVisibleRangeChange}
                 narrowPosterActions={state.source === "favorites" || state.source === "watchlist"}
                 selectionMode={isHistorySource && selectionMode}

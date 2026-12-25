@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 import type { EpisodeListItem } from "@/api/types";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { toEpisodeUserState } from "@/components/episodeUserState";
-import MediaItemMenu from "@/components/MediaItemMenu";
+import MediaItemMenu, { type MediaItemListState } from "@/components/MediaItemMenu";
 import UnreadableFileBadge, { episodeFilesUnreadable } from "@/components/UnreadableFileBadge";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -73,12 +73,22 @@ export default function EpisodeCard({
   // does, and the card's link already prefetches that on hover. Read it once
   // the viewer reaches for the card, so an idle season costs no requests.
   const [engaged, setEngaged] = useState(false);
-  const { data: detail } = useCatalogItemDetail(
-    engaged ? episode.content_id : undefined,
-    episodeLibraryId,
-  );
+  const {
+    data: detail,
+    isError: detailFailed,
+    isPaused: detailPaused,
+    refetch: refetchDetail,
+  } = useCatalogItemDetail(engaged ? episode.content_id : undefined, episodeLibraryId);
   const savedState = detail?.user_state;
   const engage = () => setEngaged(true);
+  const listState: MediaItemListState = {
+    status: detail ? "ready" : detailFailed || detailPaused ? "failed" : "loading",
+    // The menu can open without a hover or focus first, as from a screen reader.
+    load: () => {
+      engage();
+      if (!detail && detailFailed) void refetchDetail();
+    },
+  };
 
   return (
     <div
@@ -150,11 +160,14 @@ export default function EpisodeCard({
           mediaType="episode"
           userState={{
             ...toEpisodeUserState(episode.user_data),
+            is_favorite: savedState?.is_favorite ?? false,
             in_watchlist: savedState?.in_watchlist ?? false,
           }}
           variant="wide"
-          showCollectionActions={savedState !== undefined}
+          // A detail without user state has no profile to keep lists for.
+          showCollectionActions={!detail || savedState !== undefined}
           canAddEpisodeToWatchlist
+          listState={listState}
           showWatchedShortcut
           hasPartialProgress={hasPartialProgress}
           hasResumePosition={(episode.user_data?.position_seconds ?? 0) > 0}

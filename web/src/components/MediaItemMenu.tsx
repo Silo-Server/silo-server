@@ -137,6 +137,7 @@ type MediaItemMenuEntry =
         | "markUnwatched"
         | "toggleFavorite"
         | "toggleWatchlist"
+        | "loadListState"
         | "toggleNotInterested"
         | "dismissFromHome"
         | "viewDetails"
@@ -145,10 +146,30 @@ type MediaItemMenuEntry =
         | "editMetadata"
         | "matchItem";
       label: string;
+      /** Still being read: holds its place but can't be chosen. */
+      loading?: boolean;
+      /** What the label leaves out, as a tooltip and accessible description. */
+      hint?: string;
     }
   | { kind: "separator" };
 
 type MediaItemMenuActionKey = Extract<MediaItemMenuEntry, { kind: "action" }>["key"];
+
+/** The watchlist action takes over its stand-in's element, so focus on Try Again stays put. */
+function entryElementKey(key: MediaItemMenuActionKey) {
+  return key === "loadListState" ? "toggleWatchlist" : key;
+}
+
+/**
+ * For a card that learns which lists hold its item only when the viewer
+ * reaches for it. Until that is known, one entry stands where the watchlist
+ * action will be: a loading line, or Try Again after a failure.
+ */
+export interface MediaItemListState {
+  status: "loading" | "failed" | "ready";
+  /** Starts the read, or repeats a failed one. Runs whenever the menu opens. */
+  load: () => void;
+}
 
 interface BuildMediaItemMenuModelOptions {
   live: LiveRoomPresence | null;
@@ -165,6 +186,9 @@ interface BuildMediaItemMenuModelOptions {
   canCurateMetadata?: boolean;
   showCollectionActions?: boolean;
   canAddEpisodeToWatchlist?: boolean;
+  listStatus?: MediaItemListState["status"];
+  /** Leaves the favorites entry out, so it can't push the others down. */
+  withholdFavorite?: boolean;
   dismissLabel?: string;
   /** Formats the entry labels; components pass `useT()`. */
   t: Translate;
@@ -183,6 +207,8 @@ interface MediaItemMenuProps {
   showCollectionActions?: boolean;
   /** Offers Add to Watchlist on an episode. */
   canAddEpisodeToWatchlist?: boolean;
+  /** Set when `userState` doesn't say yet which lists hold the item. */
+  listState?: MediaItemListState;
   /** Hides only the poster heart shortcut while retaining collection actions in the menu. */
   showFavoriteShortcut?: boolean;
   dismissAction?: DismissHomeItemVariables;
@@ -218,6 +244,8 @@ function buildMediaItemMenuModel({
   canCurateMetadata = isAdmin,
   showCollectionActions = true,
   canAddEpisodeToWatchlist = false,
+  listStatus = "ready",
+  withholdFavorite = false,
   dismissLabel,
   t,
 }: BuildMediaItemMenuModelOptions): MediaItemMenuEntry[] {
@@ -279,12 +307,28 @@ function buildMediaItemMenuModel({
     });
   }
 
-  if (userState && showCollectionActions) {
+  if (userState && showCollectionActions && listStatus !== "ready") {
+    entries.push(
+      listStatus === "loading"
+        ? {
+            kind: "action",
+            key: "loadListState",
+            label: t("web.item.menu.loading"),
+            loading: true,
+          }
+        : {
+            kind: "action",
+            key: "loadListState",
+            label: t("web.item.menu.tryAgain"),
+            hint: t("web.item.menu.detailsFailed"),
+          },
+    );
+  } else if (userState && showCollectionActions) {
     // A season or episode can already be on a list (saved by another client,
     // imported from another server, or saved by an older web build), so it
     // keeps the Remove entry.
     const canAdd = canAddToPersonalLists(mediaType);
-    if (canAdd || userState.is_favorite) {
+    if ((canAdd || userState.is_favorite) && !withholdFavorite) {
       entries.push({
         kind: "action",
         key: "toggleFavorite",
@@ -385,10 +429,12 @@ function MediaItemMenuActionIcon({
   actionKey,
   userState,
   isRefreshing,
+  isLoading = false,
 }: {
   actionKey: MediaItemMenuActionKey;
   userState?: MediaItemUserState;
   isRefreshing: boolean;
+  isLoading?: boolean;
 }) {
   switch (actionKey) {
     case "partySelect":
@@ -412,6 +458,12 @@ function MediaItemMenuActionIcon({
           aria-hidden="true"
           className={cn("size-4", userState?.is_favorite && "fill-current text-red-400")}
         />
+      );
+    case "loadListState":
+      return isLoading ? (
+        <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+      ) : (
+        <RotateCcw aria-hidden="true" className="size-4" />
       );
     case "toggleWatchlist":
       return userState?.in_watchlist ? (
@@ -443,10 +495,14 @@ function MediaItemMenuActionIcon({
 
 function MediaItemActionSheetRow({
   disabled,
+  loading = false,
+  hint,
   onSelect,
   children,
 }: {
   disabled?: boolean;
+  loading?: boolean;
+  hint?: string;
   onSelect: () => void;
   children: ReactNode;
 }) {
@@ -454,8 +510,11 @@ function MediaItemActionSheetRow({
     <button
       type="button"
       disabled={disabled}
-      onClick={onSelect}
-      className="hover:bg-accent/60 active:bg-accent flex min-h-11 w-full items-center gap-3 px-5 py-3 text-start text-sm font-medium transition-colors disabled:opacity-50"
+      // Not `disabled`: that would drop the focus Try Again held when pressed.
+      aria-disabled={loading || undefined}
+      title={hint}
+      onClick={loading ? undefined : onSelect}
+      className="hover:bg-accent/60 active:bg-accent flex min-h-11 w-full items-center gap-3 px-5 py-3 text-start text-sm font-medium transition-colors disabled:opacity-50 aria-disabled:opacity-50"
     >
       {children}
     </button>
@@ -512,14 +571,17 @@ function MediaItemActionSheet({
               />
             ) : (
               <MediaItemActionSheetRow
-                key={entry.key}
+                key={entryElementKey(entry.key)}
                 disabled={isPending}
+                loading={entry.loading}
+                hint={entry.hint}
                 onSelect={() => onSelectAction(entry.key)}
               >
                 <MediaItemMenuActionIcon
                   actionKey={entry.key}
                   userState={userState}
                   isRefreshing={isRefreshing}
+                  isLoading={entry.loading}
                 />
                 {entry.label}
               </MediaItemActionSheetRow>
@@ -1015,14 +1077,20 @@ function MediaItemMenuDropdown({
 
           return (
             <DropdownMenuItem
-              key={entry.key}
-              disabled={isPending}
-              onSelect={() => onSelectAction(entry.key)}
+              key={entryElementKey(entry.key)}
+              disabled={isPending || entry.loading}
+              title={entry.hint}
+              onSelect={(event) => {
+                // Try Again's answer lands in this menu, so it stays open.
+                if (entry.key === "loadListState") event.preventDefault();
+                onSelectAction(entry.key);
+              }}
             >
               <MediaItemMenuActionIcon
                 actionKey={entry.key}
                 userState={userState}
                 isRefreshing={isRefreshing}
+                isLoading={entry.loading}
               />
               {entry.label}
             </DropdownMenuItem>
@@ -1053,6 +1121,7 @@ function MediaItemMenuEngine({
   actionSheetMounted,
   actionSheetOpen,
   onActionSheetOpenChange,
+  onLoadListState,
   itemTitle,
 }: {
   handleRef: RefObject<MenuEngineHandle | null>;
@@ -1068,6 +1137,7 @@ function MediaItemMenuEngine({
   actionSheetMounted: boolean;
   actionSheetOpen: boolean;
   onActionSheetOpenChange: (open: boolean) => void;
+  onLoadListState?: () => void;
   itemTitle?: string;
 }) {
   const navigate = useViewTransitionNavigate();
@@ -1231,12 +1301,26 @@ function MediaItemMenuEngine({
         return;
       }
       case "toggleWatchlist": {
-        if (!currentUserState) return;
+        if (!currentUserState || watchlistMutation.isPending) return;
         const saved = currentUserState.in_watchlist;
-        await watchlistMutation.mutateAsync(saved);
+        const authority = captureProfileRequestContext();
         // Set, not flipped: a card that follows the item's cached detail
         // already shows the new state by now.
-        setCurrentUserState((prev) => (prev ? { ...prev, in_watchlist: !saved } : prev));
+        let inWatchlist = !saved;
+        try {
+          await watchlistMutation.mutateAsync(saved);
+        } catch {
+          // The mutation reports the failure.
+          inWatchlist = saved;
+        }
+        // After a profile switch the card shows the new profile's state.
+        if (!authority || isCapturedProfileAuthorityActive(authority)) {
+          setCurrentUserState((prev) => (prev ? { ...prev, in_watchlist: inWatchlist } : prev));
+        }
+        return;
+      }
+      case "loadListState": {
+        onLoadListState?.();
         return;
       }
       case "toggleNotInterested": {
@@ -1327,7 +1411,8 @@ function MediaItemMenuEngine({
           isPending={isPending}
           isRefreshing={refreshMetadataMutation.isPending}
           onSelectAction={(actionKey) => {
-            onActionSheetOpenChange(false);
+            // Try Again's answer lands in this sheet, so it stays open.
+            if (actionKey !== "loadListState") onActionSheetOpenChange(false);
             void handleAction(actionKey);
           }}
         />
@@ -1367,6 +1452,7 @@ export default function MediaItemMenu({
   variant = "poster",
   showCollectionActions = true,
   canAddEpisodeToWatchlist = false,
+  listState,
   showFavoriteShortcut = true,
   dismissAction,
   hasPartialProgress = false,
@@ -1398,6 +1484,9 @@ export default function MediaItemMenu({
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionSheetMounted, setActionSheetMounted] = useState(false);
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
+  // The menu or sheet opened before the card knew which lists hold the item. A
+  // favorite found out meanwhile gets its entry the next time it opens.
+  const [openedBeforeListState, setOpenedBeforeListState] = useState(false);
   const [pending, setPending] = useState(IDLE_MENU_PENDING);
   const engineRef = useRef<MenuEngineHandle | null>(null);
   const queuedRequestsRef = useRef<MenuEngineRequest[]>([]);
@@ -1453,6 +1542,8 @@ export default function MediaItemMenu({
     canCurateMetadata,
     showCollectionActions,
     canAddEpisodeToWatchlist,
+    listStatus: listState?.status,
+    withholdFavorite: openedBeforeListState,
     dismissLabel,
     t,
   });
@@ -1490,10 +1581,17 @@ export default function MediaItemMenu({
     }
   }
 
+  function loadListStateOnOpen() {
+    if (!listState) return;
+    setOpenedBeforeListState(listState.status !== "ready");
+    listState.load();
+  }
+
   function changeMenuOpen(open: boolean) {
     if (menuOpenRef.current === open) return;
     menuOpenRef.current = open;
     if (open) {
+      loadListStateOnOpen();
       if (offersMetadataDialogs) prefetchMetadataDialogs();
       pointerClosedMenuRef.current = false;
       lastMenuInteractionRef.current = null;
@@ -1508,6 +1606,7 @@ export default function MediaItemMenu({
 
   useLongPress(longPressRef, {
     onLongPress: () => {
+      loadListStateOnOpen();
       if (offersMetadataDialogs) prefetchMetadataDialogs();
       setEngineMounted(true);
       setActionSheetMounted(true);
@@ -1710,6 +1809,7 @@ export default function MediaItemMenu({
           actionSheetMounted={actionSheetMounted}
           actionSheetOpen={actionSheetOpen}
           onActionSheetOpenChange={setActionSheetOpen}
+          onLoadListState={listState?.load}
           itemTitle={itemTitle}
         />
       )}
