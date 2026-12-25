@@ -753,21 +753,22 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 
 // storedCollectionContentIDPage returns the [offset, offset+limit) window of a
 // stored collection's members in curated order, plus the member total. Both
-// count only members the viewer can see, with the same access rules as
-// loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
-// shifts later pages. limit <= 0 means no cap.
+// count only members the viewer can see, with the library and maturity rules
+// of loadCompatItemsByContentIDs plus the playback-quality ceiling, so a
+// hidden member neither shortens a page nor shifts later pages. limit <= 0
+// means no cap.
 func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
 	conditions := []string{"lci.collection_id = $1"}
 	args := []any{collectionID}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, nil, "mi.content_id", &conditions, &args, &argIdx) {
+	if access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0 {
 		return nil, 0, nil
 	}
 	// A member in no library (one the scanner's file removal grace holds)
 	// is gone from its library pages, so it is no child here either.
-	conditions = append(conditions, catalog.InSomeLibraryWhere("mi.content_id"))
-	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", access, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", access.CeilingChecked(), &conditions, &args, &argIdx)
 	from := "library_collection_items lci JOIN media_items mi ON mi.content_id = lci.media_item_id WHERE " + strings.Join(conditions, " AND ")
 
 	offset = max(offset, 0)
@@ -1046,10 +1047,18 @@ const (
 // time and store no rows in library_collection_items, so ListItems returns
 // nothing for them — that previously left smart-collection BoxSets showing a
 // non-zero ChildCount but no browsable children. Resolve them via the query
-// executor; stored collections keep the materialized ListItems path.
+// executor; stored collections read their materialized items.
+//
+// The list leaves out a movie the viewer's quality ceiling rules out, as the
+// collection's page does. Leaves (Play all, Shuffle), played,
+// favorites and named-item reads draw from that list and never add to it.
 func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection) ([]string, error) {
 	if catalog.IsLiveQueryType(collection.CollectionType) {
 		return h.smartCollectionContentIDs(ctx, session, collection)
+	}
+	if pool := h.compatPool(); pool != nil && h.resolveAccessFilter(ctx, session).MaxPlaybackQuality != "" {
+		ids, _, err := h.storedCollectionContentIDPage(ctx, session, pool, collection.ID, 0, 0)
+		return ids, err
 	}
 	members, err := h.collections.ListItems(ctx, collection.ID)
 	if err != nil {
@@ -1158,8 +1167,8 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 // alone isn't enough, since playback can mark a file missing before a scan
 // removes the episode's episode_libraries row. Until that scan, an
 // episode-scoped smart collection, which goes by membership, can still list
-// such an episode. Playback-quality limits apply at PlaybackInfo, as for
-// every listing. Without a database pool it falls back to live-file presence.
+// such an episode. Playback-quality limits on episodes apply at PlaybackInfo.
+// Without a database pool it falls back to live-file presence.
 func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, episodeIDs []string) (map[string]bool, error) {
 	if len(episodeIDs) == 0 {
 		return map[string]bool{}, nil

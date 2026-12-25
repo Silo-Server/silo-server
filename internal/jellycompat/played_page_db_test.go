@@ -104,7 +104,8 @@ func TestPlayedPagesSkipOnlyVisibleTitlesDB(t *testing.T) {
 	}
 
 	viewer := func(context.Context, int, string) catalog.AccessFilter {
-		return catalog.AccessFilter{AllowedLibraryIDs: []int{shownLib}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13", ExcludedTags: []string{"excluded"}}}
+		// No movie here has a file within the quality limit. Watched ones stay.
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{shownLib}, MaxPlaybackQuality: "1080p", MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13", ExcludedTags: []string{"excluded"}}}
 	}
 	codec := NewResourceIDCodec()
 	browse := catalog.NewBrowseRepository(pool)

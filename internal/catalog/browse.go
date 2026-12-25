@@ -63,7 +63,8 @@ type BrowseFilters struct {
 	RequireBackdrop    bool       // only return items with a non-empty backdrop_path (Jellyfin ImageTypes=Backdrop filter)
 	AudioLanguages     []string   // any accessible file has an audio track in one of these languages
 	SubtitleLanguages  []string   // any accessible file has an embedded or external subtitle in one of these languages
-	MaxPlaybackQuality string     // viewer quality ceiling for file-level language predicates and facets
+	MaxPlaybackQuality string     // viewer quality ceiling: hides movies with no version within it, and bounds file-level language predicates and facets
+	KeepRuledOutMovies bool       // a read of the profile's own records or of named items: MaxPlaybackQuality bounds only the file-level predicates
 	// Jellyfin-compat predicates, applied by appendCompatBrowsePredicates.
 	// NameLessThan and NameStartsWithOrGreater compare the sort_title order key
 	// so a count of the preceding rows is a grid position (letter jump).
@@ -80,6 +81,9 @@ type BrowseFilters struct {
 	// files the viewer may play (library lists and MaxPlaybackQuality), as the
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
+	// playableFiles is the viewer's own library access when LibraryIDs holds
+	// a narrower listing scope; see AccessFilter.playableFiles.
+	playableFiles *libraryAccess
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
 	contentSourceSQL  string
 	contentSourceArgs []any
@@ -194,7 +198,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
+			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, ruleQueryArgs(r.pool, countSQL, countArgs)); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -226,7 +230,7 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 	}
 	countSQL, countArgs := plan.countSQL()
 	var total int
-	if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+	if err := r.pool.QueryRow(ctx, countSQL, ruleQueryArgs(r.pool, countSQL, countArgs)...).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count browse: %w", err)
 	}
 	return total, nil
@@ -311,6 +315,8 @@ func (r *BrowseRepository) BrowseRecentlyAddedAcrossLibraries(ctx context.Contex
 
 func recentlyAddedLibraryBrowseFilters(base BrowseFilters, libraryID, limit int) BrowseFilters {
 	base.LibraryID = libraryID
+	// The viewer still plays files from every library they can use.
+	base.playableFiles = compatMediaFileAccess(base).viewerLibraries()
 	// Clear the multi-library allowlist to select the direct single-library
 	// index path. Keep the global deny list: an item also linked to a disabled
 	// library must remain hidden even while this subquery walks an enabled one.
@@ -619,6 +625,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	// directly — turning a full-library scan + heapsort into a top-N index
 	// walk.
 	singleLibraryNoDedup := filters.LibraryID > 0 && scopeLibraryIDs == nil && !needsPersonJoin
+	bind := argBinder(&args, &argIdx)
 
 	if filters.PersonID > 0 {
 		conditions = append(conditions, fmt.Sprintf("ip.person_id = $%d", argIdx))
@@ -646,16 +653,23 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 			conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = ANY($%d)", argIdx))
 		} else {
 			allowedArgIdx = argIdx
-			conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0)...)
 		}
 		args = append(args, scopeLibraryIDs)
 		argIdx++
 	}
 
 	// Without the membership join or an allowance an item must still belong to
-	// some library; the allowance's EXISTS already requires that.
-	if !needsLibJoin && allowedArgIdx == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+	// some library; the allowance's EXISTS already requires that. Whichever
+	// membership row the browse reads also checks the playback-quality ceiling.
+	switch {
+	case needsLibJoin:
+		if playable := movieCeilingSQL("mil", browseCeilingAccess(filters), bind); playable != "" {
+			conditions = append(conditions, playable)
+		}
+	case allowedArgIdx > 0:
+		conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0, MembershipCeilingSQL("mil", browseCeilingAccess(filters), bind))...)
+	default:
+		conditions = append(conditions, inSomeLibraryUnderCeiling("mi.content_id", browseCeilingAccess(filters), bind))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
@@ -848,13 +862,22 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		args = append(args, filters.LibraryIDs)
 		argIdx++
 	}
+	// The membership lookup also leaves out a movie the viewer's
+	// playback-quality ceiling rules out.
+	membershipCeiling := func(membership string) string {
+		if isEpisodeCatalogScope(mediaScope) {
+			return ""
+		}
+		return MembershipCeilingSQL(membership, browseCeilingAccess(filters), argBinder(&args, &argIdx))
+	}
 	if len(positiveLibraryConditions) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND %s)",
+			"EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND %s%s)",
 			membershipTable,
 			membershipKey,
 			libraryContentExpr,
 			strings.Join(positiveLibraryConditions, " AND "),
+			membershipCeiling("mil_scope_in"),
 		))
 	}
 
@@ -863,10 +886,11 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	// listing leaves out. The membership table follows the scope here.
 	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
+			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s%s)",
 			membershipTable,
 			membershipKey,
 			libraryContentExpr,
+			membershipCeiling("mil_scope_any"),
 		))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
@@ -1935,14 +1959,25 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 	}
 }
 
-// compatMediaFileAccess is the file-level part of the viewer's access carried
-// on BrowseFilters.
-func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
-	return AccessFilter{
-		AllowedLibraryIDs:  filters.LibraryIDs,
-		DisabledLibraryIDs: filters.DisabledLibraryIDs,
-		MaxPlaybackQuality: filters.MaxPlaybackQuality,
+// browseCeilingAccess is the access whose playback-quality ceiling decides
+// which movies a browse lists. Records keep a ruled-out movie; the language
+// filters still count only files within the ceiling (compatMediaFileAccess).
+func browseCeilingAccess(filters BrowseFilters) AccessFilter {
+	access := compatMediaFileAccess(filters)
+	if filters.KeepRuledOutMovies {
+		access = access.ForPersonalRecords()
 	}
+	return access
+}
+
+// compatMediaFileAccess is the file-level part of the viewer's access carried
+// on BrowseFilters: its ceiling and the viewer's own libraries.
+func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
+	libraries := filters.playableFiles
+	if libraries == nil {
+		libraries = &libraryAccess{allowed: filters.LibraryIDs, disabled: filters.DisabledLibraryIDs}
+	}
+	return AccessFilter{AllowedLibraryIDs: libraries.allowed, DisabledLibraryIDs: libraries.disabled, MaxPlaybackQuality: filters.MaxPlaybackQuality}
 }
 
 // facetFileAccessSQL returns " AND ..." conditions restricting a facet

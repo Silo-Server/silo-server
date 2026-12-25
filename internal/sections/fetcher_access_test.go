@@ -94,3 +94,24 @@ func TestApplySectionLibraryScopeToQuery(t *testing.T) {
 		})
 	}
 }
+
+// Each builder of a row's library scope checks the viewer's playback-quality
+// ceiling there and drops it from the conditions that follow, so a builder that
+// loses the check lists movies the viewer cannot play.
+func TestRowsCheckTheQualityCeiling(t *testing.T) {
+	library := 2
+	for name, tc := range map[string]struct {
+		library *int
+		allowed []int
+	}{"every library": {}, "allowed libraries": {allowed: []int{1, 2}}, "one library": {library: &library, allowed: []int{1, 2}}} {
+		filter := catalog.AccessFilter{AllowedLibraryIDs: tc.allowed, MaxPlaybackQuality: "1080p"}
+		section := ResolvedSection{ItemLimit: 20}
+		added, _ := buildRecentlyAddedQuery(section, tc.library, tc.allowed, filter)
+		random, _, _ := buildRandomQuery(section, tc.library, tc.allowed, filter)
+		for row, sql := range map[string]string{"recently added": added, "random": random} {
+			if !strings.Contains(sql, "movie_1080p_libraries") {
+				t.Errorf("the %s row of %s ignores the ceiling:\n%s", row, name, sql)
+			}
+		}
+	}
+}

@@ -1,3 +1,12 @@
+# A viewer with a playback-quality limit is listed a movie they cannot play, or loses one they can.
+./internal/catalog TestMovieQualityCeilingDB
+
+# A probe, move, merge, split, delete or type change leaves the stored quality of a movie out of date.
+./internal/catalog TestStoredMovieQualityFollowsFilesDB
+
+# A scan waits on a title another transaction holds, or its stored quality is never corrected.
+./internal/catalog TestStoredMovieQualityRepairDB
+
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

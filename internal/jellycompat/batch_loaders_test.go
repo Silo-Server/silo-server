@@ -2,11 +2,16 @@ package jellycompat
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -136,5 +141,65 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	}
 	if repo.getByIDsWithAccessCalls != 0 {
 		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
+	}
+}
+
+// A stored collection's member list, which Play all, Shuffle and Ids reads draw
+// from, leaves out a movie with no version within the viewer's quality ceiling
+// (#6241). Reading that movie, or a genre only it has, by ID still answers:
+// Jellyfin Web's genre page never stops loading on a 404.
+func TestStoredCollectionMembersFollowTheQualityCeilingDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("compat-ceiling-%d", time.Now().UnixNano())
+	hd, uhd := prefix+"-hd", prefix+"-uhd"
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM library_collections WHERE id = $1`, prefix)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id = ANY($1)`, []string{hd, uhd})
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{hd, uhd})
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, prefix, library)
+	for id, resolution := range map[string]string{hd: "1080p", uhd: "2160p"} {
+		exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'matched', ARRAY[$1])`, id)
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library)
+		exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $1, $3)`, id, library, resolution)
+		exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, prefix, id)
+	}
+	viewer := func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+	}
+	browse := catalog.NewBrowseRepository(pool)
+	h := &ItemsHandler{
+		content:      &directContentService{browseRepo: browse, accessFilter: viewer},
+		mapper:       newMapper(NewResourceIDCodec(), &config.Config{}),
+		browseRepo:   browse,
+		collections:  catalog.NewLibraryCollectionRepository(pool),
+		accessFilter: viewer,
+	}
+	session := &Session{StreamAppUserID: 1, ProfileID: "p"}
+	members, err := h.collectionMemberIDs(ctx, session, &models.LibraryCollection{ID: prefix, CollectionType: "manual"})
+	if err != nil || len(members) != 1 || members[0] != hd {
+		t.Errorf("members = %v (%v), want only %s", members, err, hd)
+	}
+	items, err := h.loadCompatItemsByContentIDs(ctx, session, []string{uhd}, nil)
+	if err != nil || len(items) != 1 {
+		t.Errorf("read by ID = %v (%v), want the movie", items, err)
+	}
+	genre := httptest.NewRecorder()
+	h.handleNameItem(genre, httptest.NewRequest(http.MethodGet, "/", nil), session, baseItemDTO{Name: uhd}, "genres")
+	if genre.Code != http.StatusOK {
+		t.Errorf("genre by ID = %d, want 200", genre.Code)
 	}
 }

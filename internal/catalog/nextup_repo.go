@@ -497,7 +497,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		AllowedLibraryIDs:  nextUpLibraryScope(q),
 		DisabledLibraryIDs: q.AccessFilter.DisabledLibraryIDs,
 	}, &resultConditions, &args, &nextArg)
-	ApplySectionAccessFilter("si", q.AccessFilter, &resultConditions, &args, &nextArg)
+	ApplySectionAccessFilter("si", q.AccessFilter.CeilingChecked(), &resultConditions, &args, &nextArg)
 	access := q.AccessFilter
 	if access.AllowedLibraryIDs != nil || len(access.DisabledLibraryIDs) > 0 || access.MaxPlaybackQuality != "" {
 		playable := episodePlayableSQL("next_ep.content_id", access, func(value any) int {

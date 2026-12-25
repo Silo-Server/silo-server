@@ -19,7 +19,7 @@ import (
 )
 
 // accessFixture is a catalog of two libraries: kids titles rated G and adult
-// titles rated R. Every title is an embedded movie near one axis, the adult
+// titles rated R, whose only files are 2160p. Every title is an embedded movie near one axis, the adult
 // titles nearer the anchor than any kids title, so an unrestricted ranking
 // fills its first places with adult titles.
 type accessFixture struct {
@@ -53,6 +53,10 @@ func newAccessFixture(t *testing.T, pool *pgxpool.Pool, prefix string, axis int)
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $1, CASE $3 WHEN 'R' THEN '2160p' ELSE '1080p' END)`, id, library, rating); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, id) })
 		if err := repo.UpsertEmbedding(ctx, id, axisVector(axis, map[int]float32{axis + 1: distance}), "test-model", id); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +112,7 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 		"allowed library": {AllowedLibraryIDs: []int{f.kidsLib}},
 		"hidden library":  {DisabledLibraryIDs: []int{f.adultLb}},
 		"rating ceiling":  {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}},
+		"quality ceiling": {MaxPlaybackQuality: "1080p"},
 	} {
 		items, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, "movie", 5, filter)
 		if err != nil {

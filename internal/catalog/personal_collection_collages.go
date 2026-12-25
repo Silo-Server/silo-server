@@ -581,7 +581,7 @@ func collageAccessKey(access AccessFilter) string {
 		// Every field marshals; an unexpected failure must still separate filters.
 		encoded = fmt.Appendf(nil, "%#v", access)
 	}
-	return shortHash(encoded)
+	return shortHash(append(encoded, access.playableFilesKey()...))
 }
 
 // sortedClone returns a sorted copy of s, nil when s is nil, so an

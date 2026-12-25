@@ -510,7 +510,8 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 		accessFilter.AllowedLibraryIDs = scope.AllowedLibraryIDs
 		accessFilter.DisabledLibraryIDs = scope.DisabledLibraryIDs
 		accessFilter.MaturityLimits = scope.MaturityLimits
-		// Next Up and recently added TV leave out episodes with no version
+		// Rows other than the profile's own records leave out movies, and
+		// Next Up and recently added TV leave out episodes, with no version
 		// within the playback-quality ceiling.
 		accessFilter.MaxPlaybackQuality = scope.MaxPlaybackQuality
 	} else if h.UserRepo != nil {
@@ -573,7 +574,8 @@ func (h *SectionHandler) loadResolvedLibrarySections(ctx context.Context, librar
 		accessFilter.AllowedLibraryIDs = scope.AllowedLibraryIDs
 		accessFilter.DisabledLibraryIDs = scope.DisabledLibraryIDs
 		accessFilter.MaturityLimits = scope.MaturityLimits
-		// Next Up and recently added TV leave out episodes with no version
+		// Rows other than the profile's own records leave out movies, and
+		// Next Up and recently added TV leave out episodes, with no version
 		// within the playback-quality ceiling.
 		accessFilter.MaxPlaybackQuality = scope.MaxPlaybackQuality
 	}

@@ -146,7 +146,7 @@ func narrowAccessToLibrary(access *catalog.AccessFilter, libraryID int) bool {
 	if none {
 		return false
 	}
-	access.AllowedLibraryIDs = scoped
+	*access = access.WithLibraryScope(scoped)
 	return true
 }
 
@@ -173,12 +173,14 @@ func applyCompatLibraryAccess(
 // then the maturity and media type limits. An episode is seen through its
 // series' row. It returns false when the viewer can see nothing, and the caller
 // returns an empty result. The batch loaders and visiblePlayedIDs share it, so
-// the watched list pages over exactly the rows hydration keeps.
+// the watched list pages over exactly the rows hydration keeps. They read titles
+// by ID and the profile's own history, so a movie above the viewer's
+// playback-quality ceiling stays: the ceiling hides movies from discovery only.
 func applyCompatItemAccess(access catalog.AccessFilter, libraryID *int, alias string, conditions *[]string, args *[]any, argIdx *int) bool {
 	if !applyCompatLibraryAccess(&access, libraryID, alias+".content_id", conditions, args, argIdx) {
 		return false
 	}
-	catalog.ApplySectionAccessFilter(alias, access, conditions, args, argIdx)
+	catalog.ApplySectionAccessFilter(alias, access.ForPersonalRecords(), conditions, args, argIdx)
 	return true
 }
 

@@ -96,6 +96,13 @@ type UpdateLibraryCollectionInput struct {
 
 type ListLibraryCollectionsOptions struct {
 	IncludeHidden bool
+	// IDs lists only the collections it names, when not nil.
+	IDs []string
+	// Viewer is who the list is for. When a playback-quality ceiling is all
+	// that narrows their catalog, the list also reads how many members they can
+	// open (LibraryCollection.PlayableItemCount), which spares
+	// ViewerCollectionCounts a pass of its own.
+	Viewer AccessFilter
 }
 
 type LibraryCollectionItemInput struct {
@@ -131,7 +138,7 @@ func NewLibraryCollectionRepository(pool *pgxpool.Pool) *LibraryCollectionReposi
 // collection into items x libraries rows before aggregating them back.
 const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUNT(*) FROM library_collection_items lci
 	           WHERE lci.collection_id = lc.id
-	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount
+	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount + `, NULL::integer`
 
 // A listing counts the members of all its collections at once (see ListAll),
 // so the columns come in two parts around the member count.
@@ -194,6 +201,7 @@ func scanLibraryCollection(row pgx.Row) (*models.LibraryCollection, error) {
 		&collection.UpdatedAt,
 		&collection.HideWatched,
 		&libraryIDs,
+		&collection.PlayableItemCount,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -492,6 +500,16 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	if !opts.IncludeHidden {
 		conditions = append(conditions, "lc.visibility = 'visible'")
 	}
+	if opts.IDs != nil {
+		args = append(args, opts.IDs)
+		conditions = append(conditions, fmt.Sprintf("lc.id = ANY($%d::text[])", len(args)))
+	}
+	playable := "NULL::integer"
+	if quality := opts.Viewer.onlyCeiling(); quality != "" {
+		args = append(args, quality)
+		playable = fmt.Sprintf(`(SELECT kept.playable FROM library_collection_quality_counts kept
+			WHERE lc.collection_type = 'smart' AND kept.collection_id = lc.id AND kept.quality = $%d AND kept.total = lc.item_count_cached)`, len(args))
+	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, fmt.Errorf("beginning library collection listing: %w", err)
@@ -503,7 +521,7 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 		%s
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, libraryCollectionColumnsToCount+"0"+libraryCollectionColumnsFromCount, scopeJoin, strings.Join(conditions, " AND ")), args...)
+	`, libraryCollectionColumnsToCount+"0"+libraryCollectionColumnsFromCount+", "+playable, scopeJoin, strings.Join(conditions, " AND ")), args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing library collections: %w", err)
 	}
@@ -512,37 +530,54 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	if err != nil {
 		return nil, err
 	}
-	if err := r.countListedMembers(ctx, tx, collections); err != nil {
+	if err := r.countListedMembers(ctx, tx, collections, opts.Viewer); err != nil {
 		return nil, err
 	}
 	return collections, nil
 }
 
 // listedMemberCountsSQL counts, for each collection in $1, the members that
-// are still in a library. A collection without any has no row.
+// are still in a library, and with a second count (playable) those a viewer can
+// open. A collection without any has no row.
 const listedMemberCountsSQL = `
-	SELECT lci.collection_id, COUNT(*)
+	SELECT lci.collection_id, COUNT(*), %s
 	FROM library_collection_items lci
 	WHERE lci.collection_id = ANY($1::text[])
 	  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
 	GROUP BY lci.collection_id`
 
-// countListedMembers sets the member count of each listed collection. A smart
-// one keeps its cached count.
-func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, tx pgx.Tx, collections []*models.LibraryCollection) error {
+// countListedMembers sets the member count of each listed collection, and how
+// many of them viewer can open when a playback-quality ceiling is all that
+// narrows their catalog. A smart one keeps its cached counts.
+func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, tx pgx.Tx, collections []*models.LibraryCollection, viewer AccessFilter) error {
+	limited := viewer.onlyCeiling() != ""
 	stored := make(map[string]*models.LibraryCollection, len(collections))
 	ids := make([]string, 0, len(collections))
 	for _, c := range collections {
 		if !collectionUsesLiveQuery(c) {
 			stored[c.ID] = c
 			ids = append(ids, c.ID)
+			if limited {
+				c.PlayableItemCount = new(int)
+			}
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
+	args, playable := []any{ids}, "NULL::bigint"
+	if limited {
+		// The collection's page leaves out manga chapters.
+		playable = fmt.Sprintf(`COUNT(*) FILTER (WHERE
+			EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = lci.media_item_id%s)
+			AND NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = lci.media_item_id))`,
+			MembershipCeilingSQL("mil", viewer, func(value any) int {
+				args = append(args, value)
+				return len(args)
+			}))
+	}
 	// A cached statement's generic plan does not know which collections it counts.
-	rows, err := tx.Query(ctx, listedMemberCountsSQL, database.PlanPerRunArgs(r.pool, []any{ids})...)
+	rows, err := tx.Query(ctx, fmt.Sprintf(listedMemberCountsSQL, playable), database.PlanPerRunArgs(r.pool, args)...)
 	if err != nil {
 		return fmt.Errorf("counting listed library collection members: %w", err)
 	}
@@ -550,10 +585,11 @@ func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, tx
 	for rows.Next() {
 		var id string
 		var members int
-		if err := rows.Scan(&id, &members); err != nil {
+		var openable *int
+		if err := rows.Scan(&id, &members, &openable); err != nil {
 			return fmt.Errorf("scanning listed library collection member count: %w", err)
 		}
-		stored[id].ItemCount = members
+		stored[id].ItemCount, stored[id].PlayableItemCount = members, openable
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("counting listed library collection members: %w", err)
@@ -562,26 +598,13 @@ func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, tx
 }
 
 // ListVisibleByIDs returns the visible collections among ids, in no
-// particular order. An id that names no collection, or a hidden one, is
-// absent.
-func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids []string) ([]*models.LibraryCollection, error) {
+// particular order, for viewer (ListLibraryCollectionsOptions.Viewer). An id
+// that names no collection, or a hidden one, is absent.
+func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids []string, viewer AccessFilter) ([]*models.LibraryCollection, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	query := fmt.Sprintf(`
-		SELECT %s
-		FROM library_collections lc
-		%s
-		WHERE lc.visibility = 'visible' AND lc.id = ANY($1::text[])
-	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
-
-	rows, err := r.pool.Query(ctx, query, ids)
-	if err != nil {
-		return nil, fmt.Errorf("listing library collections by id: %w", err)
-	}
-	defer rows.Close()
-
-	return scanLibraryCollections(rows)
+	return r.ListAll(ctx, nil, ListLibraryCollectionsOptions{IDs: ids, Viewer: viewer})
 }
 
 // ListContainingItem returns the visible collections that store a membership

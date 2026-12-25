@@ -370,11 +370,11 @@ func (h *LibraryCollectionHandler) LibraryCollectionsTab(ctx context.Context, li
 	if err := h.requireViewableLibrary(ctx, libraryID); err != nil {
 		return LibraryCollectionTabView{}, err
 	}
-	adminCollections, err := h.repo.ListByLibrary(ctx, libraryID, catalog.ListLibraryCollectionsOptions{})
+	access := AccessFilterFromContext(ctx, "")
+	adminCollections, err := h.repo.ListByLibrary(ctx, libraryID, catalog.ListLibraryCollectionsOptions{Viewer: access})
 	if err != nil {
 		return LibraryCollectionTabView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collections")
 	}
-	access := AccessFilterFromContext(ctx, "")
 	adminCollections = catalog.CollectionsShownToViewer(adminCollections, h.viewerCollectionCounts(ctx, adminCollections, access))
 	adminCollections = h.withViewerPosters(ctx, adminCollections, access)
 	resp := LibraryCollectionTabView{

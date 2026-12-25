@@ -7,6 +7,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -318,4 +325,281 @@ func seedLibraryAllowanceCatalog(t *testing.T) libraryAllowanceCatalog {
 		($1, $2, $1, 0, 'First'), ($1 + 1, $2, $1, 0, 'Second'), ($1 + 2, $3, $1, 0, ''), ($1 + 3, $4, $1, 0, '')`,
 		person, id("m2"), id("m4"), id("m5"))
 	return libraryAllowanceCatalog{repo: NewBrowseRepository(pool), prefix: prefix, libraries: libraries, person: person, base: base}
+}
+
+// movieQualityFixture is n movie libraries of its own and a prefix for the
+// content IDs and file paths a test adds to them.
+func movieQualityFixture(t *testing.T, n int) (pool *pgxpool.Pool, prefix string, libraries []int) {
+	t.Helper()
+	pool = newBatchEquivTestPool(t)
+	prefix = fmt.Sprintf("quality-%d-", time.Now().UnixNano())
+	libraries = make([]int, n)
+	for i := range libraries {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&libraries[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE file_path LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
+	})
+	return pool, prefix, libraries
+}
+
+const (
+	addMovieSQL     = `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Ceilingtest ' || $1, 'matched')`
+	addMovieFileSQL = `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES (NULLIF($1, ''), $2, $3, $4)`
+	addMembership   = `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`
+)
+
+// TestMovieQualityCeilingDB pins which movies a playback-quality ceiling hides
+// (#6087): those with no present file within it in a library the viewer can
+// use. A read narrowed to the 4K library still counts files in the viewer's
+// other libraries. TestStoredMovieQualityFollowsFilesDB covers which files count.
+func TestMovieQualityCeilingDB(t *testing.T) {
+	pool, prefix, libraries := movieQualityFixture(t, 3)
+	ctx := t.Context()
+	id := func(name string) string { return prefix + name }
+	hd, uhd, closed := libraries[0], libraries[1], libraries[2]
+	// Every movie has a 2160p file in the 4K library, and a 1080p one in the
+	// library given here.
+	for name, library := range map[string]int{"both": hd, "closed": closed, "uhd": 0} {
+		batchEquivExec(t, pool, addMovieSQL, id(name))
+		batchEquivExec(t, pool, addMembership, id(name), uhd)
+		batchEquivExec(t, pool, addMovieFileSQL, id(name), uhd, id(name)+"-uhd", "2160p")
+		if library != 0 {
+			batchEquivExec(t, pool, addMembership, id(name), library)
+			batchEquivExec(t, pool, addMovieFileSQL, id(name), library, id(name)+"-hd", "1080p")
+		}
+	}
+
+	provider := pgstore.NewPostgresProvider(pool)
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(provider)
+	list := func(req CatalogRequest, viewer AccessFilter) ([]string, int) {
+		t.Helper()
+		req.Limit = 50
+		result, err := resolver.Resolve(ctx, req, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(result.Items))
+		for _, item := range result.Items {
+			got = append(got, item.ContentID)
+		}
+		return got, result.Total
+	}
+	for _, tc := range []struct {
+		name   string
+		filter AccessFilter
+		want   []string
+	}{
+		{"no ceiling", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}}, []string{id("both"), id("closed"), id("uhd")}},
+		{"1080p", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}, MaxPlaybackQuality: "1080p"}, []string{id("both")}},
+		{"1080p in every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("closed")}},
+	} {
+		// Search builds its own access filter, and a sorted one re-checks the
+		// ceiling in an outer query.
+		in4K := QueryDefinition{MediaScope: "movie", LibraryIDs: []int{uhd}, Sort: QuerySort{Field: "title", Order: "asc"}}
+		for name, req := range map[string]CatalogRequest{
+			"listing": {Source: CatalogSourceQuery, Query: in4K},
+			"search":  {Source: CatalogSourceQuery, Query: in4K, SearchQuery: "Ceilingtest", CursorPaging: true},
+		} {
+			if got, total := list(req, tc.filter); !slices.Equal(got, tc.want) || total != len(tc.want) {
+				t.Errorf("%s, %s = %v (total %d), want %v", tc.name, name, got, total, tc.want)
+			}
+		}
+	}
+
+	// What a profile picked or watched itself stays.
+	picked, profile := id("uhd"), uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'capped')`, profile, userID)
+	batchEquivExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, now())`, userID, profile, picked)
+	store, err := provider.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collection, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: profile, Name: "Picked"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddCollectionItem(ctx, collection.ID, picked, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []CatalogSource{CatalogSourceFavorites, CatalogSourceUserCollection} {
+		viewer := AccessFilter{UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p"}
+		if got, _ := list(CatalogRequest{Source: source, CollectionID: collection.ID, CursorPaging: true}, viewer); !slices.Equal(got, []string{picked}) {
+			t.Errorf("%s of a 1080p viewer = %v, want %s", source, got, picked)
+		}
+	}
+
+	// A search provider's hits have no library condition to check the ceiling
+	// in. Copies in a library the viewer cannot use must not count there.
+	hits := []string{id("both"), id("closed"), id("uhd")}
+	search := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
+	for name, viewer := range map[string]AccessFilter{
+		"with only the HD library": {AllowedLibraryIDs: []int{hd}, MaxPlaybackQuality: "1080p"},
+		"without a closed library": {DisabledLibraryIDs: []int{closed}, MaxPlaybackQuality: "1080p"},
+	} {
+		kept, err := search.filterRankingWindow(ctx, CatalogSearchRequest{Access: viewer}, hits)
+		if want := []string{id("both")}; err != nil || !slices.Equal(kept, want) {
+			t.Errorf("search hits for a 1080p viewer %s = %v (%v), want %v", name, kept, err, want)
+		}
+	}
+}
+
+// TestStoredMovieQualityFollowsFilesDB pins that the quality stored on a
+// movie's library memberships answers as playback would (FileAllowedByAccess)
+// after every kind of write that changes the movie's files, for viewers with
+// each ceiling and library access. A stale value hides a movie that plays or
+// lists one that does not.
+func TestStoredMovieQualityFollowsFilesDB(t *testing.T) {
+	pool, prefix, libraries := movieQualityFixture(t, 3)
+	ctx := t.Context()
+	movie, other, episode := prefix+"movie", prefix+"other", prefix+"episode"
+	ids := []string{movie, other}
+	hd, uhd, third := libraries[0], libraries[1], libraries[2]
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		batchEquivExec(t, pool, sql, args...)
+	}
+	addFile := func(name, item string, library int, resolution string) {
+		t.Helper()
+		exec(addMovieFileSQL, item, library, prefix+name, resolution)
+	}
+	publish := func(item string, library int) {
+		t.Helper()
+		exec(addMembership, item, library)
+	}
+	setFile := func(name, set string, args ...any) {
+		t.Helper()
+		exec(`UPDATE media_files SET `+set+` WHERE file_path = $1`, append([]any{prefix + name}, args...)...)
+	}
+	check := func(step string) {
+		t.Helper()
+		var files []*models.MediaFile
+		rows, err := pool.Query(ctx, `SELECT content_id, media_folder_id, COALESCE(resolution, '') FROM media_files WHERE content_id = ANY($1) AND missing_since IS NULL`, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var file models.MediaFile
+			if err := rows.Scan(&file.ContentID, &file.MediaFolderID, &file.Resolution); err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, &file)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		repo := NewItemRepository(pool)
+		for _, quality := range []string{"1080p", "2160p"} {
+			for _, viewer := range []AccessFilter{{}, {DisabledLibraryIDs: []int{third}}, {AllowedLibraryIDs: []int{hd, uhd}}, {AllowedLibraryIDs: []int{uhd}}, {AllowedLibraryIDs: []int{third}}, {AllowedLibraryIDs: libraries, DisabledLibraryIDs: []int{hd}}} {
+				listed, err := repo.GetListedByIDsWithAccess(ctx, ids, viewer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				viewer.MaxPlaybackQuality = quality
+				var want, got []string
+				for _, item := range listed {
+					if item.Type != "movie" || slices.ContainsFunc(files, func(f *models.MediaFile) bool {
+						return f.ContentID == item.ContentID && FileAllowedByAccess(f, viewer)
+					}) {
+						want = append(want, item.ContentID)
+					}
+				}
+				limited, err := repo.GetListedByIDsWithAccess(ctx, ids, viewer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, item := range limited {
+					got = append(got, item.ContentID)
+				}
+				slices.Sort(want)
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: a %s viewer of %v without %v lists %v, can play %v", step, quality, viewer.AllowedLibraryIDs, viewer.DisabledLibraryIDs, got, want)
+				}
+			}
+		}
+	}
+
+	for _, id := range ids {
+		exec(addMovieSQL, id)
+	}
+	addFile("a", movie, uhd, "2160p")
+	publish(movie, uhd)
+	check("a 2160p file scanned")
+	addFile("b", "", hd, "1080p")
+	setFile("b", "content_id = $2", movie)
+	check("a 1080p file matched, not yet published in its library")
+	publish(movie, hd)
+	check("published there")
+	setFile("b", "resolution = $2", "\u00a04320P ")
+	check("a probe raises its resolution")
+	setFile("b", "resolution = NULL")
+	check("a file never probed")
+	setFile("b", "missing_since = now()")
+	check("the file goes missing")
+	setFile("b", "missing_since = NULL, resolution = '720p'")
+	check("it comes back")
+	setFile("b", "media_folder_id = $2", third)
+	check("it moves to another library")
+	publish(movie, third)
+	exec(`DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, movie, hd)
+	check("the memberships follow")
+	addFile("c", other, uhd, "2160p")
+	publish(other, uhd)
+	exec(`UPDATE media_files SET content_id = $2 WHERE content_id = $1`, movie, other)
+	exec(`UPDATE media_item_libraries SET content_id = $2 WHERE content_id = $1 AND media_folder_id = $3`, movie, other, third)
+	check("two movies merge")
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, episode, other)
+	exec(`UPDATE media_files SET episode_id = $1 WHERE content_id = $2`, episode, other)
+	exec(`UPDATE media_items SET type = 'series' WHERE content_id = $1`, other)
+	check("a movie becomes a series")
+	exec(`UPDATE media_items SET type = 'movie' WHERE content_id = $1`, other)
+	check("and a movie again, with linked files")
+	exec(`DELETE FROM media_files WHERE file_path = $1`, prefix+"b")
+	check("the file is deleted")
+}
+
+// TestStoredMovieQualityRepairDB covers a write whose trigger cannot update the
+// stored quality, because it would have to wait for a membership row another
+// transaction holds, which could deadlock.
+func TestStoredMovieQualityRepairDB(t *testing.T) {
+	pool, movie, libraries := movieQualityFixture(t, 1)
+	ctx := t.Context()
+	batchEquivExec(t, pool, addMovieSQL, movie)
+	batchEquivExec(t, pool, addMembership, movie, libraries[0])
+	batchEquivExec(t, pool, addMovieFileSQL, movie, libraries[0], movie, "2160p")
+	wantListed := func(step string, want bool) {
+		t.Helper()
+		items, err := NewItemRepository(pool).GetListedByIDsWithAccess(ctx, []string{movie}, AccessFilter{MaxPlaybackQuality: "1080p"})
+		if err != nil || (len(items) == 1) != want {
+			t.Fatalf("%s: listed for a 1080p viewer is %t (%v), want %t", step, len(items) == 1, err, want)
+		}
+	}
+
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(ctx, `UPDATE media_item_libraries SET first_seen_at = first_seen_at WHERE content_id = $1`, movie); err != nil {
+		t.Fatal(err)
+	}
+	batchEquivExec(t, pool, `UPDATE media_files SET resolution = '1080p' WHERE content_id = $1`, movie)
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantListed("a 1080p file while the membership is held", false)
+	if err := repairMovieQuality(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	wantListed("after the repair", true)
 }

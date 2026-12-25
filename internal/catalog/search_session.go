@@ -234,7 +234,7 @@ func searchScopeDigest(req CatalogSearchRequest) string {
 		Definition QueryDefinition
 		Grouped    bool
 	}{req.Query, req.ItemTypes, req.Access, req.Definition, req.GroupByWork})
-	digest := sha256.Sum256(value)
+	digest := sha256.Sum256(append(value, req.Access.playableFilesKey()...))
 	return hex.EncodeToString(digest[:])
 }
 

@@ -369,10 +369,11 @@ const (
 )
 
 // appendItemAccess adds the viewer's maturity limits, excluded media types,
-// and library membership rules for an item alias and its library key.
+// and library membership rules for an item alias and its library key. The
+// playback-quality ceiling is left to playableFile, which every pool adds.
 func appendItemAccess(alias, libraryKey string, access catalog.AccessFilter, conditions []string, args *[]any) []string {
 	argIdx := len(*args) + 1
-	catalog.ApplySectionAccessFilter(alias, access, &conditions, args, &argIdx)
+	catalog.ApplySectionAccessFilter(alias, access.CeilingChecked(), &conditions, args, &argIdx)
 	catalog.ApplyLibraryAccessFilter(libraryKey, access, &conditions, args, &argIdx)
 	return conditions
 }

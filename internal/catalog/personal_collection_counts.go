@@ -29,6 +29,8 @@ type PersonalCollectionDefinition struct {
 // members or smart matches, including its display filter and item limit.
 func personalCollectionCountQuery(userID int, c PersonalCollectionDefinition, access AccessFilter) (string, []any, error) {
 	if !IsLiveQueryType(c.CollectionType) {
+		// Hand-picked members are the profile's own record (userCollectionAccess).
+		access = access.ForPersonalRecords()
 		return displayedMemberCountQuery(personalMembershipSourceWhere, []any{userID, c.ID}, nil, c.DisplayQueryDefinition, access, access)
 	}
 	def, err := parseCatalogCollectionQueryDefinition([]byte(c.QueryDefinition))

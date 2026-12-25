@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -19,7 +21,14 @@ type SmartCountRefresher struct {
 	Executor *QueryExecutor
 }
 
+// RefreshAll repairs the movie quality stored on library memberships, which
+// the counts read, and then refreshes every smart collection.
 func (r *SmartCountRefresher) RefreshAll(ctx context.Context) (refreshed int, errs int) {
+	if r != nil && r.Pool != nil {
+		if err := repairMovieQuality(ctx, r.Pool); err != nil {
+			slog.WarnContext(ctx, "smart-count refresher: repairing stored movie quality failed", "component", "catalog", "error", err)
+		}
+	}
 	refreshed, errs = r.refreshMatching(ctx, nil)
 	if r != nil && r.Pool != nil {
 		if err := r.pruneOrphanedSmartMembers(ctx); err != nil {
@@ -74,36 +83,50 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 	return r.refreshMatching(ctx, libraryIDs)
 }
 
-// refreshMatching refreshes every smart collection when libraryIDs is nil,
-// and otherwise only those drawing from one of them.
+// refreshMatching refreshes every smart collection when libraryIDs is nil, and
+// otherwise only those drawing from one of libraryIDs. A 1080p copy added to one
+// library lets a movie of another play, so after a scan of a library that can hold
+// movies, it still recounts for the other movie collections what a viewer with a playback-quality ceiling can open.
 func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []int) (refreshed int, errs int) {
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
 	}
+	ceilings, err := r.dropUnusedCeilings(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "smart-count refresher: reading playback-quality limits failed", "component", "catalog", "error", err)
+		errs++
+	}
+	playableChanged := len(ceilings) > 0 && libraryIDs != nil && r.mayHoldMovies(ctx, libraryIDs)
 	rows, err := r.Pool.Query(ctx, `
-		SELECT id, query_definition
+		SELECT id, query_definition, item_count_cached
 		FROM library_collections
 		WHERE collection_type = 'smart'
 	`)
 	if err != nil {
 		slog.WarnContext(ctx, "smart-count refresher: list query failed", "component", "catalog", "error", err)
-		return 0, 1
+		return 0, errs + 1
 	}
 	defer rows.Close()
 
 	type entry struct {
-		id  string
-		def []byte
+		id           string
+		def          []byte
+		total        int
+		playableOnly bool // total still holds
 	}
 	var batch []entry
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.id, &e.def); err != nil {
+		if err := rows.Scan(&e.id, &e.def, &e.total); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: scan failed", "component", "catalog", "error", err)
 			return refreshed, errs + 1
 		}
 		if libraryIDs != nil && !smartDefinitionDrawsFrom(e.def, libraryIDs) {
-			continue
+			// Without a total, nothing says yet whether members are hidden.
+			if !playableChanged || e.total == 0 || !smartDefinitionListsMovies(e.def) {
+				continue
+			}
+			e.playableOnly = true
 		}
 		batch = append(batch, e)
 	}
@@ -113,7 +136,13 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 
 	for _, e := range batch {
-		if err := r.refreshOne(ctx, e.id, e.def, true); err != nil {
+		var err error
+		if e.playableOnly {
+			err = r.refreshPlayableCounts(ctx, e.id, e.def, ceilings, e.total)
+		} else {
+			err = r.refreshOne(ctx, e.id, e.def, ceilings, true)
+		}
+		if err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: collection failed", "component", "catalog", "collection_id", e.id, "error", err)
 			errs++
 			continue
@@ -153,7 +182,8 @@ func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID stri
 		}
 		return nil
 	}
-	return r.refreshOne(ctx, collectionID, def, includeMembers)
+	ceilings, err := r.dropUnusedCeilings(ctx)
+	return errors.Join(err, r.refreshOne(ctx, collectionID, def, ceilings, includeMembers))
 }
 
 // RefreshSmartMembers refreshes only collectionID's materialized rows in
@@ -271,8 +301,8 @@ func deleteSmartMembersIfAnyInTx(ctx context.Context, tx pgx.Tx, collectionID st
 	return nil
 }
 
-func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, includeMembers bool) error {
-	countErr := r.refreshCount(ctx, id, defJSON)
+func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, ceilings []string, includeMembers bool) error {
+	countErr := r.refreshCount(ctx, id, defJSON, ceilings)
 	var memberErr error
 	if includeMembers {
 		if err := r.RefreshSmartMembers(ctx, id); err != nil {
@@ -282,17 +312,39 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 	return errors.Join(countErr, memberErr)
 }
 
-func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte) error {
-	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+// dropUnusedCeilings returns the playback-quality ceilings that an account, a
+// profile or an access group sets, and drops the kept counts of any other:
+// nothing recounts those, so they would be wrong once somebody has that ceiling
+// again.
+func (r *SmartCountRefresher) dropUnusedCeilings(ctx context.Context) ([]string, error) {
+	rows, err := r.Pool.Query(ctx, `
+		SELECT max_playback_quality FROM users WHERE max_playback_quality <> ''
+		UNION SELECT max_playback_quality FROM user_profiles WHERE max_playback_quality <> ''
+		UNION SELECT max_playback_quality FROM access_groups WHERE max_playback_quality <> ''`)
 	if err != nil {
-		return fmt.Errorf("parse query_definition: %w", err)
+		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
 	}
-	previewDef := ApplySmartCollectionItemLimit(def.Normalize())
-	previewCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	_, total, err := r.Executor.Preview(previewCtx, previewDef, AccessFilter{}, 1)
-	cancel()
+	ceilings, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return fmt.Errorf("preview: %w", err)
+		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
+	}
+	for i, ceiling := range ceilings {
+		ceilings[i] = access.NormalizePlaybackQuality(ceiling)
+	}
+	slices.Sort(ceilings)
+	ceilings = slices.Compact(ceilings)
+	if _, err := r.Pool.Exec(ctx, `DELETE FROM library_collection_quality_counts WHERE quality <> ALL($1)`, ceilings); err != nil {
+		return nil, fmt.Errorf("dropping counts of unused playback-quality limits: %w", err)
+	}
+	return ceilings, nil
+}
+
+// refreshCount stores how many members the rules defJSON match for a viewer
+// without limits, and for one with each of ceilings.
+func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte, ceilings []string) error {
+	total, err := r.countMatches(ctx, defJSON, AccessFilter{})
+	if err != nil {
+		return err
 	}
 	// Any write to the row advances the collection's revision, which ends open
 	// catalog cursors and fails editor saves, so an unchanged count is left
@@ -304,7 +356,44 @@ func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJS
 	`, total, id); err != nil {
 		return fmt.Errorf("update cache: %w", err)
 	}
+	return r.refreshPlayableCounts(ctx, id, defJSON, ceilings, total)
+}
+
+// refreshPlayableCounts stores how many of the total members the rules defJSON
+// match a viewer with each of ceilings can open.
+func (r *SmartCountRefresher) refreshPlayableCounts(ctx context.Context, id string, defJSON []byte, ceilings []string, total int) error {
+	for _, quality := range ceilings {
+		playable := total
+		if smartDefinitionListsMovies(defJSON) {
+			var err error
+			if playable, err = r.countMatches(ctx, defJSON, AccessFilter{MaxPlaybackQuality: quality}); err != nil {
+				return err
+			}
+		}
+		if _, err := r.Pool.Exec(ctx, `
+			INSERT INTO library_collection_quality_counts (collection_id, quality, total, playable)
+			SELECT id, $2, $3, $4 FROM library_collections WHERE id = $1
+			ON CONFLICT (collection_id, quality) DO UPDATE SET total = EXCLUDED.total, playable = EXCLUDED.playable
+		`, id, quality, total, playable); err != nil {
+			return fmt.Errorf("update count by quality: %w", err)
+		}
+	}
 	return nil
+}
+
+// countMatches counts the titles the rules defJSON match for access.
+func (r *SmartCountRefresher) countMatches(ctx context.Context, defJSON []byte, access AccessFilter) (int, error) {
+	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
+		return 0, fmt.Errorf("parse query_definition: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, total, err := r.Executor.Preview(ctx, ApplySmartCollectionItemLimit(def.Normalize()), access, 1)
+	if err != nil {
+		return 0, fmt.Errorf("preview: %w", err)
+	}
+	return total, nil
 }
 
 func (r *SmartCountRefresher) clearSmartMembersIfAny(ctx context.Context, collectionID string) error {
@@ -368,4 +457,24 @@ func smartDefinitionDrawsFrom(defJSON []byte, libraryIDs []int) bool {
 		}
 	}
 	return false
+}
+
+// mayHoldMovies reports whether any of libraryIDs can hold movies. A library
+// that is gone, or cannot be read, may have.
+func (r *SmartCountRefresher) mayHoldMovies(ctx context.Context, libraryIDs []int) bool {
+	rows, err := r.Pool.Query(ctx, `SELECT type FROM media_folders WHERE id = ANY($1)`, libraryIDs)
+	if err != nil {
+		return true
+	}
+	types, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return err != nil || len(types) < len(libraryIDs) || slices.ContainsFunc(types, func(libraryType string) bool {
+		return librarykind.IsMovie(libraryType) || librarykind.IsMixed(libraryType)
+	})
+}
+
+// smartDefinitionListsMovies reports whether a stored smart rule can match
+// movies, the only titles a playback-quality ceiling hides.
+func smartDefinitionListsMovies(defJSON []byte) bool {
+	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+	return err == nil && MediaScopeMatchesItemType(def.MediaScope, playableTypeMovie)
 }

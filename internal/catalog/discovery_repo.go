@@ -117,7 +117,7 @@ func buildRatingThresholdQuery(f RatingFilter) (string, []any) {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", f.Filter.CeilingChecked(), &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -225,7 +225,7 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", f.Filter.CeilingChecked(), &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -329,7 +329,7 @@ func buildForgottenFavoritesQuery(f ForgottenFavoritesFilter) (string, []any) {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", f.Filter.CeilingChecked(), &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -403,7 +403,7 @@ func appendDiscoveryLibraryScope(
 	// exclusion, matching the rest of catalog access filtering and avoiding row fanout.
 	whereSQL, scopeArgs, ok := buildLibraryScopeJoin(
 		allowed,
-		filter.DisabledLibraryIDs,
+		filter,
 		*argIdx,
 		"",
 		"mi.content_id",
@@ -416,9 +416,7 @@ func appendDiscoveryLibraryScope(
 		// No library named or denied: the item must still belong to one, so a
 		// media_items row whose files were removed stays out of Home rows as
 		// it does out of library rows.
-		*conditions = append(*conditions,
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id)",
-		)
+		*conditions = append(*conditions, inSomeLibraryUnderCeiling("mi.content_id", filter, argBinder(args, argIdx)))
 	}
 	return true
 }

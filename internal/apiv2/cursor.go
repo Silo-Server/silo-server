@@ -107,6 +107,11 @@ func scopeDigest(scope access.Scope) string {
 	if len(scope.AllowedTitleIDs) > 0 {
 		parts = append(parts, "allowed="+strings.Join(scope.AllowedTitleIDs, ","))
 	}
+	// Same rule: the playback-quality ceiling hides movies with no version
+	// within it, and a profile can change it without a policy revision.
+	if quality := access.NormalizePlaybackQuality(scope.MaxPlaybackQuality); quality != "" {
+		parts = append(parts, "quality="+quality)
+	}
 	// Same rule: excluding a tag changes which rows a page holds.
 	if len(scope.ExcludedTags) > 0 {
 		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", scope.ExcludedTags))

@@ -567,6 +567,11 @@ func (r *ItemRepository) appendSearchCursorDefinition(cursor *searchCursorSQL, e
 	} else if isEpisodeCatalogScope(scope) {
 		*conditions = append(*conditions, "FALSE")
 		return
+	} else {
+		// The branch these conditions belong to checks the playback-quality
+		// ceiling. This predicate only narrows the same IDs by the query
+		// rules, without an independent sort or limit.
+		filter = filter.CeilingChecked()
 	}
 	def.Sort = QuerySort{}
 	def.Limit = nil
@@ -647,6 +652,10 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		if options.err != nil {
 			return nil, QueryDefinition{}, access, options.err
 		}
+		if !episode {
+			// A search provider's candidates have not been checked yet.
+			applyMovieCeilingFilter("mi", access, &conditions, &args, &index)
+		}
 		if episode && len(conditions) > 1 {
 			conditions[len(conditions)-1] = strings.Replace(conditions[len(conditions)-1], "ece.episode_id IN (", "mi.content_id IN (", 1)
 		}
@@ -682,7 +691,7 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	// Source arguments normally bind SourceWhere, while our trusted relation
 	// references them as well. No additional filter args may precede them.
 	outer := QueryDefinition{Sort: def.Sort, Limit: def.Limit}
-	outerAccess := access
+	outerAccess := access.CeilingChecked()
 	outerAccess.AllowedLibraryIDs = nil
 	outerAccess.DisabledLibraryIDs = nil
 	outerAccess.AllowedContentIDs = nil
@@ -739,7 +748,8 @@ func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parse
 			source = "SELECT NULL::text WHERE FALSE"
 		}
 	}
-	executor, def, filter, err := r.searchCandidatesExecutor(request.Definition, access, source, args)
+	// The search that produced the candidates applied the ceiling.
+	executor, def, filter, err := r.searchCandidatesExecutor(request.Definition, access.CeilingChecked(), source, args)
 	if err != nil {
 		return nil, def, filter, "", false, err
 	}

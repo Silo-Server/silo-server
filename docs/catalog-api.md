@@ -606,6 +606,36 @@ compatibility surface: an item always plays from its full accessible version lis
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
 
+For a viewer with a playback-quality ceiling (`max_playback_quality`), catalog listings omit any
+movie with no present file within the ceiling in a library the viewer can use. This applies to
+library listings and search (including their filter values and letter index), Home and library
+rows (including Continue Watching, since the movie cannot be resumed), library collections, the
+calendar and Discover's upcoming titles (except the calendar's following, favorites and watchlist
+presets), and Jellyfin compatibility browse, search and Latest. The movie returns once a version
+within the ceiling arrives (on Home rows, when their cached list next refreshes).
+
+Files count from every library the viewer can use, so a movie listed in "Movies 4K" stays listed
+while its 1080p copy in "Movies" plays. Listings still count those files when
+`catalog.scope_versions_to_library` is on, though opening the movie from "Movies 4K" then lists
+only that library's versions.
+
+The profile's own records keep movies above the ceiling: favorites, the watchlist, watch history
+(including the Jellyfin played filter), and hand-picked or imported personal collections
+(including ones another profile shares with the viewer) across their pages, counts, filter
+values and Home rows. Server and personal smart collections leave them out, and so do the two
+request rows on Home. A box set lists only movies within the ceiling, so the page for a movie
+above the ceiling shows no box set.
+
+This rule is for movies. Library listings and search keep a series even when all its episodes are
+above the ceiling, while Recently Added leaves it out.
+
+When a Jellyfin request names a server collection as its parent, reads of favorites, played
+titles, Play all, Shuffle, and `Ids` lists that also filter or sort return only members the
+collection lists for that viewer, leaving out movies above the ceiling. Every other read by ID,
+including an `Ids` list without a collection parent, still returns a movie above the ceiling with
+no playable version, and still shows its cast. People search counts and ranks only credits of
+listed movies.
+
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
 `getHomeSectionItems`, and the library section reads). A client sends it as
@@ -1498,7 +1528,7 @@ movies themselves; clients show matching box sets ahead of them.
 `GET /api/v2/catalog/items/{id}/box-set?library_id=` (`getCatalogItemBoxSet`)
 answers the box set a movie's page shows, as `getCatalogBoxSet` would answer
 it: from `library_id`, or else the first of the movie's libraries with box sets
-on, when the viewer can see the movie and at least `box_set_min_movies` of the
+on, when the viewer's listings include the movie and at least `box_set_min_movies` of the
 collection's movies there. `box_set` is absent when there is none, including
 for a title that is not a movie (a series or an audiobook); like the
 membership reads (see personal-lists in the API contract), that ordinary

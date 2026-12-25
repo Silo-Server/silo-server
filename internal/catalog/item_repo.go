@@ -986,12 +986,12 @@ func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []strin
 // listedItemAccessConditions is itemAccessConditions for listings and their
 // counts: with no library restriction it still requires the item to be in a
 // library, so an item held only by the scanner's file removal grace is left
-// out (see InSomeLibraryWhere).
+// out (see InSomeLibraryWhere), and it leaves out a movie the viewer's
+// quality ceiling rules out.
 func listedItemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
-	conditions := itemAccessConditions(access, args, argIdx)
-	if access.AllowedLibraryIDs == nil && len(access.DisabledLibraryIDs) == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
-	}
+	var conditions []string
+	appendListedLibraryAccessConditions("mi.content_id", access, &conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -1031,7 +1031,9 @@ func buildCountVisiblePersonalCollectionMembersSQL(userID int, collectionIDs []s
             WHERE upci.user_id = $1 AND upci.collection_id = ANY($2) AND upci.sub_item_id = ''`
 	args := []any{userID, collectionIDs}
 	argIdx := 3
-	for _, c := range listedItemAccessConditions(access, &args, &argIdx) {
+	// A profile's own collections keep a movie its ceiling rules out, like
+	// its other records.
+	for _, c := range listedItemAccessConditions(access.ForPersonalRecords(), &args, &argIdx) {
 		sql += "\n            AND " + c
 	}
 	// The catalog view never lists manga chapters as items.
@@ -2704,8 +2706,9 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	args = append(args, contentIDs)
 	argIdx++
 
+	// The IDs are named, so a movie above the viewer's quality ceiling stays.
 	if listed {
-		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+		appendListedLibraryAccessConditions("mi.content_id", filter.ForPersonalRecords(), &conditions, &args, &argIdx)
 	} else {
 		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
 	}
