@@ -26902,6 +26902,26 @@
       "value": "Oppdag rulletekstmarkører (etter beste evne)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester (nå "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -49705,6 +49725,12 @@
       "value": "Ingen AI-bruk i denne perioden."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion Ask"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -51013,6 +51039,206 @@
     {
       "type": 0,
       "value": "Versjon"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "Aktiv"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "I avspillingshastighet"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "App"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "Fil"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "Sendt"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "Hastighet"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "Startet"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "Ingen nedlastinger i denne perioden"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "Ingen samsvarende nedlastinger i denne perioden"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "Direkte nedlasting"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Jellyfin-nedlasting"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Nedlasting i Silo-app"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "Annen filforespørsel"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "Levert via proxy"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× avspillingshastighet"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "Overføringer som varte i minst 5 minutter med 0,5× til 2× avspillingshastighet. Strømming ser slik ut, og det gjør også en nedlasting over en tilkobling nær filens bithastighet. Dette er en indikasjon, ikke et bevis."
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " forespørsel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " forespørsler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (fil på "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "Mediefiler sendt utenfor en avspillingsøkt. Serveren måler hver overføring og beholder loggen i 90 dager."
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "Nedlastinger"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "Ukjent app"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "Aktive"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "Filtrer nedlastinger"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "Avspillingshastighet"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -52775,6 +53001,12 @@
     {
       "type": 0,
       "value": "Enheter og kvalitet"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "Nedlastinger"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -70298,6 +70530,12 @@
     {
       "type": 0,
       "value": "Oversetter undertekster og beskrivelser og skriver oppsummeringer"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Oversetter undertekster og beskrivelser, skriver oppsummeringer og svarer på spørsmål fra seere"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -141479,6 +141717,592 @@
       "value": "Kapitler"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AI-svar"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Finner et svar …"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Tilbake til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basert på "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " tidligere episode."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basert på "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " tidligere episoder."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basert på "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " tidligere del."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basert på "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " tidligere deler."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Sender spørsmålet ditt og undertekstene frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " til AI-leverandøren på serveren din. Silo lagrer ikke spørsmålene dine."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Bruker tidligere episoder og denne episoden frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Bruker denne filmen frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Bruker tidligere deler og denne delen frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke få et svar. Prøv igjen om litt."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Episodene så langt sier ingenting om dette. Spør om noe som allerede har skjedd frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Filmen så langt sier ingenting om dette. Spør om noe som allerede har skjedd frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Delene så langt sier ingenting om dette. Spør om noe som allerede har skjedd frem til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Ask er ikke tilgjengelig akkurat nå. En administrator kan kontrollere AI- og bibliotekinnstillingene."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Vis kilde "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Spør om det som har skjedd"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Spill av S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " fra "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Spill av del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " fra "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Send på nytt for å spørre fra der du er nå."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Undertekstene klargjøres fortsatt"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke finne ut hvor du er i videoen. Prøv å spørre igjen."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Ingenting er sendt til AI-leverandøren ennå."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prøv igjen om "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekund."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prøv igjen om "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekunder."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "For mange spørsmål"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Besvart ved "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · spiller av "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": " på nytt"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Send spørsmål"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Svarene kan bruke alle tidligere episoder, også de du ikke har sett."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Denne episoden · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Denne episoden · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Spilles av på nytt"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Denne filmen · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Denne filmen · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Spilles av på nytt"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Spilles av på nytt"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Kilder"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lese undertekstene for denne videoen."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Lukk"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Tilbake til S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Tilbake til del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -142372,6 +143196,12 @@
     {
       "type": 0,
       "value": "Skriver oppsummering …"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Ask"
     }
   ],
   "web.player.companion.tabs.justSaid": [

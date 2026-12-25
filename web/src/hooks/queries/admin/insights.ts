@@ -34,6 +34,8 @@ export type AdminInsightsPeopleQuery = V2Query<"GET /api/v2/admin/insights/peopl
 export type AdminInsightsDevicesQuery = V2Query<"GET /api/v2/admin/insights/devices">;
 export type AdminInsightsBandwidthQuery = V2Query<"GET /api/v2/admin/insights/bandwidth">;
 export type AdminInsightsAIQuery = V2Query<"GET /api/v2/admin/insights/ai">;
+export type AdminInsightsDownloadsQuery = V2Query<"GET /api/v2/admin/media-transfers">;
+export type AdminInsightsDownload = V2Result<"GET /api/v2/admin/media-transfers">["items"][number];
 export type AdminInsightsTitlesQuery = V2Query<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitleQuery = V2Query<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibraryQuery = V2Query<"GET /api/v2/admin/insights/library">;
@@ -316,6 +318,32 @@ export function useAdminInsightsBandwidth(
       }),
     options,
   );
+}
+
+const INSIGHTS_DOWNLOADS_PAGE_SIZE = 50;
+
+/** Media sent outside playback sessions, newest first. Never cached, so it takes no refresh flag. */
+export function useAdminInsightsDownloads(
+  query: Omit<AdminInsightsDownloadsQuery, "limit" | "cursor">,
+) {
+  const scope = insightsScope();
+  return useInfiniteQuery({
+    queryKey: [...adminKeys.insightsDownloads(query), "infinite", scope],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      readInsight(scope, (profileContext) =>
+        v2("GET /api/v2/admin/media-transfers", {
+          query: { ...query, limit: INSIGHTS_DOWNLOADS_PAGE_SIZE, cursor: pageParam },
+          profileContext,
+          signal,
+        }),
+      ),
+    getNextPageParam: ({ page }) => (page?.has_more ? page.next_cursor : undefined),
+    staleTime: INSIGHTS_STALE_TIME,
+    placeholderData: (previous, previousQuery) =>
+      readInScope(previousQuery, scope) ? previous : undefined,
+    retry: false,
+  });
 }
 
 export function useAdminInsightsAI(

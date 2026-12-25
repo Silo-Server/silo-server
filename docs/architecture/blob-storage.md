@@ -329,10 +329,15 @@ Administrators change a recorded local or S3 location through the managed
 storage-transition API. `start_fresh` does not read the source;
 `preserve_uploads` copies personal artwork uploads, card overlay images, and
 downloaded subtitles when the assets location changes, and profile avatars when
-the operational location changes. When the assets location changes, provider
-artwork returns to its saved provider URL under `start_fresh` and
-`preserve_uploads`. Cached NFO/sidecar
-artwork is not copied by either policy; refresh metadata for affected libraries
+the operational location changes. Artwork uploaded for an item, season, episode,
+or person is cached beside sidecar copies under `local/`, so the copy lists those
+uploads from the database (`metadata.UploadedArtworkKeyQueries`, which backups
+use too) and copies each one's image directory with every size in it. When the
+assets location changes, provider artwork returns to its saved provider URL
+under `start_fresh` and `preserve_uploads`. Cached NFO/sidecar
+artwork is not copied by either policy, apart from recent `local/` copies no row
+names, which `preserve_uploads` cannot tell from an upload still being saved (see
+the passes below); refresh metadata for affected libraries
 after restart and artwork reconciliation. Backfill Metadata Images does not
 process local sidecar sources. `migrate_all` copies all data from each source
 location that changes. PostgreSQL catalog metadata is retained and the old
@@ -376,14 +381,27 @@ after an admission-session failure.
 
 Copy policies run an unfenced bulk pass followed by a full delta pass while
 public and private source mutations are fenced. The delta pass re-enumerates
-from the beginning. PostgreSQL checkpoint rows record each bulk-pass listing
+from the beginning and reads the uploads above from the database again. Both
+passes also include `local/` artwork recorded with the revision collector in the
+last hour and not named by any row (`metadata.UnsavedLocalArtwork`), which
+covers an upload whose files are stored but whose row is not saved yet. The
+exception is an upload with the same bytes as the sidecar copy its row still
+names: they have the same key, so it counts as saved. A sidecar copy no row
+names yet, or an image a row stopped naming in that hour, is copied as well and
+collected later if nothing names it. Each adds a listing to the fenced pass, so
+a move soon after deleting a large library pauses writes for longer. The image
+cache's check for an object it can reuse waits on the fence like a write, so an
+upload cannot reuse source files and save its row after that read.
+PostgreSQL checkpoint rows record each bulk-pass listing
 fingerprint and its execution ID, then mark rows seen by the fenced pass. Receipt
 writes are batched once per listed page and also flush after 256 MiB or ten
 seconds. Every error and cancellation path makes a final bounded write with a
 detached context, so verified work survives even when the job context has been
 canceled. An incomplete fenced listing never runs orphan cleanup. The transition
-does not retain a key-sized set in application memory or issue a database round
-trip per object. During the fenced pass of the same execution, Silo can compare
+does not issue a database round trip per object or retain a key-sized set in
+application memory, apart from the directories of uploaded title and person
+artwork and the `local/` keys recorded in the last hour.
+During the fenced pass of the same execution, Silo can compare
 reliable listed size, ETag, and modification-time values against those rows,
 avoiding a second object read when all three are unchanged. Bulk passes never
 take this shortcut. Local filesystem listings are deliberately excluded

@@ -26902,6 +26902,26 @@
       "value": "क्रेडिट मार्कर पहचानें (जहाँ तक संभव हो)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -49281,6 +49301,12 @@
       "value": "इस अवधि में AI का कोई इस्तेमाल नहीं हुआ।"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: पूछें"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -50573,6 +50599,206 @@
     {
       "type": 0,
       "value": "वर्शन"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "सक्रिय"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "प्लेबैक स्पीड पर"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "खाता"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "ऐप"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "फ़ाइल"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "भेजा गया"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "स्पीड"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "शुरू हुआ"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई डाउनलोड नहीं"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई मेल खाता डाउनलोड नहीं"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "डायरेक्ट डाउनलोड"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Jellyfin डाउनलोड"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Silo ऐप डाउनलोड"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "फ़ाइल का अन्य अनुरोध"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "प्रॉक्सी से भेजा गया"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× प्लेबैक स्पीड"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "ऐसे ट्रांसफ़र जो कम से कम 5 मिनट तक प्लेबैक स्पीड के 0.5× से 2× पर चले। स्ट्रीमिंग ऐसी ही दिखती है, और फ़ाइल के बिटरेट के आसपास की स्पीड वाले कनेक्शन पर डाउनलोड भी। यह सिर्फ़ एक संकेत है, सबूत नहीं।"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुरोध"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुरोध"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " की फ़ाइल)"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "प्लेबैक सेशन के बाहर भेजी गई मीडिया फ़ाइलें। सर्वर हर ट्रांसफ़र को मापता है और 90 दिन का इतिहास रखता है।"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "डाउनलोड"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "अज्ञात ऐप"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "सक्रिय"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "सभी"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "डाउनलोड फ़िल्टर करें"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "प्लेबैक स्पीड"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -52323,6 +52549,12 @@
     {
       "type": 0,
       "value": "डिवाइस और क्वालिटी"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "डाउनलोड"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -69922,6 +70154,12 @@
     {
       "type": 0,
       "value": "सबटाइटल और विवरणों का अनुवाद करता है, और रीकैप लिखता है"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "सबटाइटल और विवरण का अनुवाद करता है, रीकैप लिखता है और दर्शकों के सवालों के जवाब देता है"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -140731,6 +140969,568 @@
       "value": "चैप्टर"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AI जवाब"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "जवाब ढूँढा जा रहा है…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले एपिसोड के आधार पर।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले एपिसोड के आधार पर।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले भाग के आधार पर।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले भागों के आधार पर।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "आपका सवाल और "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक के सबटाइटल आपके सर्वर के AI प्रोवाइडर को भेजे जाते हैं। Silo आपके सवाल सेव नहीं करता।"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड और इस एपिसोड का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "इस फ़िल्म का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "पिछले भाग और इस भाग का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "जवाब नहीं मिल सका। थोड़ी देर में फिर से कोशिश करें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "अब तक के एपिसोड में इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म में अब तक इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "अब तक के भागों में इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "“पूछें” अभी उपलब्ध नहीं है। एडमिन AI और लाइब्रेरी की सेटिंग जाँच सकते हैं।"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "सोर्स "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": " दिखाएँ"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "जो हुआ उसके बारे में पूछें"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " चलाएँ: “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " चलाएँ: “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "अभी की जगह से पूछने के लिए फिर से भेजें।"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल अभी तैयार हो रहे हैं"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो में आपकी मौजूदा जगह का मिलान नहीं कर सका। फिर से पूछकर देखें।"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "AI प्रोवाइडर को अभी तक कुछ नहीं भेजा गया है।"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सेकंड में फिर से कोशिश करें।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सेकंड में फिर से कोशिश करें।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "बहुत ज़्यादा सवाल"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर जवाब दिया गया · "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": " फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "सवाल भेजें"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "जवाब किसी भी पिछले एपिसोड से लिए जा सकते हैं, उनसे भी जो आपने नहीं देखे हैं।"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रही है"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "सोर्स"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "इस वीडियो के सबटाइटल पढ़े नहीं जा सके।"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "खारिज करें"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -141632,6 +142432,12 @@
     {
       "type": 0,
       "value": "रीकैप लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "पूछें"
     }
   ],
   "web.player.companion.tabs.justSaid": [

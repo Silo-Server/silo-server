@@ -24903,6 +24903,26 @@
       "value": "ตรวจหาเครื่องหมายเครดิต (เท่าที่ทำได้)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI (ขณะนี้คือ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -44901,6 +44921,12 @@
       "value": "ไม่มีการใช้งาน AI ในช่วงเวลานี้"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "ถามใน Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -46046,6 +46072,198 @@
     {
       "type": 0,
       "value": "เวอร์ชัน"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "ใช้งานอยู่"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็วเท่าการเล่น"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "บัญชี"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "แอป"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "ไฟล์"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "ข้อมูลที่ส่ง"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "ความเร็ว"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "เริ่มเมื่อ"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีการดาวน์โหลดในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "ไม่มีการดาวน์โหลดที่ตรงกันในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดโดยตรง"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดผ่าน Jellyfin"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดในแอป Silo"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "คำขอไฟล์อื่น ๆ"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "ส่งผ่านพร็อกซี"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× ของความเร็วการเล่น"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "การถ่ายโอนที่ใช้เวลาอย่างน้อย 5 นาทีที่ความเร็ว 0.5× ถึง 2× ของความเร็วการเล่น การสตรีมมีลักษณะเช่นนี้ การดาวน์โหลดผ่านการเชื่อมต่อที่มีความเร็วใกล้เคียงกับบิตเรตของไฟล์ก็เช่นกัน ข้อมูลนี้เป็นเพียงข้อบ่งชี้ ไม่ใช่หลักฐาน"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คำขอ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (ไฟล์ขนาด "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "ไฟล์สื่อที่ส่งนอกเซสชันการเล่น เซิร์ฟเวอร์จะวัดการถ่ายโอนแต่ละครั้งและเก็บประวัติไว้ 90 วัน"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลด"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "แอปที่ไม่รู้จัก"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "ใช้งานอยู่"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "กรองการดาวน์โหลด"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็วการเล่น"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -47745,6 +47963,12 @@
     {
       "type": 0,
       "value": "อุปกรณ์และคุณภาพ"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลด"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -64171,6 +64395,12 @@
     {
       "type": 0,
       "value": "แปลคำบรรยายและคำอธิบาย และเขียนบทสรุป"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "แปลคำบรรยายและคำอธิบาย เขียนสรุป และตอบคำถามของผู้ชม"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -131116,6 +131346,501 @@
       "value": "บท"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "คำตอบจาก AI"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "กำลังหาคำตอบ…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อ้างอิงตอนก่อนหน้า "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อ้างอิงส่วนก่อนหน้า "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ส่วน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "ส่งคำถามและคำบรรยายจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ไปยังผู้ให้บริการ AI ของเซิร์ฟเวอร์ Silo ไม่บันทึกคำถามของคุณ"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "ใช้ตอนก่อนหน้าและตอนปัจจุบันจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "ใช้ภาพยนตร์เรื่องนี้จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "ใช้ส่วนก่อนหน้าและส่วนปัจจุบันจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "รับคำตอบไม่ได้ โปรดลองอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "ใช้ “ถาม” ไม่ได้ในขณะนี้ ผู้ดูแลระบบตรวจสอบการตั้งค่า AI และคลังได้"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "แสดงแหล่งที่มา "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "ถามเกี่ยวกับสิ่งที่เกิดขึ้น"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "เล่น S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "เล่นส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "ส่งอีกครั้งเพื่อถามจากตำแหน่งปัจจุบัน"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "คำบรรยายยังเตรียมไม่เสร็จ"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo ระบุตำแหน่งที่คุณดูอยู่ในวิดีโอไม่ได้ โปรดลองถามอีกครั้ง"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้ส่งข้อมูลใดไปยังผู้ให้บริการ AI"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โปรดลองอีกครั้งใน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วินาที"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "ถามคำถามมากเกินไป"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "ตอบเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "ส่งคำถาม"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "คำตอบอาจใช้ตอนก่อนหน้าตอนใดก็ได้ รวมถึงตอนที่คุณยังไม่ได้ดู"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนปัจจุบัน · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "ตอนปัจจุบัน · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "แหล่งที่มา"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "อ่านคำบรรยายของวิดีโอนี้ไม่ได้"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -131948,6 +132673,12 @@
     {
       "type": 0,
       "value": "กำลังเขียนสรุป…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "ถาม"
     }
   ],
   "web.player.companion.tabs.justSaid": [

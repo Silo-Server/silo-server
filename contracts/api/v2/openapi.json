@@ -15168,6 +15168,10 @@
             "description": "Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version",
             "type": "boolean"
           },
+          "downloads": {
+            "description": "True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters",
+            "type": "boolean"
+          },
           "library": {
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
@@ -20991,6 +20995,173 @@
         },
         "type": "object"
       },
+      "AdminMediaTransfer": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The transfer has not ended. One whose client went quiet before it had the whole file stays active for some minutes, because the client may resume",
+            "type": "boolean"
+          },
+          "at_playback_speed": {
+            "description": "The transfer ran for at least five minutes with a playback_pace from 0.5 to 2, as streaming the file does. A download over a connection about as fast as the file's bitrate looks the same",
+            "type": "boolean"
+          },
+          "bytes_sent": {
+            "description": "Bytes the server measured itself sending. It exceeds the file's size when a client asks for parts of it again",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "client_ip": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "When the last byte was sent, once the transfer has ended; null while it is active",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_size": {
+            "description": "Size of the library file in bytes when the transfer started; null when unknown or when the transfer may have been a converted copy, which has a size of its own",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "description": "How the file was requested. A download a proxy node served is proxy_download, whichever way it was requested. Clients ignore values they do not know",
+            "enum": [
+              "direct_download",
+              "managed_download",
+              "jellyfin_download",
+              "proxy_download",
+              "other"
+            ],
+            "type": "string"
+          },
+          "last_byte_at": {
+            "description": "When bytes last reached the client",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media_file_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "media_item_id": {
+            "description": "Catalog content id of the title: the episode for an episode. Absent when the file was not matched",
+            "type": "string"
+          },
+          "media_title": {
+            "description": "Episode or item title; empty when the item is no longer in the catalog",
+            "type": "string"
+          },
+          "node_id": {
+            "description": "Server or proxy that sent the bytes",
+            "type": "string"
+          },
+          "open_requests": {
+            "description": "Requests being answered when the transfer was last saved",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "playback_pace": {
+            "description": "How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a second",
+            "format": "double",
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "profile_id": {
+            "type": "string"
+          },
+          "request_count": {
+            "description": "HTTP requests the transfer took; a client that seeks or resumes makes many",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series_title": {
+            "description": "Series title for an episode; absent otherwise",
+            "type": "string"
+          },
+          "started_at": {
+            "description": "When the first request of the transfer arrived",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "username",
+          "media_file_id",
+          "media_title",
+          "kind",
+          "file_size",
+          "bytes_sent",
+          "request_count",
+          "active",
+          "open_requests",
+          "started_at",
+          "last_byte_at",
+          "ended_at",
+          "playback_pace",
+          "at_playback_speed"
+        ],
+        "type": "object"
+      },
       "AdminMergeInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -24368,6 +24539,10 @@
           },
           "lifecycle_events": {
             "description": "The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq",
+            "type": "boolean"
+          },
+          "media_transfers": {
+            "description": "This server records media sent outside a playback session, and GET /admin/media-transfers lists it",
             "type": "boolean"
           },
           "media_transport": {
@@ -41063,6 +41238,26 @@
             "description": "The page's items; empty, never null",
             "items": {
               "$ref": "#/components/schemas/AdminMarkerContribution"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CollectionAdminMediaTransfer": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminMediaTransfer"
             },
             "type": "array"
           },
@@ -129417,6 +129612,261 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/media-transfers": {
+      "get": {
+        "operationId": "listAdminMediaTransfers",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only transfers of this login account",
+            "explode": false,
+            "in": "query",
+            "name": "user_id",
+            "schema": {
+              "description": "Only transfers of this login account",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only transfers that have not ended",
+            "explode": false,
+            "in": "query",
+            "name": "active",
+            "schema": {
+              "description": "Only transfers that have not ended",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only transfers with at_playback_speed set",
+            "explode": false,
+            "in": "query",
+            "name": "at_playback_speed",
+            "schema": {
+              "description": "Only transfers with at_playback_speed set",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only transfers that started in this preset window, or custom. A preset starts at midnight in tz",
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "all",
+              "description": "Only transfers that started in this preset window, or custom. A preset starts at midnight in tz",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "1y",
+                "all",
+                "custom"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "from_date",
+            "schema": {
+              "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "to_date",
+            "schema": {
+              "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone identifier",
+            "explode": false,
+            "in": "query",
+            "name": "tz",
+            "schema": {
+              "default": "UTC",
+              "description": "IANA timezone identifier",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionAdminMediaTransfer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the media files sent outside a playback session, newest first, as the servers measured them.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
         "x-silo-service-backed": true
       }
     },

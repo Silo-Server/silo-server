@@ -114,6 +114,7 @@ type wireTransfer struct {
 	Method             string                             `json:"m,omitempty"`
 	Pattern            string                             `json:"p,omitempty"`
 	Role               Role                               `json:"r,omitempty"`
+	StartedAt          int64                              `json:"sa,omitempty"`
 	BytesAccepted      int64                              `json:"ba,omitempty"`
 	LastByteAccepted   int64                              `json:"lb,omitempty"`
 	LastObservationEnd int64                              `json:"le,omitempty"`
@@ -306,7 +307,7 @@ func encodeTransfer(value TransferView) ([]byte, error) {
 		return nil, errRecordBounds
 	}
 	w := wireTransfer{V: codecVersion, ID: value.ID, Subject: wireSubject{Kind: value.Subject.Kind, ID: value.Subject.ID}, ProfileID: value.ProfileID, MediaFileID: value.MediaFileID,
-		Method: value.Method, Pattern: value.Pattern, Role: value.Role, BytesAccepted: value.BytesAccepted, LastByteAccepted: timeToUnixNano(value.LastByteAccepted), LastObservationEnd: timeToUnixNano(value.LastObservationEnd),
+		Method: value.Method, Pattern: value.Pattern, Role: value.Role, StartedAt: timeToUnixNano(value.StartedAt), BytesAccepted: value.BytesAccepted, LastByteAccepted: timeToUnixNano(value.LastByteAccepted), LastObservationEnd: timeToUnixNano(value.LastObservationEnd),
 		OpenObservations: value.OpenObservations, RequestCount: value.RequestCount, ViewerIP: value.ViewerIP, DeviceID: value.DeviceID,
 		Client: wireClientVariant(value.Client), UserAgent: value.UserAgent, Outcomes: value.Outcomes}
 	if err := validateTransferWire(w); err != nil {
@@ -333,7 +334,7 @@ func decodeTransfer(data []byte) (TransferView, error) {
 		w.Outcomes = make(map[httpstream.StreamOutcome]int64)
 	}
 	return TransferView{ID: w.ID, Subject: Subject{Kind: w.Subject.Kind, ID: w.Subject.ID}, ProfileID: w.ProfileID, MediaFileID: w.MediaFileID, Method: w.Method, Pattern: w.Pattern, Role: w.Role,
-		BytesAccepted: w.BytesAccepted, LastByteAccepted: timeFromUnixNano(w.LastByteAccepted), LastObservationEnd: timeFromUnixNano(w.LastObservationEnd), OpenObservations: w.OpenObservations,
+		StartedAt: timeFromUnixNano(w.StartedAt), BytesAccepted: w.BytesAccepted, LastByteAccepted: timeFromUnixNano(w.LastByteAccepted), LastObservationEnd: timeFromUnixNano(w.LastObservationEnd), OpenObservations: w.OpenObservations,
 		RequestCount: w.RequestCount, ViewerIP: w.ViewerIP, DeviceID: w.DeviceID, Client: ClientVariant(w.Client), UserAgent: w.UserAgent, Outcomes: w.Outcomes}, nil
 }
 

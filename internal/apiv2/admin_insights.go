@@ -37,6 +37,7 @@ type AdminInsightsCapabilities struct {
 	AIUsage         bool `json:"ai_usage" doc:"The AI usage read (getAdminInsightsAI) is served"`
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
 	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
+	Downloads       bool `json:"downloads,omitempty" doc:"True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters"`
 }
 
 type AdminInsightsCapabilitiesOutput struct {
@@ -600,6 +601,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.AIUsage = available
 		out.Body.Problems = available
 		out.Body.ProblemsPage = available
+		out.Body.Downloads = reg.deps.AdminMediaTransfers != nil
 		return out, nil
 	})
 }
