@@ -352,13 +352,16 @@ export function v2ErrorText(error: unknown, fallback: string): string {
  * Like `v2ErrorText`, for actions whose own code also throws translated
  * `Error`s (a value that doesn't parse, a batch that stopped part-way): any
  * `Error`'s message, except the ones written in developer English: a failed
- * fetch (`TypeError`), a `V2TimeoutError`, a `V2TransportError`, or a
+ * fetch (`TypeError`), an unparseable body (`SyntaxError`), a browser API's
+ * refusal (`DOMException`), a `V2TimeoutError`, a `V2TransportError`, or a
  * `StaleApiRequestContextError`. Those, and anything that isn't an `Error`,
  * get `fallback`.
  */
 export function readableErrorText(error: unknown, fallback: string): string {
   const developerText =
     error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof DOMException ||
     error instanceof V2TimeoutError ||
     error instanceof V2TransportError ||
     error instanceof StaleApiRequestContextError;

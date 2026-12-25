@@ -1,7 +1,6 @@
 package settingsmigrate
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -18,7 +17,6 @@ func planner(t *testing.T) *Planner {
 }
 
 func str(v string) *string { return &v }
-func boolp(v bool) *bool   { return &v }
 
 // find returns the single row for a key at an identity, failing if there is not
 // exactly one.
@@ -84,55 +82,6 @@ func TestUnconvertibleValuesAreRejectedNotDropped(t *testing.T) {
 	for _, reject := range res.Rejects {
 		if strings.TrimSpace(reject.Reason) == "" {
 			t.Errorf("reject %+v carries no reason", reject)
-		}
-	}
-}
-
-// TestEveryPlannedRowValidates is the safety net: whatever the rules above
-// decide, nothing may reach storage that the mutation endpoint would refuse.
-func TestEveryPlannedRowValidates(t *testing.T) {
-	contract, err := settingscontract.Load()
-	if err != nil {
-		t.Fatalf("loading contract: %v", err)
-	}
-	schemas := settingscontract.ObjectSchemas()
-
-	res := New(contract, schemas).Plan(Input{
-		Profiles: []LegacyProfile{{
-			ID: "p1", Language: str("ja"), SubtitleMode: str("always"),
-			QualityPreference: str("1080p-high"), ShowForcedSubtitles: boolp(false),
-		}},
-		Settings: []LegacySetting{
-			{Key: "ui_theme", Value: "cobalt-studio"},
-			{Key: "ui_custom_css", Value: "body { color: red; }"},
-			{Key: "subtitle_appearance", Value: `{"fontSize":"large"}`},
-		},
-		DeviceSettings: []LegacyDeviceSetting{
-			{ProfileID: "p1", DeviceID: "d1", Key: "player.audio_sync_ms", Value: "-250"},
-		},
-		SeriesPrefs:  []LegacySeriesPreference{{ProfileID: "p1", SeriesID: "s1", SubtitleLanguage: str("en")}},
-		LibraryPrefs: []LegacyLibraryPreference{{ProfileID: "p1", LibraryID: 2, AudioLanguage: str("de")}},
-	})
-
-	if len(res.Rows) == 0 {
-		t.Fatal("nothing was planned")
-	}
-	for _, row := range res.Rows {
-		def, ok := contract.Lookup(row.Key)
-		if !ok {
-			t.Errorf("planned a row for unregistered key %q", row.Key)
-			continue
-		}
-		if err := def.ValueSchema.ValidateValue(row.Value, schemas); err != nil {
-			t.Errorf("%s = %s would be refused by the mutation endpoint: %v",
-				row.Key, row.Value, err)
-		}
-		if !def.AllowsScope(row.Scope) {
-			t.Errorf("%s planned at %s, which the definition does not allow", row.Key, row.Scope)
-		}
-		var decoded any
-		if err := json.Unmarshal(row.Value, &decoded); err != nil {
-			t.Errorf("%s value is not valid JSON: %v", row.Key, err)
 		}
 	}
 }

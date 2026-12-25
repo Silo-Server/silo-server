@@ -228,6 +228,9 @@ type PlaybackSessionsLoader struct {
 	// Posters mints poster_url under the admin poster rule: always a URL
 	// this server issued, empty only when the title has no poster.
 	Posters *artworkurl.ItemPosters
+	// ConnectedPlayers, if set, says whether the player of each session with a
+	// recorded control connection takes commands.
+	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
 }
 
 func NewPlaybackSessionsLoader(
@@ -493,6 +496,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
 	}
@@ -624,9 +628,9 @@ func sessionComponentDecision(playMethod string, transcodeAudio bool, targetVide
 
 // effectivePlayMethod reduces the per-stream decisions to the single bucket
 // the admin activity views aggregate on. Raw play_method is misleading there:
-// an HLS repackage reports play_method "transcode" with a copied video stream,
-// and an audio-only re-encode reports "remux" — the decisions carry what
-// actually costs CPU.
+// an older server's HLS repackage can report play_method "transcode" with a
+// copied video stream, and an audio-only re-encode reports "remux" — the
+// decisions carry what actually costs CPU.
 //   - video re-encoded        -> "transcode"
 //   - only audio re-encoded   -> "audio" (the native API reports "direct_stream")
 //   - streams only repackaged -> "remux"

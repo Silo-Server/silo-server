@@ -185,7 +185,7 @@ that can hold millions of rows. Keep locks on existing tables short:
 While iterating:
 
 ```sh
-go test ./internal/<package>/...                 # DB-backed tests skip without a test database URL
+go test -trimpath -count=1 ./internal/<package>/...  # DB-backed tests skip without a test database URL
 cd web && pnpm exec vitest run path/to/test.tsx
 ```
 
