@@ -101,8 +101,12 @@ type testSearchIndex struct {
 	repo     *ItemRepository
 	ids      []string
 	url, uid string
-	// everything makes the stand-in answer each search with all of ids.
+	// everything makes the stand-in answer each search with all of ids, or with those that
+	// finds, when set, holds for.
 	everything bool
+	finds      func(id, query string) bool
+	// asked is told the query of each search that reaches the index.
+	asked func(query string)
 }
 
 func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, ids []string) *testSearchIndex {
@@ -149,6 +153,7 @@ func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchP
 	answer := standInMeilisearch(ids)
 	if i.everything {
 		answer = func(request meilisearchSearchRequest) meilisearchSearchResponse {
+			ids := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return i.finds != nil && !i.finds(id, request.Query) })
 			page := meilisearchSearchResponse{Hits: []meilisearchSearchHit{}, EstimatedTotalHits: len(ids)}
 			for _, id := range ids[min(request.Offset, len(ids)):min(request.Offset+request.Limit, len(ids))] {
 				page.Hits = append(page.Hits, meilisearchSearchHit{ContentID: id})
@@ -170,11 +175,16 @@ func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchP
 			return response
 		}
 	}
-	client := newMeilisearchTestClient(t, serveMeilisearch(answer))
+	client := newMeilisearchTestClient(t, serveMeilisearch(func(request meilisearchSearchRequest) meilisearchSearchResponse {
+		if i.asked != nil {
+			i.asked(request.Query)
+		}
+		return answer(request)
+	}))
 	// After one request that takes too long, the provider refuses all others.
 	client.httpClient.Timeout = 30 * time.Second
 	return &MeilisearchSearchProvider{
-		itemRepo: i.repo, sessions: &memorySearchSessionStore{}, client: client,
+		itemRepo: i.repo, sessions: &memorySearchSessionStore{}, client: client, fallback: NewPostgresSearchProvider(i.repo),
 		config: MeilisearchProviderConfig{MatchingStrategy: DefaultMeilisearchMatchingStrategy, Embedder: DefaultMeilisearchEmbedder},
 		stateRepo: fakeMeilisearchIndexStateStore{state: SearchIndexState{
 			ActiveIndexUID: i.uid, SettingsFingerprint: catalogSearchMeilisearchSettingsFingerprint,

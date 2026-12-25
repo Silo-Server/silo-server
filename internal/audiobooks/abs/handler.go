@@ -419,9 +419,10 @@ type SocketIOServer interface {
 	Handler() http.Handler
 }
 
-// Recommender powers /items/{id}/similar. nil → route returns an empty list.
+// Recommender powers /items/{id}/similar. nil → route returns an empty list. It ranks by
+// what access lets the viewer read, and the route leaves out what they may not see.
 type Recommender interface {
-	Similar(ctx context.Context, contentID string, limit int) ([]string, error)
+	Similar(ctx context.Context, contentID string, limit int, access catalog.AccessFilter) ([]string, error)
 }
 
 // Downloads applies Silo's download rules to ABS downloads: the server's Allow

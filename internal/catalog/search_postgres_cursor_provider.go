@@ -15,15 +15,24 @@ import (
 // prefixed cursor's keys and consumed count refer to other rows.
 const postgresCursorConfig = "postgres-relevance-v4"
 
+// postgresOperatorsCursorConfig is postgresCursorConfig for a search with
+// CatalogSearchRequest.operators. Its later pages apply them too, whatever is known of the
+// server's libraries by then.
+const postgresOperatorsCursorConfig = postgresCursorConfig + "-operators"
+
 func (p *PostgresSearchProvider) searchCursorPage(ctx context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
-	options := SearchCursorOptions{Definition: req.Definition}
 	var after *SearchCursor
 	if cursor := req.Continuation; cursor != nil {
-		if cursor.Provider != SearchProviderPostgres || cursor.Config != postgresCursorConfig {
+		if cursor.Provider != SearchProviderPostgres || cursor.Config != postgresCursorConfig && cursor.Config != postgresOperatorsCursorConfig {
 			return nil, ErrCatalogCursorChanged
 		}
-		after = cursor.Postgres
+		after, req.operators = cursor.Postgres, cursor.Config == postgresOperatorsCursorConfig
 	}
+	config := postgresCursorConfig
+	if req.operators {
+		config = postgresOperatorsCursorConfig
+	}
+	options := SearchCursorOptions{Definition: req.Definition, Operators: req.operators}
 	if req.Seek != nil {
 		var err error
 		after, err = p.itemRepo.SeekSearchCursor(ctx, req.Query, req.ItemTypes, *req.Seek, after, req.Access, options)
@@ -42,7 +51,7 @@ func (p *PostgresSearchProvider) searchCursorPage(ctx context.Context, req Catal
 		if cursor == nil {
 			return nil
 		}
-		return &CatalogSearchCursor{Provider: SearchProviderPostgres, Config: postgresCursorConfig, Postgres: cursor}
+		return &CatalogSearchCursor{Provider: SearchProviderPostgres, Config: config, Postgres: cursor}
 	}
 	return &CatalogSearchResult{Items: page.Items, Total: page.Total, TotalExact: page.TotalExact,
 		HasMore: page.HasMore, Next: wrap(page.Next), CursorScope: wrap(page.Scope), Provider: SearchProviderPostgres, Mode: searchModeKeyword}, nil

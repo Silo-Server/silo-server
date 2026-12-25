@@ -41,6 +41,12 @@ type SearchCursorPage struct {
 }
 type SearchCursorOptions struct {
 	Definition QueryDefinition
+	// Operators is CatalogSearchRequest.operators.
+	Operators bool
+}
+
+func (o SearchCursorOptions) parse(query string) parsedSearchQuery {
+	return CatalogSearchRequest{Query: query, operators: o.Operators}.parse()
 }
 
 type searchCursorSQL struct {
@@ -87,7 +93,7 @@ func (r *ItemRepository) searchCursorPage(ctx context.Context, query string, ite
 	}
 	ctx, cancel := context.WithTimeout(ctx, postgresSearchTimeout)
 	defer cancel()
-	parsed := parseSearchQuery(query)
+	parsed := searchOptions(request).parse(query)
 	if sort := searchOptions(request).Definition.Sort.Field; sort != "" && sort != searchSortRelevance {
 		return r.searchOrderedCursorPage(ctx, parsed, itemTypes, limit, after, filter, includeTotal, searchOptions(request))
 	}
@@ -230,7 +236,7 @@ func (r *ItemRepository) SeekSearchCursor(ctx context.Context, query string, ite
 		return &SearchCursor{Mode: scope.Mode}, nil
 	}
 	if sort := searchOptions(request).Definition.Sort.Field; sort != "" && sort != searchSortRelevance {
-		executor, def, access, mode, _, err := r.orderedSearchExecutor(ctx, parseSearchQuery(query), itemTypes, scope, filter, searchOptions(request))
+		executor, def, access, mode, _, err := r.orderedSearchExecutor(ctx, searchOptions(request).parse(query), itemTypes, scope, filter, searchOptions(request))
 		if err != nil {
 			return nil, err
 		}
@@ -242,12 +248,12 @@ func (r *ItemRepository) SeekSearchCursor(ctx context.Context, query string, ite
 	}
 	if scope.Mode == searchCursorCombined {
 
-		return r.combinedBoundaryAt(ctx, parseSearchQuery(query), itemTypes, index, filter, request...)
+		return r.combinedBoundaryAt(ctx, searchOptions(request).parse(query), itemTypes, index, filter, request...)
 	}
 	if scope.Mode != searchCursorFTS {
 		return nil, fmt.Errorf("invalid search cursor mode")
 	}
-	_, keys, _, err := r.searchFTSCursorRows(ctx, parseSearchQuery(query), itemTypes, 1, nil, filter, false, true, index-1, request...)
+	_, keys, _, err := r.searchFTSCursorRows(ctx, searchOptions(request).parse(query), itemTypes, 1, nil, filter, false, true, index-1, request...)
 	if err != nil {
 		return nil, err
 	}

@@ -1432,13 +1432,22 @@ func (r *ItemRepository) SearchPage(
 	filter AccessFilter,
 	includeTotal bool,
 ) ([]*models.MediaItem, int, bool, bool, error) {
+	return r.searchPage(ctx, parseSearchQuery(query), itemTypes, limit, offset, filter, includeTotal)
+}
+
+func (r *ItemRepository) searchPage(
+	ctx context.Context,
+	parsed parsedSearchQuery,
+	itemTypes []string,
+	limit, offset int,
+	filter AccessFilter,
+	includeTotal bool,
+) ([]*models.MediaItem, int, bool, bool, error) {
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return []*models.MediaItem{}, 0, false, includeTotal, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, postgresSearchTimeout)
 	defer cancel()
-
-	parsed := parseSearchQuery(query)
 
 	// FTS block (the common path). queryLimit fetches one extra row in cursor
 	// mode so execSearchBlock can derive hasMore without a separate count. When
@@ -2443,6 +2452,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 	}
 
 	fromClause := appendSearchScopeFilters(itemTypes, filter, &conditions, &args, &argIdx)
+	conditions = append(conditions, operatorConditions(parsed, compactNonEmptyStrings(itemTypes), filter, &args, &argIdx)...)
 	r.appendSearchCursorDefinition(cursor, false, filter, &conditions, &args, &argIdx)
 	if cursor != nil && cursor.err != nil {
 		return "", "", nil

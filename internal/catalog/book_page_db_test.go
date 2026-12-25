@@ -328,8 +328,9 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 			if at := strings.Index(shown, "secret"); at >= 0 {
 				t.Errorf("limited by %s, %s shows the hidden edition: …%s", limit, name, shown[max(at-60, 0):min(at+60, len(shown))])
 			}
-			if !strings.Contains(shown, "/print.jpg") {
-				t.Errorf("limited by %s, %s does not show the cover of the ebook:\n%s", limit, name, shown)
+			// The other book is by an author of the recording, and not of the ebook.
+			if listed := strings.Contains(shown, "/print.jpg"); listed == (name == "an author's other") {
+				t.Errorf("limited by %s, %s shows the cover of the ebook: %v\n%s", limit, name, listed, shown)
 			}
 		}
 		page := read(t, "its page", filter)
@@ -846,7 +847,7 @@ func TestRulesReadTheFilesOfAPageDB(t *testing.T) {
 }
 
 // Beside a book, one whose text is another edition's has that edition's place in
-// the series, or none. What the profile finished in a hidden edition is finished,
+// the series, and is not there when that edition is not. What the profile finished in a hidden edition is finished,
 // and what it only started there is not told.
 func TestBooksBesideABookOfHiddenEditionsDB(t *testing.T) {
 	b := newBookTable(t)
@@ -859,7 +860,7 @@ func TestBooksBesideABookOfHiddenEditionsDB(t *testing.T) {
 		($1, 'reader', $2, 100, 100, true), ($1, 'reader', $3, 50, 100, false)`, b.userID, b.id("hidden place"), b.id("hidden there"))
 	for viewer, want := range map[string]struct{ row, tab string }{
 		"anyone":  {"companion 1, two places 107 finished, elsewhere 108 at 0.5", "3 books, 1 finished, 1 started"},
-		"limited": {"companion 1, two places 5 finished, elsewhere", "3 books, 1 finished, 0 started"},
+		"limited": {"companion 1, two places 5 finished", "3 books, 1 finished, 0 started"},
 	} {
 		filter := b.viewer(nil)
 		if viewer == "limited" {

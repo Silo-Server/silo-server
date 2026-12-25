@@ -28,11 +28,12 @@ func TestNextBookInSeriesDB(t *testing.T) {
 		}
 		index[shelf.ID(name)] = len(index) + 1
 		shelf.Exec(t, `INSERT INTO book_series (content_id, series_name, series_index) SELECT content_id, $2, $3 FROM media_items WHERE content_id = $1 AND type = 'book'`, shelf.ID(name), shelf.Prefix+" Saga", index[shelf.ID(name)])
-		shelf.Exec(t, `INSERT INTO audiobook_series (content_id, series_name, series_index) SELECT content_id, $2, $3 FROM media_items WHERE content_id = $1 AND type = 'audiobook'`, shelf.ID(name), shelf.Prefix+" saga", index[shelf.ID(name)])
-		shelf.Exec(t, `INSERT INTO ebook_series (content_id, series_name, series_index) SELECT content_id, $2, $3 FROM media_items WHERE content_id = $1 AND type = 'ebook'`, shelf.ID(name), shelf.Prefix+" SAGA", index[shelf.ID(name)])
+		shelf.Exec(t, `INSERT INTO audiobook_series (content_id, series_name, series_index) SELECT content_id, $2, $3 FROM media_items WHERE (content_id = $1 OR content_id LIKE $1 || '-edition%') AND type = 'audiobook'`, shelf.ID(name), shelf.Prefix+" saga", index[shelf.ID(name)])
+		shelf.Exec(t, `INSERT INTO ebook_series (content_id, series_name, series_index) SELECT content_id, $2, $3 FROM media_items WHERE (content_id = $1 OR content_id LIKE $1 || '-edition%') AND type = 'ebook'`, shelf.ID(name), shelf.Prefix+" SAGA", index[shelf.ID(name)])
 	}
-	// An edition of its own series row does not count once it has a book.
-	shelf.Exec(t, `INSERT INTO audiobook_series (content_id, series_name, series_index) VALUES ($1, $2, 3.5)`, shelf.Edition("fine", 0), shelf.Prefix+" Saga")
+	// The place of an edition that does not stand for its book does not count. Whoever may
+	// see this one may see the first recording too.
+	shelf.Exec(t, `UPDATE audiobook_series SET series_index = 3.5 WHERE content_id = $1`, shelf.Edition("two recordings", 2))
 	shelf.Exec(t, `INSERT INTO media_files (content_id, media_folder_id, file_path) SELECT content_id, $2, content_id FROM media_items WHERE content_id LIKE $1 || '%' AND type <> 'book'`, shelf.Prefix, shelf.Libraries["a"])
 	progress := func(id string, finished bool) {
 		t.Helper()
@@ -49,7 +50,11 @@ func TestNextBookInSeriesDB(t *testing.T) {
 
 	repo := catalog.NewAudiobookNextRepository(shelf.Pool)
 	for _, viewer := range shelf.Viewers {
-		want := slices.DeleteFunc(shelf.Titles(viewer, shelftest.Audiobook, shelftest.Ebook), func(id string) bool { return index[id] <= 3 })
+		seen := shelf.Titles(viewer, shelftest.Audiobook, shelftest.Ebook)
+		want := slices.DeleteFunc(slices.Clone(seen), func(id string) bool { return index[id] <= 3 })
+		if !slices.Contains(seen, shelf.ID("unrated")) && !slices.Contains(seen, shelf.ID("in both libraries")) {
+			want = nil // They finished no book that they are shown.
+		}
 		next, err := repo.ListNextInSeries(t.Context(), catalog.NextInSeriesQuery{UserID: shelf.UserID, ProfileID: shelf.ProfileID, Access: shelf.Filter(viewer)})
 		if err != nil {
 			t.Fatal(err)

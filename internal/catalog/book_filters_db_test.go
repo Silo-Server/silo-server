@@ -3,12 +3,14 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -31,12 +33,13 @@ func (v limitedViewer) with(other limitedViewer) limitedViewer {
 
 type randomEdition struct {
 	name, kind, library              string
-	adult, gory, matched, bare       bool
+	adult, gory, matched, bare, gone bool
 	title, sortTitle, original, plot string
 	genres                           []string
 	year, minute                     int
 	authors, narrators               []string
 	series                           string
+	place                            int
 }
 
 type randomBook struct {
@@ -55,9 +58,10 @@ type bookWorld struct {
 	name, tag string
 	libraries map[string]int
 	filter    catalog.AccessFilter
+	index     catalog.CatalogSearchProvider
 }
 
-func (w *bookWorld) id(name string) string { return w.tag + "/" + name }
+func (w *bookWorld) id(name string) string { return w.tag + "-" + name }
 
 // question is what one round asks of both worlds.
 type question struct {
@@ -65,7 +69,11 @@ type question struct {
 	library string
 	prefix  string
 	search  string
-	person  string
+	// operators is a search with a quoted phrase, an exclusion or both.
+	operators string
+	person    string
+	// books are those whose pages are opened, some at an edition, or that a profile finished.
+	books   []string
 	groupBy catalog.AudiobookGroupBy
 	// surfaces are the ones to ask, by the order of their names. All of them for every
 	// question would take a minute.
@@ -74,15 +82,15 @@ type question struct {
 
 // What a limited viewer finds, counts and is offered as a filter is what they would if
 // the editions they may not see did not exist: in every list, total, facet, letter, tab
-// and search. For each viewer a second world has the same books without those editions,
+// and search, and in the rows that start from a book. For each viewer a second world has the same books without those editions,
 // for a viewer without limits.
 //
-// It takes seconds: it asks both worlds many random questions.
+// It takes about twenty seconds: it asks both worlds many random questions.
 func TestLimitedViewerFindsBooksAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 	b := newBookTable(t)
 	catalog.SetFewBooks(10, 20, t.Cleanup)
 	random := rand.New(rand.NewPCG(20, 26))
-	shelf := randomBooks(random, 40)
+	shelf := randomBooks(random, shelfSize)
 
 	rating := limitedViewer{func(_ *bookWorld, f *catalog.AccessFilter) { f.MaxContentRating = "PG-13" }, func(e randomEdition) bool { return !e.adult }}
 	tagged := limitedViewer{func(_ *bookWorld, f *catalog.AccessFilter) { f.MaturityLimits = f.WithExcludedTags([]string{"gore"}) }, func(e randomEdition) bool { return !e.gory }}
@@ -131,7 +139,7 @@ func TestLimitedViewerFindsBooksAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						answers[i] = strings.NewReplacer(world.tag+"/", "", " "+world.tag, "", "null", "[]").Replace(string(answer))
+						answers[i] = strings.NewReplacer(world.tag+"-", "", " "+world.tag, "", "null", "[]").Replace(string(answer))
 					}
 					if answers[0] != answers[1] {
 						t.Errorf("limited by %s, %s, asked %+v:\nshows %s\nwants %s", name, surface, q, answers[0], answers[1])
@@ -144,7 +152,13 @@ func TestLimitedViewerFindsBooksAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 			}
 		})
 	}
+	// Autovacuum can have counted the tables while they were empty, and a search then takes
+	// seconds. The viewers above wait until this function ends.
+	b.exec(`ANALYZE media_items, media_item_libraries, book_editions, book_works, item_people, people`)
 }
+
+// shelfSize is how many books a world has.
+const shelfSize = 40
 
 var (
 	bookWords     = []string{"Amber", "Birch", "Cedar", "Dune", "Ébène", "7 Keys"}
@@ -166,24 +180,25 @@ func randomBooks(random *rand.Rand, n int) []randomBook {
 		return picked
 	}
 	text := func() randomEdition {
+		first, second := one(bookWords), one(bookWords)
 		e := randomEdition{
-			title: one(bookWords) + " " + one(bookWords), original: one(bookWords), plot: "Of " + one(bookWords) + " and " + one(bookWords),
-			genres: some(bookGenres), year: 1975 + random.IntN(40), authors: some(bookAuthors), series: one(bookSeries),
+			title: first + " " + second, original: one(bookWords), plot: "Of " + one(bookWords) + " and " + one(bookWords),
+			genres: some(bookGenres), year: 1975 + random.IntN(40), authors: some(bookAuthors), series: one(bookSeries), place: random.IntN(30),
 		}
 		if random.IntN(2) == 0 {
-			e.sortTitle = one(bookWords) + ", the"
+			e.sortTitle = second + ", " + first // A search engine has it of one edition alone.
 		}
 		return e
 	}
 	books := make([]randomBook, n)
 	for i := range books {
-		book := randomBook{name: fmt.Sprintf("book%d", i), written: text()}
+		book := randomBook{name: fmt.Sprintf("book%02d", i), written: text()}
 		book.written.narrators = some(bookNarrators)
 		for j := range 1 + random.IntN(3) {
 			e := text()
 			e.name, e.minute = fmt.Sprintf("%s-edition%d", book.name, j), random.IntN(5)
 			e.kind, e.library = one([]string{"audiobook", "ebook"}), one([]string{"open", "open", "closed", "closed", ""})
-			e.adult, e.gory, e.matched, e.bare = random.IntN(3) == 0, random.IntN(3) == 0, random.IntN(2) == 0, random.IntN(2) == 0
+			e.adult, e.gory, e.matched, e.bare, e.gone = random.IntN(3) == 0, random.IntN(3) == 0, random.IntN(2) == 0, random.IntN(2) == 0, random.IntN(4) == 0
 			if e.kind == "audiobook" {
 				e.narrators = some(bookNarrators)
 			}
@@ -194,7 +209,7 @@ func randomBooks(random *rand.Rand, n int) []randomBook {
 		}
 		// Name, overview, genres, cast, crew, release dates and series.
 		for _, lock := range []int{0, 1, 2, 4, 5, 13, 18} {
-			if random.IntN(12) == 0 {
+			if random.IntN(8) == 0 {
 				book.locks = append(book.locks, lock)
 			}
 		}
@@ -235,6 +250,11 @@ func randomQuestion(random *rand.Rand) question {
 		library: one([]string{"open", "closed", "", ""}), search: word(), person: one(append(bookAuthors, bookNarrators...)),
 		groupBy: []catalog.AudiobookGroupBy{catalog.AudiobookGroupByAuthor, catalog.AudiobookGroupByNarrator, catalog.AudiobookGroupBySeries}[random.IntN(3)],
 	}
+	for range 6 {
+		q.books = append(q.books, fmt.Sprintf("book%02d", random.IntN(shelfSize))+one([]string{"", "", "-edition0", "-edition1"}))
+	}
+	phrase := one([]string{one(bookWords) + " " + one(bookWords), "of " + one(bookWords), one(bookWords) + " and"})
+	q.operators = fmt.Sprintf(one([]string{"%[1]q", "%[2]s -%[3]s", "%[2]s -%[1]q", "%[1]q -%[3]s"}), phrase, one(bookWords), one(bookWords))
 	q.def = catalog.QueryDefinition{Match: one([]string{"all", "any"}), MediaScope: one([]string{"", "", "audiobook", "ebook"})}
 	for range random.IntN(3) {
 		group := catalog.QueryGroup{Match: one([]string{"all", "any"})}
@@ -281,8 +301,9 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 		}
 		return tagged
 	}
-	genres := func(e randomEdition) []string { return append([]string{}, e.genres...) }
+	genres := func(e randomEdition) []string { return named(e.genres) }
 	b.exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, w.id("shelf"), w.libraries["open"])
+	var books []string
 	for _, book := range shelf {
 		editions := book.editions
 		if sees != nil {
@@ -292,6 +313,7 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 			continue
 		}
 		id := w.id(book.name)
+		books = append(books, id)
 		b.exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'book', '')`, id)
 		b.exec(`INSERT INTO book_works (work_content_id) VALUES ($1)`, id)
 		b.exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, w.id("shelf"), id)
@@ -309,10 +331,12 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 			b.exec(credit, edition, int(models.PersonKindAuthor), named(e.authors))
 			b.exec(credit, edition, int(models.PersonKindNarrator), named(e.narrators))
 			if e.series != "" {
-				b.exec(`INSERT INTO `+e.kind+`_series (content_id, series_name) VALUES ($1, $2)`, edition, e.series)
+				b.exec(`INSERT INTO `+e.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, NULLIF($3, 0))`, edition, e.series+" "+w.tag, e.place)
 			}
 			if e.library != "" {
 				b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, edition, w.libraries[e.library])
+				b.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, duration, missing_since) VALUES ($1, $2, '/' || $1, 1, 60, CASE WHEN $3 THEN now() END)`,
+					edition, w.libraries[e.library], e.gone)
 			}
 			b.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, edition, id)
 			if e.library != "" {
@@ -322,10 +346,17 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 				b.exec(`UPDATE book_works SET chosen_edition_id = $2 WHERE work_content_id = $1`, id, edition)
 			}
 		}
-		// bookworks passes by an edition in no library.
-		listed := max(slices.IndexFunc(editions, func(e randomEdition) bool { return e.library != "" }), 0)
-		if _, err := b.works.EnsureWork(context.Background(), w.id(editions[listed].name)); err != nil {
+		// bookworks passes by an edition in no library, so a book of such editions alone has
+		// its text from before they left theirs.
+		listed := slices.IndexFunc(editions, func(e randomEdition) bool { return e.library != "" })
+		if listed < 0 {
+			b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT edition_content_id, $2 FROM book_editions WHERE work_content_id = $1`, id, w.libraries["open"])
+		}
+		if _, err := b.works.EnsureWork(context.Background(), w.id(editions[max(listed, 0)].name)); err != nil {
 			b.t.Fatal(err)
+		}
+		if listed < 0 {
+			b.exec(`DELETE FROM media_item_libraries WHERE content_id = $1 OR content_id IN (SELECT edition_content_id FROM book_editions WHERE work_content_id = $1)`, id)
 		}
 		locked := func(fields ...int) bool {
 			return slices.ContainsFunc(fields, func(field int) bool { return slices.Contains(book.locks, field) })
@@ -344,14 +375,15 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 		}
 		if locked(18) {
 			b.exec(`DELETE FROM book_series WHERE content_id = $1`, id)
-			b.exec(`INSERT INTO book_series (content_id, series_name) SELECT $1, $2 WHERE $2 <> ''`, id, book.written.series)
+			b.exec(`INSERT INTO book_series (content_id, series_name, series_index) SELECT $1, $2, NULLIF($3, 0) WHERE $4 <> ''`, id, book.written.series+" "+w.tag, book.written.place, book.written.series)
 		}
 	}
+	w.index = catalog.SearchIndexOf(b.t, b.pool, w.tag, books)
 	return w
 }
 
 // uses has the viewer of the world play an edition they may see of every third book, and
-// like every book.
+// like every book. For each book they have a profile that finished it alone.
 func (b *bookTable) uses(w *bookWorld, shelf []randomBook, sees func(randomEdition) bool) {
 	b.t.Helper()
 	b.exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, $1)`, w.filter.ProfileID, w.filter.UserID)
@@ -359,13 +391,23 @@ func (b *bookTable) uses(w *bookWorld, shelf []randomBook, sees func(randomEditi
 		w.filter.UserID, w.filter.ProfileID, w.id("shelf"))
 	for i, book := range shelf {
 		at := slices.IndexFunc(book.editions, sees)
-		if i%3 != 0 || at < 0 {
+		if at < 0 {
+			continue
+		}
+		b.exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, $1)`, w.readerOf(book.name), w.filter.UserID)
+		b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed) SELECT $1, $2, content_id, 60, 60, true FROM media_items WHERE content_id = $3 AND type = 'audiobook'`,
+			w.filter.UserID, w.readerOf(book.name), w.id(book.editions[at].name))
+		b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress) SELECT $1, $2, mi.content_id, mf.id, '', 1 FROM media_items mi JOIN media_files mf USING (content_id) WHERE mi.content_id = $3 AND mi.type = 'ebook'`,
+			w.filter.UserID, w.readerOf(book.name), w.id(book.editions[at].name))
+		if i%3 != 0 {
 			continue
 		}
 		b.exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($3 || ' by ' || $2, $1, $2, $3, true)`,
 			w.filter.UserID, w.filter.ProfileID, w.id(book.editions[at].name))
 	}
 }
+
+func (w *bookWorld) readerOf(book string) string { return w.filter.ProfileID + " of " + book }
 
 // finds is every way to find books by what they are called, are about or have for people.
 func (b *bookTable) finds() map[string]func(context.Context, *bookWorld, question) (any, error) {
@@ -436,7 +478,69 @@ func (b *bookTable) finds() map[string]func(context.Context, *bookWorld, questio
 		req.Source = catalog.CatalogSourceFavorites
 	}
 	history := func(_ *bookWorld, _ question, req *catalog.CatalogRequest) { req.Source = catalog.CatalogSourceHistory }
+	search := func(ctx context.Context, w *bookWorld, q question, query string) (any, error) {
+		access := w.asked(q)
+		if !access.Viewer.NarrowsCatalog() {
+			access.Viewer.MaxAdvisoryAge = 99 // Hides nothing, and has the search read what a viewer with limits is shown.
+			access.MaturityLimits = access.Viewer.MaturityLimits
+		}
+		found, err := w.index.Search(ctx, catalog.CatalogSearchRequest{Query: query, ItemTypes: catalog.MediaScopeItemTypes("book"), Access: access, CursorPaging: true, Limit: 100})
+		if err != nil {
+			return nil, err
+		}
+		var books []string
+		for _, item := range found.Items {
+			books = append(books, item.ContentID)
+		}
+		slices.Sort(books)
+		return []any{books, found.Total, found.Provider}, nil
+	}
 	finds := map[string]func(context.Context, *bookWorld, question) (any, error){
+		"index": func(ctx context.Context, w *bookWorld, q question) (any, error) {
+			titled, err := search(ctx, w, q, q.search)
+			if err != nil {
+				return nil, err
+			}
+			credited, err := search(ctx, w, q, q.person+" "+w.tag)
+			return []any{titled, credited}, err
+		},
+		"search with operators": func(ctx context.Context, w *bookWorld, q question) (any, error) {
+			return search(ctx, w, q, q.operators)
+		},
+		"beside a book": eachBook(func(ctx context.Context, w *bookWorld, q question, book string) (any, error) {
+			detail, err := b.details.GetItemDetail(ctx, w.id(book), w.filter)
+			if errors.Is(err, catalog.ErrItemNotFound) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			var place []any
+			var series *catalog.AudiobookSeriesGroup
+			var related catalog.AudiobookRelatedContent
+			switch {
+			case detail.Book != nil:
+				place, series, related = []any{detail.Book.SeriesName, detail.Book.SeriesIndex}, detail.Book.Series, detail.Book.Related
+			case detail.Audiobook != nil:
+				series, related = detail.Audiobook.Series, detail.Audiobook.Related
+			default:
+				series, related = detail.Ebook.Series, detail.Ebook.Related
+			}
+			if series != nil {
+				for _, entry := range series.Entries {
+					place = append(place, entry.SeriesPosition)
+				}
+			}
+			return []any{place, series, related}, nil
+		}),
+		"next in series": eachBook(func(ctx context.Context, w *bookWorld, q question, book string) (any, error) {
+			finished, _, _ := strings.Cut(book, "-")
+			next, err := catalog.NewAudiobookNextRepository(b.pool).ListNextInSeries(ctx, catalog.NextInSeriesQuery{UserID: w.filter.UserID, ProfileID: w.readerOf(finished), Access: w.asked(q)})
+			for i := range next {
+				next[i].LastFinishedAt = time.Time{}
+			}
+			return next, err
+		}),
 		"list": list(func(*bookWorld, question, *catalog.CatalogRequest) {}),
 		"search": list(func(_ *bookWorld, q question, req *catalog.CatalogRequest) {
 			req.SearchQuery, req.Query.Sort = q.search, catalog.QuerySort{Field: "relevance"}
@@ -469,7 +573,8 @@ func (b *bookTable) finds() map[string]func(context.Context, *bookWorld, questio
 					return nil, err
 				}
 				for _, group := range page.Groups {
-					groups = append(groups, []any{group.Name, group.ItemCount, group.FinishedCount, group.PosterPaths, page.Total})
+					// A stack of covers can miss some, since the group looks at eight of its books.
+					groups = append(groups, []any{group.Name, group.ItemCount, group.FinishedCount, slices.Compact(group.PosterPaths), page.Total})
 				}
 				if query.After = page.Next; page.Next == nil {
 					return groups, nil
@@ -522,18 +627,49 @@ func (b *bookTable) finds() map[string]func(context.Context, *bookWorld, questio
 	return finds
 }
 
-// def is the question's definition in the libraries, and with the people, of the world.
+// eachBook asks for each of the books of a question.
+func eachBook(ask func(context.Context, *bookWorld, question, string) (any, error)) func(context.Context, *bookWorld, question) (any, error) {
+	return func(ctx context.Context, w *bookWorld, q question) (any, error) {
+		var answers []any
+		for _, book := range q.books {
+			answer, err := ask(ctx, w, q, book)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", book, err)
+			}
+			answers = append(answers, book, answer)
+		}
+		return answers, nil
+	}
+}
+
+// asks returns the libraries of the world that the question is about.
+func (w *bookWorld) asks(q question) []int {
+	if q.library != "" {
+		return []int{w.libraries[q.library]}
+	}
+	return []int{w.libraries["open"], w.libraries["closed"]}
+}
+
+// asked is the viewer's access within those libraries.
+func (w *bookWorld) asked(q question) catalog.AccessFilter {
+	viewer := w.filter
+	access := viewer
+	access.Viewer = &viewer
+	libraries, _ := viewer.LibraryScope(w.asks(q))
+	access.AllowedLibraryIDs = append([]int{}, libraries...)
+	return access
+}
+
+// def is the question's definition in the libraries, and with the people, genres and series,
+// of the world.
 func (w *bookWorld) def(q question) catalog.QueryDefinition {
 	def := q.def
-	def.LibraryIDs = []int{w.libraries["open"], w.libraries["closed"]}
-	if q.library != "" {
-		def.LibraryIDs = []int{w.libraries[q.library]}
-	}
+	def.LibraryIDs = w.asks(q)
 	def.Groups = make([]catalog.QueryGroup, len(q.def.Groups))
 	for i, group := range q.def.Groups {
 		def.Groups[i] = catalog.QueryGroup{Match: group.Match, Rules: slices.Clone(group.Rules)}
 		for j, rule := range group.Rules {
-			if rule.Field == "author" || rule.Field == "narrator" {
+			if slices.Contains([]string{"author", "narrator", "genre", "series"}, rule.Field) {
 				def.Groups[i].Rules[j].Value = fmt.Sprintf("%v %s", rule.Value, w.tag)
 			}
 		}

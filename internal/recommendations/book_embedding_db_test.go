@@ -62,7 +62,7 @@ func TestBookEmbeddingTextMatchesItsSQLPostgres(t *testing.T) {
 			{Person: models.Person{ID: narrator, Name: "Nell Reed"}, Kind: models.PersonKindNarrator},
 		},
 	})
-	if want := "Fantasy book about A walk.. The Long Road (1999). Written by Ada Marsh. Narrated by Nell Reed"; text != want {
+	if want := "Fantasy book about A walk.. The Long Road (1999). Written by Ada Marsh"; text != want {
 		t.Fatalf("text = %q, want %q", text, want)
 	}
 	if err := repo.UpsertEmbedding(ctx, workID, make([]float32, 3072), model, text); err != nil {

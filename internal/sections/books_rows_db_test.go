@@ -194,3 +194,45 @@ func wantShelfIDs(t *testing.T, shelf *shelftest.Shelf, read string, got, want [
 		t.Errorf("%s = %q, want %q", read, got, want)
 	}
 }
+
+// The page of a library limits what a row lists, and not how a viewer is shown a book:
+// without limits of their own they get its next one in the series that the book is stored
+// with, and with them only when the edition they are shown is in that series.
+func TestNextInSeriesOnALibraryPageDB(t *testing.T) {
+	shelf := shelftest.New(t)
+	const name = "rating or library" // A recording in library a, which describes it, and an ebook in b.
+	shelf.DescribeBy(t, name, 0)
+	for _, placed := range []struct {
+		id, table, series string
+		index             int
+	}{
+		{shelf.ID("loose fine"), "audiobook_series", "Saga", 1}, {shelf.ID(name), "book_series", "Saga", 2},
+		{shelf.Edition(name, 0), "audiobook_series", "Saga", 2}, {shelf.Edition(name, 1), "ebook_series", "Another", 3},
+	} {
+		shelf.Exec(t, `INSERT INTO `+placed.table+` (content_id, series_name, series_index) VALUES ($1, $2, $3)`, placed.id, shelf.Prefix+placed.series, placed.index)
+	}
+	shelf.Exec(t, `INSERT INTO media_files (content_id, media_folder_id, file_path) VALUES ($1, $2, $1)`, shelf.Edition(name, 1), shelf.Libraries["b"])
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 0, 600, true, now())`,
+		shelf.UserID, shelf.ProfileID, shelf.ID("loose fine"))
+
+	f := NewFetcher(shelf.Pool)
+	f.AudiobookNextRepo = catalog.NewAudiobookNextRepository(shelf.Pool)
+	library := shelf.Libraries["b"]
+	for limit, want := range map[string]string{"without limits": shelf.ID(name) + ` ["Book 2"]`, "limited to the library": ""} {
+		viewer := catalog.AccessFilter{UserID: shelf.UserID, ProfileID: shelf.ProfileID}
+		if want == "" {
+			viewer.AllowedLibraryIDs = []int{library}
+		}
+		row, err := f.fetchNextInSeriesSection(t.Context(), ResolvedSection{}, &library, nil, shelf.UserID, shelf.ProfileID, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, item := range row.Items {
+			got += fmt.Sprintf("%s %q", item.ContentID, row.ItemMeta[item.ContentID].Badges)
+		}
+		if got != want {
+			t.Errorf("%s, the row on the page has %q, want %q", limit, got, want)
+		}
+	}
+}

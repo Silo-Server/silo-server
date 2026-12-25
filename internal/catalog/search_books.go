@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // A book's row has the text of its source edition (see book_shown.go). A search
@@ -41,10 +42,7 @@ func (b bookSearch) ownText(alias string, field int) []string {
 // showsSource holds when the viewer may see the edition that the text of the book
 // bookID is from.
 func (b bookSearch) showsSource(bookID string) string {
-	return `EXISTS (
-				SELECT 1 FROM book_editions be
-				JOIN media_items edition ON edition.content_id = be.edition_content_id
-				WHERE be.work_content_id = ` + bookID + ` AND ` + isSourceSQL + ` AND ` + b.editions + `)`
+	return sourceShownSQL(bookID, b.editions)
 }
 
 // aliases selects the aliases mia that match, each with the item it finds. For a
@@ -118,6 +116,115 @@ func (b bookSearch) overviews(conditions []string) []overviewSource {
 	})
 }
 
+// itemTexts are texts of an item, an SQL array. An admin who locks a book on one of locks
+// writes them for everyone.
+type itemTexts struct {
+	texts string
+	locks []int
+	// ofEveryEdition is set when a book's row has more than the texts of its source edition.
+	ofEveryEdition bool
+}
+
+func aliasesOf(alias string) itemTexts {
+	return itemTexts{texts: "ARRAY(SELECT mia.title FROM media_item_aliases mia WHERE mia.content_id = " + alias + ".content_id)"}
+}
+
+func titlesOf(alias string) itemTexts {
+	return itemTexts{texts: fmt.Sprintf("ARRAY[%[1]s.title, %[1]s.original_title, %[1]s.sort_title]", alias), locks: []int{fieldNameLocked}}
+}
+
+// databaseTexts are the texts that a search in PostgreSQL finds an item by.
+func databaseTexts(alias string) []itemTexts {
+	return []itemTexts{titlesOf(alias), aliasesOf(alias), {texts: "ARRAY[" + alias + ".overview]", locks: []int{fieldOverviewLocked}}}
+}
+
+// indexedTexts are the texts that the document of an item in a search engine has.
+func indexedTexts(alias string) []itemTexts {
+	return []itemTexts{
+		titlesOf(alias), aliasesOf(alias),
+		{texts: "ARRAY[" + alias + ".year::text]", locks: []int{fieldReleaseDatesLocked}},
+		{texts: "COALESCE(" + alias + ".genres, '{}')", locks: []int{fieldGenresLocked}},
+		{texts: fmt.Sprintf("COALESCE(%[1]s.studios, '{}') || COALESCE(%[1]s.networks, '{}') || COALESCE(%[1]s.keywords, '{}')", alias)},
+		{texts: "ARRAY(SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = " + alias + ".content_id)", locks: []int{fieldCastLocked, fieldCrewLocked}, ofEveryEdition: true},
+	}
+}
+
+// readable selects as text each of the texts of the item alias that the viewer may read,
+// on its own: a phrase, or the words of a name, must not come from two of them. Of a book
+// those are the texts of the editions they may see, and what an admin wrote.
+func (b bookSearch) readable(alias string, textsOf func(alias string) []itemTexts) string {
+	var ofEdition, own []string
+	for _, of := range textsOf("edition") {
+		ofEdition = append(ofEdition, of.texts)
+	}
+	for _, of := range textsOf(alias) {
+		written := "source.shown"
+		if of.ofEveryEdition {
+			written = alias + ".type <> '" + bookItemType + "'"
+		}
+		if len(of.locks) > 0 {
+			written += " OR " + alias + ".locked_fields && ARRAY[" + sqlInts(of.locks) + "]"
+		}
+		own = append(own, "CASE WHEN "+written+" THEN "+of.texts+" ELSE '{}' END")
+	}
+	if b.editions == "" { // The search returns no books.
+		return "SELECT unnest(" + strings.Join(own, " || ") + ") AS text FROM (SELECT TRUE AS shown) source"
+	}
+	return "SELECT unnest(" + strings.Join(ofEdition, " || ") + ") AS text " + editionsOf(alias) + " AND " + b.editions + `
+				UNION ALL
+				SELECT unnest(` + strings.Join(own, " || ") + ") FROM (SELECT " + alias + ".type <> '" + bookItemType + "' OR " + b.showsSource(alias+".content_id") + " AS shown) source"
+}
+
+func editionsOf(alias string) string {
+	return "FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id WHERE be.work_content_id = " + alias + ".content_id"
+}
+
+// operatorConditions keep to the items mi of types that have the quoted phrases of a
+// search, and none of its exclusions, in what the viewer may read of them.
+func operatorConditions(parsed parsedSearchQuery, types []string, filter AccessFilter, args *[]any, argIdx *int) []string {
+	if len(parsed.Quoted) == 0 && len(parsed.Excluded) == 0 {
+		return nil
+	}
+	return saysAsAsked(parsed, newBookSearch(types, filter, args, argIdx).readable("mi", databaseTexts), args, argIdx)
+}
+
+// saysAsAsked is operatorConditions for an item whose texts are given. The conditions are
+// tested row by row, on what the words of the search found. Normalizing a text costs thirty
+// times as much as looking for a word in it, so that comes first.
+func saysAsAsked(parsed parsedSearchQuery, texts string, args *[]any, argIdx *int) []string {
+	var conditions []string
+	for _, asked := range []struct {
+		phrases []string
+		missing string
+	}{{parsed.Quoted, "NOT "}, {parsed.Excluded, ""}} {
+		if len(asked.phrases) == 0 {
+			continue
+		}
+		words := make([]string, len(asked.phrases))
+		for i, phrase := range asked.phrases {
+			words[i] = longestPlainWord(phrase)
+		}
+		conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM unnest($%d::text[], $%d::text[]) asked(phrase, word) WHERE %sEXISTS (
+				SELECT 1 FROM (%s) said WHERE CASE WHEN strpos(lower(public.fold_search_diacritics(said.text)), asked.word) > 0
+					THEN strpos(' ' || public.normalize_search_text(said.text) || ' ', ' ' || asked.phrase || ' ') > 0 END))`, *argIdx, *argIdx+1, asked.missing, texts))
+		*args = append(*args, asked.phrases, words)
+		*argIdx += 2
+	}
+	return fenced(conditions)
+}
+
+// longestPlainWord is the longest word of a normalized phrase that a text with the phrase
+// has too, "" for none. A number can be a word there: "7" is also "seven".
+func longestPlainWord(phrase string) string {
+	longest := ""
+	for word := range strings.FieldsSeq(phrase) {
+		if len(word) > len(longest) && !strings.ContainsFunc(word, unicode.IsDigit) {
+			longest = word
+		}
+	}
+	return longest
+}
+
 // hitText is what the viewer may read of a hit of a search engine, which knows the text
 // of every edition of a book. Whether the hit stays depends on this text alone. If a
 // word in a hidden text made a difference, a viewer could try out words to learn it.
@@ -125,57 +232,31 @@ type hitText struct {
 	// Partly is set for a book with an edition that the viewer may not see.
 	Partly bool
 	// SourceShown says that they may see the edition the text of such a book is from.
-	SourceShown *bool
-	// Shown are the texts they may read. It is empty unless Partly is set, or the texts
-	// of all hits were asked for.
+	SourceShown bool
+	// Shown are the texts of such a book that they may read.
 	Shown []string
 }
 
-// joinHitTexts joins seen and book, which have the hitText of the item hydrated_mi. With
-// every, that has the text of each item, and not just of a book that is shown in part.
-func (b bookSearch) joinHitTexts(every bool) string {
-	text := func(alias string) string {
-		return fmt.Sprintf(`concat_ws(' ', %[1]s.title, %[1]s.original_title, %[1]s.sort_title, %[1]s.year,
-					array_to_string(%[1]s.genres, ' '), array_to_string(%[1]s.studios, ' '), array_to_string(%[1]s.networks, ' '), array_to_string(%[1]s.keywords, ' '),
-					(SELECT string_agg(mia.title, ' ') FROM media_item_aliases mia WHERE mia.content_id = %[1]s.content_id))`, alias)
-	}
-	people := func(alias string) string {
-		return `(SELECT string_agg(p.name, ' ') FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = ` + alias + `.content_id)`
-	}
-	wanted, editions, partly := "seen.partly", b.editions, "FALSE"
-	if every {
-		wanted = "TRUE"
-	}
-	if editions == "" {
-		editions = "TRUE" // The search returns no books.
-	}
-	const editionsOf = `FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id
-				WHERE be.work_content_id = hydrated_mi.content_id`
-	if b.limited {
-		partly = "hydrated_mi.type = '" + bookItemType + "' AND EXISTS (SELECT 1 " + editionsOf + " AND (" + editions + ") IS NOT TRUE)"
+// joinHitTexts joins seen and book, which have the hitText of the item hydrated_mi.
+func (b bookSearch) joinHitTexts() string {
+	partly, sourceShown := "FALSE", "FALSE"
+	if b.limited && b.editions != "" {
+		partly = "hydrated_mi.type = '" + bookItemType + "' AND EXISTS (SELECT 1 " + editionsOf("hydrated_mi") + " AND (" + b.editions + ") IS NOT TRUE)"
+		sourceShown = "seen.partly AND " + b.showsSource("hydrated_mi.content_id")
 	}
 	return `
 		CROSS JOIN LATERAL (SELECT ` + partly + ` AS partly OFFSET 0) seen
 		CROSS JOIN LATERAL (
-			SELECT bool_or(said.of_source) AS source_shown, array_agg(said.text) AS shown
-			FROM (
-				SELECT FALSE AS of_source, concat_ws(' ', ` + text("edition") + `, ` + people("edition") + `) AS text
-				` + editionsOf + ` AND ` + editions + `
-				UNION ALL
-				SELECT TRUE, ` + text("hydrated_mi") + ` WHERE NOT seen.partly OR ` + bookSearch{editions: editions}.showsSource("hydrated_mi.content_id") + `
-				UNION ALL
-				SELECT FALSE, concat_ws(' ', hydrated_mi.title, hydrated_mi.original_title) WHERE ` + fmt.Sprintf("%d = ANY(hydrated_mi.locked_fields)", fieldNameLocked) + `
-				UNION ALL
-				SELECT FALSE, ` + people("hydrated_mi") + ` WHERE NOT seen.partly OR ` + fmt.Sprintf("hydrated_mi.locked_fields && ARRAY[%d, %d]", fieldCastLocked, fieldCrewLocked) + `
-			) said
-			WHERE ` + wanted + ` AND said.text IS NOT NULL
+			SELECT ` + sourceShown + ` AS source_shown, CASE WHEN seen.partly THEN ARRAY(
+				SELECT said.text FROM (` + b.readable("hydrated_mi", indexedTexts) + `) said WHERE said.text <> ''
+			) END AS shown
 		) book`
 }
 
 // findsByMeaning reports whether a search by meaning may find the hit. A book's
 // embedding is made of the text on its row.
 func (t hitText) findsByMeaning() bool {
-	return !t.Partly || t.SourceShown != nil && *t.SourceShown
+	return !t.Partly || t.SourceShown
 }
 
 // finds reports whether a search for terms may find the hit. A book that is shown in part
@@ -192,25 +273,6 @@ func (t hitText) finds(terms [][]rune) bool {
 		}
 	}
 	return len(terms) > 0
-}
-
-// says reports whether a text the viewer may read has one of phrases, word for word.
-func (t hitText) says(phrases []string) bool {
-	return slices.ContainsFunc(t.Shown, func(text string) bool {
-		text = " " + normalizeTitleForComparison(text) + " "
-		return slices.ContainsFunc(phrases, func(phrase string) bool { return strings.Contains(text, " "+phrase+" ") })
-	})
-}
-
-// splitExclusions returns a search without its exclusions (-word, -"some words"), and the
-// words that those leave out.
-func splitExclusions(query string) (rest string, excluded []string) {
-	for _, token := range splitCatalogSearchQuery(query) {
-		if phrase := normalizeTitleForComparison(token.text); token.excluded && phrase != "" {
-			excluded = append(excluded, phrase)
-		}
-	}
-	return normalizeCatalogSearchQueryForVector(query), excluded
 }
 
 // searchTokens are the words of a text, and its adjacent words joined.
