@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
@@ -696,6 +697,49 @@ func TestUndeterminedCommitOutcomeKeepsFenceAndRequestsRecoveryRestart(t *testin
 	if !strings.Contains(lastMessage, "outcome is unknown") {
 		t.Fatalf("progress message = %q, want unknown commit recovery guidance", lastMessage)
 	}
+}
+
+// throttledListStore rejects its first throttled listings the way a provider
+// that rate limits requests does.
+type throttledListStore struct {
+	*memoryStore
+	throttled int
+}
+
+func (s *throttledListStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
+	if s.throttled > 0 {
+		s.throttled--
+		return nil, "", blobstore.ErrThrottled
+	}
+	return s.memoryStore.List(ctx, prefix, cursor, limit)
+}
+
+// The first pass waits out a throttled listing instead of failing a long copy.
+// The final pass holds storage writes, so it fails at once.
+func TestThrottledListingRetriesOnlyWhileWritesContinue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source := &throttledListStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"branding/logo.webp": []byte("logo")}}}
+		target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
+		service := New(nil, stagedSettings(t, stagedTarget{}), nil, source, nil)
+		copyPass := func(finalPass bool) (int, error) {
+			copied, _, _, err := service.copyPrefixPass(t.Context(), "throttled", "public:branding", source, target, "branding", func(int, int, string) {}, 0, "run", map[string]objectListing{}, finalPass)
+			return copied, err
+		}
+
+		source.throttled = 2
+		if copied, err := copyPass(false); err != nil || copied != 1 {
+			t.Fatalf("first pass = %d, %v; want the object copied after two throttled listings", copied, err)
+		}
+
+		source.throttled = 1
+		started := time.Now()
+		if _, err := copyPass(true); !errors.Is(err, blobstore.ErrThrottled) {
+			t.Fatalf("final pass error = %v, want ErrThrottled", err)
+		}
+		if waited := time.Since(started); waited != 0 {
+			t.Fatalf("final pass waited %s while storage writes were paused", waited)
+		}
+	})
 }
 
 func TestCommitFailureDoesNotReconcileAndReleasesFence(t *testing.T) {
