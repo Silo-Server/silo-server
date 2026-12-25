@@ -170,7 +170,7 @@ func proxyProtocol(
 			jsonBody(reflect.TypeFor[DownloadBudgetRequest]()), map[string]*huma.Response{
 				"200": answer("The lease.", reflect.TypeFor[DownloadBudgetResponse]()),
 			}, http.StatusBadRequest, http.StatusForbidden, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
-		op(http.MethodPost, PathProxyDownloadTransfers, "HandleProxyDownloadTransfers", "natural_idempotent", proxyDownloadTransfersDescription,
+		op(http.MethodPost, PathProxyDownloadTransfers, "HandleProxyDownloadTransfers", "non_retryable", proxyDownloadTransfersDescription,
 			jsonBody(reflect.TypeFor[DownloadTransferRequest]()), map[string]*huma.Response{
 				"200": answer("The slot.", reflect.TypeFor[DownloadTransferResponse]()),
 				"403": refusal(http.StatusForbidden), "404": refusal(http.StatusNotFound), "409": refusal(http.StatusConflict),

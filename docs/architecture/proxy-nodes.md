@@ -295,8 +295,8 @@ A route whose authority this server cannot build (no Postgres, Redis or key
 registry) answers `501`. Two rules hold for every route: a `401` is only ever
 about the proxy's own key (a refused viewer is a `200` with `allow: false`),
 and a refused request carries a JSON reason (`403 invalid_token` or
-`wrong_proxy`, `404 not_found`, `409 node_unavailable`, `410 denied`). Any
-other failure is `503`.
+`wrong_proxy`, `404 not_found`, `409 node_unavailable`, `concurrent_limit` or
+`period_limit`, `410 denied`). Any other failure is `503`.
 
 ## Grant authorization
 

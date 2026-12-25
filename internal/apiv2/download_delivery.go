@@ -80,7 +80,9 @@ func registerDownloadDelivery(reg *Registry) {
 			op.Responses["206"] = &huma.Response{Description: "Single or multipart byte range.", Content: media, Headers: headers}
 			op.Responses["304"] = &huma.Response{Description: "Representation not modified.", Headers: headers}
 			op.Responses["412"] = &huma.Response{Description: "File precondition failed.", Headers: headers}
-			op.Responses["429"] = problem("The account has reached its download limits; retry after Retry-After seconds.")
+			if route.method == http.MethodGet {
+				op.Responses["429"] = problem("The account has reached its download limits; retry after Retry-After seconds.")
+			}
 			op.Responses["416"] = &huma.Response{Description: "Range not satisfiable.", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}, Headers: headers}
 		}
 		if route.kind == downloadAssetSubtitle {

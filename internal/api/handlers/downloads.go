@@ -140,9 +140,14 @@ func (h *DownloadHandler) CreateDirectDownloadLink(ctx context.Context, fileID i
 		return "", time.Time{}, err
 	}
 	// A browser that opens a refused link shows an error page, so say it now.
-	// The link is opened without a device header.
+	// The link is opened without a device header, except that a connected app's
+	// requests get its enrolled key as their device.
 	if checker, ok := h.svc.(directTransferChecker); ok {
-		if err := checker.CheckDirectTransfer(downloads.WithTransferClient(ctx, profileID, claims.SessionID), claims.UserID, fileID); err != nil {
+		client := claims.SessionID
+		if claims.GrantedAppKeyID != "" {
+			client = GrantedDownloadDevicePrefix + claims.GrantedAppKeyID
+		}
+		if err := checker.CheckDirectTransfer(downloads.WithTransferClient(ctx, profileID, client), claims.UserID, fileID); err != nil {
 			return "", time.Time{}, err
 		}
 	}
@@ -168,6 +173,10 @@ type downloadFileResolver interface {
 	ResolveDirectFile(ctx context.Context, userID, fileID int, format string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
 	ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
 }
+
+// GrantedDownloadDevicePrefix starts the device ID that a connected app's
+// downloads get from its enrolled key.
+const GrantedDownloadDevicePrefix = "silo-app-"
 
 // directTransferChecker tells whether a direct download would be admitted.
 type directTransferChecker interface {

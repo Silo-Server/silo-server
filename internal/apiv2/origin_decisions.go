@@ -401,7 +401,7 @@ func stripsDeclaredDevice(kind auth.SessionKind) bool {
 }
 
 // Matches the download grant checks in the grant_app_attribution migration.
-const grantedDownloadPrefix = "silo-app-"
+const grantedDownloadPrefix = handlers.GrantedDownloadDevicePrefix
 
 // downloadDeviceName resolves the approved label after binding so a long
 // signed app name cannot exceed a client device header's validation bound.

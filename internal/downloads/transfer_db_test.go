@@ -232,7 +232,7 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 		_, err := limiter.AdmitTransfer(ctx, key("tv", 105))
 		retried <- err
 	}()
-	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+	for waiting := false; !waiting; <-time.After(5 * time.Millisecond) {
 		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM download_transfers%FOR UPDATE')`).Scan(&waiting); err != nil {
 			t.Fatal(err)

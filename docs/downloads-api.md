@@ -2164,7 +2164,8 @@ aborts the response rather than ending it as if complete.
 
 Over either limit, every byte route and `POST /api/v2/direct-download/links`
 answer `429 rate_limited` with `Retry-After` (`30` seconds for the concurrent
-limit, `3600` seconds for the period quota) and send none of the file. Clients
+limit, `3600` seconds for the period quota) and send none of the file. After a
+`307` to a proxy, the proxy's `429` has the same header and a plain-text body. Clients
 should wait for `Retry-After`, keep any partial file, and retry.
 
 `download.max_per_period` caps downloads independently for each account in the
