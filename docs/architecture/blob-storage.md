@@ -382,7 +382,9 @@ public and private source mutations are fenced. The delta pass re-enumerates
 from the beginning, and reads the uploads above from the database again. It
 also takes `local/` artwork recorded with the revision collector in the last hour
 that no row names (`metadata.UnsavedLocalArtwork`), which covers an upload whose
-files are stored but whose row is not saved yet.
+files are stored but whose row is not saved yet. The image cache's check for an
+object it can reuse waits on the fence like a write, so an upload cannot reuse
+source files and save its row after that read.
 PostgreSQL checkpoint rows record each bulk-pass listing
 fingerprint and its execution ID, then mark rows seen by the fenced pass. Receipt
 writes are batched once per listed page and also flush after 256 MiB or ten
