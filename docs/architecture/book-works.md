@@ -362,14 +362,12 @@ Never copy an access filter and clear a field to check that field elsewhere;
 that breaks the single-edition rule. Clear a field only in queries that return
 no books.
 
-A search index cannot enforce the single-edition rule. Meilisearch knows the
-combined libraries, formats, ratings, and advisory ages across a book's
-editions, but not whether one edition satisfies all limits together.
-Meilisearch searches therefore filter hits through PostgreSQL (`dropHiddenHits`)
-before reading totals or details, so total counts, next-page cursors, and match
-scores never reveal hidden titles. Filtering on what the index does know still
-matters: search returns a bounded hit set, and hidden books could otherwise
-fill it.
+A search index cannot decide who may see what: Meilisearch knows no tags, and it
+can lag behind the catalog. PostgreSQL therefore checks its hits
+(`dropHiddenHits`) before anything reads totals or details, so total counts,
+next-page cursors, and match scores never reveal hidden titles. Filtering on what
+the index does know still matters: search returns a bounded hit set, and hidden
+books could otherwise fill it.
 
 ## Lists
 
@@ -396,28 +394,47 @@ must not match a search, or results would leak text the viewer may not see.
   PostgreSQL searches the work row and edition titles (omitting edition aliases,
   because that join slowed every search). As with other item types, PostgreSQL
   returns people only in people results.
-- **Meilisearch** holds one document per book and none for linked editions. It
-  stores the titles and aliases of all editions in `title_variants` and the
-  people of all editions. Because Meilisearch cannot tell
-  which editions a viewer may see, `dropHiddenHits` verifies each hit for a
-  restricted viewer inside the access-check query. A book with a hidden edition
-  is kept only when every search term appears in text the viewer may see (as an
-  exact word, prefix, or typo match). The decision depends on visible text
-  alone, because letting hidden text affect hits would leak it word by word. A
-  semantic search hit is kept when the viewer may see the book's source edition.
-- **Quotes and exclusions** (`"a phrase"`, `-word`) route a restricted viewer's
-  search to PostgreSQL when it can return books (`needsDatabase`). Meilisearch
-  would test them against hidden text, and its results could not be corrected
-  afterward. PostgreSQL tests them against each visible title, alias, and
-  overview individually. The first page chooses the engine, and the cursor
-  keeps it for later pages. These searches do not match books by people or use
-  semantic search. All other searches with quotes or exclusions reach
-  Meilisearch as typed. For any viewer on a server without Meilisearch, a quoted
-  phrase only affects ranking and a word after `-` is treated as a term to
-  match.
+- **Meilisearch** cannot leave out a text for one viewer, so a restricted viewer
+  only searches documents that have the text of a single edition. A book with
+  several editions has one document under its own ID, with the titles, aliases,
+  and people of all of them, for everyone else. Each of its editions also has a
+  document under the edition's ID: the one the book would have if that were its
+  only edition, with what an admin locked on the book
+  (`editionSearchDocumentSQL`). A book with one edition has one document, which
+  serves both. The attribute `editions` tells the documents apart, and
+  `edition_id` names the edition.
 
-Linking an edition removes its index document, and updating an edition reindexes
-its book.
+  A hit for a restricted viewer names an edition. `dropHiddenHits` asks
+  PostgreSQL whether the viewer may see it and which book has it now. That book
+  takes the place of its best edition, once. Nothing in Silo compares words:
+  such a check has to be as strict as Meilisearch about quotes, prefixes, typos,
+  and dropped words, and each difference tells of a hidden text.
+
+  A book's embedding describes its source edition, so of the editions' documents
+  only that one has it.
+
+For a restricted viewer, a search in Meilisearch differs in three ways:
+
+- Words are not combined across editions. A search for words of which one is in
+  the title of one edition and another in the alias of a second does not find
+  the book.
+- An exclusion (`-word`) leaves out the editions that have the word. The book is
+  still found by another edition.
+- A search of three or more words that no title has together drops the last words
+  first, not the most common ones. Meilisearch counts how common a word is over
+  the whole index, whatever the filter says, so the choice would show whether a
+  hidden edition has the word. This holds for every search of a restricted viewer
+  on a server with books, also for movies (`mayTellHiddenWords`).
+
+One trace stays. Meilisearch may split a word that was typed as one, and does so
+where the index has the two parts next to each other most often. A hidden title
+can change that place, but only when a visible title has the same letters split
+elsewhere.
+
+Any change of an edition, of its link, of the order of editions, or of an
+admin's locks queues the book, and the sync then writes the documents of the book
+and of all its editions (`withBooksOfTitles`). Triggers on `book_editions` and on
+the locks queue what no writer does.
 
 The Authors, Narrators, and Series tabs count books. Viewers without limits
 read them from the materialized view `audiobook_group_stats`; all other viewers

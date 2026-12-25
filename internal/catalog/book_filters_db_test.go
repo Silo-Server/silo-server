@@ -40,6 +40,7 @@ type randomEdition struct {
 	authors, narrators               []string
 	series                           string
 	place                            int
+	aliases                          []string
 }
 
 type randomBook struct {
@@ -58,7 +59,7 @@ type bookWorld struct {
 	name, tag string
 	libraries map[string]int
 	filter    catalog.AccessFilter
-	index     catalog.CatalogSearchProvider
+	books     []string
 }
 
 func (w *bookWorld) id(name string) string { return w.tag + "-" + name }
@@ -69,9 +70,7 @@ type question struct {
 	library string
 	prefix  string
 	search  string
-	// operators is a search with a quoted phrase, an exclusion or both.
-	operators string
-	person    string
+	person  string
 	// books are those whose pages are opened, some at an edition, or that a profile finished.
 	books   []string
 	groupBy catalog.AudiobookGroupBy
@@ -253,8 +252,6 @@ func randomQuestion(random *rand.Rand) question {
 	for range 6 {
 		q.books = append(q.books, fmt.Sprintf("book%02d", random.IntN(shelfSize))+one([]string{"", "", "-edition0", "-edition1"}))
 	}
-	phrase := one([]string{one(bookWords) + " " + one(bookWords), "of " + one(bookWords), one(bookWords) + " and"})
-	q.operators = fmt.Sprintf(one([]string{"%[1]q", "%[2]s -%[3]s", "%[2]s -%[1]q", "%[1]q -%[3]s"}), phrase, one(bookWords), one(bookWords))
 	q.def = catalog.QueryDefinition{Match: one([]string{"all", "any"}), MediaScope: one([]string{"", "", "audiobook", "ebook"})}
 	for range random.IntN(3) {
 		group := catalog.QueryGroup{Match: one([]string{"all", "any"})}
@@ -290,7 +287,14 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 	for _, library := range []string{"open", "closed"} {
 		w.libraries[library] = b.number(`INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, w.tag+library)
 	}
-	for _, person := range slices.Compact(slices.Sorted(slices.Values(append(bookAuthors, bookNarrators...)))) {
+	var people []string
+	for _, book := range shelf {
+		people = slices.Concat(people, book.written.authors, book.written.narrators)
+		for _, e := range book.editions {
+			people = slices.Concat(people, e.authors, e.narrators)
+		}
+	}
+	for _, person := range slices.Compact(slices.Sorted(slices.Values(slices.Concat(people, bookAuthors, bookNarrators)))) {
 		b.exec(`INSERT INTO people (id, name) SELECT COALESCE(MAX(id), 0) + 1, $1 FROM people`, person+" "+w.tag)
 	}
 	const credit = `INSERT INTO item_people (id, content_id, person_id, kind) SELECT COALESCE((SELECT MAX(id) FROM item_people), 0) + row_number() OVER (), $1, id, $2 FROM people WHERE name = ANY($3)`
@@ -303,7 +307,6 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 	}
 	genres := func(e randomEdition) []string { return named(e.genres) }
 	b.exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, w.id("shelf"), w.libraries["open"])
-	var books []string
 	for _, book := range shelf {
 		editions := book.editions
 		if sees != nil {
@@ -313,7 +316,7 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 			continue
 		}
 		id := w.id(book.name)
-		books = append(books, id)
+		w.books = append(w.books, id)
 		b.exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'book', '')`, id)
 		b.exec(`INSERT INTO book_works (work_content_id) VALUES ($1)`, id)
 		b.exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, w.id("shelf"), id)
@@ -325,9 +328,12 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 			if e.gory {
 				tags = []string{"gore"}
 			}
-			b.exec(`INSERT INTO media_items (content_id, type, status, title, sort_title, original_title, overview, poster_path, genres, content_rating_age, custom_tags, year, release_date, created_at)
-				VALUES ($1, $2, CASE WHEN $3 THEN 'matched' ELSE '' END, $4, $5, $6, $7, CASE WHEN $8 THEN '' ELSE 'cover' END, $9, $10, $11, $12, make_date($12, 6, 1), now() - interval '1 day' + $13 * interval '1 minute')`,
+			b.exec(`INSERT INTO media_items (content_id, type, status, title, sort_title, original_title, overview, poster_path, genres, content_rating_age, advisory_age, custom_tags, year, release_date, created_at)
+				VALUES ($1, $2, CASE WHEN $3 THEN 'matched' ELSE '' END, $4, $5, $6, $7, CASE WHEN $8 THEN '' ELSE 'cover' END, $9, $10, $10, $11, $12, make_date($12, 6, 1), now() - interval '1 day' + $13 * interval '1 minute')`,
 				edition, e.kind, e.matched, e.title, e.sortTitle, e.original, e.plot, e.bare, genres(e), age, tags, e.year, e.minute)
+			for _, alias := range e.aliases {
+				b.exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language) VALUES ($1, $2, '', 'alternate', 'test', '')`, edition, alias)
+			}
 			b.exec(credit, edition, int(models.PersonKindAuthor), named(e.authors))
 			b.exec(credit, edition, int(models.PersonKindNarrator), named(e.narrators))
 			if e.series != "" {
@@ -378,7 +384,6 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 			b.exec(`INSERT INTO book_series (content_id, series_name, series_index) SELECT $1, $2, NULLIF($3, 0) WHERE $4 <> ''`, id, book.written.series+" "+w.tag, book.written.place, book.written.series)
 		}
 	}
-	w.index = catalog.SearchIndexOf(b.t, b.pool, w.tag, books)
 	return w
 }
 
@@ -478,35 +483,7 @@ func (b *bookTable) finds() map[string]func(context.Context, *bookWorld, questio
 		req.Source = catalog.CatalogSourceFavorites
 	}
 	history := func(_ *bookWorld, _ question, req *catalog.CatalogRequest) { req.Source = catalog.CatalogSourceHistory }
-	search := func(ctx context.Context, w *bookWorld, q question, query string) (any, error) {
-		access := w.asked(q)
-		if !access.Viewer.NarrowsCatalog() {
-			access.Viewer.MaxAdvisoryAge = 99 // Hides nothing, and has the search read what a viewer with limits is shown.
-			access.MaturityLimits = access.Viewer.MaturityLimits
-		}
-		found, err := w.index.Search(ctx, catalog.CatalogSearchRequest{Query: query, ItemTypes: catalog.MediaScopeItemTypes("book"), Access: access, CursorPaging: true, Limit: 100})
-		if err != nil {
-			return nil, err
-		}
-		var books []string
-		for _, item := range found.Items {
-			books = append(books, item.ContentID)
-		}
-		slices.Sort(books)
-		return []any{books, found.Total, found.Provider}, nil
-	}
 	finds := map[string]func(context.Context, *bookWorld, question) (any, error){
-		"index": func(ctx context.Context, w *bookWorld, q question) (any, error) {
-			titled, err := search(ctx, w, q, q.search)
-			if err != nil {
-				return nil, err
-			}
-			credited, err := search(ctx, w, q, q.person+" "+w.tag)
-			return []any{titled, credited}, err
-		},
-		"search with operators": func(ctx context.Context, w *bookWorld, q question) (any, error) {
-			return search(ctx, w, q, q.operators)
-		},
 		"beside a book": eachBook(func(ctx context.Context, w *bookWorld, q question, book string) (any, error) {
 			detail, err := b.details.GetItemDetail(ctx, w.id(book), w.filter)
 			if errors.Is(err, catalog.ErrItemNotFound) {

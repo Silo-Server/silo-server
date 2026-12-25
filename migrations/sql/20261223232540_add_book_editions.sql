@@ -231,7 +231,8 @@ CREATE TRIGGER trg_book_edition_library_moved_to
 -- one gave it: its libraries here, because the link is gone by the time the
 -- trigger on the edition's own memberships runs, and its text and narrators at
 -- the next refresh, which clearing source_edition_id asks for. An edition that
--- stays without a book gets its own search document again.
+-- stays without a book gets its own search document again, and the document of
+-- one that was deleted goes.
 -- +goose StatementBegin
 CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
     LANGUAGE plpgsql
@@ -260,8 +261,9 @@ BEGIN
         INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
         SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id
         UNION ALL
-        SELECT 'meilisearch', 'upsert', mi.content_id, ''
-        FROM old_rows o JOIN public.media_items mi ON mi.content_id = o.edition_content_id;
+        SELECT 'meilisearch', 'upsert', edition_content_id, '' FROM old_rows
+        UNION ALL
+        SELECT 'meilisearch', 'upsert', id, '' FROM unnest(works) AS id WHERE id <> ALL(COALESCE(deleted, '{}'));
     END IF;
     PERFORM public.sync_book_work_libraries(works);
     UPDATE public.book_works SET source_edition_id = NULL, updated_at = now()
@@ -275,6 +277,65 @@ CREATE TRIGGER trg_delete_empty_book_works
     AFTER DELETE ON public.book_editions
     REFERENCING OLD TABLE AS old_rows
     FOR EACH STATEMENT EXECUTE FUNCTION public.delete_empty_book_works();
+
+-- How many editions a work has, and which of them describes it, decides which
+-- search documents the work and its editions have (editionDocumentWhere in
+-- internal/catalog). One event of the work is enough for all of them.
+-- +goose StatementBegin
+CREATE FUNCTION public.book_editions_search_changed() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NOT public.catalog_search_capture_enabled() THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
+        SELECT DISTINCT 'meilisearch', 'upsert', work_content_id, '' FROM new_rows;
+    ELSE
+        INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
+        SELECT DISTINCT 'meilisearch', 'upsert', changed.work_content_id, ''
+        FROM (SELECT o.edition_content_id, o.work_content_id, o.shown_order FROM old_rows o
+              UNION ALL
+              SELECT n.edition_content_id, n.work_content_id, n.shown_order FROM new_rows n) changed
+        GROUP BY changed.edition_content_id, changed.work_content_id, changed.shown_order
+        HAVING count(*) = 1;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER trg_book_editions_search_insert
+    AFTER INSERT ON public.book_editions
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_editions_search_changed();
+CREATE TRIGGER trg_book_editions_search_update
+    AFTER UPDATE ON public.book_editions
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_editions_search_changed();
+
+-- What an admin locks on a work stands in the search documents of its editions
+-- too. The writers of locks queue nothing for a change of the locks alone.
+-- +goose StatementBegin
+CREATE FUNCTION public.book_locks_search_changed() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF public.catalog_search_capture_enabled() THEN
+        INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
+        VALUES ('meilisearch', 'upsert', NEW.content_id, '');
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER trg_book_locks_search
+    AFTER UPDATE OF locked_fields ON public.media_items
+    FOR EACH ROW
+    WHEN (NEW.type = 'book' AND OLD.locked_fields IS DISTINCT FROM NEW.locked_fields)
+    EXECUTE FUNCTION public.book_locks_search_changed();
 
 -- A work shows its source edition's cover by the same stored path. Image
 -- caching, an upload and storage recovery all replace that path after the work
@@ -325,6 +386,7 @@ CREATE TRIGGER media_items_reopen_image_ladder
     FOR EACH ROW
     EXECUTE FUNCTION public.reopen_image_ladder_backfill('3', 'poster_path', 'poster', '%/w1000.%', 'logo_path', 'logo', '%/w1280.%', 'backdrop_path', 'backdrop', '%/w2560.%');
 DROP TRIGGER IF EXISTS trg_book_edition_cover ON public.media_items;
+DROP TRIGGER IF EXISTS trg_book_locks_search ON public.media_items;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_to ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
@@ -336,6 +398,8 @@ DROP TABLE IF EXISTS public.book_series;
 DROP TABLE IF EXISTS public.book_works;
 DROP TABLE IF EXISTS public.book_editions;
 DROP FUNCTION IF EXISTS public.sync_book_work_cover();
+DROP FUNCTION IF EXISTS public.book_locks_search_changed();
+DROP FUNCTION IF EXISTS public.book_editions_search_changed();
 DROP FUNCTION IF EXISTS public.delete_empty_book_works();
 DROP FUNCTION IF EXISTS public.book_edition_libraries_changed();
 DROP FUNCTION IF EXISTS public.sync_book_work_libraries(text[]);

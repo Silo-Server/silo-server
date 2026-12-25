@@ -940,10 +940,7 @@ marking the book finished (see
 or the mark may go to an edition in another library.
 
 Search matches a book by the titles, aliases, and people of the editions the
-viewer may see (and their overviews in PostgreSQL search). On a server with
-Meilisearch, when a viewer with access limits searches for a quoted phrase or
-excludes a word with `-`, PostgreSQL answers any search that can return books. It
-matches books against titles, aliases, and overviews only, not people.
+viewer may see (and their overviews in PostgreSQL search).
 
 ### Cards
 

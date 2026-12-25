@@ -256,10 +256,6 @@ func (p *MeilisearchSearchProvider) Search(ctx context.Context, req CatalogSearc
 	if p == nil || p.client == nil {
 		return p.fallbackSearch(ctx, req, "meilisearch not configured")
 	}
-	if req.needsDatabase() {
-		req.operators = true
-		return p.fallback.Search(ctx, req)
-	}
 	if reason, blocked := p.circuitBlocked(time.Now()); blocked {
 		return p.fallbackSearch(ctx, req, reason)
 	}
@@ -594,7 +590,7 @@ func (p *MeilisearchSearchProvider) buildMeilisearchSearchRequest(ctx context.Co
 		return meilisearchSearchRequest{
 			Query:                strings.TrimSpace(req.Query),
 			Filter:               meilisearchSearchFilter(req.ItemTypes, req.Access),
-			AttributesToRetrieve: []string{"content_id"},
+			AttributesToRetrieve: meilisearchHitAttributes(req),
 		}, ""
 	}
 	searchReq := p.buildMeilisearchKeywordSearchRequest(req)
@@ -638,7 +634,7 @@ func (p *MeilisearchSearchProvider) buildMeilisearchKeywordSearchRequest(req Cat
 	return meilisearchSearchRequest{
 		Query:                strings.TrimSpace(req.Query),
 		Filter:               meilisearchSearchFilter(req.ItemTypes, req.Access),
-		AttributesToRetrieve: []string{"content_id"},
+		AttributesToRetrieve: meilisearchHitAttributes(req),
 		AttributesToSearchOn: p.attributesToSearchOnForRequest(req),
 		MatchingStrategy:     p.matchingStrategyForRequest(req),
 	}
@@ -1131,7 +1127,7 @@ func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID 
 		return meilisearchKeywordPage{}, err
 	}
 	responses := []meilisearchSearchResponse{response}
-	if err := p.dropHiddenHits(ctx, req, responses, func(int) bool { return false }); err != nil {
+	if err := p.dropHiddenHits(ctx, req, responses); err != nil {
 		return meilisearchKeywordPage{}, err
 	}
 	response = responses[0]
@@ -1207,7 +1203,11 @@ func (p *MeilisearchSearchProvider) matchingStrategyForRequest(req CatalogSearch
 		// "last" drops trailing words, so "movies about time travel" falls
 		// back to titles containing "movie". "frequency" drops the most
 		// common words first and keeps the rare ones that carry the search.
-		return "frequency"
+		// A word that no document has goes before all others, so whether a
+		// title is found with it would tell of a hidden edition that has it.
+		if !req.mayTellHiddenWords() {
+			return "frequency"
+		}
 	}
 	return strategy
 }
@@ -1668,40 +1668,78 @@ func (p *MeilisearchSearchProvider) visibleMultiSearch(ctx context.Context, req 
 	if err != nil {
 		return nil, err
 	}
-	return responses, p.dropHiddenHits(ctx, req, responses, func(query int) bool { return len(queries[query].Vector) > 0 })
+	return responses, p.dropHiddenHits(ctx, req, responses)
+}
+
+// meilisearchHitAttributes are the attributes of a hit that req's search reads. The hits of
+// a viewer with limits also say which edition of a book was found (dropHiddenHits).
+func meilisearchHitAttributes(req CatalogSearchRequest) []string {
+	attributes := []string{"content_id"}
+	if req.limitedReader() != nil {
+		attributes = append(attributes, "type", "edition_id")
+	}
+	return attributes
 }
 
 // dropHiddenHits removes the hits that req's viewer may not see, on the
 // database's word. The index filter leaves out most of them, but the index
-// knows no rating or advisory age except those of a book's editions, no tag, and
-// not whether a single edition passes every limit, and it may lag behind the
-// catalog. It also finds a book by the text of any edition, so a book stays only when
-// the text that the viewer may read finds it too. byMeaning tells the responses to
-// searches by meaning, which match no words.
+// knows no rating or advisory age except those of a book's editions and no tag,
+// and it may lag behind the catalog.
+//
+// A viewer with limits finds the editions of books one by one, each by its own
+// text (catalogSearchDocument.Editions). The database says whether they may see
+// the edition and which book has it now, and that book takes its place among the
+// hits, once, where its best edition was. Nothing here compares words: that would
+// have to be as strict as Meilisearch, or tell of a hidden text what it left out.
 //
 // It must run before anything else reads the hits. The first hit sets how well
 // the others must match, and the number of hits sets the total and the next
 // page, so a hidden title that stayed among them would show that it exists.
-func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req CatalogSearchRequest, responses []meilisearchSearchResponse, byMeaning func(response int) bool) error {
-	var hits []meilisearchSearchHit
+func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req CatalogSearchRequest, responses []meilisearchSearchResponse) error {
+	var hits []*meilisearchSearchHit
 	for i := range responses {
-		responses[i].Fetched = len(responses[i].Hits)
-		hits = append(hits, responses[i].Hits...)
+		found := responses[i].Hits
+		responses[i].Fetched = len(found)
+		for j := range found {
+			hits = append(hits, &found[j])
+		}
 	}
 	hitAccess := req.hitAccess()
 	if len(hits) == 0 || !hitAccess.NarrowsCatalog() {
 		return nil
 	}
-	visible, err := p.itemRepo.FilterFoundSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess, req.Access)
+	if viewer := req.limitedReader(); viewer != nil {
+		var editions []string
+		for _, hit := range hits {
+			if hit.EditionID != "" {
+				editions = append(editions, hit.EditionID)
+			}
+		}
+		books, err := p.itemRepo.booksOfFoundEditions(ctx, editions, *viewer)
+		if err != nil {
+			return err
+		}
+		for _, hit := range hits {
+			if hit.EditionID != "" || hit.Type == bookItemType {
+				hit.ContentID = books[hit.EditionID]
+			}
+		}
+	}
+	ids := make([]string, len(hits))
+	for i, hit := range hits {
+		ids[i] = strings.TrimSpace(hit.ContentID)
+	}
+	visible, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, compactNonEmptyStrings(ids), hitAccess)
 	if err != nil {
 		return err
 	}
-	terms := searchTerms(normalizeCatalogSearchQueryForVector(req.Query))
 	for i := range responses {
+		seen := make(map[string]bool, len(responses[i].Hits))
 		responses[i].Hits = slices.DeleteFunc(responses[i].Hits, func(hit meilisearchSearchHit) bool {
-			text, ok := visible[strings.TrimSpace(hit.ContentID)]
-			found := text.finds(terms) || byMeaning(i) && text.findsByMeaning()
-			return !ok || !found
+			id := strings.TrimSpace(hit.ContentID)
+			hidden := !visible[id] || seen[id]
+			seen[id] = true
+			return hidden
 		})
 	}
 	return nil
@@ -1736,6 +1774,13 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 		parts = append(parts, "type NOT IN ["+strings.Join(excluded, ", ")+"]")
 	}
 	if rowsJudgedAmong(types, access) != everyRow {
+		// Which documents of a book the viewer searches (catalogSearchDocument.Editions).
+		// Those of other items have no such attribute and pass both.
+		others := documentOfOneEdition
+		if limitedReader(access, types) != nil {
+			others = documentOfAllEditions
+		}
+		parts = append(parts, `editions != "`+others+`"`)
 		if books := meilisearchBookFilter(access.inFormatOf(types)); books != "" {
 			parts = append(parts, `(type != "`+bookItemType+`" OR `+books+")")
 		}
@@ -1743,11 +1788,9 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 	return strings.Join(parts, " AND ")
 }
 
-// meilisearchBookFilter is what a book's document can tell of the viewer's limits:
-// that for each limit it has an edition within it. The one search answers with a
-// bounded number of hits, so without this filter hidden books could take the places
-// of all visible ones. The editions it lets a book pass by can differ from limit to
-// limit, which dropHiddenHits then finds.
+// meilisearchBookFilter is what the document of a book can tell of the viewer's limits.
+// The one search answers with a bounded number of hits, so without this filter hidden
+// books could take the places of all visible ones. dropHiddenHits decides.
 func meilisearchBookFilter(viewer AccessFilter) string {
 	var parts []string
 	if formats := slices.DeleteFunc(slices.Clone(editionItemTypes), func(format string) bool {
@@ -1767,10 +1810,10 @@ func meilisearchBookFilter(viewer AccessFilter) string {
 	}
 	limits := viewer.MaturityLimits
 	if age, ok := access.AgeForCeiling(limits.MaxContentRating); ok && access.HasCeiling(limits.MaxContentRating) {
-		within("edition_rating_ages", *age, limits.AllowUnratedContent)
+		within("edition_rating_age", *age, limits.AllowUnratedContent)
 	}
 	if limits.MaxAdvisoryAge > 0 {
-		within("edition_advisory_ages", limits.MaxAdvisoryAge, !limits.HidesUnadvised())
+		within("edition_advisory_age", limits.MaxAdvisoryAge, !limits.HidesUnadvised())
 	}
 	return strings.Join(parts, " AND ")
 }
