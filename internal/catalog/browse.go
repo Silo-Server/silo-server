@@ -108,7 +108,7 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 	return &BrowseRepository{
 		pool:            pool,
 		facetValues:     newFacetValueCache(facetValueCacheTTL, facetValueCacheBudget),
-		technicalFacets: newTechnicalFacetCache(),
+		technicalFacets: newTechnicalFacetCache(pool),
 	}
 }
 
@@ -1031,6 +1031,22 @@ const (
 	// only when a file brings a value no other file in the scope has or
 	// takes away its last one. Each node keeps its own lists.
 	technicalFacetCacheTTL = 5 * time.Minute
+	// technicalFacetStaleFor is how much longer an expired list that is slow
+	// to build keeps answering while one build replaces it, so opening the
+	// filters waits for a build only when the node has no list from the last
+	// day. A scope slow enough to matter has so many files that a new one
+	// seldom brings a value the list lacks.
+	technicalFacetStaleFor = 24 * time.Hour
+	// technicalFacetSlowLoad is how long a build must take for its list to
+	// answer past technicalFacetCacheTTL. Smaller libraries wait for the
+	// current list instead, unless their last build was slow for another
+	// reason, such as a busy database.
+	technicalFacetSlowLoad = 250 * time.Millisecond
+	// technicalFacetNewLibrary is how long after a library's first title an
+	// expired list never answers, so an import fills the lists in as it goes.
+	// A catalog import keeps the dates of its source, so a library it adds can
+	// count as older.
+	technicalFacetNewLibrary = 3 * 24 * time.Hour
 	// technicalFacetCacheBudget caps the values held across all cached
 	// lists; one list holds a few dozen.
 	technicalFacetCacheBudget = 100_000
@@ -1047,9 +1063,27 @@ const (
 // count.
 type technicalFacetCache = queryCache[[]string]
 
-func newTechnicalFacetCache() *technicalFacetCache {
-	return newQueryCache(technicalFacetCacheTTL, technicalFacetCacheBudget, technicalFacetFillLimit, technicalFacetLoadTimeout,
+func newTechnicalFacetCache(pool *pgxpool.Pool) *technicalFacetCache {
+	cache := newQueryCache(technicalFacetCacheTTL, technicalFacetCacheBudget, technicalFacetFillLimit, technicalFacetLoadTimeout,
 		func(values []string) int { return len(values) })
+	cache.staleFor, cache.slowLoad = technicalFacetStaleFor, technicalFacetSlowLoad
+	cache.allowStale = func(ctx context.Context) bool { return noNewLibrary(ctx, pool) }
+	return cache
+}
+
+// noNewLibrary reports that every library holding titles got its first one
+// more than technicalFacetNewLibrary ago. It is false when that is unknown.
+func noNewLibrary(ctx context.Context, pool *pgxpool.Pool) bool {
+	var none bool
+	err := pool.QueryRow(ctx, `
+		SELECT NOT EXISTS (
+			SELECT 1 FROM media_folders f
+			WHERE EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.media_folder_id = f.id)
+			  AND NOT EXISTS (
+				SELECT 1 FROM media_item_libraries mil
+				WHERE mil.media_folder_id = f.id AND mil.first_seen_at < now() - $1::interval))`,
+		technicalFacetNewLibrary).Scan(&none)
+	return err == nil && none
 }
 
 // cachedTechnicalFacet answers a technical facet query from cache, running
