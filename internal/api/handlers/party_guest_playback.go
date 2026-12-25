@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -54,6 +55,9 @@ type PartyGuestPlayback struct {
 	playback *PlaybackHandler
 	guests   watchtogether.PartyGuestAuthority
 	resolver apimw.ViewerResolver
+	// queued holds the guests with a start here that waits for the guest's
+	// lock.
+	queued sync.Map
 }
 
 func NewPartyGuestPlayback(h *PlaybackHandler, guests watchtogether.PartyGuestAuthority, resolver apimw.ViewerResolver) *PartyGuestPlayback {
@@ -86,6 +90,13 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 	if err := g.playback.validatePlaybackCaller(partyGuestContext(ctx, p), caller); err != nil {
 		return refuse(err)
 	}
+	// A waiting start keeps one of the slots every replan of this server shares,
+	// so a guest who starts again and again must not get more than one.
+	if _, waits := g.queued.LoadOrStore(p.GuestID, true); waits {
+		return refuse(dependencyUnavailableErrorV3(partyGuestUnavailableMessage))
+	}
+	leaveQueue := sync.OnceFunc(func() { g.queued.Delete(p.GuestID) })
+	defer leaveQueue()
 	attemptID := req.PlaybackAttemptID
 	stream, err := g.guests.ReserveGuestStart(ctx, p, attemptID, revision)
 	if err != nil {
@@ -96,6 +107,7 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 		return refuse(partyGuestError(ctx, err))
 	}
 	defer release()
+	leaveQueue()
 
 	allowed, err := g.guests.GuestStreamAllowed(ctx, attemptID)
 	if err != nil {

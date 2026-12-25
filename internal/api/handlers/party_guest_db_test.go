@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -402,6 +403,47 @@ func TestPartyGuestStartDB(t *testing.T) {
 		w.exec(`UPDATE watch_together_guests SET ended_at=now(),end_reason='removed' WHERE id=$1`, w.guest.GuestID)
 		_, err := w.start(w.server(nil), "attempt-removed")
 		requirePlaybackError(t, err, 410, "watch_party_guest_ended", "removed")
+	})
+
+	run("a guest's many starts leave slots for others", func(t *testing.T, w *partyGuestWorld) {
+		unlock, err := w.plans.AcquireSessionLock(t.Context(), partyGuestLockID(w.guest.GuestID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := w.server(nil)
+		const starts = maxConcurrentReplansV3 + 1
+		results := make(chan error, starts)
+		for i := range starts {
+			go func() { _, err := w.start(server, fmt.Sprintf("attempt-%d", i)); results <- err }()
+		}
+		refused, timeout := 0, time.After(5*time.Second)
+		for refused < starts-1 {
+			select {
+			case err := <-results:
+				requirePlaybackError(t, err, 503, "dependency_unavailable", "")
+				refused++
+				continue
+			case <-timeout:
+				t.Errorf("%d of %d starts were refused at once, want all but one", refused, starts)
+			}
+			break
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		release, err := server.playback.acquireReplanSlotV3(ctx)
+		if err != nil {
+			t.Errorf("another viewer's replan gets no slot: %v", err)
+		} else {
+			release()
+		}
+		unlock()
+		for range starts - refused {
+			err = <-results
+		}
+		if err != nil {
+			t.Errorf("the start that waited: %v", err)
+		}
+		w.mustStart(server, "attempt-afterwards")
 	})
 
 	// The two minutes a guest plays on without the host are for a stream that has
