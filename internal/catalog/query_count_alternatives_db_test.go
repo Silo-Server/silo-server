@@ -190,16 +190,20 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 				if got != want {
 					t.Errorf("%s: count = %d, want %d", name, got, want)
 				}
-				listing, err := (&QueryExecutor{Pool: pool}).listingMatches(ctx, def, filter, maxListingRows)
+				// The page of a section brings a source with arguments of its own.
+				section := &QueryExecutor{SourceWhere: "$1::text IS NOT NULL", SourceOrderOnly: true, SourceArgs: []any{"seed"}}
+				list, listArgs, err := section.listMatchesSQL(def, filter, false)
 				if err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
-				if listed := listing.SourceCTE != ""; listed == tc.unlisted {
-					t.Fatalf("%s: page lists its matches = %t", name, listed)
+				if (list == "") != tc.unlisted {
+					t.Fatalf("%s: list = %q", name, list)
 				}
-				wantIDs, gotIDs := pageIDs(t, tx, executor, def, filter), pageIDs(t, tx, listing, def, filter)
-				if !slices.Equal(gotIDs, wantIDs) {
-					t.Errorf("%s: listed page = %v, want %v", name, gotIDs, wantIDs)
+				if list != "" {
+					wantIDs, gotIDs := pageIDs(t, tx, section, def, filter), pageIDs(t, tx, section.withListedMatches(list, listArgs), def, filter)
+					if !slices.Equal(gotIDs, wantIDs) {
+						t.Errorf("%s: listed page = %v, want %v", name, gotIDs, wantIDs)
+					}
 				}
 				if viewerName != "libraries" || limit == 3 {
 					continue
@@ -211,6 +215,64 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 					t.Errorf("%s: a file rule runs outside a join:\n%s", name, plan)
 				}
 			}
+		}
+	}
+}
+
+// A page lists its matches first only where that reads less. Listing a common
+// language, or any language for a small library, is slower than the page alone.
+func TestOnlyRareMatchesAreListedDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	prefix := fmt.Sprintf("listed-%d", time.Now().UnixNano())
+	libraries := make([]int, 3)
+	for i := range libraries {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('mixed', $1, true) RETURNING id`, fmt.Sprintf("%s-%d", prefix, i)).Scan(&libraries[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shows, fewShows := libraries[0], libraries[1]
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
+	})
+	// 300 shows and 1,700 movies with a file each, five of them in Volapük.
+	// Three shows are in a small library as well.
+	batchEquivExec(t, pool, `
+		INSERT INTO media_items (content_id, type, title, genres, status)
+		SELECT $1 || '-' || i, CASE WHEN i <= 300 THEN 'series' ELSE 'movie' END, 'Title ' || i,
+			CASE WHEN i <= 300 THEN '{Drama}'::text[] ELSE '{}' END, 'matched'
+		FROM generate_series(1, 2000) i`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT $1 || '-' || i, ($2::int[])[CASE WHEN i <= 300 THEN 1 ELSE 3 END] FROM generate_series(1, 2000) i UNION ALL
+		SELECT $1 || '-' || i, ($2::int[])[2] FROM generate_series(1, 3) i`, prefix, libraries)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, audio_tracks)
+		SELECT $1 || '-' || i, $2, '/' || $1 || '/' || i || '.mkv',
+			jsonb_build_array(jsonb_build_object('language', CASE WHEN i % 400 = 0 THEN 'vo' ELSE 'en' END))
+		FROM generate_series(1, 2000) i`, prefix, shows)
+	batchEquivExec(t, pool, `ANALYZE media_items, media_item_libraries, media_files`)
+
+	audio := func(language string) QueryRule {
+		return QueryRule{Field: "audio_language", Op: "is", Value: language}
+	}
+	for name, tc := range map[string]struct {
+		rule    QueryRule
+		library int
+		want    bool
+	}{
+		"rare language":                {audio("tlh"), shows, true},
+		"rare language, small library": {audio("tlh"), fewShows, false},
+		"common language":              {audio("en"), shows, false},
+		"genre every show has":         {QueryRule{Field: "genre", Op: "is", Value: "Drama"}, shows, false},
+	} {
+		def := QueryDefinition{MediaScope: "series", Match: "any", LibraryIDs: []int{tc.library}, Groups: []QueryGroup{{Match: "any", Rules: []QueryRule{audio("vo"), tc.rule}}}}
+		executor, err := (&QueryExecutor{Pool: pool}).listingMatches(t.Context(), def, AccessFilter{}, 21)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := executor.SourceCTE != ""; got != tc.want {
+			t.Errorf("%s: page lists its matches = %t, want %t", name, got, tc.want)
 		}
 	}
 }

@@ -2,9 +2,12 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // listedMatchesName is the CTE that holds the titles a definition can match.
@@ -14,6 +17,15 @@ const listedMatchesName = "listed_matches"
 // can read each rule's files once instead of once per title, and listing a
 // common language is slower than that.
 const maxListingRows = 2000
+
+// analyzedFilesSQL selects the number of media files, or no row while a column
+// that listingReadsLess has PostgreSQL estimate from is without statistics.
+const analyzedFilesSQL = `SELECT reltuples::float8 FROM pg_class WHERE oid = 'media_files'::regclass AND 3 = (
+	SELECT COUNT(*) FROM pg_stats
+	WHERE schemaname = ANY(current_schemas(false)) AND (tablename, attname) IN (
+		('media_files', 'audio_language_codes'), ('media_files', 'subtitle_language_codes'), ('media_items', 'original_language')
+	)
+)`
 
 // listingMatches returns the executor to read rows titles of def with: a copy
 // of e that first lists the titles def can match from the media file indexes
@@ -27,27 +39,60 @@ const maxListingRows = 2000
 // The list may hold titles def does not match. The page keeps every rule and
 // access condition, so the list decides only what it reads.
 func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition, access AccessFilter, rows int) (*QueryExecutor, error) {
-	list, args, err := e.listMatchesSQL(def, access)
+	list, args, err := e.listMatchesSQL(def, access, false)
 	if err != nil || list == "" {
 		return e, err
 	}
-	matches, err := estimatedRows(ctx, e.Pool, list, args)
+	readsLess, err := e.listingReadsLess(ctx, def, access, rows)
 	if err != nil {
 		return nil, fmt.Errorf("estimating rule matches: %w", err)
 	}
-	// Evenly spread, one file in files/matches matches, so a walk checks
-	// rows*files/matches files to fill the page. Listing reads every match.
-	rows = min(rows, maxListingRows)
-	if matches > float64(rows) {
-		files, err := estimatedRows(ctx, e.Pool, "SELECT 1 FROM media_files", nil)
-		if err != nil {
-			return nil, fmt.Errorf("estimating media files: %w", err)
-		}
-		if matches*matches > float64(rows)*files {
-			return e, nil
-		}
+	if !readsLess {
+		return e, nil
 	}
+	return e.withListedMatches(list, args), nil
+}
 
+// listingReadsLess reports whether listing the titles def can match should read
+// less than checking titles in the page's order until rows of them match.
+// Without statistics PostgreSQL expects every language to be rare, so then it
+// reports false.
+func (e *QueryExecutor) listingReadsLess(ctx context.Context, def QueryDefinition, access AccessFilter, rows int) (bool, error) {
+	var files float64
+	if err := e.Pool.QueryRow(ctx, analyzedFilesSQL).Scan(&files); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	loose, args, err := e.listMatchesSQL(def, access, true)
+	if err != nil {
+		return false, err
+	}
+	matches, err := estimatedRows(ctx, e.Pool, loose, args)
+	if err != nil {
+		return false, err
+	}
+	// Evenly spread, one file in files/matches matches, so the page checks
+	// rows*files/matches files. Listing reads every match.
+	if matches*matches > float64(min(rows, maxListingRows))*files {
+		return false, nil
+	}
+	// The page never checks more titles than the viewer's libraries hold.
+	libraryIDs, _ := access.LibraryScope(def.LibraryIDs)
+	if len(libraryIDs) == 0 {
+		return true, nil
+	}
+	members := "media_item_libraries"
+	if isEpisodeCatalogScope(e.Scope) || isEpisodeCatalogScope(def.MediaScope) {
+		members = "episode_libraries"
+	}
+	titles, err := estimatedRows(ctx, e.Pool, "SELECT 1 FROM "+members+" WHERE media_folder_id = ANY($1)", []any{libraryIDs})
+	return matches <= titles, err
+}
+
+// withListedMatches returns a copy of e that reads only the titles list selects.
+func (e *QueryExecutor) withListedMatches(list string, args []any) *QueryExecutor {
 	listed := *e
 	listed.SourceCTE = fmt.Sprintf("%s AS MATERIALIZED (%s)", listedMatchesName, rebindSQLPlaceholders(list, len(e.SourceArgs)))
 	// An array reaches the primary key inside the episode relation, where a
@@ -57,7 +102,7 @@ func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition,
 		listed.SourceWhere = "(" + e.SourceWhere + ") AND " + listed.SourceWhere
 	}
 	listed.SourceArgs = slices.Concat(e.SourceArgs, args)
-	return &listed, nil
+	return &listed
 }
 
 // listMatchesSQL selects the content ID of every title def can match, and maybe
@@ -66,7 +111,9 @@ func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition,
 // alternative names no file that must exist, so no index lists its titles, and
 // where one is about the viewer: PostgreSQL's estimate for that can be far below
 // what a long watch history matches.
-func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter) (string, []any, error) {
+//
+// With loose it selects more of them, for PostgreSQL to estimate (loosened).
+func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter, loose bool) (string, []any, error) {
 	alternatives := e.alternativeDefinitions(def, access)
 	if len(alternatives) == 0 {
 		return "", nil, nil
@@ -80,12 +127,18 @@ func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter)
 	if scope == "" {
 		scope = def.MediaScope
 	}
+	if loose {
+		access = AccessFilter{}
+	}
 	arms := make([]string, len(alternatives))
 	var args []any
 	for i, alternative := range alternatives {
 		var arm string
 		var armArgs []any
 		var err error
+		if loose {
+			alternative = alternative.loosened()
+		}
 		// An alternative with a file rule comes first in its definition,
 		// before the rules every title needs (countAlternatives).
 		if group := alternative.Groups[0]; group.readsMediaFiles() {
@@ -104,12 +157,39 @@ func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter)
 	return strings.Join(arms, " UNION "), args, nil
 }
 
+// loosened returns a definition that matches all that q, one of the
+// alternativeDefinitions, does, and that PostgreSQL can estimate. PostgreSQL
+// takes conditions as unrelated and multiplies their shares, so it expects far
+// too few titles where one implies another, like a language and a country, or
+// shows and a library of shows. The result keeps one condition per alternative.
+func (q QueryDefinition) loosened() QueryDefinition {
+	q.MediaScope, q.LibraryIDs = "", nil
+	q.Groups = slices.Clone(q.Groups)
+	if q.Match == "all" {
+		q.Groups = q.Groups[:1]
+	}
+	for i, group := range q.Groups {
+		if group.Match == "all" && len(group.Rules) > 1 {
+			keep := max(0, slices.IndexFunc(group.Rules, QueryRule.listsFiles))
+			q.Groups[i].Rules = group.Rules[keep : keep+1]
+		}
+	}
+	return q
+}
+
+// listsFiles reports whether an index holds the files that pass the rule.
+func (r QueryRule) listsFiles() bool {
+	return isSameFileTechnicalRule(r) && r.hasMediaFileIndex()
+}
+
 // matchingFilesSQL selects the content ID of each present file that passes the
 // rules group needs one file to pass, or "" when no index holds those files.
 func matchingFilesSQL(group QueryGroup, scope string) (string, []any, error) {
+	if !slices.ContainsFunc(group.Rules, QueryRule.listsFiles) {
+		return "", nil, nil
+	}
 	builder := NewQueryBuilder("mi")
 	sql := fmt.Sprintf("SELECT %s AS content_id FROM media_files mf WHERE mf.missing_since IS NULL", catalogMediaFileGroupExprForScope(scope, "mf"))
-	indexed := false
 	for _, rule := range group.Rules {
 		if !isSameFileTechnicalRule(rule) {
 			continue
@@ -119,10 +199,6 @@ func matchingFilesSQL(group QueryGroup, scope string) (string, []any, error) {
 			return "", nil, err
 		}
 		sql += " AND " + predicate
-		indexed = indexed || rule.hasMediaFileIndex()
-	}
-	if !indexed {
-		return "", nil, nil
 	}
 	return sql, builder.args, nil
 }
