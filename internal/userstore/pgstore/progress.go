@@ -2192,10 +2192,12 @@ func (s *PostgresUserStore) clearWatchedState(ctx context.Context, tx pgx.Tx, pr
 	return s.deleteClearedProgress(ctx, tx, profileID, mediaItemIDs)
 }
 
-// raiseHistoryCutoffs moves hidden_before to at, or past the newest play when
-// one is dated later, under the imported-history lock. A removal moves
-// removed_before with it. An unmark keeps the listing cutoff: a legacy NULL
-// becomes the old hidden_before it stood for, and a new row stores -infinity.
+// raiseHistoryCutoffs moves hidden_before to at, or past the newest play or
+// ebook position when one is dated later, under the imported-history lock. A
+// device whose clock runs ahead can date either one after at, and a removal
+// keeps the ebook position. A removal moves removed_before with it. An unmark
+// keeps the listing cutoff: a legacy NULL becomes the old hidden_before it
+// stood for, and a new row stores -infinity.
 // A removal returns each item's stored removed_before; an unmark returns nil.
 func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, profileID string, mediaItemIDs []string, at time.Time, removal bool) (map[string]time.Time, error) {
 	if at.IsZero() {
@@ -2211,12 +2213,17 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 		watermark AS (
 			SELECT
 				t.media_item_id,
-				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz)) AS hidden_before
+				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz),
+					COALESCE(MAX(e.updated_at), $4::timestamptz)) AS hidden_before
 			FROM target t
 			LEFT JOIN user_watch_history h
 			  ON h.user_id = $1
 			 AND h.profile_id = $2
 			 AND h.media_item_id = t.media_item_id
+			LEFT JOIN ebook_reader_progress e
+			  ON e.user_id = $1
+			 AND e.profile_id = $2
+			 AND e.content_id = t.media_item_id
 			GROUP BY t.media_item_id
 		)
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before, updated_at)

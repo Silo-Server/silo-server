@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/clientclock"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -126,6 +127,17 @@ func TestEbookProgressEventsPostgres(t *testing.T) {
 	got, err = store.Get(ctx, 1, "two", "book")
 	if err != nil || got.Location != "new" || got.Progress != 0.4 {
 		t.Fatalf("profile isolation: %+v %v", got, err)
+	}
+	// A device clock slightly ahead still saves, under the time it reported, so
+	// a retry of the same event stays a duplicate.
+	ahead := event
+	ahead.ProfileID = "ahead"
+	ahead.UpdatedAt = time.Now().UTC().Add(clientclock.MaxSkew / 2).Truncate(time.Millisecond)
+	for range 2 {
+		got, err = handler.SaveReaderProgress(ctx, ahead, filter)
+		if err != nil || got.Location != "new" || !got.UpdatedAt.Equal(ahead.UpdatedAt) {
+			t.Fatalf("event from a clock slightly ahead: %+v %v", got, err)
+		}
 	}
 	// Hiding history excludes the real stored row until new reading activity.
 	if _, err := pool.Exec(ctx, `CREATE TABLE user_history_hidden_items (

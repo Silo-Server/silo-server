@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/clientclock"
 )
 
 // EbookProgressEventStore preserves the newest client event for an ebook.
@@ -57,10 +58,11 @@ func (h *EbookReaderHandler) SaveReaderProgress(ctx context.Context, progress Eb
 		}
 		return &progress, nil
 	}
-	// Reject future events instead of reclamping them on every retry, which
+	// Accept a device clock slightly ahead and keep the event time as reported.
+	// Reject one further ahead instead of reclamping it on every retry, which
 	// would turn an identical event into a later write.
-	if progress.UpdatedAt.After(time.Now()) {
-		return nil, &APIError{Status: http.StatusBadRequest, Field: "updated_at", Message: "updated_at must not be in the future"}
+	if clientclock.TooFarAhead(progress.UpdatedAt, time.Now()) {
+		return nil, &APIError{Status: http.StatusBadRequest, Field: "updated_at", Message: "updated_at must not be more than 2 minutes in the future"}
 	}
 	store, ok := h.ProgressStore.(EbookProgressEventStore)
 	if !ok {

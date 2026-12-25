@@ -44343,7 +44343,7 @@ export interface components {
       progress: number;
       /**
        * Format: date-time
-       * @description Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position.
+       * @description Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position.
        */
       updated_at: string;
     };

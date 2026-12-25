@@ -66120,7 +66120,7 @@
             "type": "number"
           },
           "updated_at": {
-            "description": "Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position.",
+            "description": "Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position.",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
