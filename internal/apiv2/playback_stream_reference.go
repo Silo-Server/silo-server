@@ -3,10 +3,11 @@ package apiv2
 import "net/http"
 
 const (
-	playbackMediaOperation     = "getPlaybackMedia"
-	playbackMediaHeadOperation = "headPlaybackMedia"
-	playbackManifestOperation  = "getPlaybackManifest"
-	playbackManifestHead       = "headPlaybackManifest"
+	playbackMediaOperation         = "getPlaybackMedia"
+	playbackMediaHeadOperation     = "headPlaybackMedia"
+	playbackManifestOperation      = "getPlaybackManifest"
+	playbackManifestHead           = "headPlaybackManifest"
+	playbackSubtitleFontsOperation = "getPlaybackSubtitleFonts"
 
 	// The path-reference HLS routes carry the stream reference once, as a
 	// path segment, so the playlist's relative URIs inherit it instead of
@@ -20,8 +21,8 @@ const (
 // accepts the plan's signed stream reference (`st`) in place of the account
 // credential, so a receiver handed only the URL (a Google Cast device or a
 // DLNA renderer) can play the session; a DLNA controller checks the playlist
-// URL with HEAD before it hands the URL over. Subtitle fonts are left out: they are read by a client that
-// renders ASS itself and sends its own credential.
+// URL with HEAD before it hands the URL over. The subtitle and font URLs are
+// for a Watch Party guest's player, which has no other credential.
 var streamReferenceOperations = map[string]bool{
 	playbackMediaOperation:     true,
 	playbackMediaHeadOperation: true,
@@ -30,6 +31,8 @@ var streamReferenceOperations = map[string]bool{
 	playbackSegmentOperation:   true,
 	playbackSubtitleOperation:  true,
 	playbackSubtitleHead:       true,
+
+	playbackSubtitleFontsOperation: true,
 
 	playbackManifestReferenceOperation: true,
 	playbackManifestReferenceHead:      true,

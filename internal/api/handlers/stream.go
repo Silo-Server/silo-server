@@ -332,7 +332,7 @@ func (h *StreamHandler) loadSidecarSession(ctx context.Context, reference, sessi
 	if session == nil {
 		return nil, nil, apiError(http.StatusNotFound, playbackSessionNotFoundErrorCode, "Playback session not found")
 	}
-	if profileID := apimw.GetProfileID(ctx); profileID != "" && session.ProfileID != "" && profileID != session.ProfileID {
+	if !mayReadSessionOf(apimw.GetProfileID(ctx), session.ProfileID) {
 		return nil, nil, apiError(http.StatusForbidden, "forbidden", "Session belongs to another profile")
 	}
 	return session, claims, nil

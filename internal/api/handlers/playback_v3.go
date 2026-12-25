@@ -3050,11 +3050,13 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
 	var saveErr error
+	bound := true
 	if !deadline.IsZero() && !time.Now().Before(deadline) {
 		saveErr = context.DeadlineExceeded
 	} else {
 		if bind := playback.AttemptBinderFrom(r.Context()); bind != nil {
 			saveErr = bind(r.Context(), session.ID, effectiveFile.ID)
+			bound = saveErr == nil
 		}
 		if saveErr == nil {
 			saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
@@ -3071,6 +3073,10 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		// A database connect timeout is a DeadlineExceeded too, with time left.
 		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		if !bound {
+			// Not a decision about playback: the binder's owner answers it.
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: codeInternalError, message: "The playback session could not be recorded.", retryable: true, dependencyUnavailable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}

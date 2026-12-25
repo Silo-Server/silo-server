@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -24,13 +25,16 @@ import (
 // method for the active stream; component-level behavior is exposed separately
 // via video_decision and audio_decision.
 type playbackSessionRow struct {
-	SessionID            string `json:"session_id"`
-	UserID               int    `json:"user_id"`
-	Username             string `json:"username"`
-	ProfileID            string `json:"profile_id"`
-	ProfileName          string `json:"profile_name,omitempty"`
-	MediaFileID          int    `json:"media_file_id"`
-	RequestedMediaFileID int    `json:"requested_media_file_id"`
+	SessionID   string `json:"session_id"`
+	UserID      int    `json:"user_id"`
+	Username    string `json:"username"`
+	ProfileID   string `json:"profile_id"`
+	ProfileName string `json:"profile_name,omitempty"`
+	// WatchPartyGuest: ProfileName is the name of a Watch Party guest without
+	// an account, whom the account's party plays for.
+	WatchPartyGuest      bool `json:"watch_party_guest,omitempty"`
+	MediaFileID          int  `json:"media_file_id"`
+	RequestedMediaFileID int  `json:"requested_media_file_id"`
 	// MediaItemID, MediaTitle and MediaType describe what is playing as
 	// admin playback history does: an episode is its own item, titled by the
 	// episode, with its show in SeriesTitle.
@@ -234,6 +238,8 @@ type PlaybackSessionsLoader struct {
 	// ConnectedPlayers, if set, says whether the player of each session with a
 	// recorded control connection takes commands.
 	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
+	// PartyGuestNames names the sessions of Watch Party guests. Optional.
+	PartyGuestNames func(ctx context.Context, sessionIDs []string) (map[string]string, error)
 }
 
 func NewPlaybackSessionsLoader(
@@ -505,6 +511,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
+		l.populatePartyGuests(ctx, sessions)
 	}
 
 	return sessions, total, nil
@@ -965,6 +972,30 @@ func (l *PlaybackSessionsLoader) populateProfileNames(ctx context.Context, sessi
 			continue
 		}
 		sessions[i].ProfileName = names[sessions[i].ProfileID]
+	}
+}
+
+// populatePartyGuests marks and names the sessions of Watch Party guests.
+func (l *PlaybackSessionsLoader) populatePartyGuests(ctx context.Context, sessions []playbackSessionRow) {
+	var ids []string
+	for i := range sessions {
+		if _, guest := playback.PartyGuestID(sessions[i].ProfileID); guest {
+			sessions[i].WatchPartyGuest = true
+			ids = append(ids, sessions[i].SessionID)
+		}
+	}
+	if len(ids) == 0 || l.PartyGuestNames == nil {
+		return
+	}
+	names, err := l.PartyGuestNames(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to load watch party guest names", "component", "api", "error", err)
+		return
+	}
+	for i := range sessions {
+		if sessions[i].WatchPartyGuest {
+			sessions[i].ProfileName = names[sessions[i].SessionID]
+		}
 	}
 }
 

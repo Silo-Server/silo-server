@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1492,7 +1493,15 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 
 	targetID := playbackProgressTarget(file)
 	profileName := session.ProfileID
-	if h.StoreProvider != nil {
+	if _, guest := playback.PartyGuestID(session.ProfileID); guest {
+		if h.PartyGuests != nil {
+			names, nameErr := h.PartyGuests.GuestNames(ctx, []string{session.ID})
+			if nameErr != nil {
+				slog.WarnContext(ctx, "failed to load watch party guest name for admin history", "component", "api", "session", session.ID, "error", nameErr)
+			}
+			profileName = cmp.Or(names[session.ID], profileName)
+		}
+	} else if h.StoreProvider != nil {
 		store, storeErr := h.StoreProvider.ForUser(ctx, session.UserID)
 		if storeErr != nil {
 			slog.ErrorContext(ctx, "failed to get user store for admin history", "component", "api", "session", session.ID, "error", storeErr)

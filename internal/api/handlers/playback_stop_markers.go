@@ -80,7 +80,9 @@ func (s *stopMarkerSweep) pass(ctx context.Context) {
 // administrator's end always does, and the lifecycle row is all it leaves for a
 // Jellyfin play, which has no attempt, or when the attempt could not be
 // stopped. A Jellyfin client's own stop, an expiry and a method switch write no
-// marker. Audiobookshelf plays have none. The age is the database's, like the
+// marker. Audiobookshelf plays have none. A Watch Party guest's stream is
+// listed by its own row, because its attempt goes with the host's account or the
+// media file. The age is the database's, like the
 // times it is compared with.
 func revokedSessions(ctx context.Context, pool *pgxpool.Pool, since time.Duration) ([]string, error) {
 	rows, err := pool.Query(ctx, `
@@ -91,6 +93,9 @@ func revokedSessions(ctx context.Context, pool *pgxpool.Pool, since time.Duratio
 			SELECT session_id, updated_at FROM playback_session_lifecycle
 			WHERE state = 'stopped' AND frontend <> $2 AND end_reason = $3
 			  AND updated_at > NOW() - make_interval(secs => $1)
+			UNION ALL
+			SELECT session_id, GREATEST(revoked_at, ended_at) FROM watch_together_guest_streams
+			WHERE session_id IS NOT NULL AND GREATEST(revoked_at, ended_at) > NOW() - make_interval(secs => $1)
 		) ended
 		GROUP BY session_id
 		ORDER BY MAX(ended_at) DESC`,

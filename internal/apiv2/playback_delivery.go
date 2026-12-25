@@ -78,7 +78,7 @@ type PlaybackSubtitleFontsInput struct {
 	Track               string `path:"track" minLength:"1" doc:"Combined subtitle ordinal from the plan inventory"`
 	FileID              string `query:"file_id" doc:"Source media file the inventory URL names; must be the plan's effective or requested file"`
 	EmbeddedStreamIndex string `query:"embedded_stream_index" doc:"Stable embedded subtitle stream index from the issued inventory URL; resolves the track independently of its combined ordinal"`
-	Reference           string `query:"st" doc:"Signed stream reference the plan's font bundle URL carries; account authentication and viewer authorization are always required"`
+	Reference           string `query:"st" doc:"Signed stream reference the plan's font bundle URL carries. Without an Authorization header or token, it alone authorizes the bundle, as it does the session's media; viewer authorization still applies"`
 	Token               string `query:"token" doc:"Media-element fallback for the account bearer token"`
 	query               url.Values
 }
@@ -204,8 +204,8 @@ func registerPlaybackDelivery(reg *Registry) {
 			route.handler.ServeHTTP(&playbackDeliveryWriter{ResponseWriter: w, request: r}, r)
 		}))
 	}
-	fonts := humaOp(http.MethodGet, Prefix+"/stream/{session_id}/subtitles/{track}/fonts", "getPlaybackSubtitleFonts", playbackTag,
-		"Read the attached-font bundle of a session's embedded ASS/SSA subtitle track. Admission is the sidecar's: account authentication, viewer authorization and the session the plan named.")
+	fonts := humaOp(http.MethodGet, Prefix+"/stream/{session_id}/subtitles/{track}/fonts", playbackSubtitleFontsOperation, playbackTag,
+		"Read the attached-font bundle of a session's embedded ASS/SSA subtitle track. Admission is the sidecar's: the account credential or the signed stream reference, viewer authorization and the session the plan named.")
 	fonts.Errors = []int{http.StatusNotFound, http.StatusGone}
 	Register(reg, Operation{Operation: fonts, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Origins: grantedOwnStreamMedia}, func(ctx context.Context, in *PlaybackSubtitleFontsInput) (*PlaybackSubtitleFontsOutput, error) {
 		if !playbackUUID(string(in.SessionID)) {

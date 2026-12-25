@@ -9,6 +9,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -98,6 +100,9 @@ func (am *AuthMiddleware) SetStreamReferenceVerifier(verify StreamReferenceVerif
 // only the PIN proof the plan already required. The handlers then apply the
 // session-deny marker and ownership checks they apply to every request.
 //
+// A Watch Party guest's attempt has no login session; the party decides
+// whether it may still run (SetPartyGuestStreams).
+//
 // A reference therefore ends when its playback session stops or expires, even
 // where no session-deny marker store is configured, and when the login
 // session that started it signs out or is revoked (disabling the account
@@ -127,13 +132,15 @@ func (am *AuthMiddleware) RequireStreamReferenceAuth(next http.Handler) http.Han
 			return
 		}
 		if !attempt.Live {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusGone)
-			_ = json.NewEncoder(w).Encode(errorResponse{Error: CodePlaybackSessionEnded, Message: "The playback session has ended"})
+			writePlaybackSessionEnded(w)
 			return
 		}
 		if attempt.UserID != reference.UserID || attempt.ProfileID != reference.ProfileID {
 			writeForbidden(w, "The stream reference does not authorize this session")
+			return
+		}
+		if _, guest := playback.PartyGuestID(attempt.ProfileID); guest {
+			am.servePartyGuestStream(w, r, reference, next)
 			return
 		}
 		if attempt.LoginSessionID == "" {
@@ -173,3 +180,48 @@ func (am *AuthMiddleware) RequireStreamReferenceAuth(next http.Handler) http.Han
 		next.ServeHTTP(w, r)
 	})
 }
+
+// servePartyGuestStream serves a Watch Party guest's stream reference while the
+// party lets the stream run. The request runs as the guest under the host's
+// account, with a plain user's role whatever the host's is; the host's profile
+// decides the access (RequireMediaViewerAccess).
+func (am *AuthMiddleware) servePartyGuestStream(w http.ResponseWriter, r *http.Request, reference *streamtoken.Claims, next http.Handler) {
+	if am.partyGuestStreams == nil {
+		writePlaybackSessionEnded(w)
+		return
+	}
+	host, ok, err := am.partyGuestStreams(r.Context(), reference.SessionID)
+	if err != nil {
+		writeCredentialCheckUnavailable(w, r, err)
+		return
+	}
+	if !ok || host.UserID != reference.UserID {
+		writePlaybackSessionEnded(w)
+		return
+	}
+	claims := &auth.Claims{
+		UserID:    host.UserID,
+		Role:      models.RoleUser,
+		ProfileID: reference.ProfileID,
+		TokenType: auth.TokenTypeStreamReference,
+	}
+	if lc := activitylog.GetLogContext(r.Context()); lc != nil {
+		uid := claims.UserID
+		lc.UserID = &uid
+	}
+	ctx := context.WithValue(SetClaims(r.Context(), claims), partyGuestHostProfileKey{}, host.ProfileID)
+	r = r.Clone(ctx)
+	r.Header.Set("X-Profile-Id", reference.ProfileID)
+	r.Header.Del("X-Profile-Token")
+	next.ServeHTTP(w, r)
+}
+
+func writePlaybackSessionEnded(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusGone)
+	_ = json.NewEncoder(w).Encode(errorResponse{Error: CodePlaybackSessionEnded, Message: "The playback session has ended"})
+}
+
+// partyGuestHostProfileKey carries the host profile whose access a Watch Party
+// guest's stream reference runs under.
+type partyGuestHostProfileKey struct{}
