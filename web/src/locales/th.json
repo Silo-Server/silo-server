@@ -857,6 +857,12 @@
       "value": "ฟังหนังสือเสียงต่อจากที่ค้างไว้"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "อ่านอีบุ๊กต่อจากที่ค้างไว้"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในชุดที่คุณฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในชุดที่คุณอ่านหรือฟังจบแล้ว"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "หนังสือเสียงที่เพิ่มล่าสุด"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือที่เพิ่มล่าสุด"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียงออกใหม่"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือที่ออกใหม่ล่าสุด"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2945,7 +2963,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "แสดงคลังหนังสือเสียงในการนำทาง"
+      "value": "แสดงหนังสือเสียงในการนำทาง"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3810,6 +3828,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24879,6 +24903,26 @@
       "value": "ตรวจหาเครื่องหมายเครดิต (เท่าที่ทำได้)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI (ขณะนี้คือ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -25117,6 +25161,12 @@
       "value": "กำลังบันทึก…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "คลังนี้มีไฟล์อยู่ จึงเปลี่ยนเป็นหรือเปลี่ยนจากประเภทหนังสือไม่ได้ โปรดสร้างคลังใหม่แทน"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -25151,6 +25201,60 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียง"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "สแกนหนังสือเสียงเท่านั้น ข้ามไฟล์อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "ทั้งสองแบบ"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "สแกนหนังสือเสียงและอีบุ๊ก ไฟล์ PDF ในโฟลเดอร์หนังสือเสียงจะนับเป็นส่วนเสริม ไม่ใช่อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "สแกนอีบุ๊กเท่านั้น ข้ามไฟล์หนังสือเสียง"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "การปิดรูปแบบจะซ่อนฉบับของรูปแบบนั้นและหยุดสแกน โดยไม่มีการลบสิ่งใด เปิดอีกครั้งเพื่อกู้คืนฉบับเหล่านั้นพร้อมความคืบหน้าของทุกคน"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "รูปแบบ"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นหรือเปลี่ยนจากประเภทหนังสือได้เฉพาะคลังที่ว่างเท่านั้น หากคลังนี้มีไฟล์อยู่แล้ว โปรดสร้างคลังใหม่แทน"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -44817,6 +44921,12 @@
       "value": "ไม่มีการใช้งาน AI ในช่วงเวลานี้"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "ถามใน Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -64087,6 +64197,12 @@
     {
       "type": 0,
       "value": "แปลคำบรรยายและคำอธิบาย และเขียนบทสรุป"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "แปลคำบรรยายและคำอธิบาย เขียนสรุป และตอบคำถามของผู้ชม"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -95239,6 +95355,12 @@
       "value": "ที่กำลังฟังอยู่ด้วย"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "เล่มอื่นที่กำลังอ่าน"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -95297,6 +95419,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "กำลังอ่าน"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -98759,6 +98887,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -106629,6 +106763,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -109777,6 +109917,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -112323,6 +112469,22 @@
       "value": "อ่านต่อ"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "การทำงานเพิ่มเติมสำหรับฉบับ "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "ฉบับ"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -112337,6 +112499,291 @@
     {
       "type": 0,
       "value": "ในชุดนี้"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ทั้งหมด "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ฉบับ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "หนังสือเล่มนี้ใช้ข้อมูลเมตาและปกจาก “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” แล้ว"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "ลิงก์หนังสือ"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "ลิงก์ต่อไป"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "ใช้สำหรับข้อมูลเมตาและปกของหนังสือ"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "ลิงก์หนังสือที่แยกอยู่อีกเล่มเพื่อให้ฉบับต่าง ๆ ของเล่มนั้นแสดงภายใต้หนังสือเล่มนี้ ไฟล์และความคืบหน้าของแต่ละฉบับจะไม่เปลี่ยน รายการโปรดและคะแนนจะใช้ร่วมกันในหนังสือเล่มเดียว"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "ลิงก์ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” กับหนังสือเล่มนี้แล้ว"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "ย้ายไปเป็นหนังสือแยกเล่ม"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " บรรยายโดย "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "ไม่พบหนังสือเล่มอื่น"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "หนังสือเล่มนี้กำลังอัปเดตอยู่ โปรดลองอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "มีฉบับที่เปลี่ยนแปลงไปตั้งแต่ตอนนั้น จึงเลิกทำการเปลี่ยนแปลงนี้ไม่ได้แล้ว"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "หนังสือหรือฉบับนี้ไม่มีให้ใช้งานแล้ว"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "คุณต้องมีสิทธิ์เข้าถึงคลังทั้งหมดที่มีฉบับเหล่านี้"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ไม่ตอบสนอง หนังสืออาจยังไม่เปลี่ยนแปลง โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "ลิงก์ได้เฉพาะหนังสือ หนังสือเสียง หรืออีบุ๊กเล่มอื่นเท่านั้น"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "ฉบับนี้ไม่อยู่ในคลังแล้ว จึงลิงก์ไม่ได้"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "นี่คือฉบับเดียวของหนังสือเล่มนี้"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "ฉบับของหนังสือเล่มนี้เปลี่ยนไปตั้งแต่คุณเปิด โปรดตรวจสอบแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "รายการเหล่านี้เคยแยกเป็นหนังสือคนละเล่ม เลือก “ลิงก์ต่อไป” เพื่อข้ามการแยกนี้"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "รายการเหล่านี้เคยแยกเป็นหนังสือคนละเล่ม โปรดเลือกฉบับที่จะลิงก์ต่อไป"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้แยกรายการโปรดและคะแนนหลังจากลิงก์หนังสือสองเล่มแล้วไม่ได้ โปรดย้ายฉบับไปเป็นหนังสือแยกเล่มแทน"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงนี้เลิกทำไปแล้ว หรือเก่าเกินกว่าจะเลิกทำได้"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "หนังสือที่พบ"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "ค้นหาหนังสือที่จะลิงก์"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "ลิงก์ฉบับ"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "เลิกทำ"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "เลิกทำการเปลี่ยนแปลงแล้ว"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "สิ่งที่จะลิงก์จาก “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "ฟัง · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -112365,10 +112812,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "จำนวนหน้า"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "อ่าน"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "อ่าน · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "เลือกแล้ว"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นฉบับนี้: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -116536,6 +117033,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -117120,6 +117623,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -119201,7 +119710,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "หนังสือที่ผู้ชมแต่ละคนอ่านค้างไว้"
+      "value": "อีบุ๊กที่ผู้ชมแต่ละคนอ่านค้างไว้"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -119499,7 +120008,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในแต่ละชุดที่ผู้ชมฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในแต่ละชุดที่ผู้ชมอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -119523,7 +120032,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "หนังสือที่คุณอ่านค้างไว้"
+      "value": "อีบุ๊กที่คุณอ่านค้างไว้"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -119541,7 +120050,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในแต่ละชุดที่คุณฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในแต่ละชุดที่คุณอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -119668,6 +120177,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กใหม่ล่าสุดในคลังนี้"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือใหม่ล่าสุดในคลังนี้"
             }
           ]
@@ -119780,6 +120297,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กทั้งหมด"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือทั้งหมด"
             }
           ]
@@ -119852,6 +120377,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กทั้งหมด"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือทั้งหมด"
             }
           ]
@@ -119902,7 +120435,7 @@
           "value": [
             {
               "type": 0,
-              "value": "เรียงที่ออกฉายใหม่สุดก่อน"
+              "value": "เรียงที่ออกใหม่สุดก่อน"
             }
           ]
         },
@@ -119963,6 +120496,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีบุ๊ก"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120039,6 +120580,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีบุ๊ก"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120973,7 +121522,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียง (เบต้า): เล่มถัดไปของแต่ละชุดที่ผู้ชมฟังจบ"
+      "value": "หนังสือ (เบต้า): หนังสือเล่มถัดไปในแต่ละชุดที่ผู้ชมอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -122523,6 +123072,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -123035,6 +123590,12 @@
     {
       "type": 0,
       "value": "วันอาทิตย์สบาย ๆ"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124803,6 +125364,12 @@
     {
       "type": 0,
       "value": "เพิ่มเมื่อสักครู่"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียงและอีบุ๊ก"
     }
   ],
   "web.item.card.deselect": [
@@ -127706,7 +128273,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "เรียกดูหนังสือเสียงตาม"
+      "value": "เรียกดูหนังสือตาม"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127825,6 +128392,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "กรองตามรูปแบบ"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -130575,6 +131148,501 @@
       "value": "บท"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "คำตอบจาก AI"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "กำลังหาคำตอบ…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อ้างอิงตอนก่อนหน้า "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อ้างอิงส่วนก่อนหน้า "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ส่วน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "ส่งคำถามและคำบรรยายจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ไปยังผู้ให้บริการ AI ของเซิร์ฟเวอร์ Silo ไม่บันทึกคำถามของคุณ"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "ใช้ตอนก่อนหน้าและตอนปัจจุบันจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "ใช้ภาพยนตร์เรื่องนี้จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "ใช้ส่วนก่อนหน้าและส่วนปัจจุบันจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "รับคำตอบไม่ได้ โปรดลองอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ดูมาถึงตอนนี้ยังไม่ได้บอกเรื่องนี้ โปรดถามเกี่ยวกับสิ่งที่เกิดขึ้นแล้วจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "ใช้ “ถาม” ไม่ได้ในขณะนี้ ผู้ดูแลระบบตรวจสอบการตั้งค่า AI และคลังได้"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "แสดงแหล่งที่มา "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "ถามเกี่ยวกับสิ่งที่เกิดขึ้น"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "เล่น S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "เล่นส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "ส่งอีกครั้งเพื่อถามจากตำแหน่งปัจจุบัน"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "คำบรรยายยังเตรียมไม่เสร็จ"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo ระบุตำแหน่งที่คุณดูอยู่ในวิดีโอไม่ได้ โปรดลองถามอีกครั้ง"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้ส่งข้อมูลใดไปยังผู้ให้บริการ AI"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โปรดลองอีกครั้งใน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วินาที"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "ถามคำถามมากเกินไป"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "ตอบเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "ส่งคำถาม"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "คำตอบอาจใช้ตอนก่อนหน้าตอนใดก็ได้ รวมถึงตอนที่คุณยังไม่ได้ดู"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนปัจจุบัน · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "ตอนปัจจุบัน · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · กำลังเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "แหล่งที่มา"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "อ่านคำบรรยายของวิดีโอนี้ไม่ได้"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "กลับไปที่ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -131407,6 +132475,12 @@
     {
       "type": 0,
       "value": "กำลังเขียนสรุป…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "ถาม"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -135738,13 +136812,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "ไม่รองรับรูปแบบหนังสือนี้"
+      "value": "ไม่รองรับรูปแบบอีบุ๊กนี้"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "ไฟล์หนังสือไม่รองรับหรือเสียหาย"
+      "value": "ไฟล์อีบุ๊กไม่รองรับหรือเสียหาย"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -138783,6 +139857,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.search.typeEbook": [

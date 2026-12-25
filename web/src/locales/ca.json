@@ -857,6 +857,12 @@
       "value": "Reprèn els audiollibres on els vas deixar."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Reprèn els llibres electrònics on els vas deixar."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "El següent audiollibre de les sèries que has acabat."
+      "value": "El següent llibre de les sèries que has acabat."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Audiollibres afegits recentment"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Llibres afegits recentment"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Audiollibres publicats recentment"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Llibres publicats recentment"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3011,7 +3029,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Mostra les biblioteques d’audiollibres a la navegació."
+      "value": "Mostra els audiollibres a la navegació."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3876,6 +3894,12 @@
     {
       "type": 0,
       "value": "Audiollibres"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Llibres"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -29429,6 +29453,26 @@
       "value": "Detecta les marques de crèdits (sense garanties)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -29667,6 +29711,12 @@
       "value": "S’està desant…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Aquesta biblioteca té fitxers, així que no pot passar a ser del tipus Llibres ni deixar de ser-ho. En lloc d’això, crea una biblioteca nova."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29701,6 +29751,60 @@
     {
       "type": 0,
       "value": "S’està desant…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiollibres"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Només escaneja audiollibres. S’ometen els fitxers de llibres electrònics."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Tots dos"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Escaneja audiollibres i llibres electrònics. Els PDF d’una carpeta d’audiollibre compten com a extres, no com a llibres electrònics."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Llibres electrònics"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Només escaneja llibres electrònics. S’ometen els fitxers d’audiollibres."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Si desactives un format, s’amaguen les seves edicions i es deixen d’escanejar. No s’elimina res. Torna’l a activar per restaurar-les amb el progrés de tothom."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formats"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Només una biblioteca buida pot passar a ser del tipus Llibres o deixar de ser-ho. Si aquesta biblioteca ja té fitxers, crea’n una de nova."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -55364,6 +55468,12 @@
       "value": "No hi ha ús d’IA en aquest període."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: Pregunta"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -77634,6 +77744,12 @@
     {
       "type": 0,
       "value": "Tradueix subtítols i descripcions, i escriu resums"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Tradueix subtítols i descripcions, escriu resums i respon les preguntes del públic"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -111390,6 +111506,12 @@
       "value": "També escoltes"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Altres lectures en curs"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -111448,6 +111570,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Lectura actual"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -115259,6 +115387,12 @@
     {
       "type": 0,
       "value": "Audiollibres"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Llibres"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -125551,6 +125685,12 @@
       "value": "Audiollibres"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Llibres"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -129343,6 +129483,12 @@
       "value": "Audiollibres"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Llibres"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -132501,6 +132647,22 @@
       "value": "Continua"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Més accions per a l’edició "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Edicions"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -132515,6 +132677,317 @@
     {
       "type": 0,
       "value": "En aquesta sèrie"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edició"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Totes les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’edicions"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Totes les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edicions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Aquest llibre ara utilitza l’edició «"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "» per a les metadades i la coberta."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Vincula el llibre"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Vincula igualment"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Utilitza per a les metadades i la coberta del llibre"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Vincula un llibre separat perquè les seves edicions apareguin sota aquest llibre. Els fitxers i el progrés de cada edició no canvien. Els preferits i les valoracions passen a ser comuns a tot el llibre."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "S’ha vinculat «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» a aquest llibre."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Mou a un llibre propi"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "S’ha mogut «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» a un llibre propi."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "S’ha mogut l’audiollibre «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "», narrat per "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": ", a un llibre propi."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "S’ha mogut «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") a un llibre propi."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap altre llibre."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Ara mateix s’està actualitzant aquest llibre. Torna-ho a provar d’aquí a un moment."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Una edició ha canviat des d’aleshores, així que ja no es pot desfer."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Aquest llibre o aquesta edició ja no estan disponibles."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Necessites accés a totes les biblioteques que contenen aquestes edicions."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "El servidor no ha respost, així que pot ser que el llibre no hagi canviat. Comprova la connexió i torna-ho a provar."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Només es pot vincular un altre llibre, audiollibre o llibre electrònic."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Aquesta edició ja no és a cap biblioteca, així que no es pot vincular."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Aquesta és l’única edició del llibre."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Les edicions d’aquest llibre han canviat des que l’has obert. Revisa-les i torna-ho a provar."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Abans es van separar com a llibres diferents. Vincula’ls igualment per anul·lar aquesta separació."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Abans es van separar com a llibres diferents. Tria una edició per vincular-la igualment."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Aquest servidor no pot separar els preferits i les valoracions després de vincular dos llibres. En lloc d’això, mou l’edició a un llibre propi."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Aquest canvi ja s’ha desfet o és massa antic per desfer-lo."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Llibres trobats"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Cerca un llibre per vincular"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "S’està cercant…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Vincula una edició"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Desfés"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "S’ha desfet el canvi."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Què vols vincular del llibre «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Escolta · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -132543,10 +133016,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Pàgines"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Llegeix"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Llegeix · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Seleccionada"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Canvia a aquesta edició: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -137368,6 +137891,12 @@
       "value": "Audiollibres"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Llibres"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -138014,6 +138543,12 @@
     {
       "type": 0,
       "value": "audiollibres"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "llibres"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -140335,7 +140870,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Llibres que cada persona té a mitges"
+      "value": "Llibres electrònics que cada persona té a mitges"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -140713,7 +141248,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "El següent audiollibre de cada sèrie que una persona ha acabat"
+      "value": "El següent llibre de cada sèrie que una persona ha acabat"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -140737,7 +141272,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Llibres que tens a mitges"
+      "value": "Llibres electrònics que tens a mitges"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -140755,7 +141290,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "El següent audiollibre de cada sèrie que has acabat"
+      "value": "El següent llibre de cada sèrie que has acabat"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -140904,6 +141439,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Els llibres electrònics més nous d’aquesta biblioteca"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Els llibres més nous d’aquesta biblioteca"
             }
           ]
@@ -141016,6 +141559,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Tots els llibres electrònics"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Tots els llibres"
             }
           ]
@@ -141085,6 +141636,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tots els llibres electrònics"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -141202,6 +141761,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Llibres electrònics"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Llibres"
             }
           ]
@@ -141275,6 +141842,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Llibres electrònics"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -142315,7 +142890,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Audiollibres (beta): el llibre següent de cada sèrie que algú ha acabat."
+      "value": "Llibres (beta): el següent llibre de cada sèrie que algú ha acabat."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -144015,6 +144590,12 @@
       "value": "Audiollibres"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Llibres"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -144567,6 +145148,12 @@
     {
       "type": 0,
       "value": "Diumenge tranquil"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Llibres electrònics"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -146644,6 +147231,12 @@
     {
       "type": 0,
       "value": "Afegit ara mateix"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Audiollibre i llibre electrònic"
     }
   ],
   "web.item.card.deselect": [
@@ -149935,7 +150528,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Explora els audiollibres per"
+      "value": "Explora els llibres per"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -150138,6 +150731,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtra per format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -153200,6 +153799,651 @@
       "value": "Capítols"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "Resposta de l’IA"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "S’està cercant una resposta…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Torna a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " episodi anterior."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " d’episodis anteriors."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " episodis anteriors."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " part anterior."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " de parts anteriors."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basat en "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " parts anteriors."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Envia la pregunta i els subtítols fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " al proveïdor d’IA del teu servidor. Silo no desa les teves preguntes."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Utilitza els episodis anteriors i aquest episodi fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Utilitza aquesta pel·lícula fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Utilitza les parts anteriors i aquesta part fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut obtenir una resposta. Torna-ho a provar d’aquí a un moment."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Els episodis vistos fins ara no ho diuen. Pregunta sobre alguna cosa que ja hagi passat fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "La pel·lícula vista fins ara no ho diu. Pregunta sobre alguna cosa que ja hagi passat fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Les parts vistes fins ara no ho diuen. Pregunta sobre alguna cosa que ja hagi passat fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Pregunta no està disponible ara mateix. Un administrador pot comprovar la configuració d’IA i de la biblioteca."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Mostra la font "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Pregunta sobre el que ha passat"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Reprodueix T"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " des de "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Reprodueix la part "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " des de "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Torna-la a enviar per preguntar des d’on ets ara."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Encara s’estan preparant els subtítols"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo no ha pogut determinar en quin punt del vídeo ets. Torna a fer la pregunta."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Encara no s’ha enviat res al proveïdor d’IA."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Torna-ho a provar d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segon."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Torna-ho a provar d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de segons."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Torna-ho a provar d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segons."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Massa preguntes"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Resposta a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · es torna a reproduir "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Envia la pregunta"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Les respostes poden utilitzar qualsevol episodi anterior, fins i tot els que no has vist."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Aquest episodi · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Aquest episodi · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Es torna a reproduir"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Aquesta pel·lícula · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Aquesta pel·lícula · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Es torna a reproduir"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Part "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Part "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Es torna a reproduir"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Fonts"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut llegir els subtítols d’aquest vídeo."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Descarta"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Torna a T"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Torna a la part "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -154163,6 +155407,12 @@
     {
       "type": 0,
       "value": "S’està escrivint el resum…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Pregunta"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -159142,13 +160392,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Format de llibre no compatible"
+      "value": "Format de llibre electrònic no compatible"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Fitxer de llibre no compatible o malmès"
+      "value": "Fitxer de llibre electrònic no compatible o malmès"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -162501,6 +163751,12 @@
     {
       "type": 0,
       "value": "Audiollibre"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Llibre"
     }
   ],
   "web.search.typeEbook": [

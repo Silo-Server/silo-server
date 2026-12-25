@@ -857,6 +857,12 @@
       "value": "Продължете аудиокнигите оттам, докъдето сте стигнали."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Продължете да четете електронни книги оттам, докъдето сте стигнали."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Следващата аудиокнига от поредици, които сте завършили."
+      "value": "Следващата книга от поредици, които сте завършили."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Наскоро добавени аудиокниги"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Наскоро добавени книги"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Наскоро излезли аудиокниги"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Наскоро излезли книги"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Показване на библиотеките с аудиокниги в навигацията."
+      "value": "Показване на аудиокнигите в навигацията."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Аудиокниги"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Книги"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -26882,6 +26906,26 @@
       "value": "Откриване на маркери за финални надписи (без гаранция)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“ (в момента "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“. Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -27120,6 +27164,12 @@
       "value": "Запазва се…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Тази библиотека съдържа файлове, затова типът ѝ не може да се смени към или от „Книги“. Вместо това създайте нова библиотека."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27154,6 +27204,60 @@
     {
       "type": 0,
       "value": "Запазва се…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Аудиокниги"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Сканират се само аудиокниги. Файловете на електронни книги се пропускат."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "И двете"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Сканират се аудиокниги и електронни книги. PDF файловете в папка на аудиокнига се смятат за допълнителни материали, а не за електронни книги."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Електронни книги"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Сканират се само електронни книги. Файловете на аудиокниги се пропускат."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Изключването на формат скрива изданията му и спира сканирането им. Нищо не се изтрива. Включете го отново, за да ги възстановите заедно с напредъка на всички."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Формати"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Само празна библиотека може да се смени към или от типа „Книги“. Ако тази библиотека вече съдържа файлове, създайте нова."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -49661,6 +49765,12 @@
       "value": "Няма използване на ИИ за този период."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: Питане"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -70430,6 +70540,12 @@
     {
       "type": 0,
       "value": "Превежда субтитри и описания и пише обобщения"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Превежда субтитри и описания, пише резюмета и отговаря на въпросите на зрителите"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -102868,6 +102984,12 @@
       "value": "Слушате също"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Други започнати книги"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102926,6 +103048,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Чете се в момента"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106573,6 +106701,12 @@
     {
       "type": 0,
       "value": "Аудиокниги"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Книги"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115683,6 +115817,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -119153,6 +119293,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -122025,6 +122171,22 @@
       "value": "Продължаване"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Още действия за изданието "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Издания"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -122039,6 +122201,306 @@
     {
       "type": 0,
       "value": "От тази поредица"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Всички "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " издание"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Всички "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " издания"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Тази книга вече използва „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“ за метаданните и корицата си."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Свързване на книгата"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Свързване въпреки това"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Използване за метаданни и корица на книгата"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Свържете отделна книга, за да се показват изданията ѝ под тази книга. Файловете и напредъкът на всяко издание не се променят. Любимите и оценките стават общи за обединената книга."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Книгата „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ е свързана с тази книга."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Преместване в отделна книга"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Изданието „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ е преместено в отделна книга."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Изданието „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " в изпълнение на "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "“ е преместено в отделна книга."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Изданието „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") е преместено в отделна книга."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Не са намерени други книги."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Тази книга се обновява в момента. Опитайте отново след малко."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Някое издание е променено междувременно, затова промяната вече не може да бъде отменена."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Книгата или изданието вече не са налични."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Нужен ви е достъп до всички библиотеки, които съдържат тези издания."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Сървърът не отговори, затова книгата може да не е променена. Проверете връзката си и опитайте отново."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Може да се свърже само друга книга, аудиокнига или електронна книга."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Това издание вече не е в библиотека, затова не може да бъде свързано."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Това е единственото издание на книгата."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Изданията на тази книга са променени, откакто я отворихте. Проверете ги и опитайте отново."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Преди това те бяха разделени като различни книги. Свържете ги въпреки това, за да отмените разделянето."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Преди това те бяха разделени като различни книги. Изберете издание, за да го свържете въпреки това."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Този сървър не може да раздели любимите и оценките след свързване на две книги. Вместо това преместете изданието в отделна книга."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Тази промяна вече е отменена или е твърде стара, за да бъде отменена."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Намерени книги"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Търсене на книга за свързване"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Търси се…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Свързване на издание"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Отмяна"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Промяната е отменена."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Какво да се свърже от „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Слушане · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -122067,10 +122529,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Страници"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Четене"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Четене · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Избрано"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Превключване към това издание: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -126581,6 +127093,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -127192,6 +127710,12 @@
     {
       "type": 0,
       "value": "аудиокниги"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "книги"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -129399,7 +129923,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Незавършените книги на всеки зрител"
+      "value": "Започнатите електронни книги на всеки зрител"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129741,7 +130265,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Следващата аудиокнига от всяка поредица, завършена от зрител"
+      "value": "Следващата книга от всяка поредица, завършена от зрител"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129765,7 +130289,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Незавършените ви книги"
+      "value": "Започнатите ви електронни книги"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129783,7 +130307,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Следващата аудиокнига от всяка поредица, която завършихте"
+      "value": "Следващата книга от всяка поредица, която завършихте"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129921,6 +130445,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Най-новите електронни книги в тази библиотека"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Най-новите книги в тази библиотека"
             }
           ]
@@ -130037,6 +130569,14 @@
           "value": [
             {
               "type": 0,
+              "value": "електронни книги"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "книги"
             }
           ]
@@ -130110,6 +130650,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "електронни книги"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130227,6 +130775,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Електронни книги"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Книги"
             }
           ]
@@ -130300,6 +130856,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Електронни книги"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -131285,7 +131849,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Аудиокниги (бета): следващата книга от всяка поредица, завършена от зрителя."
+      "value": "Книги (бета): следващата книга от всяка поредица, завършена от зрителя."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132890,6 +133454,12 @@
       "value": "Аудиокниги"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Книги"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -133422,6 +133992,12 @@
     {
       "type": 0,
       "value": "Спокойна неделя"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Електронни книги"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -135325,6 +135901,12 @@
     {
       "type": 0,
       "value": "Добавено току-що"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Аудиокнига и електронна книга"
     }
   ],
   "web.item.card.deselect": [
@@ -138384,7 +138966,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Разглеждане на аудиокнигите по"
+      "value": "Разглеждане на книгите по"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -138539,6 +139121,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Филтриране по формат"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -141445,6 +142033,588 @@
       "value": "Глави"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "Отговор от AI"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Търси се отговор…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Връщане към "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Въз основа на "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " предишен епизод."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Въз основа на "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " предишни епизода."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Въз основа на "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " предишна част."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Въз основа на "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " предишни части."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Изпраща въпроса ви и субтитрите до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " на доставчика на AI на вашия сървър. Silo не запазва въпросите ви."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Използва предишните епизоди и този епизод до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Използва този филм до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Използва предишните части и тази част до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Не можа да се получи отговор. Опитайте отново след малко."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Досегашните епизоди не дават отговор. Питайте за нещо, което вече се е случило до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Досегашната част от филма не дава отговор. Питайте за нещо, което вече се е случило до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Досегашните части не дават отговор. Питайте за нещо, което вече се е случило до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "„Питане“ в момента не е налично. Администратор може да провери настройките за AI и за библиотеката."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Показване на източник "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Попитайте какво се е случило"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждане на С"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждане на част "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Изпратете отново, за да попитате от текущата позиция."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Субтитрите все още се подготвят"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo не можа да определи къде сте във видеото. Опитайте да попитате отново."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Все още нищо не е изпратено на доставчика на AI."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Опитайте отново след "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " секунда."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Опитайте отново след "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " секунди."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Твърде много въпроси"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Отговорено в "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · повтаря се "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Изпращане на въпроса"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Отговорите могат да използват всеки предишен епизод, включително такива, които не сте гледали."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Този епизод · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Този епизод · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Повтаря се"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Този филм · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Този филм · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Повтаря се"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Част "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Част "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Повтаря се"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Източници"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се прочетат субтитрите за това видео."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Затваряне"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Връщане към С"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Връщане към част "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -142338,6 +143508,12 @@
     {
       "type": 0,
       "value": "Пише се резюме…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Питане"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -146967,13 +148143,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Неподдържан формат на книгата"
+      "value": "Неподдържан формат на електронната книга"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Неподдържан или повреден файл на книгата"
+      "value": "Неподдържан или повреден файл на електронна книга"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -150158,6 +151334,12 @@
     {
       "type": 0,
       "value": "Аудиокнига"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Книга"
     }
   ],
   "web.search.typeEbook": [

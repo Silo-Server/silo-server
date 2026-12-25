@@ -857,6 +857,12 @@
       "value": "Tęskite audioknygas nuo ten, kur baigėte."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Tęskite el. knygų skaitymą nuo ten, kur baigėte."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Kita audioknyga iš serijų, kurias baigėte."
+      "value": "Kita knyga iš serijų, kurias baigėte."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1529,6 +1535,12 @@
       "value": "Neseniai pridėtos audioknygos"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Neseniai pridėtos knygos"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1577,6 +1589,12 @@
     {
       "type": 0,
       "value": "Neseniai išleistos audioknygos"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Neseniai išleistos knygos"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3060,7 +3078,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Rodyti audioknygų bibliotekas naršymo meniu."
+      "value": "Rodyti audioknygas naršymo meniu."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3925,6 +3943,12 @@
     {
       "type": 0,
       "value": "Audioknygos"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Knygos"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -32292,6 +32316,26 @@
       "value": "Aptikti titrų žymas (kiek įmanoma)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“ (dabar – „"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "“). Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Kai kas nors pradeda žiūrėti epizodą, pristabdo epizodą ar filmą arba atidaro skiltį „Kas vyko iki šiol“, „Silo“ siunčia to kūrinio ir ankstesnių apibendrinamų epizodų subtitrų tekstą bei tų epizodų aprašymus teksto teikėjui, nustatytam skiltyje „DI paslaugos“. Tada „Silo“ sukuria santraukas, išverčia jas į žiūrovo programos kalbą ir išsaugo jas šiame serveryje. Kai žiūrovas užduoda klausimą skiltyje „Klausti“, „Silo“ tam pačiam teikėjui siunčia klausimą ir to kūrinio bei ankstesnių jo epizodų subtitrų tekstą iki vietos, kurią žiūrovas pasiekė. „Silo“ nesaugo nei klausimo, nei atsakymo. „Ką tik pasakyta“ veikia ir be šios parinkties."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -32530,6 +32574,12 @@
       "value": "Išsaugoma…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Šioje bibliotekoje yra failų, todėl jos tipo negalima pakeisti į „Knygos“ ar iš „Knygos“ į kitą. Vietoj to sukurkite naują biblioteką."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -32564,6 +32614,60 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audioknygos"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Nuskaitomos tik audioknygos. El. knygų failai praleidžiami."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Abu"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Nuskaitomos audioknygos ir el. knygos. PDF failai audioknygos aplanke laikomi priedais, ne el. knygomis."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "El. knygos"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Nuskaitomos tik el. knygos. Audioknygų failai praleidžiami."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Išjungus formatą, jo leidimai paslepiami ir nebenuskaitomi. Niekas neištrinama. Vėl jį įjungus, leidimai bus atkurti su visų naudotojų pažanga."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formatai"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Tik tuščios bibliotekos tipą galima pakeisti į „Knygos“ ar iš „Knygos“ į kitą. Jei šioje bibliotekoje jau yra failų, vietoj to sukurkite naują biblioteką."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -61642,6 +61746,12 @@
       "value": "Šiuo laikotarpiu DI naudojimo nėra."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion – Klausti"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -85891,6 +86001,12 @@
     {
       "type": 0,
       "value": "Verčia subtitrus ir aprašymus bei rašo santraukas"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Verčia subtitrus ir aprašymus, rašo santraukas ir atsako į žiūrovų klausimus"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -121397,6 +121513,12 @@
       "value": "Taip pat klausotės"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Taip pat skaitoma"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -121451,6 +121573,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Dabar skaitoma"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -125481,6 +125609,12 @@
     {
       "type": 0,
       "value": "Audioknygos"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Knygos"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -137075,6 +137209,12 @@
       "value": "Audioknygos"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knygos"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -141201,6 +141341,12 @@
       "value": "Audioknygos"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Knygos"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -144669,6 +144815,26 @@
       "value": "Tęsti"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Daugiau leidimo „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“ veiksmų"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Leidimai"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -144687,6 +144853,336 @@
     {
       "type": 0,
       "value": "Šioje serijoje"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visi leidimai ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": ")"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " leidimai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visi leidimai ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": ")"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " leidimų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Dabar šios knygos metaduomenys ir viršelis imami iš leidimo „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Susieti knygą"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Vis tiek susieti"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Naudoti knygos metaduomenims ir viršeliui"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Susiekite atskirą knygą, kad jos leidimai būtų rodomi prie šios knygos. Failai ir kiekvieno leidimo pažanga nesikeičia. Žymos „Mėgstamiausi“ ir įvertinimai tampa bendri vienai knygai."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Knyga „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ susieta su šia knyga."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Perkelti į atskirą knygą"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Leidimas „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ perkeltas į atskirą knygą."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Leidimas „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ (skaito "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": ") perkeltas į atskirą knygą."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Leidimas „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") perkeltas į atskirą knygą."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Kitų knygų nerasta."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Ši knyga šiuo metu atnaujinama. Netrukus bandykite dar kartą."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Nuo tada leidimas pasikeitė, todėl šio veiksmo nebegalima anuliuoti."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Šios knygos ar leidimo nebėra."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Jums reikia prieigos prie visų bibliotekų, kuriose yra šie leidimai."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Serveris neatsakė, todėl knyga galėjo likti nepakeista. Patikrinkite ryšį ir bandykite dar kartą."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Susieti galima tik kitą knygą, audioknygą ar el. knygą."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Šio leidimo nebėra jokioje bibliotekoje, todėl jo negalima susieti."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Tai vienintelis šios knygos leidimas."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Šios knygos leidimai pasikeitė nuo tada, kai ją atidarėte. Peržiūrėkite juos ir bandykite dar kartą."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Anksčiau jos buvo atskirtos kaip skirtingos knygos. Kad to nepaisytumėte, vis tiek jas susiekite."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Anksčiau jos buvo atskirtos kaip skirtingos knygos. Pasirinkite leidimą, kad vis tiek jį susietumėte."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Šiame serveryje susiejus dvi knygas nebegalima atskirti žymų „Mėgstamiausi“ ir įvertinimų. Vietoj to perkelkite leidimą į atskirą knygą."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Šis pakeitimas jau anuliuotas arba per senas, kad jį būtų galima anuliuoti."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Rastos knygos"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Ieškoti susietinos knygos"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Ieškoma…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Susieti leidimą"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Anuliuoti"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Pakeitimas anuliuotas."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Ką susieti iš knygos „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Klausyti · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -144715,10 +145211,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Puslapiai"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Skaityti"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Skaityti · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Pasirinkta"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Perjungti į šį leidimą: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -149963,6 +150509,12 @@
       "value": "Audioknygos"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knygos"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -150698,6 +151250,12 @@
     {
       "type": 0,
       "value": "audioknygas"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "knygas"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -153201,7 +153759,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Kiekvieno žiūrovo nebaigtos skaityti knygos"
+      "value": "Kiekvieno žiūrovo nebaigtos skaityti el. knygos"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -153651,7 +154209,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Kita audioknyga kiekvienoje žiūrovo baigtoje serijoje"
+      "value": "Kita knyga kiekvienoje žiūrovo baigtoje serijoje"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -153675,7 +154233,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Knygos, kurių nebaigėte skaityti"
+      "value": "El. knygos, kurių nebaigėte skaityti"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -153693,7 +154251,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Kita audioknyga kiekvienoje jūsų baigtoje serijoje"
+      "value": "Kita knyga kiekvienoje jūsų baigtoje serijoje"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -153857,6 +154415,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Naujausios el. knygos šioje bibliotekoje"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Naujausios knygos šioje bibliotekoje"
             }
           ]
@@ -153969,6 +154535,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Visos el. knygos"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Visos knygos"
             }
           ]
@@ -154038,6 +154612,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visos el. knygos"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -154155,6 +154737,14 @@
           "value": [
             {
               "type": 0,
+              "value": "El. knygos"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Knygos"
             }
           ]
@@ -154228,6 +154818,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "El. knygos"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -155343,7 +155941,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Audioknygos (beta): kita knyga kiekviename cikle, kurį žiūrovas baigė."
+      "value": "Knygos (beta): kita knyga kiekviename cikle, kurį žiūrovas baigė."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -157090,6 +157688,12 @@
       "value": "Audioknygos"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Knygos"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -157682,6 +158286,12 @@
     {
       "type": 0,
       "value": "Ramus sekmadienis"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "El. knygos"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -159940,6 +160550,12 @@
     {
       "type": 0,
       "value": "Pridėta ką tik"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Audioknyga ir el. knyga"
     }
   ],
   "web.item.card.deselect": [
@@ -163431,7 +164047,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Naršyti audioknygas pagal"
+      "value": "Naršyti knygas pagal"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -163682,6 +164298,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtruoti pagal formatą"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -166960,6 +167582,706 @@
       "value": "Skyriai"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "DI atsakymas"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Ieškoma atsakymo…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Grįžti į "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnio epizodo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnių epizodų."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnio epizodo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnių epizodų."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnės dalies."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnių dalių."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnės dalies."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Remiantis "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " ankstesnių dalių."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Jūsų klausimas ir subtitrai iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " siunčiami jūsų serverio DI teikėjui. „Silo“ jūsų klausimų neišsaugo."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Naudojami ankstesni epizodai ir šis epizodas iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Naudojamas šis filmas iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Naudojamos ankstesnės dalys ir ši dalis iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Nepavyko gauti atsakymo. Netrukus bandykite dar kartą."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Iki šiol parodytuose epizoduose apie tai nekalbama. Klauskite apie tai, kas jau įvyko iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Iki šiol parodytoje filmo dalyje apie tai nekalbama. Klauskite apie tai, kas jau įvyko iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Iki šiol parodytose dalyse apie tai nekalbama. Klauskite apie tai, kas jau įvyko iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Funkcija „Klausti“ šiuo metu nepasiekiama. Administratorius gali patikrinti DI ir bibliotekos nustatymus."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Rodyti šaltinį "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Klauskite apie tai, kas įvyko"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Leisti S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " nuo "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Leisti "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " dalį nuo "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Išsiųskite dar kartą, kad klaustumėte nuo dabartinės vietos."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Subtitrai vis dar ruošiami"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko nustatyti, kurioje vaizdo įrašo vietoje esate. Bandykite paklausti dar kartą."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "DI teikėjui kol kas nieko neišsiųsta."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bandykite dar kartą po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundės."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bandykite dar kartą po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundžių."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bandykite dar kartą po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundės."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bandykite dar kartą po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundžių."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Per daug klausimų"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Atsakyta "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · kartojama "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Siųsti klausimą"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Atsakymuose gali būti naudojami bet kurie ankstesni epizodai, net ir tie, kurių nežiūrėjote."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Šis epizodas · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Šis epizodas · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Kartojama"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Šis filmas · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Šis filmas · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Kartojama"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " dalis · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " dalis · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Kartojama"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Šaltiniai"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko nuskaityti šio vaizdo įrašo subtitrų."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Uždaryti"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Grįžti į S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Grįžti į "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " dalį · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -167989,6 +169311,12 @@
     {
       "type": 0,
       "value": "Rengiama santrauka…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Klausti"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -173306,13 +174634,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Nepalaikomas knygos formatas"
+      "value": "Nepalaikomas el. knygos formatas"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Nepalaikomas arba sugadintas knygos failas"
+      "value": "Nepalaikomas arba sugadintas el. knygos failas"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -176933,6 +178261,12 @@
     {
       "type": 0,
       "value": "Audioknyga"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Knyga"
     }
   ],
   "web.search.typeEbook": [

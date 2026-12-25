@@ -857,6 +857,12 @@
       "value": "Jatka äänikirjoja siitä, mihin jäit."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Jatka e-kirjoja siitä, mihin jäit."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Seuraava äänikirja sarjoista, jotka olet kuunnellut loppuun."
+      "value": "Seuraava kirja sarjoista, joiden edellisen kirjan olet saanut loppuun."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Äskettäin lisätyt äänikirjat"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Äskettäin lisätyt kirjat"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Äskettäin julkaistut äänikirjat"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Äskettäin julkaistut kirjat"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Näytä äänikirjakirjastot navigoinnissa."
+      "value": "Näytä äänikirjat navigoinnissa."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Äänikirjat"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Kirjat"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -26942,6 +26966,26 @@
       "value": "Tunnista lopputekstimerkit (parhaan kyvyn mukaan)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut (nyt "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut. Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -27180,6 +27224,12 @@
       "value": "Tallennetaan…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Tässä kirjastossa on tiedostoja, joten sen tyyppiä ei voi vaihtaa Kirjat-tyypiksi tai siitä toiseksi. Luo sen sijaan uusi kirjasto."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27214,6 +27264,60 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Äänikirjat"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannaa vain äänikirjat. E-kirjatiedostot ohitetaan."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Molemmat"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Skannaa äänikirjat ja e-kirjat. Äänikirjakansion PDF-tiedostot lasketaan lisämateriaaleiksi, ei e-kirjoiksi."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-kirjat"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannaa vain e-kirjat. Äänikirjatiedostot ohitetaan."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Muodon poistaminen käytöstä piilottaa sen versiot ja lopettaa niiden skannauksen. Mitään ei poisteta. Ota muoto uudelleen käyttöön, niin versiot palautuvat kaikkien edistymisineen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Muodot"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Vain tyhjän kirjaston tyypin voi vaihtaa Kirjat-tyypiksi tai siitä toiseksi. Jos tässä kirjastossa on jo tiedostoja, luo sen sijaan uusi kirjasto."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -49577,6 +49681,12 @@
       "value": "Ei tekoälyn käyttöä tällä aikavälillä."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: Kysy"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -70254,6 +70364,12 @@
     {
       "type": 0,
       "value": "Kääntää tekstitykset ja kuvaukset sekä kirjoittaa yhteenvedot"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Kääntää tekstitykset ja kuvaukset, kirjoittaa kertaukset ja vastaa katsojien kysymyksiin"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -102608,6 +102724,12 @@
       "value": "Myös kuuntelussa"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Myös kesken"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102666,6 +102788,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Nyt luettavana"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106359,6 +106487,12 @@
     {
       "type": 0,
       "value": "Äänikirjat"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Kirjat"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115465,6 +115599,12 @@
       "value": "Äänikirjat"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Kirjat"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118919,6 +119059,12 @@
       "value": "Äänikirjat"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Kirjat"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121779,6 +121925,22 @@
       "value": "Jatka"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Lisää toimintoja: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Versiot"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121793,6 +121955,306 @@
     {
       "type": 0,
       "value": "Tässä sarjassa"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kaikki "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " versio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kaikki "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " versiota"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Tämä kirja käyttää nyt version ”"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” metatietoja ja kansikuvaa."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Linkitä kirja"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Linkitä silti"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Käytä kirjan metatietoina ja kansikuvana"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Linkitä erillinen kirja, niin sen versiot näkyvät tämän kirjan alla. Tiedostot ja kunkin version edistyminen eivät muutu. Suosikeista ja arvioista tulee yhteisiä tälle yhdelle kirjalle."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Kohde ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” linkitettiin tähän kirjaan."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Siirrä omaksi kirjakseen"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Kohde ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” siirrettiin omaksi kirjakseen."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Kohde ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", lukijana "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” siirrettiin omaksi kirjakseen."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Kohde ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") siirrettiin omaksi kirjakseen."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Muita kirjoja ei löytynyt."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Tätä kirjaa päivitetään parhaillaan. Yritä hetken kuluttua uudelleen."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Jokin versio on muuttunut sen jälkeen, joten tätä ei voi enää kumota."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Tämä kirja tai versio ei ole enää saatavilla."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Tarvitset käyttöoikeuden kaikkiin kirjastoihin, joissa nämä versiot ovat."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Palvelin ei vastannut, joten kirja ei ehkä muuttunut. Tarkista yhteys ja yritä uudelleen."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Vain toisen kirjan, äänikirjan tai e-kirjan voi linkittää."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Tämä versio ei ole enää missään kirjastossa, joten sitä ei voi linkittää."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Tämä on kirjan ainoa versio."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Kirjan versiot ovat muuttuneet sen jälkeen, kun avasit sen. Tarkista ne ja yritä uudelleen."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Nämä on aiemmin erotettu eri kirjoiksi. Ohita tämä linkittämällä ne silti."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Nämä on aiemmin erotettu eri kirjoiksi. Valitse versio, jos haluat linkittää sen silti."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin ei voi erottaa suosikkeja ja arvioita kahden kirjan linkittämisen jälkeen. Siirrä sen sijaan versio omaksi kirjakseen."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Tämä muutos on jo kumottu, tai se on liian vanha kumottavaksi."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Löydetyt kirjat"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Hae linkitettävää kirjaa"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Haetaan…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Linkitä versio"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Kumoa"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Muutos kumottiin."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Mitä linkitetään kohteesta ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Kuuntele · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121821,10 +122283,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Sivut"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Lue"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Lue · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Valittu"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Vaihda tähän versioon: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -126319,6 +126831,12 @@
       "value": "Äänikirjat"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Kirjat"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -126966,6 +127484,12 @@
     {
       "type": 0,
       "value": "äänikirjat"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "kirjat"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -129163,7 +129687,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Kirjat, jotka kullakin katsojalla on kesken"
+      "value": "E-kirjat, jotka kullakin katsojalla on kesken"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129497,7 +130021,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Seuraava äänikirja jokaisesta sarjasta, jonka katsoja on kuunnellut loppuun"
+      "value": "Seuraava kirja kustakin sarjasta, jonka edellisen kirjan katsoja on saanut loppuun"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129521,7 +130045,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Keskeneräiset kirjasi"
+      "value": "Keskeneräiset e-kirjasi"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129539,7 +130063,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Seuraava äänikirja jokaisesta sarjasta, jonka kuuntelit loppuun"
+      "value": "Seuraava kirja kustakin sarjasta, jonka edellisen kirjan olet saanut loppuun"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129677,6 +130201,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Tämän kirjaston uusimmat e-kirjat"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Tämän kirjaston uusimmat kirjat"
             }
           ]
@@ -129793,6 +130325,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-kirjat"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "kirjat"
             }
           ]
@@ -129866,6 +130406,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-kirjat"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129983,6 +130531,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-kirjat"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Kirjat"
             }
           ]
@@ -130056,6 +130612,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-kirjat"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -131029,7 +131593,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Äänikirjat (beta): seuraava kirja jokaisesta sarjasta, jonka katsoja on kuunnellut loppuun."
+      "value": "Kirjat (beta): seuraava kirja kustakin sarjasta, jonka edellisen kirjan katsoja on saanut loppuun."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132686,6 +133250,12 @@
       "value": "Äänikirjat"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Kirjat"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -133218,6 +133788,12 @@
     {
       "type": 0,
       "value": "Rauhallinen sunnuntai"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-kirjat"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -135117,6 +135693,12 @@
     {
       "type": 0,
       "value": "Lisätty juuri nyt"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Äänikirja ja e-kirja"
     }
   ],
   "web.item.card.deselect": [
@@ -138176,7 +138758,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Äänikirjojen selausperuste"
+      "value": "Kirjojen selausperuste"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -138331,6 +138913,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Suodata muodon mukaan"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -141221,6 +141809,588 @@
       "value": "Luvut"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "Tekoälyn vastaus"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Etsitään vastausta…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Takaisin kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Perustuu "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " jaksoon "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " aiemmasta jaksosta."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Perustuu "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " jaksoon "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " aiemmasta jaksosta."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Perustuu "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " osaan "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " aiemmasta osasta."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Perustuu "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " osaan "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " aiemmasta osasta."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Lähettää kysymyksesi ja tekstitykset kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti palvelimesi tekoälypalvelulle. Silo ei tallenna kysymyksiäsi."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Käyttää aiempia jaksoja ja tätä jaksoa kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Käyttää tätä elokuvaa kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Käyttää aiempia osia ja tätä osaa kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Vastauksen saaminen epäonnistui. Yritä hetken kuluttua uudelleen."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Tähänastiset jaksot eivät kerro tätä. Kysy jostakin, mikä on jo tapahtunut kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " mennessä."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Elokuva ei ole tähän mennessä kertonut tätä. Kysy jostakin, mikä on jo tapahtunut kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " mennessä."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Tähänastiset osat eivät kerro tätä. Kysy jostakin, mikä on jo tapahtunut kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " mennessä."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Kysy ei ole nyt käytettävissä. Ylläpitäjä voi tarkistaa tekoäly- ja kirjastoasetukset."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Näytä lähde "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Kysy tapahtumista"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Toista K"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · J"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " kohdasta "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": ”"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Toista osa "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " kohdasta "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": ”"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Lähetä uudelleen, niin kysymys esitetään nykyisestä kohdasta."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Tekstityksiä valmistellaan vielä"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo ei pystynyt tunnistamaan, missä kohdassa videota olet. Kysy uudelleen."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Tekoälypalvelulle ei ole vielä lähetetty mitään."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Yritä uudelleen "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekunnin kuluttua."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Yritä uudelleen "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekunnin kuluttua."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Liian monta kysymystä"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Vastattu kohdassa "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · toistetaan kohtaa "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Lähetä kysymys"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Vastauksissa voidaan käyttää mitä tahansa aiempaa jaksoa, myös sellaisia, joita et ole katsonut."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Tämä jakso · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Tämä jakso · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Toistetaan"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Tämä elokuva · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Tämä elokuva · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Toistetaan"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Osa "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Osa "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Toistetaan"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Lähteet"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Tämän videon tekstitysten lukeminen epäonnistui."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Sulje"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Takaisin: K"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · J"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Takaisin: osa "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -142134,6 +143304,12 @@
     {
       "type": 0,
       "value": "Kirjoitetaan kertausta…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Kysy"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -146763,13 +147939,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Kirjan muotoa ei tueta"
+      "value": "E-kirjan muotoa ei tueta"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Kirjatiedostoa ei tueta tai se on vioittunut"
+      "value": "E-kirjatiedostoa ei tueta tai se on vioittunut"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -149966,6 +151142,12 @@
     {
       "type": 0,
       "value": "Äänikirja"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Kirja"
     }
   ],
   "web.search.typeEbook": [

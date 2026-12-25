@@ -857,6 +857,12 @@
       "value": "Nadaljujte poslušanje zvočnih knjig tam, kjer ste ostali."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Nadaljujte branje e-knjig tam, kjer ste ostali."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Naslednja zvočna knjiga v serijah, ki ste jih dokončali."
+      "value": "Naslednja knjiga v serijah, ki ste jih dokončali."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Nedavno dodane zvočne knjige"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Nedavno dodane knjige"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Nedavno izdane zvočne knjige"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Nedavno izdane knjige"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3044,7 +3062,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "V navigaciji prikaži knjižnice z zvočnimi knjigami."
+      "value": "V navigaciji prikaži zvočne knjige."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3909,6 +3927,12 @@
     {
       "type": 0,
       "value": "Zvočne knjige"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Knjige"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -31896,6 +31920,26 @@
       "value": "Zaznaj oznake odjavne špice (po najboljših močeh)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI (trenutno: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI. Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -32134,6 +32178,12 @@
       "value": "Shranjevanje …"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Ta knjižnica vsebuje datoteke, zato je ni mogoče spremeniti v vrsto Knjige ali iz nje. Namesto tega ustvarite novo knjižnico."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -32168,6 +32218,60 @@
     {
       "type": 0,
       "value": "Shranjevanje …"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Zvočne knjige"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Pregleda samo zvočne knjige. Datoteke e-knjig so preskočene."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Oboje"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Pregleda zvočne knjige in e-knjige. Datoteke PDF v mapi zvočne knjige štejejo kot dodatki, ne kot e-knjige."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-knjige"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Pregleda samo e-knjige. Datoteke zvočnih knjig so preskočene."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Če izklopite obliko, se njene izdaje skrijejo in se ne pregledujejo več. Nič ni izbrisano. Znova jo vklopite, da jih obnovite z napredkom vseh uporabnikov."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Oblike"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "V vrsto Knjige ali iz nje je mogoče spremeniti samo prazno knjižnico. Če ta knjižnica že vsebuje datoteke, raje ustvarite novo."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -60902,6 +61006,12 @@
       "value": "V tem obdobju ni porabe AI."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: Vprašaj"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -85019,6 +85129,12 @@
     {
       "type": 0,
       "value": "Prevaja podnapise in opise ter piše povzetke"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Prevaja podnapise in opise, piše povzetke in odgovarja na vprašanja gledalcev"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -120260,6 +120376,12 @@
       "value": "Poslušate tudi"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Berete tudi"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -120318,6 +120440,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Trenutno berete"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -124328,6 +124456,12 @@
     {
       "type": 0,
       "value": "Zvočne knjige"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Knjige"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -135668,6 +135802,12 @@
       "value": "Zvočne knjige"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knjige"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -139750,6 +139890,12 @@
       "value": "Zvočne knjige"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Knjige"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -143206,6 +143352,22 @@
       "value": "Nadaljuj"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Več dejanj za izdajo "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Izdaje"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -143220,6 +143382,332 @@
     {
       "type": 0,
       "value": "V tej seriji"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vse izdaje: "
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vsi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " izdaji"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vse "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " izdaje"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vseh "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " izdaj"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Ta knjiga zdaj za metapodatke in naslovnico uporablja izdajo „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Poveži knjigo"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Vseeno poveži"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Uporabi za metapodatke in naslovnico knjige"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Povežite ločeno knjigo, da bodo njene izdaje prikazane pod to knjigo. Datoteke in napredek posamezne izdaje se ne spremenijo. Oznake priljubljenih in ocene postanejo skupne za celotno knjigo."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Knjiga „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ je povezana s to knjigo."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Premakni v samostojno knjigo"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Izdaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ je premaknjena v samostojno knjigo."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Izdaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", bere "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "“ je premaknjena v samostojno knjigo."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Izdaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") je premaknjena v samostojno knjigo."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Ni najdenih drugih knjig."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Ta knjiga se trenutno posodablja. Poskusite znova čez trenutek."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Izdaja se je medtem spremenila, zato tega ni več mogoče razveljaviti."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Ta knjiga ali izdaja ni več na voljo."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Potrebujete dostop do vseh knjižnic, ki vsebujejo te izdaje."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Strežnik se ni odzval, zato se knjiga morda ni spremenila. Preverite povezavo in poskusite znova."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Povezati je mogoče samo drugo knjigo, zvočno knjigo ali e-knjigo."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Ta izdaja ni več v knjižnici, zato je ni mogoče povezati."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "To je edina izdaja te knjige."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Izdaje te knjige so se spremenile, odkar ste jo odprli. Preverite jih in poskusite znova."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Prej so bile ločene kot različne knjige. Če želite to preglasiti, jih vseeno povežite."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Prej so bile ločene kot različne knjige. Izberite izdajo, da jo vseeno povežete."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Ta strežnik po povezovanju dveh knjig ne more ločiti oznak priljubljenih in ocen. Namesto tega premaknite izdajo v samostojno knjigo."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Ta sprememba je že razveljavljena ali pa je prestara za razveljavitev."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Najdene knjige"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Iskanje knjige za povezavo"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Iskanje …"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Poveži izdajo"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Razveljavi"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Sprememba je razveljavljena."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Kaj povezati iz knjige „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Poslušaj · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -143248,10 +143736,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Strani"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Beri"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Beri · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Izbrano"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Preklopi na to izdajo: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -148452,6 +148990,12 @@
       "value": "Zvočne knjige"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Knjige"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -149133,6 +149677,12 @@
     {
       "type": 0,
       "value": "zvočne knjige"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "knjige"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -151616,7 +152166,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Nedokončane knjige vsakega gledalca"
+      "value": "Nedokončane e-knjige vsakega gledalca"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -152062,7 +152612,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Naslednja zvočna knjiga v vsaki seriji, ki jo je gledalec dokončal"
+      "value": "Naslednja knjiga v vsaki seriji, ki jo je gledalec dokončal"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -152086,7 +152636,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Vaše nedokončane knjige"
+      "value": "Vaše nedokončane e-knjige"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -152104,7 +152654,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Naslednja zvočna knjiga v vsaki seriji, ki ste jo dokončali"
+      "value": "Naslednja knjiga v vsaki seriji, ki ste jo dokončali"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -152264,6 +152814,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Najnovejše e-knjige v tej knjižnici"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Najnovejše knjige v tej knjižnici"
             }
           ]
@@ -152376,6 +152934,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Vse e-knjige"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Vse knjige"
             }
           ]
@@ -152445,6 +153011,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vse e-knjige"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -152562,6 +153136,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-knjige"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Knjige"
             }
           ]
@@ -152635,6 +153217,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-knjige"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -153742,7 +154332,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Zvočne knjige (beta): naslednja knjiga v vsaki seriji, ki jo je gledalec dokončal."
+      "value": "Knjige (beta): naslednja knjiga v vsaki seriji, ki jo je gledalec dokončal."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -155441,6 +156031,12 @@
       "value": "Zvočne knjige"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Knjige"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -156013,6 +156609,12 @@
     {
       "type": 0,
       "value": "Mirna nedelja"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-knjige"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -158231,6 +158833,12 @@
     {
       "type": 0,
       "value": "Dodano pravkar"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Zvočna knjiga in e-knjiga"
     }
   ],
   "web.item.card.deselect": [
@@ -161670,7 +162278,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Prikaz zvočnih knjig po"
+      "value": "Prikaz knjig po"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -161921,6 +162529,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtriranje po obliki"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -165131,6 +165745,714 @@
       "value": "Poglavja"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "Odgovor UI"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Iskanje odgovora …"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Nazaj na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnje epizode."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih epizod."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih epizod."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih epizod."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjega dela."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih delov."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih delov."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na podlagi "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " prejšnjih delov."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Vaše vprašanje in podnapisi do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " se pošljejo ponudniku UI vašega strežnika. Silo vaših vprašanj ne shranjuje."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Uporablja prejšnje epizode in to epizodo do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Uporablja ta film do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Uporablja prejšnje dele in ta del do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Odgovora ni bilo mogoče pridobiti. Poskusite znova čez trenutek."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Dosedanje epizode o tem ne povedo ničesar. Vprašajte o nečem, kar se je že zgodilo do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Dosedanji del filma o tem ne pove ničesar. Vprašajte o nečem, kar se je že zgodilo do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Dosedanji deli o tem ne povedo ničesar. Vprašajte o nečem, kar se je že zgodilo do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Funkcija Vprašaj trenutno ni na voljo. Skrbnik lahko preveri nastavitve UI in knjižnice."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Prikaži vir "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Vprašajte o dogajanju"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Predvajaj S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Predvajaj del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Pošljite znova, da vprašate od trenutnega mesta."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Podnapisi se še pripravljajo"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče ugotoviti, kje v videu ste. Poskusite vprašati znova."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Ponudniku UI še ni bilo nič poslano."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Poskusite znova čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Poskusite znova čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekundi."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Poskusite znova čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekunde."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Poskusite znova čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sekund."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Preveč vprašanj"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Odgovorjeno ob "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · ponovno predvajanje: "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Pošlji vprašanje"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Odgovori lahko uporabijo katero koli prejšnjo epizodo, tudi tiste, ki jih še niste gledali."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Ta epizoda · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Ta epizoda · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ponovno predvajanje"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Ta film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Ta film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ponovno predvajanje"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ponovno predvajanje"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Viri"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Podnapisov za ta video ni bilo mogoče prebrati."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Opusti"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Nazaj na S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Nazaj na del "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -166185,6 +167507,12 @@
     {
       "type": 0,
       "value": "Pisanje povzetka …"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Vprašaj"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -171466,13 +172794,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Nepodprta oblika knjige"
+      "value": "Nepodprta oblika e-knjige"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Nepodprta ali poškodovana datoteka knjige"
+      "value": "Nepodprta ali poškodovana datoteka e-knjige"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -175031,6 +176359,12 @@
     {
       "type": 0,
       "value": "Zvočna knjiga"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Knjiga"
     }
   ],
   "web.search.typeEbook": [

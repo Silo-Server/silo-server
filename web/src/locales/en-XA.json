@@ -857,6 +857,12 @@
       "value": "⟦Þîçķ ûþ åûđîöƀööķš ŵĥéŕé ýöû ļéƒţ öƒƒ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ ûþ éƀööķš ŵĥéŕé ýöû ļéƒţ öƒƒ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ñéẋţ åûđîöƀööķ îñ šéŕîéš ýöû'ṽé ƒîñîšĥéđ.~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥé ñéẋţ ƀööķ îñ šéŕîéš ýöû'ṽé ƒîñîšĥéđ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1533,6 +1539,12 @@
       "value": "⟦Ŕéçéñţļý Åđđéđ Åûđîöƀööķš~~~~~~~~~~⟧"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçéñţļý Åđđéđ Ɓööķš~~~~~~~~⟧"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1581,6 +1593,12 @@
     {
       "type": 0,
       "value": "⟦Ŕéçéñţļý Ŕéļéåšéđ Åûđîöƀööķš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçéñţļý Ŕéļéåšéđ Ɓööķš~~~~~~~~~~⟧"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3038,7 +3056,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "⟦Šĥöŵ åûđîöƀööķ ļîƀŕåŕîéš îñ ñåṽîĝåţîöñ.~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šĥöŵ åûđîöƀööķš îñ ñåṽîĝåţîöñ.~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3903,6 +3921,12 @@
     {
       "type": 0,
       "value": "⟦Åûđîöƀööķš~~~~⟧"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -29628,6 +29652,12 @@
       "value": "⟦Šåṽîñĝ…~~~⟧"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļîƀŕåŕý ĥåš ƒîļéš, šö îţ çåñ'ţ ƀé çĥåñĝéđ ţö öŕ ƒŕöɱ Ɓööķš. Çŕéåţé å ñéŵ ļîƀŕåŕý îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29662,6 +29692,60 @@
     {
       "type": 0,
       "value": "⟦Šåṽîñĝ...~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîöƀööķš~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš åûđîöƀööķš öñļý. Éƀööķ ƒîļéš åŕé šķîþþéđ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "⟦Ɓöţĥ~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš åûđîöƀööķš åñđ éƀööķš. ÞĐƑš îñ åñ åûđîöƀööķ ƒöļđéŕ çöûñţ åš éẋţŕåš, ñöţ éƀööķš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "⟦Éƀööķš~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš éƀööķš öñļý. Åûđîöƀööķ ƒîļéš åŕé šķîþþéđ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñîñĝ å ƒöŕɱåţ öƒƒ ĥîđéš îţš éđîţîöñš åñđ šţöþš šçåññîñĝ ţĥéɱ. Ñöţĥîñĝ îš đéļéţéđ. Ţûŕñ îţ ƀåçķ öñ ţö ŕéšţöŕé ţĥéɱ ŵîţĥ éṽéŕýöñé'š þŕöĝŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöŕɱåţš~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý åñ éɱþţý ļîƀŕåŕý çåñ ƀé çĥåñĝéđ ţö öŕ ƒŕöɱ Ɓööķš. Îƒ ţĥîš ļîƀŕåŕý åļŕéåđý ĥåš ƒîļéš, çŕéåţé å ñéŵ öñé îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -111312,6 +111396,12 @@
       "value": "⟦Åļšö ļîšţéñîñĝ~~~~~~⟧"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö ŕéåđîñĝ~~~~~⟧"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -111386,6 +111476,12 @@
     {
       "type": 0,
       "value": "~~~~~⟧"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "⟦Ñöŵ ŕéåđîñĝ~~~~~⟧"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -115391,6 +115487,12 @@
     {
       "type": 0,
       "value": "⟦Åûđîöƀööķš~~~~⟧"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -125169,6 +125271,12 @@
       "value": "⟦Åûđîöƀööķš~~~~⟧"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -128975,6 +129083,12 @@
       "value": "⟦Åûđîöƀööķš~~~~⟧"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -131967,6 +132081,26 @@
       "value": "⟦Çöñţîñûé~~~~⟧"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöŕé åçţîöñš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţîöñš~~~~⟧"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -131985,6 +132119,310 @@
     {
       "type": 0,
       "value": "⟦Îñ ţĥîš šéŕîéš~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éđîţîöñ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Åļļ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éđîţîöñš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ ñöŵ ûšéš “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” ƒöŕ îţš ɱéţåđåţå åñđ çöṽéŕ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Ɓööķ~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Åñýŵåý~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ƒöŕ Ɓööķ Ṁéţåđåţå åñđ Çöṽéŕ~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ å šéþåŕåţé ƀööķ šö îţš éđîţîöñš åþþéåŕ ûñđéŕ ţĥîš ƀööķ. Ƒîļéš åñđ éåçĥ éđîţîöñ'š þŕöĝŕéšš đö ñöţ çĥåñĝé. Ƒåṽöŕîţéš åñđ ŕåţîñĝš ƀéçöɱé šĥåŕéđ ƀý ţĥé öñé ƀööķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ţö ţĥîš ƀööķ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ţö Îţš Öŵñ Ɓööķ~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ţö îţš öŵñ ƀööķ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ŕéåđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” ţö îţš öŵñ ƀööķ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") ţö îţš öŵñ ƀööķ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "⟦Ñö öţĥéŕ ƀööķš ƒöûñđ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ îš ƀéîñĝ ûþđåţéđ ŕîĝĥţ ñöŵ. Ţŕý åĝåîñ îñ å ɱöɱéñţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "⟦Åñ éđîţîöñ ĥåš çĥåñĝéđ šîñçé ţĥéñ, šö ţĥîš çåñ ñö ļöñĝéŕ ƀé ûñđöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ öŕ éđîţîöñ îš ñö ļöñĝéŕ åṽåîļåƀļé.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû ñééđ åççéšš ţö åļļ ļîƀŕåŕîéš ţĥåţ ĥöļđ ţĥéšé éđîţîöñš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ đîđñ'ţ ŕéšþöñđ, šö ţĥé ƀööķ ɱåý ñöţ ĥåṽé çĥåñĝéđ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý åñöţĥéŕ ƀööķ, åûđîöƀööķ, öŕ éƀööķ çåñ ƀé ļîñķéđ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš éđîţîöñ îš ñö ļöñĝéŕ îñ å ļîƀŕåŕý, šö îţ çåñ'ţ ƀé ļîñķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš îš ţĥé ƀööķ'š öñļý éđîţîöñ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ'š éđîţîöñš çĥåñĝéđ šîñçé ýöû öþéñéđ îţ. Çĥéçķ ţĥéɱ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé ŵéŕé þŕéṽîöûšļý šéþåŕåţéđ åš đîƒƒéŕéñţ ƀööķš. Ļîñķ ţĥéɱ åñýŵåý ţö öṽéŕŕîđé ţĥîš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé ŵéŕé þŕéṽîöûšļý šéþåŕåţéđ åš đîƒƒéŕéñţ ƀööķš. Çĥööšé åñ éđîţîöñ ţö ļîñķ îţ åñýŵåý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéŕṽéŕ çåñ'ţ šéþåŕåţé ƒåṽöŕîţéš åñđ ŕåţîñĝš åƒţéŕ ļîñķîñĝ ţŵö ƀööķš. Ṁöṽé ţĥé éđîţîöñ ţö îţš öŵñ ƀööķ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çĥåñĝé ŵåš åļŕéåđý ûñđöñé, öŕ îţ îš ţöö öļđ ţö ûñđö.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš ƒöûñđ~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ƒöŕ å ƀööķ ţö ļîñķ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥîñĝ…~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Éđîţîöñ~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé çĥåñĝé ŵåš ûñđöñé.~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥåţ ţö ļîñķ ƒŕöɱ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ļîšţéñ · "
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -132021,10 +132459,72 @@
       "value": "~~~~~⟧"
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "⟦Þåĝéš~~⟧"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "⟦Ŕéåđ~~⟧"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéåđ · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%~~~~⟧"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "⟦Šéļéçţéđ~~~~⟧"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "⟦Šŵîţçĥ ţö ţĥîš éđîţîöñ: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -137079,6 +137579,12 @@
       "value": "⟦Åûđîöƀööķš~~~~⟧"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -137754,6 +138260,12 @@
     {
       "type": 0,
       "value": "⟦åûđîöƀööķš~~~~⟧"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "⟦ƀööķš~~⟧"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -140157,7 +140669,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "⟦Ɓööķš éåçĥ ṽîéŵéŕ îš þåŕţŵåý ţĥŕöûĝĥ~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Éƀööķš éåçĥ ṽîéŵéŕ îš þåŕţŵåý ţĥŕöûĝĥ~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -140523,7 +141035,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ñéẋţ åûđîöƀööķ îñ éåçĥ šéŕîéš å ṽîéŵéŕ ƒîñîšĥéđ~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥé ñéẋţ ƀööķ îñ éåçĥ šéŕîéš å ṽîéŵéŕ ƒîñîšĥéđ~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -140547,7 +141059,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "⟦Ɓööķš ýöû'ŕé þåŕţŵåý ţĥŕöûĝĥ~~~~~~~~~~~~⟧"
+      "value": "⟦Éƀööķš ýöû'ŕé þåŕţŵåý ţĥŕöûĝĥ~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -140565,7 +141077,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ñéẋţ åûđîöƀööķ îñ éåçĥ šéŕîéš ýöû ƒîñîšĥéđ~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥé ñéẋţ ƀööķ îñ éåçĥ šéŕîéš ýöû ƒîñîšĥéđ~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -140715,6 +141227,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Ñéŵéšţ éƀööķš îñ ţĥîš ļîƀŕåŕý"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Ñéŵéšţ ƀööķš îñ ţĥîš ļîƀŕåŕý"
             }
           ]
@@ -140839,6 +141359,14 @@
           "value": [
             {
               "type": 0,
+              "value": "éƀööķš"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "ƀööķš"
             }
           ]
@@ -140916,6 +141444,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "éƀööķš"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -141041,6 +141577,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Éƀööķš"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Ɓööķš"
             }
           ]
@@ -141118,6 +141662,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Éƀööķš"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -142159,7 +142711,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "⟦Åûđîöƀööķš (ƀéţå): ţĥé ñéẋţ ƀööķ îñ éåçĥ šéŕîéš å ṽîéŵéŕ ƒîñîšĥéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ɓööķš (ƀéţå): ţĥé ñéẋţ ƀööķ îñ éåçĥ šéŕîéš å ṽîéŵéŕ ƒîñîšĥéđ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -143916,6 +144468,12 @@
       "value": "⟦Åûđîöƀööķš~~~~⟧"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -144488,6 +145046,12 @@
     {
       "type": 0,
       "value": "⟦Ǫûîéţ Šûñđåý~~~~~⟧"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "⟦Éƀööķš~~~⟧"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -146615,6 +147179,12 @@
     {
       "type": 0,
       "value": "⟦Åđđéđ ĵûšţ ñöŵ~~~~~~⟧"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîöƀööķ åñđ éƀööķ~~~~~~~~⟧"
     }
   ],
   "web.item.card.deselect": [
@@ -149986,7 +150556,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "⟦Ɓŕöŵšé åûđîöƀööķš ƀý~~~~~~~~⟧"
+      "value": "⟦Ɓŕöŵšé ƀööķš ƀý~~~~~~⟧"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -150173,6 +150743,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ ƀý ƒöŕɱåţ~~~~~~~⟧"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -159945,13 +160521,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "⟦Ûñšûþþöŕţéđ ƀööķ ƒöŕɱåţ~~~~~~~~~~⟧"
+      "value": "⟦Ûñšûþþöŕţéđ éƀööķ ƒöŕɱåţ~~~~~~~~~~⟧"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "⟦Ûñšûþþöŕţéđ öŕ çöŕŕûþţéđ ƀööķ ƒîļé~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûñšûþþöŕţéđ öŕ çöŕŕûþţéđ éƀööķ ƒîļé~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -163344,6 +163920,12 @@
     {
       "type": 0,
       "value": "⟦Åûđîöƀööķ~~~~⟧"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķ~~⟧"
     }
   ],
   "web.search.typeEbook": [

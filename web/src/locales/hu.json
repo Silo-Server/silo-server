@@ -857,6 +857,12 @@
       "value": "Folytassa a hangoskönyveket ott, ahol abbahagyta."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "E-könyvek folytatása ott, ahol abbahagyta."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "A befejezett sorozatok következő hangoskönyve."
+      "value": "A befejezett sorozatok következő könyve."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Nemrég hozzáadott hangoskönyvek"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Nemrég hozzáadott könyvek"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Nemrég megjelent hangoskönyvek"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Nemrég megjelent könyvek"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "A hangoskönyvtárak megjelenítése a navigációban."
+      "value": "Hangoskönyvek megjelenítése a navigációban."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Hangoskönyvek"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Könyvek"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -26950,6 +26974,26 @@
       "value": "Stáblistajelölők észlelése (nem garantált)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak (jelenleg: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak. A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -27188,6 +27232,12 @@
       "value": "Mentés…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Ebben a könyvtárban vannak fájlok, ezért nem módosítható Könyvek típusúra, illetve Könyvek típusúról másra. Hozzon létre helyette új könyvtárat."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27222,6 +27272,60 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Hangoskönyvek"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Csak a hangoskönyveket olvassa be. Az e-könyv-fájlok kimaradnak."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Mindkettő"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "A hangoskönyveket és az e-könyveket is beolvassa. A hangoskönyv-mappában lévő PDF-ek kiegészítő anyagnak számítanak, nem e-könyvnek."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-könyvek"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Csak az e-könyveket olvassa be. A hangoskönyv-fájlok kimaradnak."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Egy formátum kikapcsolása elrejti a kiadásait, és leállítja a beolvasásukat. Semmi sem törlődik. Ha újra bekapcsolja, visszaállítja őket mindenki haladásával együtt."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formátumok"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Csak üres könyvtár módosítható Könyvek típusúra, illetve Könyvek típusúról másra. Ha ebben a könyvtárban már vannak fájlok, hozzon létre helyette egy újat."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -49393,6 +49497,12 @@
       "value": "Ebben az időszakban nem volt MI-használat."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion – Kérdezés"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -69982,6 +70092,12 @@
     {
       "type": 0,
       "value": "Feliratokat és leírásokat fordít, és összefoglalókat ír"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Lefordítja a feliratokat és a leírásokat, összefoglalókat ír, és megválaszolja a nézők kérdéseit"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -102300,6 +102416,12 @@
       "value": "Ezeket is hallgatja"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Ezeket is olvassa"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102358,6 +102480,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Most olvassa"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106021,6 +106149,12 @@
     {
       "type": 0,
       "value": "Hangoskönyvek"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Könyvek"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -114965,6 +115099,12 @@
       "value": "Hangoskönyvek"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Könyvek"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118375,6 +118515,12 @@
       "value": "Hangoskönyvek"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Könyvek"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121187,6 +121333,22 @@
       "value": "Folytatás"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "További műveletek: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Kiadások"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121201,6 +121363,306 @@
     {
       "type": 0,
       "value": "Ebben a sorozatban"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mind a(z) "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kiadás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mind a(z) "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kiadás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Ez a könyv mostantól a(z) „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” kiadás metaadatait és borítóját használja."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Könyv összekapcsolása"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Összekapcsolás mégis"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Használat a könyv metaadataihoz és borítójához"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Kapcsoljon ide egy különálló könyvet, hogy a kiadásai e könyv alatt jelenjenek meg. A fájlok és az egyes kiadások haladása nem változik. A kedvencek és az értékelések közösek lesznek az egyesített könyvben."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” összekapcsolva ezzel a könyvvel."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Áthelyezés külön könyvbe"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” áthelyezve külön könyvbe."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " – felolvassa: "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” áthelyezve külön könyvbe."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") áthelyezve külön könyvbe."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Nem található más könyv."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Ez a könyv éppen frissül. Próbálja újra egy kis idő múlva."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Egy kiadás azóta megváltozott, ezért ez már nem vonható vissza."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Ez a könyv vagy kiadás már nem érhető el."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Hozzáférés szükséges az összes könyvtárhoz, amely ezeket a kiadásokat tartalmazza."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "A szerver nem válaszolt, ezért lehet, hogy a könyv nem változott. Ellenőrizze a kapcsolatot, és próbálja újra."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Csak másik könyv, hangoskönyv vagy e-könyv kapcsolható hozzá."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Ez a kiadás már egyik könyvtárban sincs benne, ezért nem kapcsolható hozzá."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Ez a könyv egyetlen kiadása."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "A könyv kiadásai megváltoztak, amióta megnyitotta. Ellenőrizze őket, és próbálja újra."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Ezeket korábban különálló könyvekként választották szét. A felülbíráláshoz kapcsolja össze őket mégis."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Ezeket korábban különálló könyvekként választották szét. Válasszon egy kiadást, hogy mégis összekapcsolja."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Ez a szerver két könyv összekapcsolása után nem tudja szétválasztani a kedvenceket és az értékeléseket. Helyette helyezze át a kiadást külön könyvbe."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Ezt a módosítást már visszavonták, vagy túl régi a visszavonáshoz."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Talált könyvek"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Összekapcsolandó könyv keresése"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Keresés…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Kiadás összekapcsolása"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Visszavonás"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "A módosítás visszavonva."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Mit kapcsol össze innen: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Meghallgatás · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121229,10 +121691,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Oldalszám"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Olvasás"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Olvasás · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Kiválasztva"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Váltás erre a kiadásra: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125667,6 +126179,12 @@
       "value": "Hangoskönyvek"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Könyvek"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -126282,6 +126800,12 @@
     {
       "type": 0,
       "value": "hangoskönyvek"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "könyvek"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128479,7 +129003,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Az egyes nézők által elkezdett könyvek"
+      "value": "Az egyes nézők által elkezdett e-könyvek"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -128825,7 +129349,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "A következő hangoskönyv minden sorozatból, amelyet egy néző befejezett"
+      "value": "A következő könyv minden sorozatból, amelyet egy néző befejezett"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -128849,7 +129373,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Könyvek, amelyeket elkezdett"
+      "value": "E-könyvek, amelyeket elkezdett"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -128867,7 +129391,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "A következő hangoskönyv minden sorozatból, amelyet befejezett"
+      "value": "A következő könyv minden sorozatból, amelyet befejezett"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129005,6 +129529,14 @@
           "value": [
             {
               "type": 0,
+              "value": "A legújabb e-könyvek ebben a könyvtárban"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "A legújabb könyvek ebben a könyvtárban"
             }
           ]
@@ -129121,6 +129653,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-könyv"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "könyv"
             }
           ]
@@ -129194,6 +129734,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-könyv"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129311,6 +129859,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-könyvek"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Könyvek"
             }
           ]
@@ -129384,6 +129940,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-könyvek"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130357,7 +130921,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Hangoskönyvek (béta): a következő kötet minden olyan sorozatból, amelyet egy néző befejezett."
+      "value": "Könyvek (béta): a következő könyv minden olyan sorozatból, amelyet egy néző befejezett."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132006,6 +132570,12 @@
       "value": "Hangoskönyvek"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Könyvek"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -132538,6 +133108,12 @@
     {
       "type": 0,
       "value": "Csendes vasárnap"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-könyvek"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134433,6 +135009,12 @@
     {
       "type": 0,
       "value": "Épp most hozzáadva"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Hangoskönyv és e-könyv"
     }
   ],
   "web.item.card.deselect": [
@@ -137484,7 +138066,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Hangoskönyvek böngészése"
+      "value": "Könyvek böngészése szempont szerint"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137639,6 +138221,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Szűrés formátum szerint"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -140513,6 +141101,580 @@
       "value": "Fejezetek"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AI-válasz"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Válasz keresése…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Vissza ide: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A válasz "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " korábbi epizód közül "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " alapján készült."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A válasz "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " korábbi epizód közül "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " alapján készült."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A válasz "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " korábbi rész közül "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " alapján készült."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A válasz "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " korábbi rész közül "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " alapján készült."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "A kérdést és a feliratokat (eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ") elküldi a szerver AI-szolgáltatójának. A Silo nem menti a kérdéseket."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "A korábbi epizódokat és ezt az epizódot használja, eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Ezt a filmet használja, eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "A korábbi részeket és ezt a részt használja, eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült választ kapni. Próbálja újra egy kis idő múlva."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Az eddigi epizódokból ez nem derül ki. Olyasmiről kérdezzen, ami már megtörtént eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "A film eddigi részéből ez nem derül ki. Olyasmiről kérdezzen, ami már megtörtént eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Az eddigi részekből ez nem derül ki. Olyasmiről kérdezzen, ami már megtörtént eddig a pontig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "A Kérdezés jelenleg nem érhető el. Egy rendszergazda ellenőrizheti az AI- és a könyvtárbeállításokat."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": ". forrás megjelenítése"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Kérdezzen a történtekről"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Lejátszás: É"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", kezdés: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " – „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Lejátszás: "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": ". rész, kezdés: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " – „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Küldje el újra, ha az aktuális ponttól szeretne kérdezni."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "A feliratok előkészítése még folyamatban van"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudta azonosítani, hol tart a videóban. Próbáljon újra kérdezni."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Az AI-szolgáltató még nem kapott semmit."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Próbálja újra "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " másodperc múlva."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Próbálja újra "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " másodperc múlva."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Túl sok kérdés"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Megválaszolva: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · visszajátszás: "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Kérdés elküldése"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "A válaszok bármely korábbi epizódra támaszkodhatnak, azokra is, amelyeket még nem nézett meg."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Ez az epizód · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Ez az epizód · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Visszajátszás…"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Ez a film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Ez a film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Visszajátszás…"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": ". rész · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": ". rész · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Visszajátszás…"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Források"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült beolvasni a videó feliratait."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Elvetés"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Vissza: É"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Vissza: "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": ". rész · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -141418,6 +142580,12 @@
     {
       "type": 0,
       "value": "Összefoglaló írása…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Kérdezés"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -146027,13 +147195,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Nem támogatott könyvformátum"
+      "value": "Nem támogatott e-könyv-formátum"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Nem támogatott vagy sérült könyvfájl"
+      "value": "Nem támogatott vagy sérült e-könyv-fájl"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -149214,6 +150382,12 @@
     {
       "type": 0,
       "value": "Hangoskönyv"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Könyv"
     }
   ],
   "web.search.typeEbook": [

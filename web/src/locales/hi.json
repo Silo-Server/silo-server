@@ -857,6 +857,12 @@
       "value": "ऑडियोबुक वहीं से जारी रखें जहाँ आपने छोड़ा था।"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "ईबुक वहीं से पढ़ना जारी रखें, जहाँ आपने छोड़ा था।"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "जिन सीरीज़ को आपने पूरा किया है, उनकी अगली ऑडियोबुक।"
+      "value": "जिन सीरीज़ को आपने पूरा किया है, उनकी अगली किताब।"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1529,6 +1535,12 @@
       "value": "हाल ही में जोड़ी गई ऑडियोबुक"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "हाल ही में जोड़ी गई किताबें"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1573,6 +1585,12 @@
     {
       "type": 0,
       "value": "हाल ही में रिलीज़ हुई ऑडियोबुक"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "हाल ही में रिलीज़ हुई किताबें"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2998,7 +3016,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "नेविगेशन में ऑडियोबुक लाइब्रेरी दिखाएँ।"
+      "value": "नेविगेशन में ऑडियोबुक दिखाएँ।"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3863,6 +3881,12 @@
     {
       "type": 0,
       "value": "ऑडियोबुक"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "किताबें"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -26878,6 +26902,26 @@
       "value": "क्रेडिट मार्कर पहचानें (जहाँ तक संभव हो)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -27116,6 +27160,12 @@
       "value": "सेव हो रहा है…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "इस लाइब्रेरी में फ़ाइलें हैं, इसलिए इसका प्रकार “किताबें” में या “किताबें” से नहीं बदला जा सकता। इसके बजाय नई लाइब्रेरी बनाएँ।"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27150,6 +27200,60 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "ऑडियोबुक"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ ऑडियोबुक स्कैन करता है। ईबुक फ़ाइलें छोड़ दी जाती हैं।"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "दोनों"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "ऑडियोबुक और ईबुक स्कैन करता है। किसी ऑडियोबुक फ़ोल्डर में मौजूद PDF को ईबुक नहीं, बल्कि एक्स्ट्रा माना जाता है।"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "ईबुक"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ ईबुक स्कैन करता है। ऑडियोबुक फ़ाइलें छोड़ दी जाती हैं।"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "कोई फ़ॉर्मैट बंद करने पर उसके एडिशन छिप जाते हैं और उनकी स्कैनिंग रुक जाती है। कुछ भी मिटाया नहीं जाता। उन्हें सभी की प्रगति के साथ रीस्टोर करने के लिए इसे फिर से चालू करें।"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "फ़ॉर्मैट"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ खाली लाइब्रेरी का प्रकार “किताबें” में या “किताबें” से बदला जा सकता है। अगर इस लाइब्रेरी में पहले से फ़ाइलें हैं, तो इसके बजाय नई लाइब्रेरी बनाएँ।"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -49197,6 +49301,12 @@
       "value": "इस अवधि में AI का कोई इस्तेमाल नहीं हुआ।"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion: पूछें"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -69838,6 +69948,12 @@
     {
       "type": 0,
       "value": "सबटाइटल और विवरणों का अनुवाद करता है, और रीकैप लिखता है"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "सबटाइटल और विवरण का अनुवाद करता है, रीकैप लिखता है और दर्शकों के सवालों के जवाब देता है"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -102136,6 +102252,12 @@
       "value": "ये भी जारी हैं"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "ये भी पढ़ी जा रही हैं"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102190,6 +102312,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "अभी पढ़ी जा रही किताब"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -105847,6 +105975,12 @@
     {
       "type": 0,
       "value": "ऑडियोबुक"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "किताबें"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -114705,6 +114839,12 @@
       "value": "ऑडियोबुक"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "किताबें"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118111,6 +118251,12 @@
       "value": "ऑडियोबुक"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "किताबें"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -120871,6 +121017,26 @@
       "value": "जारी रखें"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "एडिशन "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " के लिए और विकल्प"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "एडिशन"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -120885,6 +121051,306 @@
     {
       "type": 0,
       "value": "इस सीरीज़ में"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सभी "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एडिशन"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सभी "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एडिशन"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "यह किताब अब अपने मेटाडेटा और कवर के लिए “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” का इस्तेमाल करती है।"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "किताब लिंक करें"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "फिर भी लिंक करें"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "किताब के मेटाडेटा और कवर के लिए इस्तेमाल करें"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "किसी अलग किताब को लिंक करें, ताकि उसके एडिशन इस किताब के अंदर दिखें। फ़ाइलें और हर एडिशन की प्रगति नहीं बदलती। पसंदीदा और रेटिंग इस एक किताब में साझा हो जाती हैं।"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” को इस किताब से लिंक किया गया।"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "अलग किताब में ले जाएँ"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” को अलग किताब में ले जाया गया।"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", आवाज़: "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” को अलग किताब में ले जाया गया।"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") को अलग किताब में ले जाया गया।"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "कोई और किताब नहीं मिली।"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "इस किताब को अभी अपडेट किया जा रहा है। थोड़ी देर में फिर से कोशिश करें।"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "तब से एक एडिशन बदल गया है, इसलिए इस बदलाव को अब वापस नहीं लिया जा सकता।"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "यह किताब या एडिशन अब उपलब्ध नहीं है।"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "आपके पास उन सभी लाइब्रेरियों का ऐक्सेस होना चाहिए, जिनमें ये एडिशन हैं।"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "सर्वर ने जवाब नहीं दिया, इसलिए हो सकता है कि किताब न बदली हो। अपना कनेक्शन जाँचें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ कोई दूसरी किताब, ऑडियोबुक या ईबुक लिंक की जा सकती है।"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "यह एडिशन अब किसी लाइब्रेरी में नहीं है, इसलिए इसे लिंक नहीं किया जा सकता।"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "यह इस किताब का इकलौता एडिशन है।"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "आपके खोलने के बाद इस किताब के एडिशन बदल गए हैं। उन्हें जाँचें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "इन्हें पहले अलग-अलग किताबों के रूप में अलग किया गया था। इसे बदलने के लिए इन्हें फिर भी लिंक करें।"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "इन्हें पहले अलग-अलग किताबों के रूप में अलग किया गया था। फिर भी लिंक करने के लिए कोई एडिशन चुनें।"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "यह सर्वर दो किताबें लिंक करने के बाद पसंदीदा और रेटिंग को अलग नहीं कर सकता। इसके बजाय एडिशन को अलग किताब में ले जाएँ।"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "यह बदलाव पहले ही वापस लिया जा चुका है, या इसे वापस लेने के लिए यह बहुत पुराना है।"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "मिली किताबें"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "लिंक करने के लिए कोई किताब खोजें"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "खोजा जा रहा है…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "एडिशन लिंक करें"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "पहले जैसा करें"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "बदलाव वापस ले लिया गया।"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” से क्या लिंक करना है"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "सुनें · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -120913,10 +121379,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "पेज"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "पढ़ें"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "पढ़ें · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "चुना गया"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "इस एडिशन पर जाएँ: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125375,6 +125891,12 @@
       "value": "ऑडियोबुक"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "किताबें"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -125986,6 +126508,12 @@
     {
       "type": 0,
       "value": "ऑडियोबुक"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "किताबें"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128165,7 +128693,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "हर दर्शक की अधूरी किताबें"
+      "value": "हर दर्शक की अधूरी ईबुक"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -128499,7 +129027,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "हर दर्शक की पूरी की गई हर सीरीज़ की अगली ऑडियोबुक"
+      "value": "हर दर्शक की पूरी की गई हर सीरीज़ की अगली किताब"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -128523,7 +129051,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "आपकी अधूरी किताबें"
+      "value": "आपकी अधूरी ईबुक"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -128541,7 +129069,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "आपकी पूरी की गई हर सीरीज़ की अगली ऑडियोबुक"
+      "value": "आपकी पूरी की गई हर सीरीज़ की अगली किताब"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -128679,6 +129207,14 @@
           "value": [
             {
               "type": 0,
+              "value": "इस लाइब्रेरी की नई ईबुक"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "इस लाइब्रेरी की नई किताबें"
             }
           ]
@@ -128795,6 +129331,14 @@
           "value": [
             {
               "type": 0,
+              "value": "ईबुक"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "किताबें"
             }
           ]
@@ -128868,6 +129412,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ईबुक"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -128985,6 +129537,14 @@
           "value": [
             {
               "type": 0,
+              "value": "ईबुक"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "किताबें"
             }
           ]
@@ -129092,6 +129652,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "वाली ईबुक"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130063,7 +130631,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "ऑडियोबुक (बीटा): हर उस सीरीज़ की अगली किताब जिसे किसी दर्शक ने पूरा किया।"
+      "value": "किताबें (बीटा): हर उस सीरीज़ की अगली किताब, जिसे किसी दर्शक ने पूरा किया।"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -131672,6 +132240,12 @@
       "value": "ऑडियोबुक"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "किताबें"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -132204,6 +132778,12 @@
     {
       "type": 0,
       "value": "सुकून भरा रविवार"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "ईबुक"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134115,6 +134695,12 @@
     {
       "type": 0,
       "value": "अभी-अभी जोड़ा गया"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "ऑडियोबुक और ईबुक"
     }
   ],
   "web.item.card.deselect": [
@@ -137174,7 +137760,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "ऑडियोबुक इसके अनुसार ब्राउज़ करें"
+      "value": "किताबें इसके अनुसार ब्राउज़ करें"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137329,6 +137915,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "फ़ॉर्मैट के अनुसार फ़िल्टर करें"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -140171,6 +140763,568 @@
       "value": "चैप्टर"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AI जवाब"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "जवाब ढूँढा जा रहा है…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले एपिसोड के आधार पर।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले एपिसोड के आधार पर।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले भाग के आधार पर।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " पिछले भागों के आधार पर।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "आपका सवाल और "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक के सबटाइटल आपके सर्वर के AI प्रोवाइडर को भेजे जाते हैं। Silo आपके सवाल सेव नहीं करता।"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड और इस एपिसोड का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "इस फ़िल्म का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "पिछले भाग और इस भाग का "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का हिस्सा इस्तेमाल होता है।"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "जवाब नहीं मिल सका। थोड़ी देर में फिर से कोशिश करें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "अब तक के एपिसोड में इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म में अब तक इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "अब तक के भागों में इसका जवाब नहीं है। "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक हो चुकी किसी बात के बारे में पूछें।"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "“पूछें” अभी उपलब्ध नहीं है। एडमिन AI और लाइब्रेरी की सेटिंग जाँच सकते हैं।"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "सोर्स "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": " दिखाएँ"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "जो हुआ उसके बारे में पूछें"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " चलाएँ: “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " चलाएँ: “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "अभी की जगह से पूछने के लिए फिर से भेजें।"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल अभी तैयार हो रहे हैं"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो में आपकी मौजूदा जगह का मिलान नहीं कर सका। फिर से पूछकर देखें।"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "AI प्रोवाइडर को अभी तक कुछ नहीं भेजा गया है।"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सेकंड में फिर से कोशिश करें।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सेकंड में फिर से कोशिश करें।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "बहुत ज़्यादा सवाल"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर जवाब दिया गया · "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": " फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "सवाल भेजें"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "जवाब किसी भी पिछले एपिसोड से लिए जा सकते हैं, उनसे भी जो आपने नहीं देखे हैं।"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रही है"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · फिर से चल रहा है"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "सोर्स"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "इस वीडियो के सबटाइटल पढ़े नहीं जा सके।"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "खारिज करें"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "भाग "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर वापस जाएँ"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -141072,6 +142226,12 @@
     {
       "type": 0,
       "value": "रीकैप लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "पूछें"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -145661,13 +146821,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "बुक फ़ॉर्मैट समर्थित नहीं है"
+      "value": "ईबुक फ़ॉर्मैट समर्थित नहीं है"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "बुक फ़ाइल समर्थित नहीं है या खराब है"
+      "value": "ईबुक फ़ाइल समर्थित नहीं है या खराब है"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -148856,6 +150016,12 @@
     {
       "type": 0,
       "value": "ऑडियोबुक"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "किताब"
     }
   ],
   "web.search.typeEbook": [

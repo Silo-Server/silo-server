@@ -857,6 +857,12 @@
       "value": "تابع الكتب الصوتية من حيث توقفت."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "تابع قراءة الكتب الإلكترونية من حيث توقفت."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "الكتاب الصوتي التالي في السلاسل التي أنهيتها."
+      "value": "الكتاب التالي في السلاسل التي أنهيتها."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "أحدث إضافات الكتب الصوتية"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "كتب أُضيفت مؤخرًا"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "أحدث إصدارات الكتب الصوتية"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "كتب صدرت مؤخرًا"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3092,7 +3110,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "عرض مكتبات الكتب الصوتية في التنقل."
+      "value": "عرض الكتب الصوتية في التنقل."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3957,6 +3975,12 @@
     {
       "type": 0,
       "value": "الكتب الصوتية"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "الكتب"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -36762,6 +36786,26 @@
       "value": "اكتشاف علامات شارة النهاية (قدر الإمكان)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي (حاليًا "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي. ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -37000,6 +37044,12 @@
       "value": "جارٍ الحفظ…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "تحتوي هذه المكتبة على ملفات، لذا لا يمكن تغيير نوعها إلى «الكتب» أو منه. أنشئ مكتبة جديدة بدلًا من ذلك."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -37034,6 +37084,60 @@
     {
       "type": 0,
       "value": "جارٍ الحفظ..."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "الكتب الصوتية"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "يفحص الكتب الصوتية فقط. تُتخطى ملفات الكتب الإلكترونية."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "كلاهما"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "يفحص الكتب الصوتية والكتب الإلكترونية. تُعد ملفات PDF في مجلد كتاب صوتي ملحقات، لا كتبًا إلكترونية."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "الكتب الإلكترونية"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "يفحص الكتب الإلكترونية فقط. تُتخطى ملفات الكتب الصوتية."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "يؤدي إيقاف تنسيق إلى إخفاء إصداراته وإيقاف فحصها. لا يُحذف أي شيء. أعد تشغيله لاستعادتها مع تقدّم الجميع."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "التنسيقات"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "لا يمكن تغيير نوع المكتبة إلى «الكتب» أو منه إلا إذا كانت فارغة. إذا كانت هذه المكتبة تحتوي على ملفات بالفعل، فأنشئ مكتبة جديدة بدلًا من ذلك."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -71215,6 +71319,12 @@
       "value": "لا استخدام للذكاء الاصطناعي في هذه الفترة."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "«اسأل» في Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -97633,6 +97743,12 @@
     {
       "type": 0,
       "value": "يترجم الترجمات والأوصاف، ويكتب الملخصات"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "يترجم نصوص الترجمة والأوصاف، ويكتب الملخصات، ويجيب عن أسئلة المشاهدين"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -135005,6 +135121,12 @@
       "value": "قيد الاستماع أيضًا"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "تقرأ أيضًا"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -135063,6 +135185,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "تقرأ الآن"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -139259,6 +139387,12 @@
     {
       "type": 0,
       "value": "الكتب الصوتية"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "الكتب"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -152944,6 +153078,12 @@
       "value": "الكتب الصوتية"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "الكتب"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -157590,6 +157730,12 @@
       "value": "كتب صوتية"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "الكتب"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -161478,6 +161624,22 @@
       "value": "متابعة"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "إجراءات أخرى للإصدار "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "الإصدارات"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -161492,6 +161654,345 @@
     {
       "type": 0,
       "value": "ضمن هذه السلسلة"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كل الإصدارات"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كل الإصدارات"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كلا الإصدارين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كل الإصدارات ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " إصدارات)"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كل الإصدارات ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " إصدارًا)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كل الإصدارات ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " إصدار)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "يستخدم هذا الكتاب الآن «"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "» لبياناته الوصفية وغلافه."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "ربط الكتاب"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "الربط على أي حال"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "الاستخدام للبيانات الوصفية للكتاب وغلافه"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "اربط كتابًا منفصلًا لتظهر إصداراته ضمن هذا الكتاب. لا تتغير الملفات ولا تقدّم كل إصدار. تصبح المفضلة والتقييمات مشتركة في الكتاب الواحد."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "رُبط «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» بهذا الكتاب."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "النقل إلى كتاب مستقل"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "نُقل «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» إلى كتاب مستقل."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "نُقل «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " بصوت "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "» إلى كتاب مستقل."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "نُقل «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") إلى كتاب مستقل."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "لم يُعثر على كتب أخرى."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "يجري تحديث هذا الكتاب الآن. حاول مرة أخرى بعد قليل."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "تغيّر أحد الإصدارات منذ ذلك الحين، لذا لم يعد التراجع عن هذا ممكنًا."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "لم يعد هذا الكتاب أو الإصدار متاحًا."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "تحتاج إلى صلاحية الوصول إلى كل المكتبات التي تحتوي على هذه الإصدارات."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "لم يستجب الخادم، لذا ربما لم يتغير الكتاب. تحقق من اتصالك وحاول مرة أخرى."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "لا يمكن ربط إلا كتاب آخر أو كتاب صوتي أو كتاب إلكتروني."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "لم يعد هذا الإصدار في أي مكتبة، لذا لا يمكن ربطه."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "هذا هو الإصدار الوحيد للكتاب."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "تغيّرت إصدارات هذا الكتاب منذ فتحته. تحقق منها وحاول مرة أخرى."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "سبق فصل هذين ككتابين مختلفين. اربطهما على أي حال لتجاوز ذلك."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "سبق فصل هذين ككتابين مختلفين. اختر إصدارًا لربطه على أي حال."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "لا يستطيع هذا الخادم فصل المفضلة والتقييمات بعد ربط كتابين. انقل الإصدار إلى كتاب مستقل بدلًا من ذلك."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "سبق التراجع عن هذا التغيير، أو أنه أقدم من أن يُتراجع عنه."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "الكتب التي عُثر عليها"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "البحث عن كتاب لربطه"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "ربط إصدار"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "التراجع"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "تم التراجع عن التغيير."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "ما الذي تريد ربطه من «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "الاستماع · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -161520,10 +162021,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "الصفحات"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "، "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "قراءة"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "القراءة · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "محدد"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "التبديل إلى هذا الإصدار: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -167177,6 +167728,12 @@
       "value": "الكتب الصوتية"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "الكتب"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -167928,6 +168485,12 @@
     {
       "type": 0,
       "value": "الكتب الصوتية"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "الكتب"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -170562,7 +171125,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "الكتب التي بدأها كل مشاهد ولم يُكملها"
+      "value": "الكتب الإلكترونية التي بدأها كل مشاهد ولم يُكملها"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -171080,7 +171643,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "الكتاب الصوتي التالي في كل سلسلة أنهاها كل مشاهد"
+      "value": "الكتاب التالي في كل سلسلة أنهاها المشاهد"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -171104,7 +171667,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "الكتب التي بدأتها ولم تُكملها"
+      "value": "الكتب الإلكترونية التي بدأتها ولم تُكملها"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -171122,7 +171685,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "الكتاب الصوتي التالي في كل سلسلة أنهيتها"
+      "value": "الكتاب التالي في كل سلسلة أنهيتها"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -171298,6 +171861,14 @@
           "value": [
             {
               "type": 0,
+              "value": "أحدث الكتب الإلكترونية في هذه المكتبة"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "أحدث الكتب في هذه المكتبة"
             }
           ]
@@ -171414,6 +171985,14 @@
           "value": [
             {
               "type": 0,
+              "value": "الكتب الإلكترونية"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "الكتب"
             }
           ]
@@ -171487,6 +172066,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "الكتب الإلكترونية"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -171604,6 +172191,14 @@
           "value": [
             {
               "type": 0,
+              "value": "كتب إلكترونية"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "كتب"
             }
           ]
@@ -171677,6 +172272,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "كتب إلكترونية"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -172868,7 +173471,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "الكتب الصوتية (تجريبي): الكتاب التالي في كل سلسلة أنهاها المشاهد."
+      "value": "الكتب (تجريبي): الكتاب التالي في كل سلسلة أنهاها المشاهد."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -174719,6 +175322,12 @@
       "value": "كتب صوتية"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "الكتب"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -175331,6 +175940,12 @@
     {
       "type": 0,
       "value": "أحد هادئ"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "الكتب الإلكترونية"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -177752,6 +178367,12 @@
     {
       "type": 0,
       "value": "أُضيف للتو"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "كتاب صوتي وكتاب إلكتروني"
     }
   ],
   "web.item.card.deselect": [
@@ -181575,7 +182196,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "تصفح الكتب الصوتية حسب"
+      "value": "تصفح الكتب حسب"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -181874,6 +182495,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "التصفية حسب التنسيق"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -185272,6 +185899,794 @@
       "value": "الفصول"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "إجابة الذكاء الاصطناعي"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث عن إجابة…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "العودة إلى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " حلقة سابقة."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل حلقة سابقة واحدة."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل حلقتين سابقتين."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " حلقات سابقة."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " حلقةً سابقة."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " حلقة سابقة."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " جزء سابق."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل جزء سابق واحد."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل جزأين سابقين."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " أجزاء سابقة."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " جزءًا سابقًا."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "استنادًا إلى "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " من أصل "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " جزء سابق."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "يُرسَل سؤالك والترجمة حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " إلى مزود الذكاء الاصطناعي على خادمك. لا يحفظ Silo أسئلتك."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "يستخدم الحلقات السابقة وهذه الحلقة حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "يستخدم هذا الفيلم حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "يستخدم الأجزاء السابقة وهذا الجزء حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "تعذّر الحصول على إجابة. حاول مرة أخرى بعد قليل."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "لا تذكر الحلقات حتى الآن ذلك. اسأل عن شيء حدث بالفعل حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "لا يذكر الفيلم حتى الآن ذلك. اسأل عن شيء حدث بالفعل حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "لا تذكر الأجزاء حتى الآن ذلك. اسأل عن شيء حدث بالفعل حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "«اسأل» غير متاح حاليًا. يمكن للمسؤول التحقق من إعدادات الذكاء الاصطناعي والمكتبة."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "عرض المصدر "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "اسأل عمّا حدث"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "تشغيل م"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · ح"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "تشغيل الجزء "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "أرسل السؤال مرة أخرى لتسأل من موضعك الحالي."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "لا يزال تجهيز الترجمة جاريًا"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo مطابقة موضعك في الفيديو. حاول السؤال مرة أخرى."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "لم يُرسَل أي شيء إلى مزود الذكاء الاصطناعي بعد."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ثانية."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد ثانية واحدة."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد ثانيتين."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ثوانٍ."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ثانيةً."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حاول مرة أخرى بعد "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ثانية."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "أسئلة كثيرة جدًا"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "أُجيب عند "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · إعادة تشغيل "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "إرسال السؤال"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "قد تستند الإجابات إلى أي حلقة سابقة، بما فيها حلقات لم تشاهدها."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "هذه الحلقة · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "هذه الحلقة · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · جارٍ إعادة التشغيل"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "هذا الفيلم · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "هذا الفيلم · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · جارٍ إعادة التشغيل"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "الجزء "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "الجزء "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · جارٍ إعادة التشغيل"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "المصادر"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "تعذّرت قراءة الترجمة لهذا الفيديو."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "إغلاق"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "العودة إلى م"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · ح"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "العودة إلى الجزء "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -186382,6 +187797,12 @@
     {
       "type": 0,
       "value": "جارٍ كتابة الملخص…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "اسأل"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -192224,13 +193645,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "تنسيق الكتاب غير مدعوم"
+      "value": "تنسيق الكتاب الإلكتروني غير مدعوم"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "ملف الكتاب غير مدعوم أو تالف"
+      "value": "ملف الكتاب الإلكتروني غير مدعوم أو تالف"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -196101,6 +197522,12 @@
     {
       "type": 0,
       "value": "كتاب صوتي"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "كتاب"
     }
   ],
   "web.search.typeEbook": [
