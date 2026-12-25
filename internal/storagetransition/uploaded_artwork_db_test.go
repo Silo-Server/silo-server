@@ -85,7 +85,11 @@ func TestPreserveUploadsCopiesUploadedArtworkDB(t *testing.T) {
 	source.onFence = func() {
 		// An upload that finished after the first pass read the rows.
 		exec(insertMovie, id+"-late", upload("local/movies/"+id+"-late/3c/poster"), "upload://sha256:3c")
-		// One whose files are stored but whose row is not saved yet.
+		// One whose files are stored but whose row is not saved yet, after more
+		// recent images than one batch of the lookup holds.
+		exec(`INSERT INTO artwork_revision_gc_candidates (original_path, image_type, not_before)
+			SELECT 'local/movies/' || $1 || '-old-' || i || '/5e/poster/original.r1.webp', 'poster', now()
+			FROM generate_series(1, 1000) i`, id)
 		unsaved := upload("local/movies/" + id + "-unsaved/4d/poster")
 		if err := tracker.TrackArtworkRevision(t.Context(), unsaved, "poster", nil); err != nil {
 			t.Fatal(err)

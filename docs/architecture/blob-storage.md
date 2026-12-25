@@ -398,8 +398,9 @@ writes are batched once per listed page and also flush after 256 MiB or ten
 seconds. Every error and cancellation path makes a final bounded write with a
 detached context, so verified work survives even when the job context has been
 canceled. An incomplete fenced listing never runs orphan cleanup. The transition
-does not retain a key-sized set in application memory, apart from the directories
-of uploaded title and person artwork, or issue a database round trip per object.
+does not issue a database round trip per object or retain a key-sized set in
+application memory, apart from the directories of uploaded title and person
+artwork and the `local/` keys recorded in the last hour.
 During the fenced pass of the same execution, Silo can compare
 reliable listed size, ETag, and modification-time values against those rows,
 avoiding a second object read when all three are unchanged. Bulk passes never
