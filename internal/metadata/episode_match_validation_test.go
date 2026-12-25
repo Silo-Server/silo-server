@@ -4,6 +4,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 )
 
@@ -80,55 +81,83 @@ func TestValidateSeriesMatchByEpisodesChecksProviderOnlyCandidates(t *testing.T)
 	}
 }
 
-// episodeSearchProvider adds a canned search answer to numberingProvider.
+// episodeSearchProvider adds canned answers, by searched title, to
+// numberingProvider. Like a real plugin it has no metadata without its own ID.
 type episodeSearchProvider struct {
 	*numberingProvider
-	results []SearchResult
+	results map[string]SearchResult
 	err     error
 }
 
-func (p episodeSearchProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
-	return p.results, p.err
+func (p episodeSearchProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
+	if result, ok := p.results[query.Title]; ok {
+		return []SearchResult{result}, p.err
+	}
+	return nil, p.err
 }
 
-// A failed TVDB search may hide a result that would keep the league out, so the
-// league must not be saved until TVDB answers. A 404 is an answer.
-func TestInitialMatchWaitsForOtherProvidersBeforeProviderOnlySeries(t *testing.T) {
+func (p episodeSearchProvider) GetMetadata(ctx context.Context, req MetadataRequest) (*MetadataResult, error) {
+	if req.ProviderIDs[p.slug] == "" {
+		return &MetadataResult{}, nil
+	}
+	return p.numberingProvider.GetMetadata(ctx, req)
+}
+
+// A league known only to Sportarr is matched last: not when another parsed
+// title finds a TVDB series, and not while a failed TVDB search may hide one,
+// which must leave the root retrying rather than parked. A 404 is an answer.
+func TestInitialMatchPrefersOtherProvidersOverProviderOnlySeries(t *testing.T) {
 	t.Parallel()
 
+	const alternateTitle = "All Elite Wrestling"
+	episodes := map[int][]int{2025: {210}, 2026: {90}}
 	for _, tc := range []struct {
-		name      string
-		tvdbErr   string
-		wantMatch bool
+		name        string
+		tvdb        map[string]SearchResult
+		tvdbErr     error
+		wantOutcome MatchOutcome
+		wantIDs     map[string]string
 	}{
-		{name: "not found", tvdbErr: "tvdb: HTTP 404: not found", wantMatch: true},
-		{name: "exhausted retries", tvdbErr: "tvdb: server error 503 after 3 retries"},
+		{name: "TVDB has nothing", tvdbErr: errors.New("tvdb: HTTP 404: not found"),
+			wantOutcome: MatchOutcomeMatched, wantIDs: map[string]string{"sportarr": "lg-000195"}},
+		{name: "TVDB fails", tvdbErr: errors.New("tvdb: server error 503 after 3 retries"),
+			wantOutcome: MatchOutcomeProviderTransient},
+		{name: "TVDB knows the alternate title", tvdb: map[string]SearchResult{alternateTitle: {
+			Name: alternateTitle, Provider: "tvdb", ProviderIDs: map[string]string{"tvdb": "363456"},
+		}}, wantOutcome: MatchOutcomeMatched, wantIDs: map[string]string{"tvdb": "363456"}},
 	} {
 		h := newTestHarness()
 		h.service.seasonRepo = newFakeSeasonRepo()
 		h.service.episodeRepo = newFakeEpisodeRepo()
+		savedIDs := newFakeProviderIDRepo()
+		h.service.providerIDRepo = savedIDs
+		sportarr := &numberingProvider{slug: "sportarr", title: "AEW", episodes: episodes}
 		result, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-			Hints: &MatchHints{Title: "AEW", Type: "series", AllGroupFilePaths: []string{
-				"/sports/AEW/Season 2025/AEW - S2025E210 - Collision 125.mkv",
-				"/sports/AEW/Season 2026/AEW - S2026E090 - Dynamite 362.mkv",
-			}},
+			Hints: &MatchHints{
+				Title: "AEW", Type: "series",
+				AlternateIdentities: []MatchIdentityHint{{Title: alternateTitle, Source: "current_path"}},
+				AllGroupFilePaths: []string{
+					"/sports/AEW/Season 2025/AEW - S2025E210 - Collision 125.mkv",
+					"/sports/AEW/Season 2026/AEW - S2026E090 - Dynamite 362.mkv",
+				},
+			},
 			Language: "en",
 			Mode:     ModeInitialMatch,
 		}, []Provider{
-			episodeSearchProvider{numberingProvider: &numberingProvider{slug: "tvdb"}, err: errors.New(tc.tvdbErr)},
-			episodeSearchProvider{
-				numberingProvider: &numberingProvider{slug: "sportarr", title: "AEW", episodes: map[int][]int{2025: {210}, 2026: {90}}},
-				results:           []SearchResult{{Name: "AEW", Provider: "sportarr", ProviderIDs: map[string]string{"sportarr": "lg-000195"}}},
-			},
+			episodeSearchProvider{numberingProvider: &numberingProvider{slug: "tvdb", title: alternateTitle, episodes: episodes}, results: tc.tvdb, err: tc.tvdbErr},
+			episodeSearchProvider{numberingProvider: sportarr, results: map[string]SearchResult{"AEW": {
+				Name: "AEW", Provider: "sportarr", ProviderIDs: map[string]string{"sportarr": "lg-000195"},
+			}}},
 		})
 		if err != nil {
 			t.Fatalf("%s: ProcessWithProviders: %v", tc.name, err)
 		}
-		if result == nil || result.Decision == nil {
-			t.Fatalf("%s: result = %#v, want a decision", tc.name, result)
+		if result == nil || result.Decision == nil || result.Decision.Outcome != tc.wantOutcome || result.Updated != (tc.wantIDs != nil) {
+			t.Errorf("%s: result = %#v, want outcome %s", tc.name, result, tc.wantOutcome)
+			continue
 		}
-		if got := result.Updated && result.Decision.Outcome == MatchOutcomeMatched; got != tc.wantMatch {
-			t.Errorf("%s: matched = %v (%s), want %v", tc.name, got, result.Decision.Outcome, tc.wantMatch)
+		if got := savedIDs.lastReplace[result.ContentID]; !maps.Equal(got, tc.wantIDs) {
+			t.Errorf("%s: saved IDs %v, want %v", tc.name, got, tc.wantIDs)
 		}
 	}
 }
