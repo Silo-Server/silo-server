@@ -53,4 +53,6 @@ it("shows a time on the clock of the chosen time zone, whatever the browser's is
     formatShortTimestamp(new Date(2026, 11, day, hour).toISOString());
   expect(formatShortTimestampInTz(instant, "America/Los_Angeles")).toBe(clock(24, 17));
   expect(formatShortTimestampInTz(instant, "Asia/Tokyo")).toBe(clock(25, 10));
+  // 02:30 does not exist that day where the browser's clock skips it.
+  expect(formatShortTimestampInTz("2026-03-08T02:30:00Z", "UTC")).toMatch(/2:30/);
 });

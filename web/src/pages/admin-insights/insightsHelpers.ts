@@ -3,7 +3,7 @@ import type { MouseEvent } from "react";
 import type { WidgetRange } from "@/components/admin/dashboard/types";
 import type { Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
-import { formatDateTime, preferredDateLocale } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatTime, preferredDateLocale } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
@@ -251,35 +251,12 @@ export function formatShortTimestamp(iso: string | null | undefined): string {
 
 /** formatShortTimestamp on the clock of `tz`, the time zone the window's days are counted in. */
 export function formatShortTimestampInTz(iso: string, tz: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime()) || tz === detectBrowserTimezone())
-    return formatShortTimestamp(iso);
+  const day = isoCalendarDateInTz(iso, tz);
+  if (!day) return iso;
   try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: tz,
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-      hourCycle: "h23",
-    }).formatToParts(date);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find((p) => p.type === type)?.value);
-    // The date and clock preferences format local fields, so give them tz's.
-    return formatDateTime(
-      new Date(
-        part("year"),
-        part("month") - 1,
-        part("day"),
-        part("hour"),
-        part("minute"),
-        part("second"),
-      ),
-    );
+    return `${formatDate(day)}, ${formatTime(iso, { second: "2-digit", timeZone: tz })}`;
   } catch {
-    return formatShortTimestamp(iso);
+    return formatShortTimestamp(iso); // The URL names a time zone the browser does not know.
   }
 }
 
