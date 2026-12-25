@@ -335,7 +335,9 @@ uploads from the database (`metadata.UploadedArtworkKeyQueries`, which backups
 use too) and copies each one's image directory with every size in it. When the
 assets location changes, provider artwork returns to its saved provider URL
 under `start_fresh` and `preserve_uploads`. Cached NFO/sidecar
-artwork is not copied by either policy; refresh metadata for affected libraries
+artwork is not copied by either policy, apart from recent `local/` copies no row
+names, which `preserve_uploads` cannot tell from an upload still being saved (see
+the passes below); refresh metadata for affected libraries
 after restart and artwork reconciliation. Backfill Metadata Images does not
 process local sidecar sources. `migrate_all` copies all data from each source
 location that changes. PostgreSQL catalog metadata is retained and the old
@@ -382,7 +384,9 @@ public and private source mutations are fenced. The delta pass re-enumerates
 from the beginning, and reads the uploads above from the database again. It
 also takes `local/` artwork recorded with the revision collector in the last hour
 that no row names (`metadata.UnsavedLocalArtwork`), which covers an upload whose
-files are stored but whose row is not saved yet. The image cache's check for an
+files are stored but whose row is not saved yet. A sidecar copy in the same state,
+or one a row stopped naming in that hour, is copied with them and collected later
+if nothing names it. The image cache's check for an
 object it can reuse waits on the fence like a write, so an upload cannot reuse
 source files and save its row after that read.
 PostgreSQL checkpoint rows record each bulk-pass listing
