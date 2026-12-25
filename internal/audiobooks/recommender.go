@@ -31,7 +31,10 @@ var _ abs.Recommender = (*ABSRecommender)(nil)
 // Excludes books by the same author so callers can pair this with a
 // dedicated "Also by author" rail without overlap. Returns empty on any
 // upstream error rather than failing the whole detail page.
-func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit int) ([]string, error) {
+//
+// The list is ranked only by what access lets the viewer read. The caller leaves out
+// the recordings that they may not see.
+func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit int, access catalog.AccessFilter) ([]string, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -39,7 +42,7 @@ func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit in
 		return nil, nil
 	}
 	if r.Recs != nil {
-		if ids, err := r.nearestAudiobooks(ctx, contentID, limit); err == nil && len(ids) > 0 {
+		if ids, err := r.nearestAudiobooks(ctx, contentID, limit, access); err == nil && len(ids) > 0 {
 			return ids, nil
 		}
 	}
@@ -87,18 +90,18 @@ func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit in
 // nearestAudiobooks returns up to limit audiobooks of the books nearest to the
 // one contentID belongs to, nearest first. Each recording of a book is an item of
 // its own to Audiobookshelf, so all of them are listed. It returns none when the
-// book has no embedding.
-func (r *ABSRecommender) nearestAudiobooks(ctx context.Context, contentID string, limit int) ([]string, error) {
+// book has no embedding, or one made of an edition that the viewer may not see.
+func (r *ABSRecommender) nearestAudiobooks(ctx context.Context, contentID string, limit int, access catalog.AccessFilter) ([]string, error) {
 	books, err := catalog.BooksOfEditions(ctx, r.Pool, []string{contentID})
 	if err != nil {
 		return nil, err
 	}
 	bookID := userstore.BookState(books).Of(contentID)
-	embedding, err := r.Recs.GetEmbedding(ctx, bookID)
+	embedding, _, err := r.Recs.GetSimilarSource(ctx, bookID, access)
 	if err != nil || embedding == nil {
 		return nil, err
 	}
-	nearest, err := r.Recs.FindSimilar(ctx, embedding, []string{bookID}, []string{"book", librarykind.FormatAudiobook}, limit*3, catalog.AccessFilter{})
+	nearest, err := r.Recs.FindSimilar(ctx, embedding, []string{bookID}, []string{"book", librarykind.FormatAudiobook}, limit*3, access)
 	if err != nil {
 		return nil, err
 	}

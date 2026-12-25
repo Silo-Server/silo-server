@@ -359,23 +359,6 @@ func (r *Repo) SetEmbeddingLock(ctx context.Context, lock EmbeddingLock) error {
 	return nil
 }
 
-// GetEmbedding retrieves the embedding vector for a media item.
-// Returns nil, nil when no embedding exists.
-func (r *Repo) GetEmbedding(ctx context.Context, itemID string) ([]float32, error) {
-	var v pgvector.HalfVector
-	err := r.pool.QueryRow(ctx,
-		`SELECT embedding::halfvec FROM media_item_embeddings WHERE media_item_id = $1`,
-		itemID,
-	).Scan(&v)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("get embedding for item %s: %w", itemID, err)
-	}
-	return v.Slice(), nil
-}
-
 // excludeEmbeddingIDsCondition drops the item IDs bound to $2 from an
 // embedding scan.
 const excludeEmbeddingIDsCondition = "e.media_item_id != ALL($2)"
@@ -474,7 +457,8 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 // filter's library and maturity limits apply in the query, as in
 // findTasteProfileCandidates, so a restricted viewer gets limit items it can
 // see; a zero filter applies none. A book is one result, however many editions
-// it has.
+// it has. Its embedding is made of the edition that describes it, so a viewer who may
+// not see that edition does not get the book.
 func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs, mediaTypes []string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error) {
 	candidates, err := r.findSimilar(ctx, embedding, excludeIDs, mediaTypes, limit, filter, false)
 	if err != nil {
@@ -551,6 +535,7 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs,
 	}
 	argIdx := len(args) + 1
 	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, OnePerBook: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
 		details = `,
@@ -888,7 +873,7 @@ func (r *Repo) ListEmbeddingTextCandidates(ctx context.Context, afterID, current
 			               WHEN mi.type NOT IN ('book', 'audiobook', 'ebook') AND writers.names <> '' THEN 'Written by ' || writers.names
 			               ELSE NULL
 			           END,
-			           CASE WHEN mi.type IN ('book', 'audiobook') AND narrators.names <> '' THEN 'Narrated by ' || narrators.names ELSE NULL END,
+			           CASE WHEN mi.type = 'audiobook' AND narrators.names <> '' THEN 'Narrated by ' || narrators.names ELSE NULL END,
 			           CASE WHEN cardinality(COALESCE(mi.keywords, ARRAY[]::text[])) > 0 THEN 'Keywords: ' || array_to_string((mi.keywords)[1:5], ', ') ELSE NULL END,
 			           CASE WHEN COALESCE(mi.original_language, '') <> '' THEN 'Original language: ' || mi.original_language ELSE NULL END,
 			           CASE WHEN cardinality(COALESCE(mi.studios, ARRAY[]::text[])) > 0 THEN 'Studios: ' || array_to_string(mi.studios, ', ') ELSE NULL END,
@@ -2546,16 +2531,24 @@ func (r *Repo) GetGenreSamplerItems(ctx context.Context, genre string, limit int
 	return items, rows.Err()
 }
 
-// GetBatchEmbeddings retrieves embeddings for multiple item IDs.
-func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[string][]float32, error) {
+// GetBatchEmbeddings retrieves embeddings for multiple item IDs, except those of books
+// that describe an edition which filter hides.
+func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string, filter catalog.AccessFilter) (map[string][]float32, error) {
 	if len(itemIDs) == 0 {
 		return nil, nil
+	}
+	args, argIdx := []any{itemIDs}, 2
+	var shown []string
+	catalog.ApplySourceShown("mi", nil, filter, &shown, &args, &argIdx)
+	hidden := ""
+	if len(shown) > 0 {
+		hidden = `
+		  AND  EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = media_item_id AND ` + shown[0] + `)`
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT media_item_id, embedding::halfvec
 		FROM   media_item_embeddings
-		WHERE  media_item_id = ANY($1)`,
-		itemIDs)
+		WHERE  media_item_id = ANY($1)`+hidden, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get batch embeddings: %w", err)
 	}
@@ -2590,7 +2583,8 @@ func (r *Repo) FilterRecommendableItemIDs(ctx context.Context, itemIDs []string,
 // filterItemIDs returns the IDs in itemIDs that filter admits (libraries,
 // maturity limits and the surface's excluded media types) and, when
 // mediaTypes is not nil, whose media type is one of mediaTypes. Those are IDs for
-// a list, where a book stands for its editions.
+// a list that is ranked by embeddings, where a book stands for its editions and has to be
+// described by one that filter admits.
 func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catalog.AccessFilter, mediaTypes []string) (map[string]struct{}, error) {
 	if len(itemIDs) == 0 {
 		return map[string]struct{}{}, nil
@@ -2616,6 +2610,9 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	// ExcludedMediaTypes too, which a surface such as Jellyfin compatibility sets
 	// to keep types it does not serve out of the rows it reads.
 	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, OnePerBook: mediaTypes != nil, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	if mediaTypes != nil {
+		catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
+	}
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT mi.content_id
@@ -3029,15 +3026,17 @@ type ItemMetadata struct {
 
 // GetSimilarSource returns the embedding and metadata of the item a Similar
 // list is anchored on, in one read. It returns nil, nil, nil when the item has
-// no embedding.
-func (r *Repo) GetSimilarSource(ctx context.Context, itemID string) ([]float32, *ItemMetadata, error) {
+// no embedding, or is a book whose embedding describes an edition that filter hides.
+func (r *Repo) GetSimilarSource(ctx context.Context, itemID string, filter catalog.AccessFilter) ([]float32, *ItemMetadata, error) {
 	var v pgvector.HalfVector
 	var m ItemMetadata
+	conditions, args, argIdx := []string{"e.media_item_id = $1"}, []any{itemID}, 2
+	catalog.ApplySourceShown("mi", nil, filter, &conditions, &args, &argIdx)
 	err := r.pool.QueryRow(ctx, `
 		SELECT e.embedding::halfvec, mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
 		FROM   media_item_embeddings e
 		JOIN   media_items mi ON mi.content_id = e.media_item_id
-		WHERE  e.media_item_id = $1`, itemID,
+		WHERE  `+strings.Join(conditions, " AND "), args...,
 	).Scan(&v, &m.Title, &m.Type, &m.Genres, &m.Year, &m.Studios)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

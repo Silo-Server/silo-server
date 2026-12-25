@@ -417,7 +417,7 @@ func (e *Engine) BecauseYouWatched(ctx context.Context, userID int, profileID st
 		return nil, fmt.Errorf("get recommendation exclusions: %w", err)
 	}
 	builder := e.rowBuilder()
-	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now); err != nil {
+	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now, filter); err != nil {
 		return nil, fmt.Errorf("get turned-away titles: %w", err)
 	}
 	return e.becauseYouWatched(ctx, builder, sourceItemID, limit, excluded, filter)
@@ -428,7 +428,7 @@ func (e *Engine) BecauseYouWatched(ctx context.Context, userID int, profileID st
 func (e *Engine) becauseYouWatched(ctx context.Context, builder rowBuilder, sourceItemID string, limit int, excluded map[string]struct{}, filter catalog.AccessFilter) ([]ScoredItem, error) {
 	// The source's embedding and the metadata validation compares against,
 	// in one read.
-	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, sourceItemID)
+	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, sourceItemID, filter)
 	if err != nil {
 		return nil, err
 	}

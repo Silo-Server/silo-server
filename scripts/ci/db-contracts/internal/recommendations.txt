@@ -6,5 +6,5 @@
 ./internal/recommendations TestRecommendationsCountBooksDB
 # A recommendation row shows a book to a viewer who may see none of its editions.
 ./internal/recommendations TestRecommendedBooksNeedAVisibleEditionDB
-# A profile is told a genre that only an edition out of reach has.
-./internal/recommendations TestTasteNamesNoGenreOfAHiddenEditionDB
+# What a profile is recommended follows from an edition that it may not see.
+./internal/recommendations TestTasteRestsOnNoHiddenEditionDB

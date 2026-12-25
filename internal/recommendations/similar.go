@@ -57,7 +57,7 @@ func (e *Engine) rankSimilar(ctx context.Context, userID int, profileID, itemID 
 
 	// 1. Fetch the source embedding, and the source metadata for the
 	// validation pipeline.
-	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, itemID)
+	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, itemID, filter)
 	if err != nil {
 		return nil, nil, err
 	}

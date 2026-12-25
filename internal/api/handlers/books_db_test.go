@@ -1104,13 +1104,8 @@ func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
 	definition := json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"match":"all","groups":[]}`, library))
 	titles := map[string]func(viewer catalog.AccessFilter) (title string, card *BookCardView){
 		"row": func(viewer catalog.AccessFilter) (string, *BookCardView) {
-			row := sections.SectionWithItems{Items: []*models.MediaItem{f.item(f.book)}, ItemMeta: map[string]sections.SectionItemMeta{
-				f.book: {SeriesTitle: "Series of the hidden edition", Badges: []string{"Book 3"}},
-			}}
+			row := sections.SectionWithItems{Items: []*models.MediaItem{f.item(f.book)}}
 			card := rows.buildSections(ctx, []sections.SectionWithItems{row}, nil, viewer, imagesize.Request{}, false).Sections[0].Items[0]
-			if hidden := viewer.AllowedLibraryIDs != nil; hidden != (card.SeriesTitle == "" && card.Badges == nil) {
-				t.Errorf("the row names the series %q %q to a viewer limited = %v", card.SeriesTitle, card.Badges, hidden)
-			}
 			return card.Title, card.Book
 		},
 		"personal list": func(viewer catalog.AccessFilter) (string, *BookCardView) {

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -37,8 +39,8 @@ func TestSimilarAudiobooksAreRecordingsDB(t *testing.T) {
 	}
 	link := func(book string, editions ...string) {
 		t.Helper()
-		for _, edition := range editions {
-			if _, err := pool.Exec(ctx, `INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, edition, book); err != nil {
+		for i, edition := range editions {
+			if _, err := pool.Exec(ctx, `INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order) VALUES ($1, $2, 'manual', $3)`, edition, book, i+1); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -52,13 +54,33 @@ func TestSimilarAudiobooksAreRecordingsDB(t *testing.T) {
 	unlinked := add("unlinked", "audiobook", 0.3)
 
 	similar := &ABSRecommender{Pool: pool, Recs: recs}
-	for _, id := range []string{source, other} {
-		got, err := similar.Similar(ctx, id, 3)
+	check := func(id string, access catalog.AccessFilter, want ...string) {
+		t.Helper()
+		got, err := similar.Similar(ctx, id, 3, access)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []string{first, second, unlinked}; !slices.Equal(got, want) {
+		if !slices.Equal(got, want) {
 			t.Errorf("similar to %s = %q, want %q", id, got, want)
 		}
 	}
+	check(source, catalog.AccessFilter{}, first, second, unlinked)
+	check(other, catalog.AccessFilter{}, first, second, unlinked)
+
+	// The embedding of a book is made of its first edition. Whoever may not see that one
+	// gets the book in no list, and a list by genres for the other recordings of it.
+	limited := catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxAdvisoryAge: 10}}
+	change := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change(`UPDATE media_items SET advisory_age = 16 WHERE content_id = $1`, first)
+	check(other, limited, unlinked)
+	change(`UPDATE media_items SET advisory_age = 16 WHERE content_id = $1`, source)
+	alike := add("alike", "audiobook", none)
+	change(`UPDATE media_items SET genres = ARRAY[$1] WHERE content_id = ANY($2)`, f.unique+" genre", []string{other, alike})
+	check(other, limited, alike)
+	check(other, catalog.AccessFilter{}, first, second, unlinked)
 }

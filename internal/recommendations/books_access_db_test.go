@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -103,8 +104,34 @@ func TestRecommendationsCountBooksDB(t *testing.T) {
 		}
 	}
 	engine := NewEngine(pool, catalog.NewRatingsRepo(pool), catalog.NewItemRepository(pool), nil, nil, config.RecommendationsConfig{DiversityLambda: 1})
+	// The embedding of a book is made of its first edition.
+	var watchedToo []CowatchPair
+	for name := range shelf.Books {
+		shelf.DescribeBy(t, name, 0)
+		watchedToo = append(watchedToo, CowatchPair{SimilarItemID: shelf.ID(name), JaccardScore: 1})
+	}
 	for _, viewer := range shelf.Viewers {
+		filter, tells := shelf.Filter(viewer), func(name string) bool {
+			return !shelf.Filter(viewer).NarrowsCatalog() || viewer.Sees(shelf.Books[name][0])
+		}
 		want := slices.DeleteFunc(shelf.Titles(viewer, shelftest.Audiobook, shelftest.Ebook), func(id string) bool { return id == book })
+		for name := range shelf.Books {
+			if !tells(name) {
+				want = slices.DeleteFunc(want, func(id string) bool { return id == shelf.ID(name) })
+			}
+		}
+		if !tells("fine") {
+			want = []string{}
+		}
+		neighbors, err := engine.cowatchScores(ctx, watchedToo, filter, similarMediaTypes(shelftest.Book))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name := range shelf.Books {
+			if _, listed := neighbors[shelf.ID(name)]; listed && !tells(name) && !slices.Contains(shelf.InNoLibrary(), shelf.ID(name)) {
+				t.Errorf("%s: co-watch brings %s, whose first edition is hidden", viewer.Name, name)
+			}
+		}
 		for _, id := range []string{book, heard} {
 			similar, err := engine.SimilarItems(ctx, shelf.UserID, shelf.ProfileID, id, 50, shelf.Filter(viewer))
 			if err != nil {
@@ -159,44 +186,55 @@ func TestBooksTakeNoPlacesFromMoviesDB(t *testing.T) {
 	}
 }
 
-// The genres of a book that a profile is known by are those of the edition it used,
-// or of one it may see when it only rated the book.
-func TestTasteNamesNoGenreOfAHiddenEditionDB(t *testing.T) {
+// A book that is described by an edition which the profile may not see does not shape
+// its taste, nor what the taste is measured against. A book it may see does, with the
+// genres of the edition it used, unless the profile has limits.
+func TestTasteRestsOnNoHiddenEditionDB(t *testing.T) {
 	shelf := shelftest.New(t)
 	ctx := t.Context()
 	pool := newEngineTestPool(t)
 	const name = "rating or library"
-	book, hidden, seen := shelf.ID(name), shelf.Edition(name, 0), shelf.Edition(name, 1)
+	book, first, second := shelf.ID(name), shelf.Edition(name, 0), shelf.Edition(name, 1)
 	shelf.DescribeBy(t, name, 0)
-	shelf.Exec(t, `UPDATE media_items SET genres = CASE content_id WHEN $1 THEN '{Seen}'::text[] ELSE '{Hidden}' END WHERE content_id = ANY($2)`, seen, []string{book, hidden, seen})
+	shelf.Exec(t, `UPDATE media_items SET genres = CASE content_id WHEN $1 THEN '{Second}'::text[] ELSE '{First}' END WHERE content_id = ANY($2)`, second, []string{book, first, second})
 	ratings := catalog.NewRatingsRepo(pool)
-	engine := NewEngine(pool, ratings, catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool), pgstore.NewPostgresProvider(pool), config.RecommendationsConfig{}).
-		WithScopeResolver(oneLibrary(shelf.Libraries["b"]))
+	engine := NewEngine(pool, ratings, catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool), pgstore.NewPostgresProvider(pool), config.RecommendationsConfig{})
 	if err := engine.repo.UpsertEmbedding(ctx, book, axisVector(2700, nil), "test-model", book); err != nil {
 		t.Fatal(err)
 	}
-	genres := func(when, want string) {
-		t.Helper()
-		if err := engine.RefreshTasteProfile(ctx, shelf.UserID, shelf.ProfileID); err != nil {
+	if err := ratings.Set(ctx, shelf.UserID, shelf.ProfileID, second, 10); err != nil {
+		t.Fatal(err)
+	}
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+		VALUES ($1, $2, $3, 0, 600, true, now())`, shelf.UserID, shelf.ProfileID, first)
+	for _, viewer := range []struct {
+		name, library string
+		genres        []string
+	}{{"without limits", "", []string{"First"}}, {"who may see the first edition", "a", []string{"First"}}, {"who may not", "b", nil}} {
+		filter := catalog.AccessFilter{UserID: shelf.UserID, ProfileID: shelf.ProfileID}
+		if viewer.library != "" {
+			filter.AllowedLibraryIDs = []int{shelf.Libraries[viewer.library]}
+		}
+		if err := engine.WithScopeResolver(oneScope(filter.AllowedLibraryIDs)).RefreshTasteProfile(ctx, shelf.UserID, shelf.ProfileID); err != nil {
 			t.Fatal(err)
 		}
 		summary, err := engine.GetTasteProfileSummary(ctx, shelf.UserID, shelf.ProfileID)
-		if err != nil || !slices.Equal(summary.TopGenres, []string{want}) {
-			t.Errorf("%s, the profile's genres are %+v, %v; want %s", when, summary, err, want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		turnedAway, err := buildAversion(ctx, engine.repo, nil, []datedTitle{{book, time.Now()}}, time.Now(), 180, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(summary.TopGenres, viewer.genres) || turnedAway.empty() != (viewer.genres == nil) {
+			t.Errorf("a profile %s has the genres %q, and %+v to rank against; want the genres %q", viewer.name, summary.TopGenres, turnedAway, viewer.genres)
 		}
 	}
-	if err := ratings.Set(ctx, shelf.UserID, shelf.ProfileID, seen, 10); err != nil {
-		t.Fatal(err)
-	}
-	genres("after rating the book", "Seen")
-	// It heard the other edition while it still could.
-	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		VALUES ($1, $2, $3, 0, 600, true, now())`, shelf.UserID, shelf.ProfileID, hidden)
-	genres("after listening to an edition", "Hidden")
 }
 
-type oneLibrary int
+// oneScope is access to the given libraries alone, nil for all.
+type oneScope []int
 
-func (l oneLibrary) Resolve(context.Context, access.ResolveInput) (access.Scope, error) {
-	return access.Scope{AllowedLibraryIDs: []int{int(l)}}, nil
+func (libraries oneScope) Resolve(context.Context, access.ResolveInput) (access.Scope, error) {
+	return access.Scope{AllowedLibraryIDs: libraries}, nil
 }

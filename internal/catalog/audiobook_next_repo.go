@@ -47,7 +47,8 @@ func NewAudiobookNextRepository(pool *pgxpool.Pool) *AudiobookNextRepository {
 // A book is finished or started through any of its editions, by the rules of its
 // card: a finished play counts without progress, and what the profile removed from
 // its history does not count. An audiobook or ebook without a book counts as one, in
-// the series of its own row.
+// the series of its own row. A viewer with limits finds a book in the series of the
+// edition that they are shown.
 func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextInSeriesQuery) ([]NextInSeriesResult, error) {
 	if r == nil || r.pool == nil || q.UserID <= 0 || q.ProfileID == "" {
 		return nil, nil
@@ -61,11 +62,27 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 	types := []string{bookItemType, editionItemTypes[0], editionItemTypes[1]}
 	args := []any{q.UserID, q.ProfileID, types}
 	argIdx := len(args) + 1
+	shown := newShownBooks(q.Access, types, true, &args, &argIdx)
+	// For a viewer without limits, the series is on the row of the book.
+	const series = "(" + anyBookSeriesSQL + ")"
+	editions, usedBooks := "book_editions", "used JOIN "+series+" s ON s.content_id = used.content_id"
+	inSeries := series + ` s
+			JOIN media_items mi ON mi.content_id = s.content_id
+			WHERE LOWER(s.series_name) = fs.series_key`
+	title := shown.text("LOWER(mi.sort_title)")
+	if shown != nil {
+		editions = shown.relation()
+		ofShown := shown.join() + " JOIN " + series + " s ON s.content_id = " + shown.owner(fieldSeriesLocked)
+		usedBooks = "used JOIN media_items mi ON mi.content_id = used.content_id" + ofShown
+		inSeries = "media_items mi" + ofShown + `
+			WHERE LOWER(s.series_name) = fs.series_key
+			  AND mi.content_id = ANY(ARRAY(` + shown.candidates("SELECT named.content_id FROM "+series+" named WHERE LOWER(named.series_name) = fs.series_key") + "))"
+	}
 	candidate := []string{
 		"NOT EXISTS (SELECT 1 FROM used WHERE used.content_id = mi.content_id)",
 		MangaChapterExclusionWhere("mi"),
 		`(EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = mi.content_id AND mf.missing_since IS NULL)
-			OR EXISTS (SELECT 1 FROM book_editions be JOIN media_files mf ON mf.content_id = be.edition_content_id
+			OR EXISTS (SELECT 1 FROM ` + editions + ` be JOIN media_files mf ON mf.content_id = be.edition_content_id
 				WHERE be.work_content_id = mi.content_id AND mf.missing_since IS NULL))`,
 	}
 	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true, ByKey: true, Types: types}, q.Access, &candidate, &args, &argIdx)
@@ -101,7 +118,7 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 		), finished_series AS (
 			SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name,
 			       MAX(s.series_index) AS max_finished_index, MAX(used.finished_at) AS last_finished_at
-			FROM used JOIN (%[2]s) s ON s.content_id = used.content_id
+			FROM %[2]s
 			WHERE used.finished_at IS NOT NULL AND s.series_index IS NOT NULL
 			GROUP BY 1
 			ORDER BY last_finished_at DESC, series_key
@@ -110,19 +127,18 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 		FROM finished_series fs
 		JOIN LATERAL (
 			SELECT mi.content_id, s.series_index
-			FROM (%[2]s) s
-			JOIN media_items mi ON mi.content_id = s.content_id
-			WHERE LOWER(s.series_name) = fs.series_key
+			FROM %[10]s
 			  AND s.series_index > fs.max_finished_index
 			  AND mi.type = ANY($3)
 			  AND (SELECT %[3]s OFFSET 0)
-			ORDER BY s.series_index, LOWER(mi.sort_title), mi.content_id
+			ORDER BY s.series_index, %[11]s, mi.content_id
 			LIMIT 1
 		) next_book ON true
 		ORDER BY fs.last_finished_at DESC, fs.series_key
-		LIMIT %[4]d`, EbookFinishedProgressThresholdSQL, anyBookSeriesSQL, strings.Join(candidate, " AND "), limit,
+		LIMIT %[4]d`, EbookFinishedProgressThresholdSQL, usedBooks, strings.Join(candidate, " AND "), limit,
 		isAudiobookSQL("plays.media_item_id"), HistoryCountsAsWatchedSQL("plays"),
-		isAudiobookSQL("uwp.media_item_id"), notHiddenProgressSQL("uwp", "media_item_id"), notHiddenProgressSQL("erp", "content_id"))
+		isAudiobookSQL("uwp.media_item_id"), notHiddenProgressSQL("uwp", "media_item_id"), notHiddenProgressSQL("erp", "content_id"),
+		inSeries, title)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -150,7 +166,7 @@ func isAudiobookSQL(id string) string {
 }
 
 // anyBookSeriesSQL selects the series rows of books and of their editions. An
-// edition's counts only while it has no book.
+// edition's counts only while it has no book, or for a viewer who is shown that edition.
 const anyBookSeriesSQL = `
 	SELECT content_id, series_name, series_index FROM book_series
 	UNION ALL SELECT content_id, series_name, series_index FROM audiobook_series

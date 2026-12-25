@@ -940,7 +940,10 @@ marking the book finished (see
 or the mark may go to an edition in another library.
 
 Search matches a book by the titles, aliases, and people of the editions the
-viewer may see (and their overviews in PostgreSQL search).
+viewer may see (and their overviews in PostgreSQL search). When a viewer with
+access limits searches for a quoted phrase, or excludes a word with `-`,
+PostgreSQL answers any search that can return books. It compares the phrase or
+word with titles, aliases, and overviews, and not with people or genres.
 
 ### Cards
 
@@ -974,7 +977,7 @@ includes the card fields except `audiobook`, and adds:
 | `play_content_ids` | The edition opened by each format's button, chosen by the same rule as `play_content_id` within that format |
 | `authors`, `narrators` | The book's authors, and the combined narrators of every edition |
 | `series` | The book's series, its place in it (which can be fractional, such as `2.5`), and up to 30 surrounding books in order |
-| `related` | Up to 12 books by the same authors and up to 12 similar books |
+| `related` | Up to 12 books by the same authors and up to 12 similar books. Like `series`, these compare books by the edition the viewer is shown |
 | `editions` | Audiobooks first, then ebooks, each in the order the server found them |
 
 A finished edition carries `played`. When the profile plays a finished

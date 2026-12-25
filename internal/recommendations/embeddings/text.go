@@ -66,16 +66,17 @@ func BuildEmbeddingText(item *models.MediaItem) string {
 
 	if item.Type == "book" || item.Type == "audiobook" || item.Type == "ebook" {
 		// Books credit authors (kind=7). Audiobooks also credit narrators
-		// (kind=8), and a book those of its audiobooks; ebooks do not. Cast/director/writer don't apply. Keep
-		// the SQL canonical_text builder in recommendations/repo.go in sync
-		// with this shape.
+		// (kind=8). A book has those of all its audiobooks, some of which a
+		// viewer it is recommended to may not see, so they are left out.
+		// Cast/director/writer don't apply. Keep the SQL canonical_text
+		// builder in recommendations/repo.go in sync with this shape.
 		var authors, narrators []models.ItemPerson
 		for _, p := range item.People {
 			switch p.Kind {
 			case models.PersonKindAuthor:
 				authors = append(authors, p)
 			case models.PersonKindNarrator:
-				if item.Type != "ebook" {
+				if item.Type == "audiobook" {
 					narrators = append(narrators, p)
 				}
 			}

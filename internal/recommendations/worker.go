@@ -1175,7 +1175,7 @@ func (w *Worker) cacheUserRows(ctx context.Context, repo *Repo, userID int, prof
 	// without them would bring those titles' neighbors back, so a profile
 	// whose turned-away titles cannot be read keeps its cached rows.
 	builder := w.engine.rowBuilder()
-	av, err := w.engine.loadAversion(ctx, userID, profileID, builder.now)
+	av, err := w.engine.loadAversion(ctx, userID, profileID, builder.now, accessFilter)
 	if err != nil {
 		fail("aversion", err)
 		return res

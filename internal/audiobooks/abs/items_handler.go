@@ -175,22 +175,26 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ids, err := h.deps.Recommender.Similar(r.Context(), contentID, limit)
-	if err != nil || len(ids) == 0 {
-		writeJSON(w, http.StatusOK, emptyEnvelope)
-		return
-	}
-
 	access, err := h.accessFilterForAuth(r.Context(), a)
 	if err != nil {
 		absError(w, r, http.StatusForbidden, "resolve access", err)
 		return
 	}
+	ids, err := h.deps.Recommender.Similar(r.Context(), contentID, limit, access)
+	if err != nil || len(ids) == 0 {
+		writeJSON(w, http.StatusOK, emptyEnvelope)
+		return
+	}
 	lib := h.resolveDefaultLibrary(r.Context(), access)
 	baseURL := h.absBaseURL(r)
-	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
+	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), append(slices.Clone(ids), contentID), access)
 	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
+		return
+	}
+	if byID[contentID] == nil {
+		// The list would tell what an item the user may not see is like.
+		writeJSON(w, http.StatusOK, emptyEnvelope)
 		return
 	}
 	out := make([]LibraryItem, 0, len(ids))

@@ -3979,6 +3979,8 @@ func (f *Fetcher) fetchMostWatched(ctx context.Context, s ResolvedSection, libra
 // open. Being in one of the row's and in another one they may open is not
 // enough, as on the row's See All page.
 func rowAccess(filter catalog.AccessFilter, libraryID *int, libraryIDs, configLibraryIDs []int) catalog.AccessFilter {
+	viewer := filter
+	filter.Viewer = &viewer
 	filter.AllowedLibraryIDs = narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
 	if libraryID != nil {
 		configLibraryIDs = []int{*libraryID}

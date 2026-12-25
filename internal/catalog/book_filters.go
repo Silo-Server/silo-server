@@ -172,8 +172,29 @@ func (s *shownBooks) text(sql string) string {
 	})
 }
 
-// join is what a query appends to its FROM clause for the columns that column and text
-// gave it, "" when it needs nothing.
+// owner is the ID of the item whose authors or series mi has for the viewer, locks being
+// the fields that keep them as an admin wrote them. On items that are read, authorsID and
+// seriesID are the same.
+func (s *shownBooks) owner(locks ...int) string {
+	if s == nil {
+		return "mi.content_id"
+	}
+	s.relation()
+	s.usesText = true
+	return fmt.Sprintf("(CASE WHEN mi.type <> '%s' OR mi.locked_fields && ARRAY[%s] THEN mi.content_id ELSE shown.edition_content_id END)", bookItemType, sqlInts(locks))
+}
+
+// candidates selects the items that may be among those a query finds by their owner, from
+// the owners, a query for their content_id: the books of the editions among these too.
+func (s *shownBooks) candidates(owners string) string {
+	if s == nil {
+		return owners
+	}
+	return "SELECT COALESCE(link.work_content_id, owner.content_id) FROM (" + owners + ") owner LEFT JOIN book_editions link ON link.edition_content_id = owner.content_id"
+}
+
+// join is what a query appends to its FROM clause for what column, text and owner gave it,
+// "" when it needs nothing.
 func (s *shownBooks) join() string {
 	if s == nil || !s.usesText {
 		return ""

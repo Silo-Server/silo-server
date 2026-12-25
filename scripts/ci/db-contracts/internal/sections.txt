@@ -5,6 +5,8 @@
 ./internal/sections TestContinueRowsShowEachBookOnceDB
 # A book dismissed from Continue Listening comes back in Continue Reading.
 ./internal/sections TestDismissedBookStaysAwayDB
+# On a library page, Next in Your Series takes everyone for a viewer with limits.
+./internal/sections TestNextInSeriesOnALibraryPageDB
 # A row on Home or a library page shows a book to a viewer who may see none of its
 # editions, hides one from a viewer who may, or shows it once for each edition.
 ./internal/sections TestRowsShowBooksOnceDB
