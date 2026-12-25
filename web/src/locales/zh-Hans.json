@@ -857,6 +857,12 @@
       "value": "从上次停下的地方继续收听有声书。"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "从上次停下的地方继续阅读电子书。"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "你已听完的系列中的下一本有声书。"
+      "value": "你已读完的系列中的下一本书。"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "最近添加的有声书"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "最近添加的图书"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "最新发布的有声书"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "最近发行的图书"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2953,7 +2971,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "在导航中显示有声书媒体库。"
+      "value": "在导航中显示有声书。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3818,6 +3836,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24643,6 +24667,26 @@
       "value": "检测片尾字幕标记（尽力而为）"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商（当前为"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -24881,6 +24925,12 @@
       "value": "正在保存……"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "此媒体库中已有文件，因此无法改为图书类型，也无法从图书类型改为其他类型。请改为创建新的媒体库。"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24915,6 +24965,60 @@
     {
       "type": 0,
       "value": "正在保存……"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "有声书"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "仅扫描有声书，跳过电子书文件。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "两者"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "扫描有声书和电子书。有声书文件夹中的PDF算作附加内容，而非电子书。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "电子书"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "仅扫描电子书，跳过有声书文件。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "关闭某种格式会隐藏其版本并停止扫描，不会删除任何内容。重新开启即可恢复这些版本，所有人的进度都会保留。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "格式"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "只有空的媒体库才能改为图书类型或从图书类型改为其他类型。如果此媒体库中已有文件，请改为创建新的媒体库。"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -44329,6 +44433,12 @@
       "value": "此时间范围内没有AI用量。"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion提问"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -45478,6 +45588,194 @@
     {
       "type": 0,
       "value": "版本"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "以播放速度"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "账户"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "文件"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "发送量"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "速度"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "开始时间"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "此时间范围内没有下载"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "此时间范围内没有匹配的下载"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "直接下载"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Jellyfin下载"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Silo应用下载"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "其他文件请求"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "由代理提供"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "倍播放速度"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "以0.5倍至2倍播放速度持续至少5分钟的传输。串流会呈现这种情况，通过接近文件码率的连接下载也会如此。这只是提示，不能作为证据。"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个请求"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": "（文件大小"
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "在播放会话之外发送的媒体文件。服务器会测量每次传输，并保留90天的历史记录。"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "下载"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "未知应用"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "全部"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "筛选下载"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "播放速度"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -47153,6 +47451,12 @@
     {
       "type": 0,
       "value": "设备与质量"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "下载"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -63511,6 +63815,12 @@
     {
       "type": 0,
       "value": "翻译字幕和简介，并撰写回顾"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "翻译字幕和简介、撰写回顾并回答观看者的问题"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -94675,6 +94985,12 @@
       "value": "其他在听"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "其他在读"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -94737,6 +95053,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "正在阅读"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -98215,6 +98537,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -106129,6 +106457,12 @@
       "value": "有声书"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -109265,6 +109599,12 @@
       "value": "有声书"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -111807,6 +112147,22 @@
       "value": "继续阅读"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "的更多操作"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "版本"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 1,
@@ -111821,6 +112177,291 @@
     {
       "type": 0,
       "value": "本系列作品"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "全部"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个版本"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "此书现在使用“"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "”的元数据和封面。"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "关联图书"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "仍然关联"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "用作图书元数据和封面"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "关联另一本书，使其版本显示在此书下。文件和各版本的进度不会改变。收藏和评分将由这本书共享。"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”关联到此书。"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "移为独立图书"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "（"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "朗读）”移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "已将“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”（"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "）移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "未找到其他图书。"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "此书正在更新，请稍后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "某个版本已发生变化，因此无法再撤销此操作。"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "此书或此版本已不可用。"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "你需要拥有包含这些版本的所有媒体库的访问权限。"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "服务器没有响应，图书可能未更改。请检查网络连接后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "只能关联其他图书、有声书或电子书。"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "此版本已不在任何媒体库中，因此无法关联。"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "这是此书唯一的版本。"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "自你打开此书后，它的版本已发生变化。请检查后重试。"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "这些之前已被拆分为不同的图书。选择仍然关联即可覆盖此设置。"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "这些之前已被拆分为不同的图书。请选择一个版本以仍然关联。"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "此服务器无法在关联两本书后再拆分收藏和评分。请改为将该版本移为独立图书。"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "此更改已撤销，或时间过久无法撤销。"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "找到的图书"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "搜索要关联的图书"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "正在搜索……"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "关联版本"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "撤销"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "已撤销更改。"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "要从“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”关联的内容"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "收听 · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -111845,10 +112486,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "页数"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "阅读"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "阅读 · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "已选择"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "切换到此版本："
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -116080,6 +116771,12 @@
       "value": "有声书"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -116664,6 +117361,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -118669,7 +119372,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "每位观众未读完的书"
+      "value": "每位观众未读完的电子书"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -118967,7 +119670,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "每位观众已听完系列的下一本有声书"
+      "value": "每位观众已读完的系列中的下一本书"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -118991,7 +119694,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "你未读完的书"
+      "value": "你未读完的电子书"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -119009,7 +119712,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "你已听完系列的下一本有声书"
+      "value": "你已读完的系列中的下一本书"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -119136,7 +119839,15 @@
           "value": [
             {
               "type": 0,
-              "value": "此媒体库中最新的书"
+              "value": "此媒体库中最新的电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此媒体库中最新的图书"
             }
           ]
         },
@@ -119252,7 +119963,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119328,7 +120047,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119446,7 +120173,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -119545,7 +120280,15 @@
           "value": [
             {
               "type": 0,
-              "value": "书"
+              "value": "电子书"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
+              "value": "图书"
             }
           ]
         },
@@ -120465,7 +121208,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "有声书（测试版）：观看者听完的每个系列的下一本。"
+      "value": "图书（测试版）：观众已读完的每个系列的下一本书。"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -122007,6 +122750,12 @@
       "value": "有声书"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "图书"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -122519,6 +123268,12 @@
     {
       "type": 0,
       "value": "安静的周日"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "电子书"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124303,6 +125058,12 @@
     {
       "type": 0,
       "value": "刚刚添加"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "有声书和电子书"
     }
   ],
   "web.item.card.deselect": [
@@ -127182,7 +127943,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "有声书浏览方式"
+      "value": "图书浏览方式"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127289,6 +128050,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "按格式筛选"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -130035,6 +130802,525 @@
       "value": "章节"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AI回答"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "正在查找答案……"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "返回"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "依据之前"
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": "集中的"
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": "集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "依据之前"
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": "个部分中的"
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": "个。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "会将你的问题和截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "的字幕发送给你的服务器的AI提供商。Silo不会保存你的问题。"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "使用之前各集以及本集截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "的内容。"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "使用本电影截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "的内容。"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "使用之前各部分以及本部分截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "的内容。"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "无法获取答案。请稍后重试。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "目前为止的剧集中没有提到。请询问截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "已经发生的事情。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "电影目前为止没有提到。请询问截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "已经发生的事情。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "目前为止的各部分中没有提到。请询问截至"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "已经发生的事情。"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "提问功能暂不可用。管理员可以检查AI和媒体库设置。"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "显示来源"
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "询问已发生的剧情"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "从"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "播放S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": "：“"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "从"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "播放第"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": "部分：“"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "再次发送，即可从你当前的位置提问。"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "字幕仍在准备中"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo无法匹配你在视频中的位置。请重新提问。"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "尚未向AI提供商发送任何内容。"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "请在"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "秒后重试。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "提问过于频繁"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "于"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "回答 · 正在重播"
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "发送问题"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "回答可能使用之前的任何一集，包括你尚未观看的集。"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "本集 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "本集 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 正在重播"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "本电影 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "本电影 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 正在重播"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": "部分 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": "部分 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 正在重播"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "来源"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "无法读取此视频的字幕。"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "返回S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "返回第"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": "部分 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -130891,6 +132177,12 @@
     {
       "type": 0,
       "value": "正在撰写回顾……"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "提问"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -135198,13 +136490,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "不支持的图书格式"
+      "value": "不支持的电子书格式"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "图书文件不受支持或已损坏"
+      "value": "电子书文件不受支持或已损坏"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -138271,6 +139563,12 @@
     {
       "type": 0,
       "value": "有声书"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "图书"
     }
   ],
   "web.search.typeEbook": [

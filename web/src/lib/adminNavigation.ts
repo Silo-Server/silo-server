@@ -137,6 +137,7 @@ const PAGES = {
       "watch time",
       "bandwidth",
       "egress",
+      "downloads",
       "devices",
       "codecs",
       "transcode",

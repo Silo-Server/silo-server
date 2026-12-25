@@ -857,6 +857,12 @@
       "value": "Setze Hörbücher dort fort, wo du aufgehört hast."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "E-Books dort weiterlesen, wo du aufgehört hast."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Das nächste Hörbuch einer Serie, deren vorigen Teil du beendet hast."
+      "value": "Das nächste Buch einer Serie, deren vorigen Teil du beendet hast."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1533,6 +1539,12 @@
       "value": "Kürzlich hinzugefügte Hörbücher"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Kürzlich hinzugefügte Bücher"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1577,6 +1589,12 @@
     {
       "type": 0,
       "value": "Kürzlich erschienene Hörbücher"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Kürzlich erschienene Bücher"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2986,7 +3004,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zeigt Hörbuch-Mediatheken in der Navigation an."
+      "value": "Zeigt Hörbücher in der Navigation an."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3851,6 +3869,12 @@
     {
       "type": 0,
       "value": "Hörbücher"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Bücher"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -26866,6 +26890,26 @@
       "value": "Abspann-Markierungen erkennen (ohne Gewähr)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist (derzeit "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist. Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -27104,6 +27148,12 @@
       "value": "Wird gespeichert…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Diese Mediathek enthält Dateien, daher kann ihr Typ nicht zu oder von „Bücher“ geändert werden. Erstelle stattdessen eine neue Mediathek."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27138,6 +27188,60 @@
     {
       "type": 0,
       "value": "Wird gespeichert…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Hörbücher"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Scannt nur Hörbücher. E-Book-Dateien werden übersprungen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Beides"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Scannt Hörbücher und E-Books. PDFs in einem Hörbuchordner gelten als Extras, nicht als E-Books."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-Books"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Scannt nur E-Books. Hörbuchdateien werden übersprungen."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Wenn du ein Format ausschaltest, werden seine Ausgaben ausgeblendet und nicht mehr gescannt. Es wird nichts gelöscht. Schalte es wieder ein, dann werden sie mit dem Fortschritt aller Personen wiederhergestellt."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formate"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Nur eine leere Mediathek kann zu oder von „Bücher“ geändert werden. Wenn diese Mediathek bereits Dateien enthält, erstelle stattdessen eine neue."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -49381,6 +49485,12 @@
       "value": "Keine KI-Nutzung in diesem Zeitraum."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companion Ask"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -50693,6 +50803,206 @@
     {
       "type": 0,
       "value": "Version"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "Aktiv"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "Im Wiedergabetempo"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "App"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "Datei"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "Gesendet"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "Tempo"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "Gestartet"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "Keine Downloads in diesem Zeitraum"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "Keine passenden Downloads in diesem Zeitraum"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "Direkter Download"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Jellyfin-Download"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Download per Silo-App"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "Andere Dateianfrage"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "Über Proxy ausgeliefert"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× Wiedergabetempo"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "Übertragungen, die mindestens 5 Minuten mit 0,5× bis 2× Wiedergabetempo liefen. So sieht Streaming aus, aber ebenso ein Download über eine Verbindung, deren Geschwindigkeit nahe an der Bitrate der Datei liegt. Das ist ein Hinweis, kein Beweis."
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Anfrage"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Anfragen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (Datei: "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "Mediendateien, die außerhalb einer Wiedergabesitzung gesendet wurden. Der Server misst jede Übertragung und speichert den Verlauf 90 Tage lang."
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "Downloads"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "Unbekannte App"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "Aktiv"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "Downloads filtern"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "Wiedergabetempo"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -52463,6 +52773,12 @@
     {
       "type": 0,
       "value": "Geräte & Qualität"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "Downloads"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -69986,6 +70302,12 @@
     {
       "type": 0,
       "value": "Übersetzt Untertitel und Beschreibungen und schreibt Rückblicke"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Übersetzt Untertitel und Beschreibungen, schreibt Zusammenfassungen und beantwortet Fragen des Publikums"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -102348,6 +102670,12 @@
       "value": "Du hörst auch"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Ebenfalls angefangen"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102406,6 +102734,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Aktuelle Lektüre"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106017,6 +106351,12 @@
     {
       "type": 0,
       "value": "Hörbücher"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Bücher"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -114821,6 +115161,12 @@
       "value": "Hörbücher"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Bücher"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118235,6 +118581,12 @@
       "value": "Hörbücher"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Bücher"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121067,6 +121419,22 @@
       "value": "Weiterlesen"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Weitere Aktionen für "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Ausgaben"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121081,6 +121449,306 @@
     {
       "type": 0,
       "value": "Mehr aus dieser Reihe"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Ausgaben"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Ausgaben"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Dieses Buch verwendet jetzt „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "“ für seine Metadaten und sein Cover."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Buch verknüpfen"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Trotzdem verknüpfen"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Für Metadaten und Cover des Buchs verwenden"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Verknüpfe ein separates Buch, damit seine Ausgaben unter diesem Buch erscheinen. Dateien und der Fortschritt jeder Ausgabe ändern sich nicht. Favoriten und Bewertungen gelten danach gemeinsam für das eine Buch."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ mit diesem Buch verknüpft."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "In eigenes Buch verschieben"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ in ein eigenes Buch verschoben."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", gelesen von "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "“ in ein eigenes Buch verschoben."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") in ein eigenes Buch verschoben."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Keine anderen Bücher gefunden."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Dieses Buch wird gerade aktualisiert. Versuche es gleich erneut."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Eine Ausgabe hat sich seitdem geändert, daher kann dies nicht mehr rückgängig gemacht werden."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Dieses Buch oder diese Ausgabe ist nicht mehr verfügbar."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Du brauchst Zugriff auf alle Mediatheken, die diese Ausgaben enthalten."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Der Server hat nicht geantwortet, daher wurde das Buch möglicherweise nicht geändert. Prüfe deine Verbindung und versuche es erneut."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Nur ein anderes Buch, Hörbuch oder E-Book kann verknüpft werden."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Diese Ausgabe ist in keiner Mediathek mehr und kann daher nicht verknüpft werden."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Dies ist die einzige Ausgabe des Buchs."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Die Ausgaben dieses Buchs haben sich geändert, seit du es geöffnet hast. Prüfe sie und versuche es erneut."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Diese wurden zuvor als verschiedene Bücher getrennt. Verknüpfe sie trotzdem, um das aufzuheben."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Diese wurden zuvor als verschiedene Bücher getrennt. Wähle eine Ausgabe, um sie trotzdem zu verknüpfen."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Dieser Server kann Favoriten und Bewertungen nach dem Verknüpfen zweier Bücher nicht wieder trennen. Verschiebe die Ausgabe stattdessen in ein eigenes Buch."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Diese Änderung wurde bereits rückgängig gemacht oder ist zu alt, um sie rückgängig zu machen."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Gefundene Bücher"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Buch zum Verknüpfen suchen"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Suche läuft…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Ausgabe verknüpfen"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Rückgängig"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Die Änderung wurde rückgängig gemacht."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Was aus „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ verknüpft werden soll"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Anhören · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121109,10 +121777,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Seiten"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Lesen"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Lesen · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Ausgewählt"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Zu dieser Ausgabe wechseln: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125571,6 +126289,12 @@
       "value": "Hörbücher"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Bücher"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -126190,6 +126914,12 @@
     {
       "type": 0,
       "value": "Hörbücher"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "Bücher"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128351,7 +129081,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Bücher, die jede Person angefangen hat"
+      "value": "E-Books, die jede Person angefangen hat"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -128697,7 +129427,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Das nächste Hörbuch jeder Buchreihe, die eine Person beendet hat"
+      "value": "Das nächste Buch jeder Buchreihe, die eine Person beendet hat"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -128721,7 +129451,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Bücher, die du angefangen hast"
+      "value": "E-Books, die du angefangen hast"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -128739,7 +129469,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Das nächste Hörbuch jeder Buchreihe, die du beendet hast"
+      "value": "Das nächste Buch jeder Buchreihe, die du beendet hast"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -128881,6 +129611,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Die neuesten E-Books in dieser Mediathek"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Die neuesten Bücher in dieser Mediathek"
             }
           ]
@@ -128997,6 +129735,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-Books"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Bücher"
             }
           ]
@@ -129070,6 +129816,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-Books"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129187,6 +129941,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-Books"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Bücher"
             }
           ]
@@ -129260,6 +130022,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-Books"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130229,7 +130999,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Hörbücher (Beta): das nächste Buch jeder Buchreihe, die eine Person beendet hat."
+      "value": "Bücher (Beta): das nächste Buch jeder Serie, die eine Person beendet hat."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -131838,6 +132608,12 @@
       "value": "Hörbücher"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Bücher"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -132370,6 +133146,12 @@
     {
       "type": 0,
       "value": "Ruhiger Sonntag"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-Books"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134265,6 +135047,12 @@
     {
       "type": 0,
       "value": "Gerade hinzugefügt"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Hörbuch und E-Book"
     }
   ],
   "web.item.card.deselect": [
@@ -137332,7 +138120,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Hörbücher durchsuchen nach"
+      "value": "Bücher durchsuchen nach"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137487,6 +138275,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Nach Format filtern"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -140385,6 +141179,596 @@
       "value": "Kapitel"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "KI-Antwort"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Antwort wird gesucht…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Zurück zu "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basiert auf "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " früheren Folge."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basiert auf "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " früheren Folgen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basiert auf "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " früheren Teil."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Basiert auf "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " früheren Teilen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Sendet deine Frage und die Untertitel bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " an den KI-Anbieter deines Servers. Silo speichert deine Fragen nicht."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Nutzt frühere Folgen und diese Folge bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Nutzt diesen Film bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Nutzt frühere Teile und diesen Teil bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Es konnte keine Antwort abgerufen werden. Versuche es gleich erneut."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Die bisherigen Folgen verraten das nicht. Frag nach etwas, das bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " bereits passiert ist."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Der bisherige Film verrät das nicht. Frag nach etwas, das bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " bereits passiert ist."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Die bisherigen Teile verraten das nicht. Frag nach etwas, das bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " bereits passiert ist."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "„Ask“ ist gerade nicht verfügbar. Ein Admin kann die KI- und Mediathek-Einstellungen prüfen."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Quelle "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": " anzeigen"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Frag, was passiert ist"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · F"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " ab "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " abspielen: „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Teil "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " ab "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " abspielen: „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Sende die Frage erneut, um von deiner aktuellen Stelle aus zu fragen."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Untertitel werden noch vorbereitet"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Silo konnte deine Position im Video nicht zuordnen. Stelle die Frage erneut."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Bisher wurde nichts an den KI-Anbieter gesendet."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Versuche es in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Sekunde erneut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Versuche es in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Sekunden erneut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Zu viele Fragen"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Beantwortet bei "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": " wird wiederholt"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Frage senden"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Antworten können alle früheren Folgen nutzen, auch solche, die du noch nicht gesehen hast."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Diese Folge · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Diese Folge · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Wird wiederholt"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Dieser Film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Dieser Film · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Wird wiederholt"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Teil "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Teil "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Wird wiederholt"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Quellen"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Die Untertitel dieses Videos konnten nicht gelesen werden."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Ausblenden"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Zurück zu S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · F"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Zurück zu Teil "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -141278,6 +142662,12 @@
     {
       "type": 0,
       "value": "Rückblick wird geschrieben …"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Ask"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -145907,13 +147297,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Nicht unterstütztes Buchformat"
+      "value": "Nicht unterstütztes E-Book-Format"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Nicht unterstützte oder beschädigte Buchdatei"
+      "value": "Nicht unterstützte oder beschädigte E-Book-Datei"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -149087,6 +150477,12 @@
     {
       "type": 0,
       "value": "Hörbuch"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Buch"
     }
   ],
   "web.search.typeEbook": [

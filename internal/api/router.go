@@ -119,6 +119,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 	"github.com/Silo-Server/silo-server/internal/themedelivery"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
+	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -3325,6 +3326,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// is enabled.
 		if deps.StreamTelemetry.Enabled() && deps.StreamTelemetryViewCache != nil {
 			v2deps.AdminSessionEgress = deps.StreamTelemetryViewCache
+			if deps.DB != nil {
+				v2deps.AdminMediaTransfers = transferlog.NewStore(deps.DB)
+			}
 		}
 		if playbackHandler != nil && deps.DB != nil {
 			playbackHandler.LifecycleViews = adminHandler

@@ -872,6 +872,19 @@ func pickInsightsBucketUnit(span time.Duration) string {
 	}
 }
 
+// InsightsPeriod is the time an Insights range covers: started at or after from,
+// and before to when to is set. A zero from is all time.
+func InsightsPeriod(now time.Time, rangeRaw, fromDate, toDate, tz string) (from, to time.Time, err error) {
+	win, err := resolveInsightsWindow(now.UTC(), rangeRaw, fromDate, toDate, tz)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if win.Range == InsightsRangeCustom {
+		to = win.To
+	}
+	return win.From, to, nil
+}
+
 func resolveInsightsWindow(nowUTC time.Time, rangeRaw, fromDateRaw, toDateRaw, tzRaw string) (resolvedInsightsWindow, error) {
 	tz := normalizeInsightsTZ(tzRaw)
 	loc, err := time.LoadLocation(tz)

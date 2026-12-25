@@ -152,8 +152,11 @@ type Dependencies struct {
 	AdminDownloadStorage             AdminDownloadStorageService
 	AdminDownloadDevices             AdminDownloadDeviceService
 	// DownloadPrepareAgain prepares a finished download's expired file again.
-	DownloadPrepareAgain      DownloadPrepareAgainService
-	AdminNodeSessions         AdminNodeSessionService
+	DownloadPrepareAgain DownloadPrepareAgainService
+	AdminNodeSessions    AdminNodeSessionService
+	// AdminMediaTransfers is set only while stream telemetry, which feeds the
+	// record, is enabled.
+	AdminMediaTransfers       AdminMediaTransferService
 	AdminPlaybackCommands     AdminPlaybackCommandService
 	AdminPlaybackTerminate    AdminPlaybackTerminateService
 	AdminAutoscanConnections  AdminAutoscanConnectionsService
