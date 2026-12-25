@@ -245,9 +245,11 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	if message.IsDelivered() {
 		if sendErr != nil || closeErr != nil {
 			// Log which step failed and its reply code, not the error: the mail
-			// server chooses that text, and it can name the recipient.
+			// server chooses that text, and it can name the recipient. go-mail
+			// sends NOOP before RSET and its error doesn't say which one failed.
 			slog.WarnContext(ctx, "email: the mail server accepted the message, but the session did not end cleanly",
-				"reset_failed", sendErr != nil, "reset_reply_code", smtpReplyCode(sendErr),
+				"component", "mail",
+				"noop_or_reset_failed", sendErr != nil, "noop_or_reset_reply_code", smtpReplyCode(sendErr),
 				"quit_failed", closeErr != nil, "quit_reply_code", smtpReplyCode(closeErr))
 		}
 		return nil
@@ -262,7 +264,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 }
 
 // smtpReplyCode returns the SMTP reply code err carries, or 0 when it carries
-// none, such as after a dropped connection.
+// none, such as after a dropped connection or a refused NOOP.
 func smtpReplyCode(err error) int {
 	if sendErr, ok := errors.AsType[*gomail.SendError](err); ok {
 		return sendErr.ErrorCode()
