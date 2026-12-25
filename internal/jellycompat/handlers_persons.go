@@ -66,7 +66,7 @@ func (h *PersonsHandler) HandleGetPersons(w http.ResponseWriter, r *http.Request
 	// Silo favorites are content items only (see handleFavoriteMutation), so
 	// no person is a favorite. Listing everyone would fill a client's
 	// Favorites > People tab with the whole catalog.
-	if isFavorite := q.Get("IsFavorite"); isFavorite != "" && parseBool(isFavorite, false) || hasFilter(q.Get("Filters"), "IsFavorite") {
+	if isFavorite := q.Get("IsFavorite"); isFavorite != "" && parseBool(isFavorite, false) || hasFilter(strings.Join(q.Values("Filters"), ","), "IsFavorite") {
 		writeJSONWithETag(w, r, emptyQueryResult(parsePositiveInt(q.Get("StartIndex"), 0)))
 		return
 	}
