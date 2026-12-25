@@ -434,6 +434,8 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	keeping := opts
 	keeping.Writer = counter
 	keeping.KeepPath, keeping.KeepFormat, keeping.KeepOffset = copyPath, demuxCopy.Format, demuxCopy.StartTime
+	var incomplete bool
+	keeping.KeepIncomplete = &incomplete
 	err = extract(ctx, keeping)
 	if err != nil {
 		_ = os.Remove(copyPath)
@@ -447,13 +449,13 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	}
 	// -fs stops only the kept output; the viewer still gets the whole
 	// conversion. Its muxer buffer or trailer can cross the cutoff, so
-	// a copy at or above it must never be recorded as a complete track. A
-	// missing copy is one the extract removed as incomplete (KeepPath).
-	if info, err := os.Stat(copyPath); err != nil || info.Size() >= keeping.demuxCopyLimit() {
+	// a copy at or above it must never be recorded as a complete track.
+	// Nor can one of a damaged source that FFmpeg stopped in.
+	if info, err := os.Stat(copyPath); incomplete || err != nil || info.Size() >= keeping.demuxCopyLimit() {
 		_ = os.Remove(copyPath)
 		slog.DebugContext(ctx, "demuxed subtitle copy not kept", "component", "playback",
 			"file_id", ref.MediaFileID, "stream_index", ref.StreamIndex,
-			"size_limit", keeping.demuxCopyLimit(), "error", err)
+			"size_limit", keeping.demuxCopyLimit(), "source_damaged", incomplete, "error", err)
 		return nil
 	}
 	go func() {

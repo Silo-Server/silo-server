@@ -175,19 +175,25 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 // the whole file, so this output must not be stored as the track.
 var errSourceCutOff = errors.New("ffmpeg could not read the whole source")
 
+// subtitleDemuxErrorLog matches FFmpeg's log line for a demux error, such as
+// "[in#0/mov,mp4 @ 0x1] Error during demuxing: Input/output error", from the
+// start of the line, and captures the reason. At its default log level FFmpeg
+// also prints the input's path and tags, which can hold the same words. Its
+// progress line ends in a carriage return, so a log line can follow one.
+var subtitleDemuxErrorLog = regexp.MustCompile(`(?m)(?:^|\r)(?:\[[^\]\r\n]*\] ?)+` + ffmpegDemuxErrorLine + `: ([^\r\n]*)`)
+
 // sourceDemuxStopped looks in the stderr of an FFmpeg run that exited 0 for a
-// demux error (ffmpegDemuxErrorLine). err wraps errSourceCutOff unless the
+// demux error (subtitleDemuxErrorLog). err wraps errSourceCutOff unless the
 // demuxer gave up on damaged content. It does that at the same place on every
 // run, so the output is all FFmpeg can get from the file, and stopped alone
 // reports it.
 func sourceDemuxStopped(stderr string) (stopped bool, err error) {
 	const damaged = "Invalid data found when processing input"
-	_, rest, stopped := strings.Cut(stderr, ffmpegDemuxErrorLine)
-	if !stopped {
+	line := subtitleDemuxErrorLog.FindStringSubmatch(stderr)
+	if line == nil {
 		return false, nil
 	}
-	reason, _, _ := strings.Cut(rest, "\n")
-	reason = strings.TrimSpace(strings.TrimPrefix(reason, ":"))
+	reason := strings.TrimSpace(line[1])
 	if reason == damaged {
 		return true, nil
 	}

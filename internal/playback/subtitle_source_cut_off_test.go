@@ -142,3 +142,14 @@ func TestWholeExtractsFailWhenTheSourceIsCutOff(t *testing.T) {
 		t.Errorf("incremental audio chunks: %v", err)
 	}
 }
+
+// At its default log level FFmpeg prints the input's path, so a file named
+// after the demux error still extracts.
+func TestExtractSubtitleOfAFileNamedAfterTheDemuxError(t *testing.T) {
+	source := "/media/[Group] Error during demuxing: pilot.mkv"
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	writeExecutable(t, ffmpeg, "#!/bin/sh\necho \"Input #0, matroska,webm, from '"+source+"':\" >&2\necho cues\n")
+	if data, _, err := ExtractSubtitle(t.Context(), source, 0, ffmpeg); err != nil || string(data) != "cues\n" {
+		t.Fatalf("ExtractSubtitle = %q, %v", data, err)
+	}
+}

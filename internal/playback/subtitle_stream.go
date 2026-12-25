@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -79,14 +78,16 @@ type StreamExtractOpts struct {
 	// copy the track, unconverted, into a file at KeepPath with the
 	// KeepFormat muxer ("matroska" or "mp4"), so the one demux both serves
 	// the track and keeps it (EmbeddedSubtitleSource.KeepDemuxed). The
-	// copy's timestamps get KeepOffset, the source's start time, back. The
-	// file is removed when the demuxer gave up on a damaged source: the
-	// extract is still served, but the copy is not the complete track.
+	// copy's timestamps get KeepOffset, the source's start time, back.
 	KeepPath   string
 	KeepFormat string
 	KeepOffset time.Duration
 	// KeepMaxBytes can lower the kept copy's cutoff; zero uses MaxDemuxCopyBytes.
 	KeepMaxBytes int64
+	// KeepIncomplete, when set, becomes true if the demuxer gave up on a
+	// damaged source: the extract still succeeds, but the copy at KeepPath
+	// is not the complete track and must not be kept as one.
+	KeepIncomplete *bool
 	// FFmpegPath overrides the ffmpeg binary lookup.
 	FFmpegPath string
 	// Writer receives ffmpeg's stdout bytes as they arrive. When it
@@ -178,8 +179,8 @@ func StreamExtractSubtitle(ctx context.Context, opts StreamExtractOpts) error {
 	if err != nil {
 		return err
 	}
-	if stopped && opts.KeepPath != "" {
-		_ = os.Remove(opts.KeepPath)
+	if stopped && opts.KeepIncomplete != nil {
+		*opts.KeepIncomplete = true
 	}
 	return nil
 }
