@@ -345,7 +345,7 @@ catalog ID to a book that has none. See
 
 **Link** records that the editions belong to the same book, so future scans do
 not separate them. User state from two linked books (favorites, watchlist,
-ratings, Not Interested, and collections) merges onto `{id}`; if a profile
+ratings, and collections) merges onto `{id}`; if a profile
 rated both, the newest rating wins. Progress, files, and history stay on each
 edition.
 
@@ -372,9 +372,11 @@ of the same change returns `404`.
 
 | Refused | Status |
 | --- | --- |
-| A manga chapter, an item that is not a book, or a book linked to itself | `422` |
+| `{id}` that is not a book, such as an edition | `404` |
+| Linking an unknown item, or moving out or choosing one that is not an edition of the book | `404` |
+| Linking a manga chapter, an item that is not a book, audiobook or ebook, or the book itself | `422` |
 | Linking another book by ID when an administrator recorded that an edition of each are different books (`separated`); linking that edition directly is allowed and replaces the record | `409` |
-| An edition that is in no library (`not_in_library`) | `409` |
+| Linking an audiobook or ebook that has no book yet and is in no library (`not_in_library`) | `409` |
 | Moving out the only edition (`only_edition`) | `409` |
 | Undoing a change when one of its editions changed since (`changed_since`) | `409` |
 | A library outside the curator's own | `403` |

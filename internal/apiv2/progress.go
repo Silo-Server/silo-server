@@ -130,6 +130,9 @@ type ProgressCapabilitiesOutput struct {
 
 const locationPathMediaItemID = "path.media_item_id"
 
+// detailBookNotEdition refuses the ID of a book where that of one edition is needed.
+const detailBookNotEdition = "This ID is a book's. Send the ID of the audiobook or ebook that was opened."
+
 // opListProgress is the operation id; the cursor scope is bound to it.
 const opListProgress = "listProgress"
 
@@ -233,9 +236,13 @@ func (reg *Registry) syncProgress(ctx context.Context, in *ProgressSyncInput) (*
 			item.Status = "failure"
 			kind := TypeInternalError
 			detail := "Progress could not be updated."
-			if r.FailureStatus == http.StatusNotFound {
+			switch r.FailureStatus {
+			case http.StatusNotFound:
 				kind = TypeNotFound
 				detail = "Catalog item not found."
+			case http.StatusUnprocessableEntity:
+				kind = TypeValidationFailed
+				detail = detailBookNotEdition
 			}
 			item.Failure = bulkFailure(kind, detail)
 			out.Body.Summary.Failed++

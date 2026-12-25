@@ -260,6 +260,8 @@ func newBookshelf(t *testing.T) *bookshelf {
 		func(v *shelfViewer) { v.name, v.disabled = v.name+" disabled-a", a },
 		func(v *shelfViewer) { v.name, v.disabled = v.name+" disabled-b", b },
 		func(v *shelfViewer) { v.name, v.without = v.name+" no-audiobooks", "audiobook" },
+		// A type that no edition has.
+		func(v *shelfViewer) { v.name, v.without = v.name+" no-episodes", "episode" },
 	}
 	shelf.viewers = []shelfViewer{{name: "no limits"}}
 	for i, limit := range limits {

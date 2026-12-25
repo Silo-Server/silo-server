@@ -631,8 +631,12 @@ func (p *MeilisearchSearchProvider) buildMeilisearchSearchRequest(ctx context.Co
 }
 
 func (p *MeilisearchSearchProvider) buildMeilisearchKeywordSearchRequest(req CatalogSearchRequest) meilisearchSearchRequest {
+	query := strings.TrimSpace(req.Query)
+	if req.Access.NarrowsCatalog() {
+		query, _ = splitExclusions(query) // dropHiddenHits applies them.
+	}
 	return meilisearchSearchRequest{
-		Query:                strings.TrimSpace(req.Query),
+		Query:                query,
 		Filter:               meilisearchSearchFilter(req.ItemTypes, req.Access),
 		AttributesToRetrieve: []string{"content_id"},
 		AttributesToSearchOn: p.attributesToSearchOnForRequest(req),
@@ -1127,7 +1131,7 @@ func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID 
 		return meilisearchKeywordPage{}, err
 	}
 	responses := []meilisearchSearchResponse{response}
-	if err := p.dropHiddenHits(ctx, req, responses); err != nil {
+	if err := p.dropHiddenHits(ctx, req, responses, func(int) bool { return false }); err != nil {
 		return meilisearchKeywordPage{}, err
 	}
 	response = responses[0]
@@ -1664,19 +1668,22 @@ func (p *MeilisearchSearchProvider) visibleMultiSearch(ctx context.Context, req 
 	if err != nil {
 		return nil, err
 	}
-	return responses, p.dropHiddenHits(ctx, req, responses)
+	return responses, p.dropHiddenHits(ctx, req, responses, func(query int) bool { return len(queries[query].Vector) > 0 })
 }
 
 // dropHiddenHits removes the hits that req's viewer may not see, on the
 // database's word. The index filter leaves out most of them, but the index
 // knows no rating or advisory age except those of a book's editions, no tag, and
 // not whether a single edition passes every limit, and it may lag behind the
-// catalog.
+// catalog. It also finds a book by the text of any edition, so a book stays only when
+// the text that the viewer may read finds it too, and what a limited viewer excludes
+// is tested on that text. byMeaning tells the responses to searches by meaning, which
+// match no words.
 //
 // It must run before anything else reads the hits. The first hit sets how well
 // the others must match, and the number of hits sets the total and the next
 // page, so a hidden title that stayed among them would show that it exists.
-func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req CatalogSearchRequest, responses []meilisearchSearchResponse) error {
+func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req CatalogSearchRequest, responses []meilisearchSearchResponse, byMeaning func(response int) bool) error {
 	var hits []meilisearchSearchHit
 	for i := range responses {
 		responses[i].Fetched = len(responses[i].Hits)
@@ -1686,13 +1693,20 @@ func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req Cata
 	if len(hits) == 0 || !hitAccess.NarrowsCatalog() {
 		return nil
 	}
-	visible, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess)
+	query, excluded := splitExclusions(req.Query)
+	if !req.Access.NarrowsCatalog() {
+		excluded = nil // Meilisearch applied them.
+	}
+	visible, err := p.itemRepo.FilterFoundSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess, req.Access, len(excluded) > 0)
 	if err != nil {
 		return err
 	}
+	terms := searchTerms(query)
 	for i := range responses {
 		responses[i].Hits = slices.DeleteFunc(responses[i].Hits, func(hit meilisearchSearchHit) bool {
-			return !visible[strings.TrimSpace(hit.ContentID)]
+			text, ok := visible[strings.TrimSpace(hit.ContentID)]
+			found := text.finds(terms) || byMeaning(i) && text.findsByMeaning()
+			return !ok || text.says(excluded) || !found
 		})
 	}
 	return nil

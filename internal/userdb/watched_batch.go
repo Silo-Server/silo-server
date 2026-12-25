@@ -23,6 +23,7 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 	watchedEntries []userstore.WatchHistoryEntry,
 	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
+	also userstore.AlsoWrite,
 ) (userstore.WatchedBatchResult, error) {
 	hasWatched := false
 	for _, target := range watchedTargets {
@@ -55,6 +56,9 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 			if err := clearWatchedState(ctx, tx, profileID, result.ClearedIDs, clearTime); err != nil {
 				return err
 			}
+		}
+		if also != nil {
+			return also(ctx, nil)
 		}
 		return nil
 	})

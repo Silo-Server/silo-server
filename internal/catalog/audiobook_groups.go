@@ -491,10 +491,10 @@ func audiobookGroupLengthsSQL(books string, libraryID int, filter AccessFilter, 
 
 // audiobookGroupProgressSQL selects those of page_books the viewer started or
 // finished, each with whether it is finished. A book is finished when one of its
-// editions is, and started when one that the viewer may see is. An audiobook or
-// ebook without a book stands for itself.
+// editions is, and started when one that the viewer may see is, by the rule that cards
+// and filters use. An audiobook or ebook without a book stands for itself.
 func audiobookGroupProgressSQL(filter AccessFilter, args *[]any, argIdx *int) string {
-	userArg, profileArg := *argIdx, *argIdx+1
+	viewerArg := *argIdx
 	*args = append(*args, filter.UserID, filter.ProfileID)
 	*argIdx += 2
 	return fmt.Sprintf(`
@@ -509,19 +509,13 @@ func audiobookGroupProgressSQL(filter AccessFilter, args *[]any, argIdx *int) st
 				LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id
 			) edition
 			JOIN (
-				SELECT uwp.media_item_id AS edition_id, uwp.completed
-				FROM user_watch_progress uwp
-				WHERE uwp.user_id = $%[2]d AND uwp.profile_id = $%[3]d
+				SELECT finished.edition_id, TRUE AS completed FROM (%[2]s) finished
 				UNION ALL
-				SELECT erp.content_id, erp.progress >= %[4]s
-				FROM ebook_reader_progress erp
-				WHERE erp.user_id = $%[2]d AND erp.profile_id = $%[3]d AND erp.progress > 0
-				  AND %[5]s
+				SELECT started.edition_id, FALSE FROM (%[3]s) started
 			) used USING (edition_id)
 			WHERE used.completed OR edition.visible
 			GROUP BY 1
-		`, editionConditions(filter, false, args, argIdx), userArg, profileArg,
-		EbookFinishedProgressThresholdSQL, notHiddenProgressSQL("erp", "content_id"))
+		`, editionConditions(filter, false, args, argIdx), finishedEditionsSQL(viewerArg), startedEditionsSQL(viewerArg))
 }
 
 // audiobookGroupCoversSQL joins the cover stack of each group: the posters, as

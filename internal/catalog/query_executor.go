@@ -687,6 +687,17 @@ func (e *QueryExecutor) buildPartPlan(
 		}
 		argIdx++
 	}
+	if part == partBooks && !e.countsOnly && !e.joinsSource && slices.Contains(editionItemTypes, effectiveScope) && len(libraryIDs) > 0 {
+		// Asked once, and answered by the first edition found. Without it, a library that
+		// has no edition in this format looks at the editions of all its books. The order
+		// has PostgreSQL read an index and stop, instead of joining the two tables.
+		conditions = append(conditions, fmt.Sprintf(`(SELECT TRUE FROM media_items any_edition
+				WHERE any_edition.type = '%s'
+				  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = any_edition.content_id AND mil.media_folder_id = ANY($%d) OFFSET 0)
+				ORDER BY any_edition.sort_title LIMIT 1) IS TRUE`, effectiveScope, argIdx))
+		args = append(args, libraryIDs)
+		argIdx++
+	}
 	accessStart := len(conditions)
 	if isEpisodeCatalogScope(effectiveScope) {
 		applyEpisodeRelationAccessFilter("mi", access, &conditions, &args, &argIdx)

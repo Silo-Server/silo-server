@@ -745,7 +745,7 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	}
 
 	notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
-	for _, mediaItemID := range h.books.withBooks(ctx, mediaItemIDs...) {
+	for _, mediaItemID := range h.books.withVisibleBooks(ctx, mediaItemIDs, filter) {
 		publishUserStateEvent(
 			ctx,
 			h.EventsHub,
@@ -967,7 +967,7 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 		item, err := h.itemRepo.GetByID(ctx, contentID)
 		switch {
 		case err == nil && item != nil && item.Type == itemTypeBook:
-			ids, err := h.visibleEditions(ctx, contentID, filter)
+			ids, err := h.playedEditions(ctx, contentID, filter)
 			return ids, nil, err
 		case err == nil && item != nil:
 			if err := h.itemRepo.EnsureAccessible(ctx, item.ContentID, filter); err != nil {
@@ -1021,10 +1021,11 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 	return []string{episode.ContentID}, nil, nil
 }
 
-// visibleEditions returns the editions of a book that the viewer may see, or
-// catalog.ErrItemNotFound when there is none: they decide whether the viewer
-// may see the book.
-func (h *PersonalDataHandler) visibleEditions(ctx context.Context, bookID string, filter catalog.AccessFilter) ([]string, error) {
+// playedEditions returns the editions of a book whose plays its history card stands
+// for: all of them, also one the viewer may not see now. It is their own history, and
+// they could not remove that play otherwise. A viewer who may see none does not find
+// the book.
+func (h *PersonalDataHandler) playedEditions(ctx context.Context, bookID string, filter catalog.AccessFilter) ([]string, error) {
 	editions, err := h.books.editionsOf(ctx, []string{bookID})
 	if err != nil {
 		return nil, err
@@ -1033,15 +1034,11 @@ func (h *PersonalDataHandler) visibleEditions(ctx context.Context, bookID string
 	for _, edition := range editions[bookID] {
 		ids = append(ids, edition.ContentID)
 	}
-	if len(ids) == 0 {
-		return nil, catalog.ErrItemNotFound
-	}
 	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, ids, filter)
 	if err != nil {
 		return nil, err
 	}
-	ids = slices.DeleteFunc(ids, func(id string) bool { return !visible[id] })
-	if len(ids) == 0 {
+	if !slices.ContainsFunc(ids, func(id string) bool { return visible[id] }) {
 		return nil, catalog.ErrItemNotFound
 	}
 	return ids, nil

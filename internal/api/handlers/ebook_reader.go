@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -93,6 +94,8 @@ type EbookReaderAnnotationStore interface {
 type EbookReaderHandler struct {
 	FileAuthorizer *MediaFileAuthorizer
 	ProgressStore  EbookReaderProgressStore
+	// Books tells a book from its ebooks, which reading state belongs to.
+	Books *BookEditions
 	// CompletionObserver hears about a book finished in the reader.
 	CompletionObserver watchstate.CompletionObserver
 	ConfigStore        EbookReaderConfigStore
@@ -659,16 +662,28 @@ func (s *PGEbookReaderProgressStore) ListByContentIDs(ctx context.Context, userI
 	return progressByContentID, nil
 }
 
-func (s *PGEbookReaderProgressStore) Delete(ctx context.Context, userID int, profileID string, contentID string) error {
+// WriteMarks implements EbookReadStateStore.
+func (s *PGEbookReaderProgressStore) WriteMarks(ctx context.Context, tx pgx.Tx, marks []EbookMark) error {
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("ebook reader progress store is not configured")
 	}
-	if _, err := s.pool.Exec(ctx, `
-		DELETE FROM ebook_reader_progress
-		WHERE user_id = $1 AND profile_id = $2 AND content_id = $3`,
-		userID, profileID, contentID,
-	); err != nil {
-		return fmt.Errorf("delete ebook reader progress: %w", err)
+	if tx == nil {
+		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return s.WriteMarks(ctx, tx, marks) })
+	}
+	for _, mark := range marks {
+		if !mark.Cleared {
+			if err := upsertEbookProgress(ctx, tx, mark.Progress, false); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM ebook_reader_progress
+			WHERE user_id = $1 AND profile_id = $2 AND content_id = $3`,
+			mark.Progress.UserID, mark.Progress.ProfileID, mark.Progress.ContentID,
+		); err != nil {
+			return fmt.Errorf("delete ebook reader progress: %w", err)
+		}
 	}
 	return nil
 }
@@ -686,6 +701,12 @@ func (s *PGEbookReaderProgressStore) upsertProgress(ctx context.Context, progres
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("ebook reader progress store is not configured")
 	}
+	return upsertEbookProgress(ctx, s.pool, progress, newerOnly)
+}
+
+func upsertEbookProgress(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, progress EbookReaderProgress, newerOnly bool) error {
 	// A routine autosave (e.g. reopening a finished book) must not silently drop
 	// a "finished" item below the threshold and un-mark it read; once finished,
 	// progress only moves on an explicit unread (which deletes the row). Below
@@ -707,7 +728,7 @@ func (s *PGEbookReaderProgressStore) upsertProgress(ctx context.Context, progres
 	if newerOnly {
 		query += " WHERE ebook_reader_progress.updated_at < EXCLUDED.updated_at"
 	}
-	if _, err := s.pool.Exec(ctx, query,
+	if _, err := db.Exec(ctx, query,
 		progress.UserID,
 		progress.ProfileID,
 		progress.ContentID,

@@ -78,10 +78,25 @@ off after a restart. Media files on disk are not changed. Progress and history s
 each audiobook or ebook, while favorites, Watchlist, ratings, and collections move to the
 book.
 
-There is no tool to merge two existing libraries. To hold both formats in one library,
-create a Books library with both folders and scan it. You cannot return to the old
-audiobook and ebook library types without restoring a backup made before the update, so
-back up the database first.
+There is no tool to merge two existing libraries, and a folder can be in one library only.
+To hold both formats in one library, keep the audiobook library and give it the ebooks:
+
+1. In the ebook library, replace the folder with an empty one and switch the library off.
+   Save both changes together.
+2. In the audiobook library, switch on both formats and add the ebook folder.
+3. Wait until the scan has finished. Ebooks that were not scanned by then are deleted in
+   the next step, with their reading progress.
+4. Delete the ebook library, and rename the other one if you like.
+
+Progress, notes, favorites, ratings and collections are kept this way. Do not delete a
+library to free its folder first: that deletes the reading progress too. A server
+collection that belongs only to the ebook library is deleted with it, so add the other
+library to it before step 4. Check who may use the library afterwards: people who were
+limited to the audiobook library now see the ebooks, and people who were limited to the
+ebook library see neither until you allow them the other one.
+
+You cannot return to the old audiobook and ebook library types without restoring a backup
+made before the update, so back up the database first.
 
 Update the Silo apps for Apple devices and Android alongside the server; older versions do
 not show Books libraries. Audiobookshelf apps keep working as before. Release notes must

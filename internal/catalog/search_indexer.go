@@ -1418,16 +1418,20 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				editions.formats, editions.rating_ages, editions.advisory_ages
 			FROM candidates c
 			JOIN media_items mi ON c.type <> 'episode' AND mi.content_id = c.content_id
-			-- A book is found by the titles of its editions too. A change of an
-			-- edition reindexes its book (withBooksOfTitles).
+			-- A book is found by the titles and aliases of its editions too. A change
+			-- of an edition reindexes its book (withBooksOfTitles).
 			LEFT JOIN LATERAL (
 				SELECT array_agg(DISTINCT named.title ORDER BY named.title) FILTER (WHERE btrim(named.title) <> '') AS titles
 				FROM (
 					SELECT mia.title FROM media_item_aliases mia
 					WHERE mia.content_id = mi.content_id
 					UNION ALL
-					SELECT edition.title FROM book_editions be
+					SELECT unnest(ARRAY[edition.title, edition.original_title]) FROM book_editions be
 					JOIN media_items edition ON edition.content_id = be.edition_content_id
+					WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
+					UNION ALL
+					SELECT mia.title FROM book_editions be
+					JOIN media_item_aliases mia ON mia.content_id = be.edition_content_id
 					WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
 				) named
 			) aliases ON true

@@ -53,6 +53,9 @@ func (h *EbookReaderHandler) CreateReaderAnnotation(ctx context.Context, scope E
 	if err := h.authorizeReaderAnnotations(ctx, scope); err != nil {
 		return nil, false, err
 	}
+	if err := h.Books.refuseBook(ctx, scope.ContentID); err != nil {
+		return nil, false, err
+	}
 	return h.createReaderAnnotation(ctx, scope.UserID, scope.ProfileID, scope.ContentID, id, req)
 }
 func (h *EbookReaderHandler) createReaderAnnotation(ctx context.Context, userID int, profileID, contentID, id string, req EbookAnnotationCreate) (*EbookReaderAnnotation, bool, error) {

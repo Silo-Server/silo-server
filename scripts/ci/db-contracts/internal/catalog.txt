@@ -34,6 +34,10 @@
 # A search for a narrator, or for the title an audiobook is sold under, no longer
 # finds the book.
 ./internal/catalog TestSearchFindsABookByItsEditionsDB
+# A hidden title, narrator or alias finds a book, and so tells of an edition out of reach.
+./internal/catalog TestSearchFindsABookByWhatTheViewerSeesDB
+# A search leaves gaps in its pages, or counts books that only a hidden title finds.
+./internal/catalog TestSearchPagesLeaveOutBooksOfHiddenTitlesDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # A title's cast, ratings and episode edits stop saving because a credit names

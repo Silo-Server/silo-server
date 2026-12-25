@@ -912,7 +912,15 @@ Which ID a client sends depends on the operation:
 
 | Use the book's ID for | Use the edition's ID for |
 | --- | --- |
-| favorites, watchlist, ratings, Not Interested, collections, watched and unwatched marks, history removal | playback, reading, downloads, progress and bookmarks |
+| favorites, watchlist, ratings, collections, watched and unwatched marks, history removal | playback, reading, downloads, progress, bookmarks and annotations |
+
+An edition's ID also works for favorites, watchlist, ratings and collections: they
+belong to its book, and `listCatalogItemCollections` answers the same for both. A
+book's ID is refused with `422` where one edition is needed, such as for progress.
+Not Interested is for movies and series only, so a book is refused there too.
+
+Removing a book from the history removes the profile's plays of all its editions,
+also of one that the viewer may not see now.
 
 Access limits apply to each edition. Everything returned for a book covers only
 the editions the viewer may see, and a book with no visible edition is hidden.
@@ -924,7 +932,13 @@ and page counts include only files the viewer may access.
 Cards, batch card fetches, and the detail page all name the same edition in
 `play_content_id`. When `catalog.scope_versions_to_library` is on, a book opened
 from a library (and its cards in that library's lists and rows) includes only
-the editions and files of that library.
+the editions and files of that library. Send that library as `library_id` when you
+mark the book finished (see
+[Batch watched and unwatched updates](progress-api.md#batch-watched-and-unwatched-updates)),
+or the mark can go to an edition of another library.
+
+Search finds a book by what the viewer may see: the titles, aliases and people of the
+editions they may see, and the overview in PostgreSQL search.
 
 ### Cards
 

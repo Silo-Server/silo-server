@@ -27,10 +27,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 // bookFixture is a book with a recording and an ebook in one library, and a
@@ -309,6 +311,154 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 	}
 }
 
+// Marking a book finished in a library that keeps versions to itself marks the edition
+// its page opens there, one by one and in a batch.
+func TestBookMarkFollowsItsLibraryDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.addRecordings()
+	library, elsewhere := f.viewer.AllowedLibraryIDs[0], 0
+	f.scan(&elsewhere, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, f.away)
+	f.exec(`UPDATE media_item_libraries SET media_folder_id = $1 WHERE content_id = $2`, elsewhere, f.audiobook)
+	f.exec(`UPDATE media_files SET media_folder_id = $1 WHERE content_id = $2`, elsewhere, f.audiobook)
+	open := catalog.AccessFilter{PresentationLibraryID: &library}
+	scoped, nowhere := open, open
+	scoped.ScopeFilesToLibrary = true
+	nowhere.ScopeFilesToLibrary, nowhere.PresentationLibraryID = true, &f.outsider.AllowedLibraryIDs[0]
+	marks := map[string]func(played bool, filter catalog.AccessFilter) error{
+		"one": func(played bool, filter catalog.AccessFilter) error {
+			_, err := f.items.SetWatchedState(t.Context(), f.user, f.profile, f.book, played, played, filter)
+			return err
+		},
+		"a batch": func(played bool, filter catalog.AccessFilter) error {
+			watched, unwatched := []string{f.book, f.movie}, []string(nil)
+			if !played {
+				watched, unwatched = unwatched, watched
+			}
+			return f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, watched, unwatched, filter)
+		},
+	}
+	for name, mark := range marks {
+		for _, opened := range []struct {
+			when   string
+			filter catalog.AccessFilter
+			want   string
+		}{
+			{"in the library of the ebook", scoped, f.ebook},
+			{"there, with versions of all libraries", open, f.away},
+			{"in a library without the book", nowhere, f.away},
+		} {
+			if err := mark(true, opened.filter); err != nil {
+				t.Fatalf("%s, opened %s: %v", name, opened.when, err)
+			}
+			f.wantFinished(name+", opened "+opened.when, opened.want)
+			if err := mark(false, opened.filter); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A batch is refused when it marks a book one way and an edition the other, finished
+// or not.
+func TestBatchRefusesABookAgainstItsEditionDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.addRecordings()
+	for _, finished := range []bool{false, true} {
+		f.mark(f.audiobook, finished)
+		before, _ := f.finished()
+		for _, lists := range [][2]string{{f.audiobook, f.book}, {f.book, f.audiobook}} {
+			var refused *APIError
+			err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{lists[0]}, []string{lists[1]}, f.viewer)
+			if !errors.As(err, &refused) || refused.Status != http.StatusUnprocessableEntity {
+				t.Errorf("watched %s and unwatched %s = %v, want 422", lists[0], lists[1], err)
+			}
+		}
+		f.wantFinished("after refused batches", before...)
+	}
+}
+
+// completions records the items that a completion observer hears about.
+type completions struct{ ids []string }
+
+func (c *completions) HandleWatchedCompleted(_ context.Context, _ int, _ string, ids []string) {
+	c.ids = append(c.ids, ids...)
+}
+
+// The ebook of a book is part of the batch: it counts toward the limit, a batch that
+// fails leaves it as it was, and one sent again does not finish it again.
+func TestBatchWritesEbooksWithTheRestDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	heard := &completions{}
+	batch := func(pool *pgxpool.Pool, watched, unwatched []string) error {
+		provider := pgstore.NewPostgresProvider(pool)
+		items := *f.items
+		items.watchState = watchstate.NewService(provider).WithCompletionObserver(heard)
+		return items.ApplyWatchedBatch(ctx, f.user, f.profile, watched, unwatched, f.viewer)
+	}
+
+	series := f.profile + "-series"
+	f.exec(`INSERT INTO media_items (content_id, type, title, genres, default_metadata_language) VALUES ($1, 'series', 'The Long Show', '{}', 'en')`, series)
+	f.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, f.viewer.AllowedLibraryIDs[0])
+	f.exec(`INSERT INTO seasons (content_id, series_id, season_number, title, default_metadata_language) VALUES ($1 || '-1', $1, 1, 'Season 1', 'en')`, series)
+	f.exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, default_metadata_language)
+		SELECT $1 || '-1-' || n, $1, $1 || '-1', 1, n, 'Episode', 'en' FROM generate_series(1, $2::int) n`, series, MaxWatchedBatchExpandedLeaves)
+	// The triggers for so many rows take half a minute, and nothing here reads what they
+	// write.
+	if err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`)
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $2 FROM episodes WHERE series_id = $1`, series, f.viewer.AllowedLibraryIDs[0])
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	refusedByLimit := func(when string, err error) {
+		t.Helper()
+		var refused *APIError
+		if !errors.As(err, &refused) || refused.Status != http.StatusUnprocessableEntity {
+			t.Errorf("%s, the batch = %v, want 422", when, err)
+		}
+		f.wantFinished(when)
+	}
+	refusedByLimit("with an ebook and as many episodes as the limit", batch(f.pool, []string{f.book}, []string{series}))
+
+	// Two episodes without a file count only once they are watched, which happens right
+	// before the transaction.
+	f.exec(`DELETE FROM episode_libraries WHERE episode_id IN ($1 || '-1-1', $1 || '-1-2')`, series)
+	refusedByLimit("with two episodes watched meanwhile", batch(interleavedBatchPool(t, f.pool, func() {
+		for _, episode := range []string{series + "-1-1", series + "-1-2"} {
+			if err := f.store.MarkWatched(ctx, f.profile, episode, 60); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}), []string{f.book}, []string{series}))
+
+	// The ebook cannot be finished once its file is gone.
+	if err := batch(interleavedBatchPool(t, f.pool, func() { f.exec(`DELETE FROM media_files WHERE content_id = $1`, f.ebook) }), []string{f.book, f.movie}, nil); err == nil {
+		t.Error("a batch finished an ebook without a file")
+	}
+	if progress, err := f.store.GetProgress(ctx, f.profile, f.movie); err != nil || progress != nil {
+		t.Errorf("the movie of a failed batch = %+v, %v; want it unmarked", progress, err)
+	}
+	f.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, container) VALUES ($1, $2, $1 || '.epub', 'epub')`, f.ebook, f.viewer.AllowedLibraryIDs[0])
+	if len(heard.ids) != 0 {
+		t.Errorf("failed batches finished %q", heard.ids)
+	}
+
+	var first, again time.Time
+	for _, at := range []*time.Time{&first, &again} {
+		if err := batch(f.pool, []string{f.book, f.movie}, nil); err != nil {
+			t.Fatal(err)
+		}
+		f.scan(at, `SELECT updated_at FROM ebook_reader_progress WHERE content_id = $1`, f.ebook)
+	}
+	if !again.Equal(first) || !slices.Equal(slices.Sorted(slices.Values(heard.ids)), []string{f.ebook, f.movie}) {
+		t.Errorf("the ebook was finished at %v, then at %v; observers heard of %q, want each title once", first, again, heard.ids)
+	}
+}
+
 // Finishing any edition takes the book off the watchlist, whichever edition
 // put it there.
 func TestFinishingAnEditionClearsTheWatchlistDB(t *testing.T) {
@@ -333,24 +483,117 @@ func TestFinishingAnEditionClearsTheWatchlistDB(t *testing.T) {
 	}
 }
 
-// Removing a book from history removes the plays of the editions the viewer may
-// see.
+// Removing a book from history removes the plays of all its editions, also of one the
+// viewer may not see now: its card showed that play too. No event names that edition.
 func TestRemovingABookFromHistoryDB(t *testing.T) {
 	f := newBookFixture(t)
-	for _, id := range []string{f.audiobook, f.away} {
-		if err := f.store.AddHistory(t.Context(), userstore.WatchHistoryEntry{ID: id, ProfileID: f.profile, MediaItemID: id, WatchedAt: time.Now().UTC().Format(time.RFC3339), Completed: true}); err != nil {
+	f.played(f.away, time.Hour)
+	if card := f.history(f.viewer); len(card) != 1 || card[0].Item.ContentID != f.book {
+		t.Fatalf("history = %+v, want the book", card)
+	}
+	f.played(f.audiobook, 2*time.Hour)
+	remove := func(viewer catalog.AccessFilter) error {
+		return f.personal.RemoveHistory(t.Context(), f.user, f.profile, viewer, []HistoryRemovalTarget{{ContentID: f.book}})
+	}
+	if err := remove(f.outsider); err == nil {
+		t.Fatal("a viewer without access removed the book from history")
+	}
+	f.personal.EventsHub = evt.NewHub("test", &cache.NoopEventBus{})
+	events, stop := f.personal.EventsHub.Subscribe()
+	if err := remove(f.viewer); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	for event := range events {
+		if strings.Contains(event.Data.String(), f.away) {
+			t.Errorf("event %s names an edition out of reach", event.Data)
+		}
+	}
+	if cards := f.history(f.viewer); len(cards) != 0 {
+		t.Fatalf("after removing the book, history = %+v", cards)
+	}
+}
+
+// The collections of an edition are those that hold its book.
+func TestEditionIsInTheCollectionsOfItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	items := catalog.NewItemRepository(f.pool)
+	library := NewLibraryCollectionHandler(catalog.NewLibraryCollectionRepository(f.pool), nil, items, nil)
+	library.FolderRepo = catalog.NewFolderRepository(f.pool)
+	library.Executor = &catalog.QueryExecutor{Pool: f.pool}
+	id := f.profile + "-shelf"
+	f.exec(`INSERT INTO library_collections (id, slug, library_id, title, collection_type) VALUES ($1, $1, $2, 'Shelf', 'manual')`, id, f.viewer.AllowedLibraryIDs[0])
+	for i, member := range []string{f.audiobook, f.movie} {
+		if err := library.AddAdminCollectionItem(ctx, id, member, i); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.viewer, []HistoryRemovalTarget{{ContentID: f.book}}); err != nil {
-		t.Fatal(err)
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(f.pool), items).WithUserStoreProvider(f.items.storeProvider)
+	service := &ItemCollections{Cards: &CollectionRowCards{Library: library}, Items: items, Books: f.items.books, Browser: NewCatalogHandler(resolver, f.items)}
+	viewer := ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}
+	for _, item := range []string{f.book, f.audiobook, f.ebook} {
+		got, err := service.ItemCollections(ctx, viewer, f.user, item)
+		if err != nil || len(got.Cards) != 1 || got.Cards[0].ID != id || len(got.Preview) != 1 || got.Preview[0].ContentID != f.movie {
+			t.Errorf("collections of %s = %+v, %v; want the shelf with the movie", item, got, err)
+		}
 	}
-	entries, err := f.store.ListHistory(t.Context(), f.profile, 10, 0)
-	if err != nil || len(entries) != 1 || entries[0].MediaItemID != f.away {
-		t.Fatalf("history = %+v, %v; want only the edition out of reach", entries, err)
+	if _, err := service.ItemCollections(ctx, viewer, f.user, f.away); err == nil {
+		t.Error("an edition out of reach has collections")
 	}
-	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.outsider, []HistoryRemovalTarget{{ContentID: f.book}}); err == nil {
-		t.Fatal("a viewer without access removed the book from history")
+}
+
+// A position on a book is refused, and the rest of the upload is kept: no edition could
+// resume there.
+func TestSyncRefusesProgressOnABookDB(t *testing.T) {
+	f := newBookFixture(t)
+	h := NewProgressHandler(f.items.storeProvider)
+	h.LibraryLookup = catalog.NewLibraryItemRepository(f.pool)
+	h.Books = f.items.books
+	update := func(id string) ProgressSyncUpdate {
+		return ProgressSyncUpdate{MediaItemID: id, Position: 450, Duration: 6000, CheckAccess: true}
+	}
+	sync := func(viewer catalog.AccessFilter) []ProgressSyncResultView {
+		t.Helper()
+		ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: viewer.AllowedLibraryIDs})
+		results, err := h.SyncProgress(ctx, f.user, f.profile, []ProgressSyncUpdate{update(f.book), update(f.audiobook)})
+		if err != nil || len(results) != 2 {
+			t.Fatalf("results = %+v, %v; want two", results, err)
+		}
+		return results
+	}
+	if got := sync(f.viewer); got[0].FailureStatus != http.StatusUnprocessableEntity || got[1].Status != "ok" {
+		t.Errorf("results = %+v, want the book refused and the recording saved", got)
+	}
+	if progress, err := f.store.GetProgress(t.Context(), f.profile, f.book); err != nil || progress != nil {
+		t.Errorf("progress on the book = %+v, %v; want none", progress, err)
+	}
+	if got := sync(f.outsider); got[0].FailureStatus != http.StatusNotFound {
+		t.Errorf("results out of reach = %+v, want a book that is not found", got)
+	}
+}
+
+// The reader's writes on a book are refused too, as what they are.
+func TestReaderRefusesABookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	h := NewEbookReaderHandler(&MediaFileAuthorizer{FileResolver: scanner.NewFileRepository(f.pool), ItemAccess: catalog.NewItemRepository(f.pool)})
+	h.Books, h.ProgressStore, h.AnnotationStore = f.items.books, NewPGEbookReaderProgressStore(f.pool), NewPGEbookReaderAnnotationStore(f.pool)
+	var file int
+	f.scan(&file, `UPDATE media_files SET file_size = 1, base_type = 'ebook' WHERE content_id = $1 RETURNING id`, f.ebook)
+	write := func(id string, viewer catalog.AccessFilter) (progress, annotation error) {
+		_, progress = h.SaveReaderProgress(ctx, EbookReaderProgress{UserID: f.user, ProfileID: f.profile, ContentID: id, FileID: file, Location: "here", Progress: 0.4}, viewer)
+		_, _, annotation = h.CreateReaderAnnotation(ctx, EbookAnnotationScope{UserID: f.user, ProfileID: f.profile, ContentID: id, Access: viewer}, "", EbookAnnotationCreate{Kind: "bookmark", Location: "here"})
+		return progress, annotation
+	}
+	if progress, annotation := write(f.ebook, f.viewer); progress != nil || annotation != nil {
+		t.Errorf("on the ebook: %v, %v", progress, annotation)
+	}
+	if progress, annotation := write(f.book, f.viewer); !errors.Is(progress, ErrBookNotEdition) || !errors.Is(annotation, ErrBookNotEdition) {
+		t.Errorf("on the book: %v, %v; want both refused", progress, annotation)
+	}
+	if progress, annotation := write(f.book, f.outsider); !errors.Is(progress, catalog.ErrItemNotFound) || !errors.Is(annotation, catalog.ErrItemNotFound) {
+		t.Errorf("on a book out of reach: %v, %v; want it not found", progress, annotation)
 	}
 }
 

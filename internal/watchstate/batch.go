@@ -11,7 +11,8 @@ import (
 )
 
 // ApplyManualWatchedBatch marks watchedTargets watched and resolves clears
-// inside one atomic store transaction. Both leaf sets must be disjoint.
+// inside one atomic store transaction, and runs also with it. Both leaf sets must be
+// disjoint.
 func (s *Service) ApplyManualWatchedBatch(
 	ctx context.Context,
 	userID int,
@@ -19,8 +20,9 @@ func (s *Service) ApplyManualWatchedBatch(
 	watchedTargets []LeafWatchTarget,
 	resolve userstore.ResolveUnwatched,
 	at time.Time,
+	also userstore.AlsoWrite,
 ) (ManualMarkResult, error) {
-	if len(watchedTargets) == 0 && resolve == nil {
+	if len(watchedTargets) == 0 && resolve == nil && also == nil {
 		return ManualMarkResult{}, nil
 	}
 	store, err := s.storeForUser(ctx, userID)
@@ -39,7 +41,7 @@ func (s *Service) ApplyManualWatchedBatch(
 	if !ok {
 		return ManualMarkResult{}, errors.New("atomic mixed watched batch is unavailable")
 	}
-	applied, err := applier.ApplyWatchedBatch(ctx, profileID, batchTargets, entries, resolve, at)
+	applied, err := applier.ApplyWatchedBatch(ctx, profileID, batchTargets, entries, resolve, at, also)
 	written := applied.Entries
 	result := ManualMarkResult{Entries: written}
 	if err != nil {

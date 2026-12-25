@@ -357,13 +357,28 @@ it collapses episode plays into a series.
 A book stores its own people, genres, and dates, so facets and counts read the
 work row directly and count books.
 
-Search returns books and matches any edition's title alongside the book's own.
-PostgreSQL searches aliases and the titles of editions the viewer may see.
-Meilisearch holds one document per book and none for linked editions, storing
-edition titles in `title_variants` and the book's own people (including every
-narrator). Linking an edition removes its index document, and updating an
-edition reindexes its book. As with other item types, PostgreSQL search returns
-people only in people results.
+Search returns books, and finds each by the text of its editions. What a viewer may
+not see must not find a book, or a search would tell them what a hidden edition is
+called. `internal/catalog/search_books.go` has the rule for both engines.
+
+- **PostgreSQL** finds a book for a limited viewer by the titles, overviews and aliases
+  of the editions they may see, and by a title or overview that an admin wrote on the
+  book. The book's own row does not find it, since its text can be that of a hidden
+  edition. Without limits, the row finds the book, and so do the titles of its editions;
+  aliases of editions are left out there, because the join slowed every search. As with
+  other item types, PostgreSQL returns people only in people results.
+- **Meilisearch** holds one document per book and none for linked editions. It stores the
+  titles and aliases of all editions in `title_variants`, and the book's own people
+  (including every narrator). It cannot tell who may see which of them, so
+  `dropHiddenHits` confirms each hit of a limited viewer in the query that checks its
+  access. A book with a hidden edition stays only when every word of the search is in a
+  text the viewer may read, spelled out, begun or a typo away. This depends on visible
+  text alone. If a hidden text made a difference, a viewer could learn it word by word.
+  For the same reason the server applies what a limited viewer excludes (`-word`) itself.
+  A search by meaning stays when the viewer may see the book's source edition.
+
+Linking an edition removes its index document, and updating an edition reindexes its
+book.
 
 The Authors, Narrators, and Series tabs count books. Viewers without limits
 read them from the materialized view `audiobook_group_stats`; all other viewers
@@ -471,7 +486,9 @@ re-reads the text of every book on the page, because a cached row can predate a
 change in the book's source edition.
 
 The history page shows each book once, at the newest play of any edition, and
-names the book in place of any played edition the viewer may not see.
+names the book in place of any played edition the viewer may not see. Removing the book
+from the history removes the plays of all its editions, hidden ones too: its card stood
+for them.
 
 ### Announcements
 
@@ -485,8 +502,9 @@ notifications.
 Favorites, watchlist entries, ratings, Not Interested marks, and membership in
 Silo's personal and server collections sit on the work. Calls naming an edition
 read and write its book's state. Progress, history, and dismissed Continue
-cards stay on editions. An unlinked edition keeps its own state until it joins
-a work.
+cards stay on editions, and a write of a position or an annotation on a work is
+refused. An unlinked edition keeps its own state until it joins a work. Clients can
+set Not Interested on movies and series only.
 
 Personal collections with `native = false` are Audiobookshelf collections and
 playlists; their members are always editions.
@@ -534,7 +552,9 @@ off), because that reflects the person's own history. Unmarking clears every
 finished edition, while responses and events never name a hidden one. Everything
 else comes from visible editions: whether the book is in progress, its resume
 position, and the edition marked by finishing the book (chosen via
-`catalog.PlayEdition`). Finishing an edition removes its current book from the
+`catalog.PlayEdition`, in the library the book was opened from when versions are kept to
+it). A batch of marks writes the ebooks in the same transaction as the rest
+(`userstore.AlsoWrite`; with user data in files, just before that commit). Finishing an edition removes its current book from the
 watchlist.
 
 ### User stores in files

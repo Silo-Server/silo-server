@@ -150,8 +150,12 @@ func (h *ItemsHandler) populateWatchMarkers(ctx context.Context, detail *catalog
 // POST/DELETE /watched/{id} and the v2 operations. recordRewatch lets marking a
 // watched movie, episode or audiobook that has a resume position record another
 // play; it never applies to a season or series.
+//
+// The presentation library of filter is the one a book was opened from. With
+// ScopeFilesToLibrary its play button opens an edition there. Other items ignore both.
 func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileID, contentID string, played, recordRewatch bool, filter catalog.AccessFilter) (WatchedStateView, error) {
 	target, err := h.lookupWatchedTarget(ctx, contentID, filter)
+	filter = filter.WithoutPresentationLibrary() // It chose the edition of a book.
 	var targetType, seriesID string
 	var targets []watchedLeafTarget
 	if err == nil && target.Book == nil {

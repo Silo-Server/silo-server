@@ -49,6 +49,11 @@ func (h *EbookReaderHandler) SaveReaderProgress(ctx context.Context, progress Eb
 		return nil, err
 	}
 	if file == nil || file.ContentID != progress.ContentID || !isEbookFile(file) {
+		if h.FileAuthorizer.ItemAccess.EnsureAccessible(ctx, progress.ContentID, filter) == nil {
+			if err := h.Books.refuseBook(ctx, progress.ContentID); err != nil {
+				return nil, err
+			}
+		}
 		return nil, catalog.ErrItemNotFound
 	}
 	finishing, err := h.finishes(ctx, progress)
