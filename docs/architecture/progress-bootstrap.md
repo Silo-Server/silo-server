@@ -2,7 +2,7 @@
 
 `internal/progresssync` stores immutable full-replacement progress snapshots in
 PostgreSQL. The typed API and production service expose full replacement and bounded cleanup.
-They do not change a selected backend, importer readiness, or native sync behavior.
+They do not change a selected backend or native sync behavior.
 SQLite and incremental delta delivery are outside this implementation. See
 [the wire contract](../progress-api.md).
 
@@ -18,19 +18,14 @@ a full replacement correctly.
 ## Transactions and authority
 
 Admission runs in repeatable read. It writes the account's generation-state row
-before reading progress, serializing admission and import transitions across
-nodes. An older repeatable-read waiter retries serialization failures, ensuring
-that concurrent admissions cannot exceed the account quota. Ordinary progress
-writers can continue; they do not alter an already captured snapshot.
+before reading progress, serializing admission across nodes. An older
+repeatable-read waiter retries serialization failures, ensuring that concurrent
+admissions cannot exceed the account quota. Ordinary progress writers can
+continue; they do not alter an already captured snapshot.
 
-`RotateGeneration` requires the importer's existing `pgx.Tx`. The importer must
-commit imported state, the generation transition, and its durable receipt in that
-one transaction. Replaying an acknowledged receipt must bypass all three writes.
-Generation rotation expires old snapshot payloads in the same transaction while
-retaining replay metadata, freeing the new generation's admission quota.
-Generation creation is lazy for accounts that have not imported. Page reads hold
-a shared generation-row lock until commit, so a concurrent import transition
-cannot commit midway through a successful page read. Subsequent reads of an old
+An account's generation is created by its first capabilities request or
+admission, and nothing changes it today. Page reads hold a shared generation-row lock until commit, so a new
+generation could not commit midway through a successful page read. Reads of an old
 generation require a reset.
 
 Construction requires a visibility callback; there is no permissive default. It
@@ -82,9 +77,9 @@ admissions, immutable update/delete behavior, account/profile and installation
 binding, access changes, generation locks and rollback, expiration cleanup,
 cancellation rollback, and actual row/serialized-byte cap crossings.
 
-Remaining activation gates are importer transaction/receipt integration and
-coordinated Apple and Android replacement staging with offline-queue preservation.
-The API does not advertise either as implemented by capability discovery.
+The remaining activation gate is coordinated Apple and Android replacement staging
+with offline-queue preservation. Capability discovery does not advertise it as
+implemented.
 
 ## Production service composition
 
@@ -104,5 +99,5 @@ callback is rejected.
 
 Application lifecycle wiring starts RunCleanup with its cancellable context.
 It runs at startup and once per minute, bounds each pass to 30 seconds, and does
-not change provider selection or importer readiness. Cleanup errors must be logged
-without raw database error text, account IDs or source values.
+not change provider selection. Cleanup errors must be logged without raw database
+error text, account IDs or source values.

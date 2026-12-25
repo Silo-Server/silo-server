@@ -299,7 +299,56 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	return conditions, args
 }
 
-func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
+// adminPlaybackHistoryQuery reads up to rows plays, newest ended first.
+//
+// PostgreSQL doesn't apply a series filter before this many joins, so unless the
+// newest plays fill the page it joins every play on the server. A series page
+// instead reads the (media_item_id, ended_at) index: it picks the episodes played
+// last, because any other has a page of newer plays ahead of it, merges their
+// newest plays and joins only the page. Any filter that index can't answer keeps
+// the plain query: it could reject every play of a much-watched episode before
+// the page is full.
+func adminPlaybackHistoryQuery(filter AdminPlaybackHistoryFilter, after *AdminPlaybackHistoryPageKey, rows int, outsidePostgres bool) (string, []any) {
+	const newest = " ORDER BY h.ended_at DESC, h.session_id DESC LIMIT "
+	seriesID := filter.SeriesID
+	indexed := AdminPlaybackHistoryFilter{SeriesID: seriesID, EndedAfter: filter.EndedAfter, EndedBefore: filter.EndedBefore}
+	if seriesID == "" || filter != indexed {
+		conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
+		args = append(args, rows)
+		query := adminPlaybackHistorySelectSQL("admin_playback_history", outsidePostgres)
+		if len(conditions) > 0 {
+			query += " WHERE " + strings.Join(conditions, " AND ")
+		}
+		return query + newest + "$" + strconv.Itoa(len(args)), args
+	}
+
+	filter.SeriesID = ""
+	conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
+	// = ANY keeps the leading sort key, which only that index has in order. A plain
+	// = would drop it, and in a history of few titles PostgreSQL would then walk
+	// every play by date for each episode.
+	conditions = append(conditions, "h.media_item_id = ANY(ARRAY[e.content_id])")
+	args = append(args, rows, seriesID)
+	limit, series := "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args))
+	plays := "FROM admin_playback_history h WHERE " + strings.Join(conditions, " AND ") + " ORDER BY h.media_item_id, h.ended_at DESC"
+	// The last inner limit is a subquery to hide its value: a planner that
+	// expects fewer plays per episode than that reads and sorts them all.
+	history := `(
+		SELECT h.*
+		FROM (
+			SELECT e.content_id
+			FROM episodes e
+			CROSS JOIN LATERAL (SELECT h.ended_at ` + plays + ` LIMIT 1) h
+			WHERE e.series_id = ` + series + `
+			ORDER BY h.ended_at DESC FETCH FIRST ` + limit + ` ROWS WITH TIES
+		) e
+		CROSS JOIN LATERAL (SELECT h.* ` + plays + `, h.session_id DESC LIMIT (SELECT ` + limit + `::bigint)) h` + newest + limit + `)`
+	return adminPlaybackHistorySelectSQL(history, outsidePostgres) + newest + limit, args
+}
+
+// adminPlaybackHistorySelectSQL projects the rows of history, which is
+// admin_playback_history or a subquery of it.
+func adminPlaybackHistorySelectSQL(history string, outsidePostgres bool) string {
 	return `
 	SELECT
 		h.session_id,
@@ -370,7 +419,7 @@ func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
 		NULLIF(BTRIM(COALESCE(mf.video_tracks->0->>'video_range_type', '')), ''),
 		mf.media_folder_id::integer,
 		NULLIF(BTRIM(COALESCE(lib.name, '')), '')
-	FROM admin_playback_history h
+	FROM ` + history + ` h
 	LEFT JOIN users u ON u.id = h.user_id
 	` + adminProfileJoinSQL("h", outsidePostgres) + `
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
@@ -497,13 +546,7 @@ func (h *AdminHandler) ReadAdminPlaybackHistoryEntry(ctx context.Context, sessio
 // readAdminPlaybackHistoryPage runs a history page query in tx and commits it.
 func (h *AdminHandler) readAdminPlaybackHistoryPage(ctx context.Context, tx pgx.Tx, filter AdminPlaybackHistoryFilter, after *AdminPlaybackHistoryPageKey, limit int) (AdminPlaybackHistoryPage, error) {
 	var out AdminPlaybackHistoryPage
-	conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
-	args = append(args, limit+1)
-	query := adminPlaybackHistorySelectSQL(h.profilesOutsidePostgres())
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
-	}
-	query += " ORDER BY h.ended_at DESC, h.session_id DESC LIMIT $" + strconv.Itoa(len(args))
+	query, args := adminPlaybackHistoryQuery(filter, after, limit+1, h.profilesOutsidePostgres())
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return out, err

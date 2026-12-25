@@ -25,24 +25,6 @@ func New(pool *pgxpool.Pool, installation string, visibility Visibility) (*Repos
 	return &Repository{pool: pool, installation: installation, visibility: visibility}, nil
 }
 
-// RotateGeneration joins the importer's transaction. Imported state, generation,
-// and receipt must commit together. Receipt replay must not call this function.
-func RotateGeneration(ctx context.Context, tx pgx.Tx, userID int) (string, error) {
-	if userID <= 0 {
-		return "", ErrInvalid
-	}
-	generation := uuid.NewString()
-	_, err := tx.Exec(ctx, `INSERT INTO user_progress_sync_state(user_id,generation) VALUES($1,$2)
- ON CONFLICT(user_id) DO UPDATE SET generation=excluded.generation,admission_revision=user_progress_sync_state.admission_revision+1`, userID, generation)
-	if err != nil {
-		return "", err
-	}
-	// Invalidated snapshots must not consume the new generation's admission
-	// quota. Keep their metadata so an old request cannot become a new intent.
-	_, err = tx.Exec(ctx, `UPDATE progress_bootstrap_snapshots SET expires_at=LEAST(expires_at,clock_timestamp()) WHERE user_id=$1`, userID)
-	return generation, err
-}
-
 const snapshotColumns = `id::text,user_id,profile_id,request_id::text,installation_id,generation::text,access_digest,page_size,captured_at,expires_at,item_count,byte_count`
 
 func scanSnapshot(row pgx.Row) (Snapshot, error) {
