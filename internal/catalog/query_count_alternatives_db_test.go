@@ -219,54 +219,67 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 	}
 }
 
-// A page lists its matches first only where that reads less. Listing a common
-// language, or any language for a small library, is slower than the page alone.
+// A page lists its matches first only where that reads less. Listing a language
+// that is common in the viewer's libraries is slower than the page alone.
 func TestOnlyRareMatchesAreListedDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	prefix := fmt.Sprintf("listed-%d", time.Now().UnixNano())
-	libraries := make([]int, 3)
+	libraries := make([]int, 4)
 	for i := range libraries {
 		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('mixed', $1, true) RETURNING id`, fmt.Sprintf("%s-%d", prefix, i)).Scan(&libraries[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	shows, fewShows := libraries[0], libraries[1]
+	films, fewFilms, french, shows := libraries[:1], libraries[1:2], libraries[2:3], libraries[3]
 	t.Cleanup(func() {
 		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
 		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
 	})
-	// 300 shows and 1,700 movies with a file each, five of them in Volapük.
-	// Three shows are in a small library as well.
+	// 200 films, a library of 250 more that holds the only 200 in French, all
+	// comedies, and 1,550 episodes of one show, each with a file. Three films
+	// are in a small library as well, and five files are in Volapük.
 	batchEquivExec(t, pool, `
-		INSERT INTO media_items (content_id, type, title, genres, status)
-		SELECT $1 || '-' || i, CASE WHEN i <= 300 THEN 'series' ELSE 'movie' END, 'Title ' || i,
-			CASE WHEN i <= 300 THEN '{Drama}'::text[] ELSE '{}' END, 'matched'
-		FROM generate_series(1, 2000) i`, prefix)
+		INSERT INTO media_items (content_id, type, title, original_language, genres, status)
+		SELECT $1 || '-' || i, CASE WHEN i <= 450 THEN 'movie' ELSE 'series' END, 'Title ' || i,
+			CASE WHEN i BETWEEN 201 AND 400 THEN 'fr' ELSE 'en' END, CASE WHEN i BETWEEN 201 AND 400 THEN '{Comedy}'::text[] ELSE '{}' END, 'matched'
+		FROM generate_series(1, 451) i`, prefix)
 	batchEquivExec(t, pool, `
 		INSERT INTO media_item_libraries (content_id, media_folder_id)
-		SELECT $1 || '-' || i, ($2::int[])[CASE WHEN i <= 300 THEN 1 ELSE 3 END] FROM generate_series(1, 2000) i UNION ALL
+		SELECT $1 || '-' || i, ($2::int[])[CASE WHEN i <= 200 THEN 1 WHEN i <= 450 THEN 3 ELSE 4 END] FROM generate_series(1, 451) i UNION ALL
 		SELECT $1 || '-' || i, ($2::int[])[2] FROM generate_series(1, 3) i`, prefix, libraries)
 	batchEquivExec(t, pool, `
-		INSERT INTO media_files (content_id, media_folder_id, file_path, audio_tracks)
-		SELECT $1 || '-' || i, $2, '/' || $1 || '/' || i || '.mkv',
-			jsonb_build_array(jsonb_build_object('language', CASE WHEN i % 400 = 0 THEN 'vo' ELSE 'en' END))
-		FROM generate_series(1, 2000) i`, prefix, shows)
-	batchEquivExec(t, pool, `ANALYZE media_items, media_item_libraries, media_files`)
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1 || '-451-e' || i, $1 || '-451', 1, i, 'Episode ' || i FROM generate_series(1, 1550) i`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, audio_tracks)
+		SELECT f.content_id, f.episode_id, f.folder, '/' || f.folder || '/' || COALESCE(f.episode_id, f.content_id) || '.mkv',
+			jsonb_build_array(jsonb_build_object('language', CASE WHEN f.n % 400 = 0 THEN 'vo' WHEN f.n BETWEEN 201 AND 400 THEN 'fr' ELSE 'en' END))
+		FROM (
+			SELECT content_id, NULL AS episode_id, media_folder_id AS folder, substring(content_id, '[0-9]+$')::int AS n
+			FROM media_item_libraries WHERE content_id LIKE $1 || '-%' AND media_folder_id <> $2
+			UNION ALL
+			SELECT series_id, content_id, $2, 450 + episode_number FROM episodes WHERE series_id = $1 || '-451'
+		) f`, prefix, shows)
+	// PostgreSQL takes a table it never analyzed, such as an empty
+	// manga_chapters, to hold hundreds of rows.
+	batchEquivExec(t, pool, `ANALYZE media_items, media_item_libraries, media_files, manga_chapters`)
 
-	audio := func(language string) QueryRule {
-		return QueryRule{Field: "audio_language", Op: "is", Value: language}
-	}
+	rule := func(field, value string) QueryRule { return QueryRule{Field: field, Op: "is", Value: value} }
 	for name, tc := range map[string]struct {
-		rule    QueryRule
-		library int
-		want    bool
+		rules     []QueryRule
+		libraries []int
+		want      bool
 	}{
-		"rare language":                {audio("tlh"), shows, true},
-		"rare language, small library": {audio("tlh"), fewShows, false},
-		"common language":              {audio("en"), shows, false},
-		"genre every show has":         {QueryRule{Field: "genre", Op: "is", Value: "Drama"}, shows, false},
+		"rare language":                     {[]QueryRule{rule("audio_language", "tlh")}, films, true},
+		"rare language, small library":      {[]QueryRule{rule("audio_language", "tlh")}, fewFilms, false},
+		"common language":                   {[]QueryRule{rule("audio_language", "en")}, films, false},
+		"language of most of one library":   {[]QueryRule{rule("audio_language", "fr")}, french, false},
+		"language of many films, few files": {[]QueryRule{rule("audio_language", "fr")}, nil, false},
+		"rules that match the same films":   {[]QueryRule{rule("original_language", "fr"), rule("genre", "Comedy")}, french, false},
 	} {
-		def := QueryDefinition{MediaScope: "series", Match: "any", LibraryIDs: []int{tc.library}, Groups: []QueryGroup{{Match: "any", Rules: []QueryRule{audio("vo"), tc.rule}}}}
+		def := QueryDefinition{MediaScope: "movie", Match: "any", LibraryIDs: tc.libraries, Groups: []QueryGroup{
+			{Match: "all", Rules: []QueryRule{rule("audio_language", "vo")}}, {Match: "all", Rules: tc.rules},
+		}}
 		executor, err := (&QueryExecutor{Pool: pool}).listingMatches(t.Context(), def, AccessFilter{}, 21)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

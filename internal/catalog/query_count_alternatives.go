@@ -50,6 +50,12 @@ func (g QueryGroup) readsMediaFiles() bool {
 	return slices.ContainsFunc(g.Rules, QueryRule.readsMediaFiles)
 }
 
+// isSplit reports whether countAlternatives may split the group: it is an OR
+// with a file rule.
+func (g QueryGroup) isSplit() bool {
+	return g.Match == "any" && len(g.Rules) > 1 && g.readsMediaFiles()
+}
+
 // startsFromIndex reports whether PostgreSQL can find the files that decide a
 // match-all group by index: one rule names files that must exist, which its
 // other rules only narrow, or every file rule has an index.
@@ -109,9 +115,7 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 			alternatives = append(alternatives, group.alternatives()...)
 		}
 	} else {
-		split := slices.IndexFunc(groups, func(group QueryGroup) bool {
-			return group.Match == "any" && len(group.Rules) > 1 && group.readsMediaFiles()
-		})
+		split := slices.IndexFunc(groups, QueryGroup.isSplit)
 		if split < 0 {
 			return nil
 		}

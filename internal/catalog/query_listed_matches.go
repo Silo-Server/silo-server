@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -18,14 +21,23 @@ const listedMatchesName = "listed_matches"
 // common language is slower than that.
 const maxListingRows = 2000
 
-// analyzedFilesSQL selects the number of media files, or no row while a column
-// that listingReadsLess has PostgreSQL estimate from is without statistics.
-const analyzedFilesSQL = `SELECT reltuples::float8 FROM pg_class WHERE oid = 'media_files'::regclass AND 3 = (
-	SELECT COUNT(*) FROM pg_stats
-	WHERE schemaname = ANY(current_schemas(false)) AND (tablename, attname) IN (
-		('media_files', 'audio_language_codes'), ('media_files', 'subtitle_language_codes'), ('media_items', 'original_language')
-	)
-)`
+// maxListingFiles bounds the files listingReadsLess weighs, so a page of 60
+// lists about 4,000 titles at most. A list costs up to 35 microseconds a title,
+// so a needless one costs 0.1 s, where a needless walk takes seconds.
+const maxListingFiles = 125_000
+
+// analyzedFilesSQL selects the number of media files without an episode, and
+// with one. It selects no row while a column or index that estimateListing has
+// PostgreSQL estimate from is without statistics.
+const analyzedFilesSQL = `SELECT files.reltuples * stats.no_episode, files.reltuples * (1 - stats.no_episode)
+	FROM pg_class files, (
+		SELECT COUNT(*) AS analyzed, MAX(null_frac) FILTER (WHERE attname = 'episode_id') AS no_episode FROM pg_stats
+		WHERE schemaname = ANY(current_schemas(false)) AND (tablename, attname) IN (
+			('media_files', 'episode_id'), ('media_files', 'audio_language_codes'), ('media_files', 'subtitle_language_codes'),
+			('idx_media_files_subtitle_lang_all_gin', 'expr'), ('media_items', 'original_language')
+		)
+	) stats
+	WHERE files.oid = 'media_files'::regclass AND stats.analyzed = 5`
 
 // listingMatches returns the executor to read rows titles of def with: a copy
 // of e that first lists the titles def can match from the media file indexes
@@ -45,7 +57,10 @@ func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition,
 	}
 	readsLess, err := e.listingReadsLess(ctx, def, access, rows)
 	if err != nil {
-		return nil, fmt.Errorf("estimating rule matches: %w", err)
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		slog.WarnContext(ctx, "catalog: estimating rule matches failed; reading the page without listing them", "component", "catalog", "error", err)
 	}
 	if !readsLess {
 		return e, nil
@@ -55,45 +70,94 @@ func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition,
 
 // listingReadsLess reports whether listing the titles def can match should read
 // less than checking titles in the page's order until rows of them match.
-// Without statistics PostgreSQL expects every language to be rare, so then it
-// reports false.
 func (e *QueryExecutor) listingReadsLess(ctx context.Context, def QueryDefinition, access AccessFilter, rows int) (bool, error) {
-	var files float64
-	if err := e.Pool.QueryRow(ctx, analyzedFilesSQL).Scan(&files); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
-	}
 	loose, args, err := e.listMatchesSQL(def, access, true)
 	if err != nil {
 		return false, err
 	}
-	matches, err := estimatedRows(ctx, e.Pool, loose, args)
+	libraryIDs, _ := access.LibraryScope(def.LibraryIDs)
+	load := func(ctx context.Context) (listingEstimate, error) {
+		return e.estimateListing(ctx, loose, args, libraryIDs)
+	}
+	var estimate listingEstimate
+	if key, ok := queryCacheKey(loose, append(slices.Clone(args), libraryIDs)); ok {
+		estimate, err = e.ListingEstimates.get(ctx, key, load)
+	} else {
+		estimate, err = load(ctx)
+	}
 	if err != nil {
 		return false, err
 	}
+	scope := e.Scope
+	if scope == "" {
+		scope = def.MediaScope
+	}
+	files := estimate.libraryFiles
+	switch scope {
+	case "", MediaScopeVideo:
+	case "series", "episode":
+		files = min(files, estimate.episodeFiles)
+	default:
+		files = min(files, estimate.otherFiles)
+	}
 	// Evenly spread, one file in files/matches matches, so the page checks
-	// rows*files/matches files. Listing reads every match.
-	if matches*matches > float64(min(rows, maxListingRows))*files {
-		return false, nil
+	// rows*files/matches files, and never more than there are. Listing reads
+	// every match. The factor makes up for the estimate, which counts a subtitle
+	// match once for each of the two subtitle indexes.
+	checked := min(float64(min(rows, maxListingRows)), files) * min(files, maxListingFiles)
+	return estimate.matches*estimate.matches <= 2*checked, nil
+}
+
+// listingEstimate holds how many files and titles PostgreSQL expects a
+// definition's rules to match, and how many files it could check for them: those
+// in the viewer's libraries, and all those with and without an episode. Without
+// statistics PostgreSQL expects every language to be rare, so matches is then
+// infinite.
+type listingEstimate struct {
+	matches, libraryFiles, episodeFiles, otherFiles float64
+}
+
+type listingEstimateCache = queryCache[listingEstimate]
+
+// newListingEstimateCache keeps estimates for a minute, so the pages of a list
+// and a jump into it share one.
+func newListingEstimateCache() *listingEstimateCache {
+	return newQueryCache(time.Minute, 4096, 8, 10*time.Second, func(listingEstimate) int { return 1 })
+}
+
+// estimateListing reads a listingEstimate in one round trip. A nil libraryIDs
+// counts the files of every library.
+func (e *QueryExecutor) estimateListing(ctx context.Context, matchesSQL string, args []any, libraryIDs []int) (listingEstimate, error) {
+	batch := &pgx.Batch{}
+	batch.Queue(analyzedFilesSQL)
+	batch.Queue("EXPLAIN (FORMAT JSON) "+matchesSQL, args...)
+	batch.Queue("EXPLAIN (FORMAT JSON) SELECT 1 FROM media_files WHERE $1::int[] IS NULL OR media_folder_id = ANY($1)", libraryIDs)
+	results := e.Pool.SendBatch(ctx, batch)
+	defer func() { _ = results.Close() }()
+	var estimate listingEstimate
+	if err := results.QueryRow().Scan(&estimate.otherFiles, &estimate.episodeFiles); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return listingEstimate{matches: math.Inf(1)}, nil
+		}
+		return listingEstimate{}, err
 	}
-	// The page never checks more titles than the viewer's libraries hold.
-	libraryIDs, _ := access.LibraryScope(def.LibraryIDs)
-	if len(libraryIDs) == 0 {
-		return true, nil
+	for _, rows := range []*float64{&estimate.matches, &estimate.libraryFiles} {
+		var plan []byte
+		err := results.QueryRow().Scan(&plan)
+		if err == nil {
+			*rows, err = plannedRows(plan)
+		}
+		if err != nil {
+			return listingEstimate{}, err
+		}
 	}
-	members := "media_item_libraries"
-	if isEpisodeCatalogScope(e.Scope) || isEpisodeCatalogScope(def.MediaScope) {
-		members = "episode_libraries"
-	}
-	titles, err := estimatedRows(ctx, e.Pool, "SELECT 1 FROM "+members+" WHERE media_folder_id = ANY($1)", []any{libraryIDs})
-	return matches <= titles, err
+	return estimate, nil
 }
 
 // withListedMatches returns a copy of e that reads only the titles list selects.
 func (e *QueryExecutor) withListedMatches(list string, args []any) *QueryExecutor {
 	listed := *e
+	listed.listedTitles = true
 	listed.SourceCTE = fmt.Sprintf("%s AS MATERIALIZED (%s)", listedMatchesName, rebindSQLPlaceholders(list, len(e.SourceArgs)))
 	// An array reaches the primary key inside the episode relation, where a
 	// semi-join against the list would read every episode first.

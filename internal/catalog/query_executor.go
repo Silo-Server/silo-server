@@ -56,6 +56,8 @@ type QueryExecutor struct {
 	SeekAnchors *seekAnchorCache
 	// LetterIndexes, when set, caches LetterIndex answers per query.
 	LetterIndexes *letterIndexCache
+	// ListingEstimates, when set, caches what listingReadsLess asks PostgreSQL.
+	ListingEstimates *listingEstimateCache
 	// InlineRulePredicates renders the subtitle-language and Dolby Vision rules
 	// without the SQL functions of the index migration, for a schema older than
 	// it. Only a restore reading an old backup sets it; it runs those rules
@@ -63,6 +65,8 @@ type QueryExecutor struct {
 	InlineRulePredicates bool
 	// cursorPage is set on forCursorPage's copy.
 	cursorPage bool
+	// listedTitles is set on withListedMatches' copy.
+	listedTitles bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -504,6 +508,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
+	}
+	if e.listedTitles {
+		builder.WithListedTitles()
 	}
 	if e.cursorPage && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
