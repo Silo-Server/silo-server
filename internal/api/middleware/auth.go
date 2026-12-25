@@ -76,6 +76,8 @@ type AuthMiddleware struct {
 	// nil disables RequireStreamReferenceAuth's reference path.
 	streamReference        StreamReferenceVerifier
 	streamReferenceSession StreamReferenceSession
+	// partyGuestStreams authorizes Watch Party guests' streams (SetPartyGuestStreams).
+	partyGuestStreams func(ctx context.Context, sessionID string) (GuestStreamHost, bool, error)
 }
 
 // NewAuthMiddleware creates a new AuthMiddleware with the given token validator

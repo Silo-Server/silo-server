@@ -52,6 +52,19 @@ type StreamReferenceAttempt struct {
 // could not be checked.
 type StreamReferenceSession func(ctx context.Context, sessionID string) (StreamReferenceAttempt, error)
 
+// GuestStreamHost is the host whose account a Watch Party guest's stream runs
+// under.
+type GuestStreamHost struct {
+	UserID    int
+	ProfileID string
+}
+
+// SetPartyGuestStreams supplies the check that a session is a Watch Party
+// guest's stream that may still run. Without it such streams are refused.
+func (am *AuthMiddleware) SetPartyGuestStreams(authorize func(ctx context.Context, sessionID string) (host GuestStreamHost, ok bool, err error)) {
+	am.partyGuestStreams = authorize
+}
+
 // LoginSessionID returns the login session of the request's access token, or
 // "" for an API key or any other credential. A playback attempt records it so
 // the plan URL's stream reference ends when that session does.

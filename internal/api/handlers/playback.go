@@ -53,6 +53,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 // SessionManagerInterface defines the operations the PlaybackHandler needs
@@ -255,8 +256,11 @@ type PlaybackHandler struct {
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
 	WatchPartyRooms        partyRoomReader
-	partyPreparations      sync.Map      // local session IDs, until the first advancing frame or stop
-	partyPrepared          chan struct{} // tells the preparation sweep that partyPreparations gained one
+	// PartyGuests decides which Watch Party guest streams may run. Nil refuses
+	// them.
+	PartyGuests       watchtogether.PartyGuestAuthority
+	partyPreparations sync.Map      // local session IDs, until the first advancing frame or stop
+	partyPrepared     chan struct{} // tells the preparation sweep that partyPreparations gained one
 	// progressSideEffectLocks serializes v2 progress side effects per session
 	// (see persistProgressV2).
 	progressSideEffectLocks sync.Map

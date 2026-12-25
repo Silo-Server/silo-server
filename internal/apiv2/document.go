@@ -50,10 +50,14 @@ const (
 	extExtensionBag = "x-silo-extension-bag"
 )
 
-// securitySchemeBearer is the single security scheme. Session tokens and API
+// securitySchemeBearer is the account security scheme. Session tokens and API
 // keys both travel in `Authorization: Bearer`; the v1 gate decides which one
 // it holds.
 const securitySchemeBearer = "bearerAuth"
+
+// securitySchemeGuestPass is the pass of a Watch Party guest, who has no
+// account. No other operation accepts it.
+const securitySchemeGuestPass = "watchPartyGuestPass"
 
 // bearerAuthDescription says how each credential is sent and, for an API
 // key, which profile it acts as: what a script needs before its first call.
@@ -150,6 +154,9 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 		return
 	}
 	op.Security = []map[string][]string{{securitySchemeBearer: {}}}
+	if op.Class == ClassWatchPartyGuest {
+		op.Security = []map[string][]string{{securitySchemeGuestPass: {}}}
+	}
 	if resolvesProfile(op.Class) {
 		op.Parameters = append(op.Parameters, profileHeaderFor(op), profileTokenHeaderParam())
 	}
@@ -566,6 +573,9 @@ func registerAll(reg *Registry) {
 	registerWatchTogetherCapabilities(reg)
 	registerWatchTogetherCreate(reg)
 	registerWatchTogetherSocket(reg)
+	registerWatchTogetherGuests(reg)
+	registerWatchPartyGuest(reg)
+	registerWatchPartyGuestPlayback(reg)
 	registerOrderedAndroidPush(reg)
 	registerOrderedApplePush(reg)
 	registerEmailVerification(reg)

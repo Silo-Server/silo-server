@@ -424,6 +424,11 @@ type Service struct {
 	// starts every room host-only.
 	guestControlPreferences GuestControlPreferences
 
+	// guests stores party guests; nil refuses them. kickGuestStreams runs the
+	// sweep that ends their streams at once.
+	guests           *GuestStore
+	kickGuestStreams func()
+
 	janitorStop chan struct{}
 
 	mu            sync.Mutex

@@ -65,6 +65,9 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 		if op.OperationID == notificationApplePushDisplayOperation {
 			chain, missing = notificationDisplayGateChain(deps, origins)
 		}
+		if op.OperationID == leaveWatchPartyGuestOperation && missing == "" {
+			chain[len(chain)-1] = deps.PartyGuestAuth.RequireEvenEnded
+		}
 		if link, _ := op.Metadata[metaDirectDownloadLink].(bool); link && missing == "" {
 			chain = directDownloadGateChain(deps, chain)
 		}
@@ -121,6 +124,16 @@ func buildGateChain(deps Dependencies, class Class, permission string, origins O
 			return []func(http.Handler) http.Handler{deps.BucketRateLimit(bucket)}, ""
 		}
 		return nil, ""
+	}
+	if class == ClassWatchPartyGuest {
+		if deps.PartyGuestAuth == nil {
+			return nil, "watch party guests"
+		}
+		var chain []func(http.Handler) http.Handler
+		if deps.BucketRateLimit != nil {
+			chain = append(chain, deps.BucketRateLimit(bucket))
+		}
+		return append(chain, deps.PartyGuestAuth.Require), ""
 	}
 	if deps.Auth == nil {
 		return nil, "auth"
@@ -385,6 +398,8 @@ func (d *denialWriter) problem() *Problem {
 		// A stream reference whose session was stopped: the same answer the
 		// delivery handlers give that session, not a sign-in problem.
 		p = NewProblem(TypePlaybackSessionEnded, "The playback session has ended.")
+	case apimw.CodePartyGuestEnded:
+		p = NewProblem(TypeWatchPartyGuestEnded, "Your place in this party has ended.").WithReason(d.reason)
 	case legacyBadRequestCode:
 		p = badRequestProblem(d.reason)
 	case TypeInternalError.ID:
