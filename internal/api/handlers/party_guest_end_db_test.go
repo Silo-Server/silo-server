@@ -173,11 +173,10 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			if crash == "after the end was claimed" {
-				if claimed, err := w.plans.ClaimStopFinalization(t.Context(), session, time.Now().Add(50*time.Millisecond)); err != nil || !claimed {
+				// The dead server's claim has lapsed.
+				if claimed, err := w.plans.ClaimStopFinalization(t.Context(), session, time.Now().Add(-time.Second)); err != nil || !claimed {
 					t.Fatalf("claim = %t, %v", claimed, err)
 				}
-				// The other server's claim has to lapse.
-				time.Sleep(100 * time.Millisecond)
 			}
 			w.server(nil).playback.sweepPartyGuests(t.Context())
 			w.requireLive()
@@ -201,11 +200,15 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A marker is written at most once every few seconds while Redis fails.
-		for deadline := time.Now().Add(30 * time.Second); w.count(`SELECT count(*) FROM watch_together_guest_streams WHERE session_id=$1::uuid AND ended_at IS NULL`, session) > 0; time.Sleep(100 * time.Millisecond) {
-			if time.Now().After(deadline) {
+		retry, giveUp := time.NewTicker(100*time.Millisecond), time.After(30*time.Second)
+		defer retry.Stop()
+		for w.count(`SELECT count(*) FROM watch_together_guest_streams WHERE session_id=$1::uuid AND ended_at IS NULL`, session) > 0 {
+			sweeper.sweepPartyGuests(t.Context())
+			select {
+			case <-retry.C:
+			case <-giveUp:
 				t.Fatal("the row never closed")
 			}
-			sweeper.sweepPartyGuests(t.Context())
 		}
 		w.requireLive()
 	})

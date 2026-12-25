@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/database/databasetest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -122,10 +123,13 @@ func (w *partyGuestWorld) server(guests watchtogether.PartyGuestAuthority) *Part
 	return NewPartyGuestPlayback(h, guests, partyHostResolver{})
 }
 
-type partyHostResolver struct{ err error }
+type partyHostResolver struct {
+	remoteKbps int
+	err        error
+}
 
 func (r partyHostResolver) Resolve(_ context.Context, in access.ResolveInput) (access.Scope, error) {
-	return access.Scope{UserID: in.UserID, ProfileID: in.ProfileID}, r.err
+	return access.Scope{UserID: in.UserID, ProfileID: in.ProfileID, MaxRemoteStreamBitrateKbps: r.remoteKbps}, r.err
 }
 
 func partyGuestRequest(attempt string) playback.StartRequestV3 {
@@ -275,6 +279,18 @@ func TestPartyGuestStartDB(t *testing.T) {
 		requirePlaybackError(t, err, 503, "dependency_unavailable", "")
 		if saved := w.count(`SELECT count(*) FROM playback_v3_attempts WHERE profile_id=$1`, w.guest.ProfileID()); saved != 0 {
 			t.Fatalf("%d attempts were saved", saved)
+		}
+	})
+
+	run("the host's remote bitrate limit holds for a remote guest", func(t *testing.T, w *partyGuestWorld) {
+		server := w.server(nil)
+		server.resolver = partyHostResolver{remoteKbps: 2_000}
+		for address, plays := range map[string]bool{"203.0.113.7": false, "192.168.1.20": true} {
+			ctx := clientip.SetContext(t.Context(), address)
+			answer, err := server.Start(ctx, w.guest, partyGuestTestCaller, 3, partyGuestRequest("attempt-"+address+w.room))
+			if err != nil || (answer.PlaybackPlan != nil) != plays {
+				t.Errorf("start from %s: %v, %+v, want a plan %t", address, err, answer, plays)
+			}
 		}
 	})
 

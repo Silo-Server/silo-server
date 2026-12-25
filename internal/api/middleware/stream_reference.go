@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -219,7 +220,9 @@ func (am *AuthMiddleware) servePartyGuestStream(w http.ResponseWriter, r *http.R
 func writePlaybackSessionEnded(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusGone)
-	_ = json.NewEncoder(w).Encode(errorResponse{Error: CodePlaybackSessionEnded, Message: "The playback session has ended"})
+	if err := json.NewEncoder(w).Encode(errorResponse{Error: CodePlaybackSessionEnded, Message: "The playback session has ended"}); err != nil {
+		slog.Debug("failed to write the ended playback session answer", "component", "api", "error", err)
+	}
 }
 
 // partyGuestHostProfileKey carries the host profile whose access a Watch Party
