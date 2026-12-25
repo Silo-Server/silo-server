@@ -3,12 +3,15 @@ package jellycompat
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -143,7 +146,8 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 
 // A stored collection's member list, which Play all, Shuffle and Ids reads draw
 // from, leaves out a movie with no version within the viewer's quality ceiling
-// (#6241). Reading that movie by ID still answers.
+// (#6241). Reading that movie, or a genre only it has, by ID still answers:
+// Jellyfin Web's genre page never stops loading on a 404.
 func TestStoredCollectionMembersFollowTheQualityCeilingDB(t *testing.T) {
 	pool := newCompatTestPool(t)
 	ctx := t.Context()
@@ -168,17 +172,21 @@ func TestStoredCollectionMembersFollowTheQualityCeilingDB(t *testing.T) {
 	})
 	exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, prefix, library)
 	for id, resolution := range map[string]string{hd: "1080p", uhd: "2160p"} {
-		exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'matched', '{}')`, id)
+		exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'matched', ARRAY[$1])`, id)
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library)
 		exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $1, $3)`, id, library, resolution)
 		exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, prefix, id)
 	}
+	viewer := func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+	}
+	browse := catalog.NewBrowseRepository(pool)
 	h := &ItemsHandler{
-		browseRepo:  catalog.NewBrowseRepository(pool),
-		collections: catalog.NewLibraryCollectionRepository(pool),
-		accessFilter: func(context.Context, int, string) catalog.AccessFilter {
-			return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
-		},
+		content:      &directContentService{browseRepo: browse, accessFilter: viewer},
+		mapper:       newMapper(NewResourceIDCodec(), &config.Config{}),
+		browseRepo:   browse,
+		collections:  catalog.NewLibraryCollectionRepository(pool),
+		accessFilter: viewer,
 	}
 	session := &Session{StreamAppUserID: 1, ProfileID: "p"}
 	members, err := h.collectionMemberIDs(ctx, session, &models.LibraryCollection{ID: prefix, CollectionType: "manual"})
@@ -188,5 +196,10 @@ func TestStoredCollectionMembersFollowTheQualityCeilingDB(t *testing.T) {
 	items, err := h.loadCompatItemsByContentIDs(ctx, session, []string{uhd}, nil)
 	if err != nil || len(items) != 1 {
 		t.Errorf("read by ID = %v (%v), want the movie", items, err)
+	}
+	genre := httptest.NewRecorder()
+	h.handleNameItem(genre, httptest.NewRequest(http.MethodGet, "/", nil), session, baseItemDTO{Name: uhd}, "genres")
+	if genre.Code != http.StatusOK {
+		t.Errorf("genre by ID = %d, want 200", genre.Code)
 	}
 }

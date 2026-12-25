@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -84,8 +85,8 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 
 // refreshMatching refreshes every smart collection when libraryIDs is nil, and
 // otherwise only those drawing from one of libraryIDs. A 1080p copy added to one
-// library lets a movie of another play, so for the rest that can hold movies it
-// still recounts what a viewer with a playback-quality ceiling can open.
+// library lets a movie of another play, so after a scan of a library that can hold
+// movies, it still recounts for the other movie collections what a viewer with a playback-quality ceiling can open.
 func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []int) (refreshed int, errs int) {
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
@@ -95,6 +96,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 		slog.WarnContext(ctx, "smart-count refresher: reading playback-quality limits failed", "component", "catalog", "error", err)
 		errs++
 	}
+	playableChanged := len(ceilings) > 0 && libraryIDs != nil && r.mayHoldMovies(ctx, libraryIDs)
 	rows, err := r.Pool.Query(ctx, `
 		SELECT id, query_definition, item_count_cached
 		FROM library_collections
@@ -120,7 +122,8 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 			return refreshed, errs + 1
 		}
 		if libraryIDs != nil && !smartDefinitionDrawsFrom(e.def, libraryIDs) {
-			if len(ceilings) == 0 || !smartDefinitionListsMovies(e.def) {
+			// Without a total, nothing says yet whether members are hidden.
+			if !playableChanged || e.total == 0 || !smartDefinitionListsMovies(e.def) {
 				continue
 			}
 			e.playableOnly = true
@@ -454,6 +457,19 @@ func smartDefinitionDrawsFrom(defJSON []byte, libraryIDs []int) bool {
 		}
 	}
 	return false
+}
+
+// mayHoldMovies reports whether any of libraryIDs can hold movies. A library
+// that is gone, or cannot be read, may have.
+func (r *SmartCountRefresher) mayHoldMovies(ctx context.Context, libraryIDs []int) bool {
+	rows, err := r.Pool.Query(ctx, `SELECT type FROM media_folders WHERE id = ANY($1)`, libraryIDs)
+	if err != nil {
+		return true
+	}
+	types, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return err != nil || len(types) < len(libraryIDs) || slices.ContainsFunc(types, func(libraryType string) bool {
+		return librarykind.IsMovie(libraryType) || librarykind.IsMixed(libraryType)
+	})
 }
 
 // smartDefinitionListsMovies reports whether a stored smart rule can match

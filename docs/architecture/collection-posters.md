@@ -126,8 +126,8 @@ a profile's ceiling and its smart collections are counted live.
 A stored count is used only when its `total` matches `item_count_cached`; when no matching row
 exists, the collection is counted live. An older count whose total happens to match, for example
 after a node on an older version recounts, lasts until the next recount. While any ceiling is in
-use, a scan also updates these counts for the smart collections that hold movies and don't draw
-from the scanned library, because a 1080p copy added to one library can make a movie in another
+use, a scan of a library that can hold movies also updates these counts for the smart collections
+that hold movies and don't draw from it, because a 1080p copy added to one library can make a movie in another
 library playable.
 
 ## Personal collections

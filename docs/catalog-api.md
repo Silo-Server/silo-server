@@ -626,7 +626,8 @@ and Home rows. Smart collections, both server and personal, leave them out, and 
 request rows on Home. A box set lists only its movies within the ceiling, so the page of a movie
 above it shows no box set.
 
-The ceiling hides movies only. A series stays listed even when every episode is above the ceiling.
+This rule is for movies. Library listings and search keep a series even when all its episodes are
+above the ceiling, while Recently Added leaves it out.
 
 When a Jellyfin request names a server collection as its parent, reads of favorites, played
 titles, Play all, Shuffle, and `Ids` lists that also filter or sort return only members the
