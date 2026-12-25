@@ -859,6 +859,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           });
           view.addEventListener("create-overlay", () => {
             attachSelectionListeners();
+            // foliate draws only into loaded sections, so a highlight sent before
+            // this one loaded has not been drawn here. Send them all again.
+            drawnCfisRef.current.clear();
             drawAnnotations();
           });
           view.addEventListener("relocate", (event: Event) => {
