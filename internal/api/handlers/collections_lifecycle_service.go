@@ -177,8 +177,8 @@ func (h *CollectionHandler) UpdatePersonalCollection(ctx context.Context, cmd Pe
 		if errors.Is(err, userstore.ErrCollectionRevisionMismatch) {
 			return none, err
 		}
-		if strings.Contains(err.Error(), "creator") {
-			return none, apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
+		if refusal := personalCollectionUpdateRefusal(err); refusal != nil {
+			return none, refusal
 		}
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to update collection")
 	}
@@ -431,8 +431,8 @@ func (h *CollectionHandler) DeletePersonalCollectionImageWithAccess(ctx context.
 		PosterURL:        &empty,
 		PosterThumbhash:  &empty,
 	}); err != nil {
-		if strings.Contains(err.Error(), "creator") {
-			return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
+		if refusal := personalCollectionUpdateRefusal(err); refusal != nil {
+			return refusal
 		}
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 	}

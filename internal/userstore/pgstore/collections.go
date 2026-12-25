@@ -202,15 +202,22 @@ func (s *PostgresUserStore) updateCollectionAttempt(ctx context.Context, input u
 		return err
 	}
 
+	// The row stays locked until the update commits. A delete that got there
+	// first is waited for and reported, so an update never succeeds without
+	// changing a row: a poster upload that did would leave its objects behind.
 	var creatorProfileID string
-	if err := tx.QueryRow(ctx,
-		`SELECT creator_profile_id FROM user_personal_collections WHERE user_id = $1 AND id = $2 AND native`,
+	err = tx.QueryRow(ctx,
+		`SELECT creator_profile_id FROM user_personal_collections WHERE user_id = $1 AND id = $2 AND native FOR NO KEY UPDATE`,
 		s.userID, input.ID,
-	).Scan(&creatorProfileID); err != nil {
+	).Scan(&creatorProfileID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("collection %s: %w", input.ID, userstore.ErrCollectionNotFound)
+	}
+	if err != nil {
 		return fmt.Errorf("loading collection creator: %w", err)
 	}
 	if creatorProfileID != input.RequestProfileID {
-		return fmt.Errorf("only the creator can update this collection")
+		return userstore.ErrCollectionNotCreator
 	}
 
 	now := nowUTC()

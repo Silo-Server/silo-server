@@ -501,6 +501,22 @@ func removeDeletedCollectionArtwork(ctx context.Context, store blobstore.Store, 
 	}
 }
 
+// removeAbandonedCollectionImage deletes the objects of one uploaded revision
+// whose collection was deleted before the upload could point it at them. Call
+// it only when the update found no collection. Deleting a collection removes its
+// uploads at once, but that cleanup may have run before the last object was
+// written. This names the upload's own keys, not the image directory, so it
+// cannot touch another revision. It outlives a canceled request; after a
+// failure, which only logs, the upload's reservation leaves the objects to the
+// revision collector.
+func removeAbandonedCollectionImage(ctx context.Context, store blobstore.Store, original, imageType string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
+	defer cancel()
+	if _, err := store.Delete(ctx, artworkkey.ObjectKeys(original, imageType)); err != nil {
+		slog.WarnContext(ctx, "collection upload: removing a deleted collection's image failed", "component", "api", "path", original, "error", err)
+	}
+}
+
 // collectionCollageComposer composes collection collages from title posters
 // and stores them under one artwork prefix (catalog.CollageGenerator). Each
 // collage is stored in the collection's collage directory with its key as the

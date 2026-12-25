@@ -382,7 +382,8 @@ func (h *CollectionHandler) prepareCollectionPoster(
 // cannot fail it. A poster path the revision collector holds fails with a 503
 // before anything is written. The caller is responsible for ensuring the
 // request profile owns the collection. The poster it replaces is queued for
-// the collector by the row's update trigger.
+// the collector by the row's update trigger. A collection deleted meanwhile
+// fails with a 404, and the objects just written are removed.
 func (h *CollectionHandler) storeCollectionPoster(
 	ctx context.Context,
 	store userstore.UserStore,
@@ -403,10 +404,26 @@ func (h *CollectionHandler) storeCollectionPoster(
 		PosterURL:        &s3Path,
 		PosterThumbhash:  &poster.variants.thumbhash,
 	}); err != nil {
-		if strings.Contains(err.Error(), "creator") {
-			return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
+		if errors.Is(err, userstore.ErrCollectionNotFound) {
+			removeAbandonedCollectionImage(ctx, h.ArtworkStore, s3Path, collectionImagePoster)
+		}
+		if refusal := personalCollectionUpdateRefusal(err); refusal != nil {
+			return refusal
 		}
 		return fmt.Errorf("persisting poster: %w", err)
+	}
+	return nil
+}
+
+// personalCollectionUpdateRefusal answers a store update that failed because
+// the collection is gone or the profile did not create it. It is nil for any
+// other failure.
+func personalCollectionUpdateRefusal(err error) *APIError {
+	switch {
+	case errors.Is(err, userstore.ErrCollectionNotFound):
+		return apiError(http.StatusNotFound, "not_found", "Collection not found")
+	case errors.Is(err, userstore.ErrCollectionNotCreator):
+		return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
 	}
 	return nil
 }
