@@ -26982,6 +26982,44 @@
       "value": "Εντοπισμός δεικτών τίτλων τέλους (κατά προσέγγιση)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία διαλόγων"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "Όταν κάποιος ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Πού είχαμε μείνει», το Silo στέλνει κείμενο υποτίτλων από αυτό το στοιχείο και από τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI» (τώρα: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Η λειτουργία «Μόλις ειπώθηκε» είναι διαθέσιμη και χωρίς αυτή την επιλογή."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "Όταν κάποιος ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Πού είχαμε μείνει», το Silo στέλνει κείμενο υποτίτλων από αυτό το στοιχείο και από τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI». Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Η λειτουργία «Μόλις ειπώθηκε» είναι διαθέσιμη και χωρίς αυτή την επιλογή."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "Δεν έχει οριστεί πάροχος κειμένου, οπότε δεν αποστέλλεται τίποτα. Ρυθμίστε έναν στην ενότητα «Υπηρεσίες AI»."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "Ρυθμίστε πρώτα έναν πάροχο κειμένου στην ενότητα «Υπηρεσίες AI»."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -38660,6 +38698,12 @@
       "value": "Καμία συσκευή δεν έχει λήψεις."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Καμία αποσυνδεδεμένη συσκευή δεν έχει λήψεις."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38848,6 +38892,74 @@
     {
       "type": 0,
       "value": "Αρχική"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Η αφαίρεση αυτής της αποσυνδεδεμένης συσκευής διαγράφει μόνο τις εγγραφές του διακομιστή για τις λήψεις της. Τα αρχεία που βρίσκονται ακόμη στη συσκευή παραμένουν εκεί, ακόμη και αν κάποιος συνδεθεί ξανά. Αυτό ισχύει και για τις λήψεις που ανακαλέσατε."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αφαίρεση της συσκευής."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Αφαιρέθηκε η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ";"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " από τη λίστα"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39492,6 +39604,12 @@
     {
       "type": 0,
       "value": "Εμφάνιση περισσότερων"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Αποσυνδεδεμένη"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -49675,6 +49793,12 @@
       "value": "Καμία χρήση AI σε αυτό το διάστημα."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "Ανακεφαλαιώσεις Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -55125,6 +55249,12 @@
       "value": "Βεβαιότητα"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Διαδρομή αρχείου"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56509,6 +56639,126 @@
       "value": "Αποτυχία αναίρεσης"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Αυτά τα αρχεία ανήκουν σε μια σειρά αλλά δεν είναι συνδεδεμένα με κάποιο επεισόδιο, οπότε δεν εμφανίζονται σε καμία σεζόν. Μετονομάστε ένα αρχείο ώστε να περιλαμβάνει αριθμό σεζόν και επεισοδίου, όπως "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ή "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " για ένα ειδικό επεισόδιο (το "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " δεν υποστηρίζεται), και στη συνέχεια σαρώστε τη βιβλιοθήκη. Αν το όνομα του αρχείου είναι ήδη σωστό, χρησιμοποιήστε αντί γι’ αυτό την ενέργεια «Ανανέωση μεταδεδομένων» στη σελίδα της σειράς."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν μη συνδεδεμένα αρχεία επεισοδίων."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα κατά τίτλο, διαδρομή ή βιβλιοθήκη…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των μη συνδεδεμένων αρχείων επεισοδίων."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένα μη συνδεδεμένο αρχείο επεισοδίου δεν ταιριάζει με το φίλτρο σας."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίζεται "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αρχείο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίζονται "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αρχεία"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Μη συνδεδεμένα αρχεία επεισοδίων"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56649,6 +56899,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Οι σαρώσεις παραλείπουν είδωλα δίσκων, φακέλους DVD και Blu-ray και αρχεία RealMedia. Για να προσθέσετε έναν τίτλο, αποθηκεύστε τον με άλλη εφαρμογή ως ενιαίο αρχείο βίντεο, για παράδειγμα MKV ή MP4, και έπειτα σαρώστε τη βιβλιοθήκη. Το πρωτότυπο παραμένει σε αυτή τη λίστα όσο βρίσκεται στον φάκελο της βιβλιοθήκης."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Δεν έχουν καταγραφεί αρχεία που παραλείφθηκαν. Σαρώστε μια βιβλιοθήκη για να ενημερωθεί αυτή η λίστα."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα κατά διαδρομή ή βιβλιοθήκη…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένα αρχείο δεν ταιριάζει με το φίλτρο σας."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Είδωλο δίσκου (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Φάκελος Blu-ray ή AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Αρχεία DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Αρχεία εκτός καταλόγου"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57395,6 +57699,12 @@
     {
       "type": 0,
       "value": "Εκκαθαρίστηκε"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Επαναφέρθηκε"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -70182,6 +70492,12 @@
     {
       "type": 0,
       "value": "Μεταφράζει υπότιτλους, περιγραφές και σλόγκαν"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "Μεταφράζει υπότιτλους και περιγραφές και γράφει ανακεφαλαιώσεις"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -89572,10 +89888,46 @@
       "value": "Δεν ήταν δυνατή η προετοιμασία της μεταφοράς αποθηκευτικού χώρου."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Ο χώρος αποθήκευσης S3 αρνήθηκε την πρόσβαση. Ελέγξτε το όνομα του bucket, το κλειδί πρόσβασης και το μυστικό κλειδί. Τα κλειδιά χρειάζονται δικαίωμα για την εμφάνιση της λίστας των αρχείων του bucket, καθώς και για την ανάγνωση, την εγγραφή και τη διαγραφή τους."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η εύρεση του bucket S3. Ελέγξτε το όνομα του bucket και το τελικό σημείο."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Δεν ήταν δυνατή η επαλήθευση του αποθηκευτικού χώρου προορισμού."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί να γράψει στον νέο φάκελο. Παραχωρήστε δικαίωμα εγγραφής στον χρήστη συστήματος που εκτελεί το Silo. Στο Docker, ελέγξτε επίσης ότι ο φάκελος είναι προσαρτημένος στο container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Ο νέος φάκελος είναι μόνο για ανάγνωση. Προσαρτήστε τον με δικαίωμα εγγραφής και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει αρκετός ελεύθερος χώρος για τον νέο φάκελο. Ελευθερώστε χώρο, αυξήστε τυχόν όριο αποθήκευσης ή επιλέξτε άλλον δίσκο και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η σύνδεση με τον χώρο αποθήκευσης S3. Ελέγξτε το τελικό σημείο και ότι αυτός ο διακομιστής μπορεί να συνδεθεί σε αυτόν."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -120063,6 +120415,18 @@
       "value": "Δεν ήταν δυνατή η επαναφορά των γραμμών σας"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Οι χειροκίνητοι δείκτες αφαιρέθηκαν. Ο εντοπισμός και οι πάροχοι δεικτών μπορούν να τους τοποθετήσουν ξανά."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Αποτυχία επαναφοράς των δεικτών"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -121069,6 +121433,12 @@
       "value": "Περιήγηση στη σειρά"
     }
   ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "Πού είχαμε μείνει"
+    }
+  ],
   "web.detail.actions.download": [
     {
       "type": 0,
@@ -122065,6 +122435,258 @@
     {
       "type": 0,
       "value": "Σενάριο"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "Γραμμή υποτίτλων · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "Αυτό είναι το πρώτο επεισόδιο της σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "Ανακεφαλαίωση πριν από το επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "Ανακεφαλαίωση έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως · Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως · Επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 0,
+      "value": "Συνέχιση "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "Ως τώρα σε αυτό το επεισόδιο · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "Ως τώρα · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "Ως τώρα σε αυτό το μέρος · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 0,
+      "value": "Πριν από το επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 0,
+      "value": "Πριν από το επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 0,
+      "value": "Πριν συνεχίσετε το επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 0,
+      "value": "Πριν συνεχίσετε από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "Πού είχαμε μείνει"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -138603,6 +139225,24 @@
       "value": "αρχή"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Χρήση αυτόματων δεικτών"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Έτσι απορρίπτονται όλες οι χειροκίνητες αλλαγές δεικτών σε αυτήν την έκδοση. Οι δείκτες αυτοί θα λείπουν μέχρι να τους βρει ο εντοπισμός ή κάποιος πάροχος δεικτών, κάτι που μπορεί να μη συμβεί."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Χρήση αυτόματων δεικτών;"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138647,6 +139287,20 @@
     {
       "type": 0,
       "value": "κανένα"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Επαναφέρθηκε ο δείκτης «"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "» στον αυτόματο εντοπισμό"
     }
   ],
   "web.markers.history.set": [
@@ -140959,6 +141613,971 @@
     {
       "type": 0,
       "value": "Κεφάλαια"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "Γραμμή υποτίτλων · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "Γραμμή υποτίτλων · Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "Περιγραφή επεισοδίου"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "Σύνοψη υποτίτλων με AI."
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "Σύνοψη υποτίτλων με AI. Επιλέξτε μια γραμμή για να την ελέγξετε."
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "Σύνοψη υποτίτλων με AI. Επιλέξτε μια στιγμή για να μεταβείτε σε αυτή."
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "Δεν ειπώθηκε τίποτα τα τελευταία 30 δευτερόλεπτα."
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ανάγνωση των υποτίτλων αυτού του βίντεο. Δοκιμάστε ξανά αργότερα."
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "Μόνο ο οικοδεσπότης μπορεί να μεταβεί σε άλλο σημείο σε ένα Watch Party."
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια γραμμή για να την ξανακούσετε."
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν υπότιτλοι κειμένου για αυτό το βίντεο."
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "Ανάγνωση υποτίτλων…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή ξανά από "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 0,
+      "value": "Πριν από "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 0,
+      "value": "Πριν από "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Από υπότιτλους στη γλώσσα "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταίο επεισόδιο · Εμφάνιση"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταία "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια · Εμφάνιση"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταίο επεισόδιο · Απόκρυψη"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταία "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια · Απόκρυψη"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "Προηγούμενη σεζόν"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "Ανακεφαλαίωση της σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "Άνοιγμα του Watch Companion"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μόλις ειπώθηκαν "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " γραμμή"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μόλις ειπώθηκαν "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " γραμμές"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταίο επεισόδιο · Ανοίξτε για προβολή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Τελευταία "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια · Ανοίξτε για προβολή"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Ε"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Ε"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Ε"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "Μέχρι τώρα "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Έως "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "Μέχρι τώρα "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Σύνταξη…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "Γρήγορη ενημέρωση"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "Πίσω στην ανακεφαλαίωση"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "Προηγούμενα επεισόδια"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν διαθέσιμα προηγούμενα επεισόδια."
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των προηγούμενων επεισοδίων."
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση προηγούμενων επεισοδίων…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "Προηγούμενα επεισόδια · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "Προηγούμενα επεισόδια · Ε"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–Ε"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "Κάντε παύση για λίγο για να συνοψιστούν όσα έχουν συμβεί μέχρι τώρα."
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Αυτό το επεισόδιο · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "Αυτή η ταινία · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "Αυτό το μέρος · Έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 0,
+      "value": "Μετάβαση σε "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "Διατίθεται μετά το 2:00."
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "Αυτό το επεισόδιο · Σύνταξη…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "Αυτή η ταινία · Σύνταξη…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "Αυτό το μέρος · Σύνταξη…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 0,
+      "value": "Σύνταξη έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "Ανακεφαλαίωση της σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Ανοίγει την ανακεφαλαίωση της προηγούμενης σεζόν."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Σ"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · Ε"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως: Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ". Ανοίγει την ανακεφαλαίωση."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Ε"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Σ"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · Ε"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Ε"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως: Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Ανοίγει την ανακεφαλαίωση."
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Ε"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Ε"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η σύνταξη ανακεφαλαίωσης. Δοκιμάστε ξανά αργότερα."
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει προηγούμενη σεζόν για ανακεφαλαίωση."
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "Διατίθεται στο πρώτο επεισόδιο μιας σεζόν."
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν προηγούμενα επεισόδια σε αυτή τη σεζόν."
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει τίποτα για ανακεφαλαίωση ακόμα."
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "Οι ανακεφαλαιώσεις δεν είναι διαθέσιμες για αυτή τη βιβλιοθήκη."
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "Σύνταξη ανακεφαλαίωσης της προηγούμενης σεζόν…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "Προετοιμασία προηγούμενων επεισοδίων…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "Σύνταξη ανακεφαλαίωσης…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "Μόλις ειπώθηκαν"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "Ενότητες του Watch Companion"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "Προηγουμένως"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "Μέχρι τώρα"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η μετάφραση της ανακεφαλαίωσης. Εμφανίζεται το πρωτότυπο."
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 0,
+      "value": "Μετάφραση από τη γλώσσα "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του πρωτοτύπου. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση πρωτοτύπου"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση μετάφρασης"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "Μετάφραση ανακεφαλαίωσης…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [

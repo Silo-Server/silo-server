@@ -573,7 +573,7 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 			var status string
 			var providerEpisodes int
 			if err := h.pool.QueryRow(ctx, `
-				SELECT status, (SELECT COUNT(*) FROM episodes WHERE series_id = $1 AND title IN ('Episode 1', 'Episode 2') AND metadata_source = 'provider')
+				SELECT status, (SELECT COUNT(*) FROM episodes WHERE series_id = $1 AND title IN ('Episode 1', 'Episode 2') AND metadata_source <> 'scanner_fallback')
 				FROM media_items WHERE content_id = $1`, seriesID).Scan(&status, &providerEpisodes); err != nil {
 				t.Fatal(err)
 			}

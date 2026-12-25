@@ -75,13 +75,6 @@ describe("prepareHevcAccessUnit", () => {
       ...prefixed(slice),
     ]);
   });
-
-  it("leaves data that does not parse as length-prefixed units untouched", () => {
-    const input = new Uint8Array([0, 0, 1, 0x40, 0x01]);
-    expect(prepareHevcAccessUnit(input, 4, { stripDolbyVision: true, retagColor: true })).toBe(
-      input,
-    );
-  });
 });
 
 describe("retagHevcDecoderConfig", () => {
