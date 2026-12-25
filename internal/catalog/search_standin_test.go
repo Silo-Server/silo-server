@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,8 +46,20 @@ func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, titles []str
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Hits that match alike come in the order in which they were added.
-	slices.SortFunc(docs, func(a, b catalogSearchDocument) int { return strings.Compare(a.ContentID, b.ContentID) })
+	// Hits that match alike come in the order in which they were added, here by their books.
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	books, err := indexer.pool.Query(ctx, `SELECT edition_content_id, work_content_id FROM book_editions WHERE work_content_id = ANY($1)`, titles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := map[string]string{}
+	var edition, book string
+	if _, err := pgx.ForEachRow(books, []any{&edition, &book}, func() error { key[edition] = book + " " + edition; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(docs, func(a, b catalogSearchDocument) int {
+		return strings.Compare(cmp.Or(key[a.ContentID], a.ContentID), cmp.Or(key[b.ContentID], b.ContentID))
+	})
 	index := &testSearchIndex{repo: NewItemRepository(pool), docs: docs, url: os.Getenv("SILO_TEST_MEILISEARCH_URL"), uid: uid}
 	for _, doc := range docs {
 		index.ids = append(index.ids, doc.ContentID)
@@ -117,7 +131,7 @@ func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchP
 }
 
 var (
-	standInEditions = regexp.MustCompile(`editions != "(\w+)"`)
+	standInEditions = regexp.MustCompile(`editions (IN|!=) \[?([^\])]*)`)
 	standInTypes    = regexp.MustCompile(`\btype = "(\w+)"`)
 )
 
@@ -195,8 +209,14 @@ func standInMeilisearch(docs []catalogSearchDocument) func(meilisearchSearchRequ
 			})
 		}
 		filtered := slices.DeleteFunc(slices.Clone(index), func(doc indexed) bool {
-			if kind := standInEditions.FindStringSubmatch(request.Filter); kind != nil && doc.Editions == kind[1] {
-				return true
+			if kinds := standInEditions.FindStringSubmatch(request.Filter); kinds != nil {
+				named := strings.Contains(kinds[2], strconv.Quote(doc.Editions))
+				switch {
+				case kinds[1] == "IN" && doc.Type == bookItemType && !named, kinds[1] == "!=" && named:
+					return true
+				case kinds[1] == "!=" && !slices.ContainsFunc(docs, func(doc catalogSearchDocument) bool { return doc.Editions != "" }):
+					return true // No document has the attribute. Meilisearch then finds nothing.
+				}
 			}
 			types := standInTypes.FindAllStringSubmatch(strings.ReplaceAll(request.Filter, `OR type = "book")`, ")"), -1)
 			if len(types) > 0 && !slices.ContainsFunc(types, func(kind []string) bool { return kind[1] == doc.Type }) {

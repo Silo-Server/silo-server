@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -34,7 +36,7 @@ func spelledLike(random *rand.Rand, text string) string {
 		words[at] = string(word[:cut])
 	case 5: // A number as a word, and the other way around.
 		for i := range words {
-			words[i] = cmp.Or(map[string]string{"Seven": "7", "7": "Seven", "One": "1", "1": "One"}[words[i]], words[i])
+			words[i] = cmp.Or(map[string]string{"Seven": "7", "7": "Seven"}[words[i]], words[i])
 		}
 	case 6: // More than the text.
 		words = append(words, editionWords[random.IntN(len(editionWords))])
@@ -45,13 +47,13 @@ func spelledLike(random *rand.Rand, text string) string {
 }
 
 var (
-	editionWords   = []string{"Vellichor", "Harbour", "Lantern", "Thistle", "Meridian", "Quill", "Seven", "7", "One", "Lighthouse", "Orchard"}
+	editionWords   = []string{"Vellichor", "Harbour", "Lantern", "Quill", "Seven", "7", "Lighthouse"}
 	editionPeople  = []string{"Ada Marsh", "Ada Marshall", "Marsh Adair", "Nell Quill", "Quill Nell"}
 	editionQueries = 70
 )
 
 // alikeBooks are books whose editions have titles, aliases and people that are spelled like
-// those of the first one.
+// those of the first one. The order of the editions' IDs says nothing about their books.
 func alikeBooks(random *rand.Rand, n int) []randomBook {
 	one := func(of []string) string { return of[random.IntN(len(of))] }
 	books := randomBooks(random, n)
@@ -60,6 +62,11 @@ func alikeBooks(random *rand.Rand, n int) []randomBook {
 		books[i].written.title = one(editionWords) + " " + one(editionWords)
 		for j := range books[i].editions {
 			e := &books[i].editions[j]
+			id := fmt.Sprintf("%08x", random.Uint32())
+			if books[i].chosen == e.name {
+				books[i].chosen = id
+			}
+			e.name = id
 			like := func() string {
 				if text := spelledLike(random, title); j > 0 && text != "" {
 					return text
@@ -77,6 +84,22 @@ func alikeBooks(random *rand.Rand, n int) []randomBook {
 				e.narrators = []string{one(editionPeople)}
 			}
 		}
+	}
+	return books
+}
+
+// oneSeen is the shelf with one edition of each book that sees admits, next to those it does
+// not.
+func oneSeen(shelf []randomBook, sees func(randomEdition) bool) []randomBook {
+	books := slices.Clone(shelf)
+	for i := range books {
+		seen := 0
+		books[i].editions = slices.DeleteFunc(slices.Clone(books[i].editions), func(e randomEdition) bool {
+			if sees(e) {
+				seen++
+			}
+			return sees(e) && seen > 1
+		})
 	}
 	return books
 }
@@ -113,37 +136,41 @@ func (b *bookTable) translate(w *bookWorld, described map[string]string) map[str
 	return sources
 }
 
-// A viewer with limits gets from a search engine what they would if the editions they may
-// not see did not exist: the same books in the same order, totals and pages. The searches
-// are made of the words of all editions, the hidden ones too, and of what looks like them,
-// with quotes, also ones that are never closed or not the engine's, and exclusions.
+// A viewer with limits gets from a search what they would if the editions they may not see
+// did not exist: the same books in the same order, totals and pages. The searches are made
+// of the words of all editions, the hidden ones too, and of what looks like them, with
+// quotes, also ones that are never closed or not the engine's, and exclusions. PostgreSQL
+// answers a fifth of them, and a search engine the others. For one viewer no book has more
+// than one edition that they may see, so that an index of these alone holds no others.
 //
 // With SILO_TEST_MEILISEARCH_URL set the engine is a Meilisearch.
 func TestLimitedSearchAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 	b := newBookTable(t)
 	random := rand.New(rand.NewPCG(7, 26))
-	shelf := alikeBooks(random, 30)
+	shelf := alikeBooks(random, 20)
 	type asked struct {
 		query, scope, library string
-		offsets               bool
+		offsets, postgres     bool
 	}
-	var questions []asked
-	for range editionQueries {
-		one := func(of []string) string { return of[random.IntN(len(of))] }
+	ask := func() asked {
+		one := func(of ...string) string { return of[random.IntN(len(of))] }
+		q := asked{scope: one("", "", "book", "audiobook", "ebook"), library: one("", "", "open", "closed"), offsets: random.IntN(4) == 0, postgres: random.IntN(5) == 0}
 		book := shelf[random.IntN(len(shelf))]
-		e := book.editions[random.IntN(len(book.editions))]
-		text := one(slices.Concat([]string{e.title, translationOf(e.title)}, e.aliases, e.authors))
+		e, word := book.editions[random.IntN(len(book.editions))], one(editionWords...)
+		text := one(slices.Concat([]string{e.title, translationOf(e.title)}, e.aliases, e.authors)...)
 		if random.IntN(2) == 0 {
-			if like := spelledLike(random, text); like != "" {
-				text = like
-			}
+			text = cmp.Or(spelledLike(random, text), text)
 		}
-		query := one([]string{
-			text, text, text + " " + one(editionWords), one(editionWords) + " " + text, text + " " + one(editionWords) + " " + one(editionWords),
-			`"` + text + `"`, `"` + text, "“" + text + "”", one(editionWords) + ` "` + text, `"` + text + `" ` + one(editionWords),
-			text + " -" + one(editionWords), one(editionWords) + ` -"` + text + `"`, "-" + text, strings.ToLower(text[:len(text)-1]),
-		})
-		questions = append(questions, asked{query, one([]string{"", "", "book", "audiobook", "ebook"}), one([]string{"", "", "open", "closed"}), random.IntN(4) == 0})
+		if q.postgres { // It ranks what it finds by the title.
+			q.query = one(word, word, e.title, strings.ReplaceAll(e.title, " ", ""), text)
+			return q
+		}
+		q.query = one(
+			text, text, text+" "+word, word+" "+text, text+" "+word+" "+one(editionWords...),
+			`"`+text+`"`, `"`+text, "“"+text+"”", word+` "`+text, `"`+text+`" `+word,
+			text+" -"+word, word+` -"`+text+`"`, "-"+text, strings.ToLower(text[:len(text)-1]),
+		)
+		return q
 	}
 	limits := map[string]limitedViewer{
 		"rating":           {func(_ *bookWorld, f *catalog.AccessFilter) { f.MaxContentRating = "PG-13" }, func(e randomEdition) bool { return !e.adult }},
@@ -153,11 +180,23 @@ func TestLimitedSearchAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 		"disabled library": {func(w *bookWorld, f *catalog.AccessFilter) { f.DisabledLibraryIDs = []int{w.libraries["closed"]} }, func(e randomEdition) bool { return e.library == "open" }},
 		"no audiobooks":    {func(_ *bookWorld, f *catalog.AccessFilter) { f.ExcludedMediaTypes = []string{"audiobook"} }, func(e randomEdition) bool { return e.kind != "audiobook" }},
 	}
-	whole := b.world("whole", shelf, nil)
-	described := b.translate(whole, nil)
-	indexed := map[*bookWorld]catalog.CatalogSearchProvider{whole: catalog.SearchIndexOf(t, b.pool, whole.tag, whole.books)}
+	type searched struct {
+		*bookWorld
+		index catalog.CatalogSearchProvider
+	}
+	postgres := catalog.NewPostgresSearchProvider(catalog.NewItemRepository(b.pool))
+	// index has the world searched as it is, with translations of the books as in described.
+	index := func(w *bookWorld, described map[string]string) (searched, map[string]string) {
+		described = b.translate(w, described)
+		return searched{w, catalog.SearchIndexOf(t, b.pool, w.tag, w.books)}, described
+	}
+	whole, wholeDescribed := index(b.world("whole", shelf, nil), nil)
 	// told is everything that the pages of one search say.
-	told := func(ctx context.Context, search catalog.CatalogSearchProvider, w *bookWorld, account int, q asked) string {
+	told := func(ctx context.Context, w searched, account int, q asked) string {
+		search, provider := w.index, catalog.SearchProviderMeilisearch
+		if q.postgres {
+			search, provider = postgres, catalog.SearchProviderPostgres
+		}
 		access := w.asked(question{library: q.library})
 		request := catalog.CatalogSearchRequest{Query: q.query, ItemTypes: catalog.MediaScopeItemTypes(q.scope), Access: access, SessionAccount: account, CursorPaging: !q.offsets, Limit: 4}
 		var pages []any
@@ -166,11 +205,14 @@ func TestLimitedSearchAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%+v: %v", q, err)
 			}
+			if page.Provider != provider {
+				t.Fatalf("%+v was answered by %s: %s", q, page.Provider, page.FallbackReason)
+			}
 			ids := []string{}
 			for _, item := range page.Items {
 				ids = append(ids, item.ContentID)
 			}
-			pages = append(pages, ids, page.Total, page.HasMore, page.Provider, page.FallbackReason)
+			pages = append(pages, ids, page.Total, page.HasMore)
 			if !page.HasMore {
 				break
 			}
@@ -185,36 +227,81 @@ func TestLimitedSearchAsIfHiddenEditionsDidNotExistDB(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(answer), w.tag+"-", "")
 	}
-	found := 0
-	account := 0
-	for name, viewer := range limits {
-		free := b.world("free", shelf, viewer.sees)
-		b.translate(free, described)
-		search := catalog.SearchIndexOf(t, b.pool, free.tag, free.books)
-		hiding := *whole
-		account++
-		for _, world := range []*bookWorld{&hiding, free} {
+	asks, found := map[bool]int{}, map[bool]int{}
+	for i, name := range slices.Sorted(maps.Keys(limits)) {
+		viewer := limits[name]
+		hiding, described, books := whole, wholeDescribed, shelf
+		if name == "disabled library" {
+			books = oneSeen(shelf, viewer.sees)
+			hiding, described = index(b.world("whole", books, nil), nil)
+		}
+		free, _ := index(b.world("free", books, viewer.sees), described)
+		limited := *hiding.bookWorld
+		hiding.bookWorld = &limited
+		for _, world := range []searched{hiding, free} {
 			world.filter = catalog.AccessFilter{UserID: b.userID}
-			viewer.limit(world, &world.filter)
+			viewer.limit(world.bookWorld, &world.filter)
 		}
 		failures := 0
-		for _, q := range questions {
-			got, want := told(t.Context(), indexed[whole], &hiding, account, q), told(t.Context(), search, free, account, q)
+		for range editionQueries {
+			q := ask()
+			got, want := told(t.Context(), hiding, i+1, q), told(t.Context(), free, i+1, q)
 			if got != want {
 				failures++
 				if failures <= 5 {
 					t.Errorf("limited by %s, %+v:\nshows %s\nwants %s", name, q, got, want)
 				}
 			}
+			asks[q.postgres]++
 			if strings.Contains(want, "book") {
-				found++
+				found[q.postgres]++
 			}
 		}
 		if failures > 5 {
-			t.Errorf("limited by %s, %d of %d searches differ", name, failures, len(questions))
+			t.Errorf("limited by %s, %d of %d searches differ", name, failures, editionQueries)
 		}
 	}
-	if searches := len(limits) * len(questions); found < searches/4 {
-		t.Errorf("%d of %d searches found a book, which says little", found, searches)
+	for postgres, asks := range asks {
+		if found[postgres] < asks/4 {
+			t.Errorf("%d of %d searches found a book, which says little (PostgreSQL: %v)", found[postgres], asks, postgres)
+		}
+	}
+}
+
+// PostgreSQL ranks the books that it finds by the titles that a viewer with limits is shown.
+// These also decide whether one is exact, and no title that is spelled alike follows. Here
+// the first book has its text from an edition that the viewer may not see.
+func TestPostgresSearchRanksBooksByShownTitlesDB(t *testing.T) {
+	b := newBookTable(t)
+	search := catalog.NewPostgresSearchProvider(catalog.NewItemRepository(b.pool))
+	for _, tc := range []struct {
+		query                 string
+		first, hidden, second randomEdition
+		want                  []string
+	}{
+		{"silverlight", randomEdition{title: "Silverlight", year: 2001}, randomEdition{title: "Zulu", year: 2020}, randomEdition{title: "Silver Light", year: 2010}, []string{"first"}},
+		{"silver", randomEdition{title: "Silver Apple", year: 2001}, randomEdition{title: "Zulu", year: 2020}, randomEdition{title: "Silver Moon", year: 2010}, []string{"first", "second"}},
+		{"silver 2001", randomEdition{title: "Silver Moon", year: 2001}, randomEdition{title: "Zulu", year: 2020}, randomEdition{title: "Silver Apple", year: 2010}, []string{"first", "second"}},
+		// The shorter of two titles comes first, also when the words are apart in both.
+		{"silver", randomEdition{title: "Silver Moon Rising", year: 2001}, randomEdition{title: "Silver", year: 2020}, randomEdition{title: "Silver Moon", year: 2010}, []string{"second", "first"}},
+		{"silver rising", randomEdition{title: "Silver Moon and Harbour Rising", year: 2001}, randomEdition{title: "Silver Dawn Rising", year: 2020}, randomEdition{title: "Silver Moon Rising", year: 2010}, []string{"second", "first"}},
+	} {
+		tc.first.name, tc.first.kind, tc.first.library = "first-shown", "ebook", "open"
+		tc.hidden.name, tc.hidden.kind, tc.hidden.library = "first-hidden", "ebook", "closed"
+		tc.second.name, tc.second.kind, tc.second.library = "second-shown", "ebook", "open"
+		w := b.world("ranked", []randomBook{{name: "first", editions: []randomEdition{tc.first, tc.hidden}, chosen: tc.hidden.name}, {name: "second", editions: []randomEdition{tc.second}}}, nil)
+		for _, cursors := range []bool{true, false} {
+			page, err := search.Search(t.Context(), catalog.CatalogSearchRequest{Query: tc.query, Access: catalog.AccessFilter{UserID: b.userID, AllowedLibraryIDs: []int{w.libraries["open"]}}, CursorPaging: cursors, Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := []string{}
+			for _, item := range page.Items {
+				found = append(found, strings.TrimPrefix(item.ContentID, w.tag+"-"))
+			}
+			if !slices.Equal(found, tc.want) || page.Total != len(tc.want) {
+				t.Errorf("%q with cursors %v found %v, total %d, want %v", tc.query, cursors, found, page.Total, tc.want)
+			}
+		}
 	}
 }

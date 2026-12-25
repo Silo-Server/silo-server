@@ -332,7 +332,7 @@ func (b *bookTable) world(name string, shelf []randomBook, sees func(randomEditi
 				VALUES ($1, $2, CASE WHEN $3 THEN 'matched' ELSE '' END, $4, $5, $6, $7, CASE WHEN $8 THEN '' ELSE 'cover' END, $9, $10, $10, $11, $12, make_date($12, 6, 1), now() - interval '1 day' + $13 * interval '1 minute')`,
 				edition, e.kind, e.matched, e.title, e.sortTitle, e.original, e.plot, e.bare, genres(e), age, tags, e.year, e.minute)
 			for _, alias := range e.aliases {
-				b.exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language) VALUES ($1, $2, '', 'alternate', 'test', '')`, edition, alias)
+				b.exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language) VALUES ($1, $2, '', 'alternate', 'test', '') ON CONFLICT DO NOTHING`, edition, alias)
 			}
 			b.exec(credit, edition, int(models.PersonKindAuthor), named(e.authors))
 			b.exec(credit, edition, int(models.PersonKindNarrator), named(e.narrators))

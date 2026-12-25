@@ -132,7 +132,7 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 	}
 	if qb.shown != nil && qb.shown.used {
 		definitions = append(definitions,
-			seenEditions+" AS NOT MATERIALIZED (\n\t"+seenEditionsSQL(qb.shown.viewer, &args, &argIdx)+"\n)",
+			seenEditions+" AS NOT MATERIALIZED (\n\t"+seenEditionsSQL(qb.shown.viewer, nil, &args, &argIdx)+"\n)",
 			shownEditions+" AS NOT MATERIALIZED (\n\t"+shownEditionsSQL(seenEditions)+"\n)")
 	}
 	switch {
