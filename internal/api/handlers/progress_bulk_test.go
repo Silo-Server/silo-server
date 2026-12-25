@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -97,6 +98,8 @@ func TestSyncProgressReportsOnlySignalChanges(t *testing.T) {
 		{"an overtaken finish", []ProgressSyncUpdate{dated("overtaken", 100)}, 1, []string{"overtaken"}},
 		{"a finished item sent again", []ProgressSyncUpdate{save("seen", 100)}, 0, nil},
 		{"a finished item played again", []ProgressSyncUpdate{save("seen", 30)}, 0, nil},
+		{"a finish sent twice in one batch", []ProgressSyncUpdate{dated("film", 100), dated("film", 100)}, 1, []string{"film"}},
+		{"a finish whose earlier progress can't be read", []ProgressSyncUpdate{save("unreadable", 100)}, 1, []string{"unreadable"}},
 		{"a mixed batch", []ProgressSyncUpdate{forced, dated("film", 60), dated("episode", 100)}, 1, []string{"episode"}},
 	} {
 		store := &bulkProgressStore{
@@ -133,6 +136,9 @@ func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string,
 }
 
 func (s *bulkProgressStore) ListProgressByMediaItems(_ context.Context, _ string, items []string) (map[string]userstore.WatchProgress, error) {
+	if slices.Contains(items, "unreadable") {
+		return nil, errors.New("read failed")
+	}
 	stored := make(map[string]userstore.WatchProgress)
 	for _, item := range items {
 		if s.watched[item] {

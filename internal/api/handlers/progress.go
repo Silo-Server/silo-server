@@ -302,6 +302,12 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		itemIDs[i] = item.MediaItemID
 	}
 	progress, progressErr := store.ListProgressByMediaItems(ctx, profileID, itemIDs)
+	if progressErr != nil {
+		slog.WarnContext(ctx, "read progress before sync", "component", "api", "profile_id", profileID, "error", progressErr)
+	}
+	if progress == nil {
+		progress = make(map[string]userstore.WatchProgress, len(updates))
+	}
 
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false
@@ -388,6 +394,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 				if progressErr != nil || recommendations.ProgressChangesSignals(before, after, now) {
 					signalsChanged = true
 				}
+				progress[item.MediaItemID] = after // the batch can hold the item again
 			}
 		}
 
