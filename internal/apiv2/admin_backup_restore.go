@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/backup"
@@ -302,7 +303,20 @@ type AdminBackupRestoreSource struct {
 // AdminBackupRestoreSetInput names the backup to preview.
 type AdminBackupRestoreSetInput struct {
 	AdminBackupIDInput
+	requestCapture
 	AcceptUnauthenticated bool `query:"accept_unauthenticated" default:"false" doc:"Confirms reading a backup whose manifest this server cannot authenticate; without it such a backup answers 409 backup_unauthenticated and nothing inside it is read"`
+}
+
+// restoreSetWriteDeadline is how long a preview has to answer: it can read a
+// large set from the backup destination and compare tens of thousands of items
+// with this server, longer than the listener's write timeout. It outlasts the
+// three minutes the web app waits (RESTORE_SET_TIMEOUT_MS).
+const restoreSetWriteDeadline = 4 * time.Minute
+
+// extendRestoreSetDeadline gives a preview's answer restoreSetWriteDeadline
+// from now. A writer without deadlines keeps the listener's timeout.
+func extendRestoreSetDeadline(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(restoreSetWriteDeadline))
 }
 
 func registerAdminBackupRestore(reg *Registry, op func(method, path, id, summary string) Operation) {
@@ -314,6 +328,7 @@ func registerAdminBackupRestore(reg *Registry, op func(method, path, id, summary
 		if p != nil {
 			return nil, p
 		}
+		extendRestoreSetDeadline(in.writer)
 		out, err := svc.Preview(ctx, in.ID, in.AcceptUnauthenticated)
 		if err != nil {
 			return nil, backupProblem(err)

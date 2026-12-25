@@ -4,11 +4,24 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# A Jellyfin app reading a library page by page misses or repeats titles, or
+# reads on from another viewer's or an earlier reading's place.
+./internal/catalog TestPageBookmarksReadTheListDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# New titles stay out of Meilisearch searches for hours after a large import,
+# because a sync run stops after its first batch, or a failed later batch loses
+# or repeats what the run already synced.
+./internal/catalog TestSearchIndexSyncClearsABacklogInOneRunDB
+# A title's latest change never reaches Meilisearch searches, because the sync
+# marks an event it did not read.
+./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB
+# A title with many pending events is sent again for each of them, or the sync
+# trusts the event's action over PostgreSQL and drops a title that still exists.
+./internal/catalog TestSearchIndexSyncMergesTitlesAcrossBatchesDB
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
