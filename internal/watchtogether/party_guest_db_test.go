@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/databasetest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -38,28 +38,9 @@ type partyGuestFixture struct {
 	sessionID string
 }
 
-func newPartyGuestFixture(t *testing.T) *partyGuestFixture {
+func newPartyGuestFixture(t *testing.T, pool *pgxpool.Pool) *partyGuestFixture {
 	t.Helper()
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
 	f := &partyGuestFixture{t: t, pool: pool, roomID: uuid.NewString(), login: uuid.NewString(), sessionID: uuid.NewString()}
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM server_settings WHERE key LIKE 'watch_party.%'`)
-		_, _ = pool.Exec(ctx, `DELETE FROM watch_together_guest_streams WHERE room_id = $1`, f.roomID)
-		_, _ = pool.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE user_id = $1`, f.hostID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, f.hostID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, f.fileID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, f.folderID)
-		_, _ = pool.Exec(ctx, `DELETE FROM access_groups WHERE id = $1`, f.groupID)
-	})
 	f.exec(guestsOnSQL)
 	name := "party-guests-" + f.roomID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, name).Scan(&f.groupID); err != nil {
@@ -161,7 +142,7 @@ func (f *partyGuestFixture) waitBlocked(backend uint32) {
 }
 
 func TestGuestInviteSeatsOnePersonDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	invite := f.invite()
 	for range 2 {
 		if _, err := f.s.LookupGuestInvite(t.Context(), invite.Token); err != nil {
@@ -204,6 +185,7 @@ func TestGuestInviteSeatsOnePersonDB(t *testing.T) {
 // Whatever takes the right to have guests away ends invites and seats for good:
 // giving it back must not let anyone in again. No sweep runs here.
 func TestGuestAccessEndsForGoodDB(t *testing.T) {
+	pool := databasetest.New(t)
 	for name, test := range map[string]struct {
 		off, on string
 		reason  string
@@ -231,7 +213,7 @@ func TestGuestAccessEndsForGoodDB(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newPartyGuestFixture(t)
+			f := newPartyGuestFixture(t, pool)
 			guest, pass := f.seat()
 			unused := f.invite()
 			stream, err := f.s.ReserveGuestStart(t.Context(), guest, "guest-attempt-"+f.roomID, 1)
@@ -261,6 +243,7 @@ func TestGuestAccessEndsForGoodDB(t *testing.T) {
 }
 
 func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
+	pool := databasetest.New(t)
 	for name, end := range map[string]func(*partyGuestFixture, GuestInvite){
 		"expired": func(f *partyGuestFixture, invite GuestInvite) {
 			f.exec(`UPDATE watch_together_guests SET expires_at = now() WHERE id = $1`, invite.Guest.ID)
@@ -277,7 +260,7 @@ func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newPartyGuestFixture(t)
+			f := newPartyGuestFixture(t, pool)
 			invite := f.invite()
 			end(f, invite)
 			if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); !errors.Is(err, ErrGuestInviteInvalid) {
@@ -290,7 +273,7 @@ func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
 // Two invites made at once cannot both take the last place. An invite counts
 // until it expires or ends.
 func TestGuestLimitHoldsForConcurrentInvitesDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	f.exec(`INSERT INTO server_settings (key, value) VALUES ('watch_party.max_guests', '2')`)
 	first := f.invite()
 	servers := []*Service{f.s, f.newService()}
@@ -322,13 +305,14 @@ func TestGuestLimitHoldsForConcurrentInvitesDB(t *testing.T) {
 // An invite made while guests are being turned off is ended by that change or
 // refused, whichever comes first.
 func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
+	pool := databasetest.New(t)
 	for name, off := range map[string]string{
 		"switch":  `UPDATE server_settings SET value = 'false' WHERE key = 'watch_party.guests_enabled' AND $1::int > 0`,
 		"account": `UPDATE users SET watch_party_guests_allowed = false WHERE id = $1`,
 		"group":   `UPDATE access_groups SET watch_party_guests_allowed = false WHERE id = (SELECT access_group_id FROM users WHERE id = $1)`,
 	} {
 		t.Run(name+"/invite_first", func(t *testing.T) {
-			f := newPartyGuestFixture(t)
+			f := newPartyGuestFixture(t, pool)
 			tx, err := f.pool.Begin(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -360,7 +344,7 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 			}
 		})
 		t.Run(name+"/change_first", func(t *testing.T) {
-			f := newPartyGuestFixture(t)
+			f := newPartyGuestFixture(t, pool)
 			tx, err := f.pool.Begin(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -388,7 +372,7 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 // The rooms read the permission in SQL. What they offer a host, let them do and
 // let their guests do agrees, and an account's own value wins over its group's.
 func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	for _, test := range []struct {
 		role  string
 		group bool
@@ -422,7 +406,8 @@ func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
 
 // Only the host's account and profile manage guests, and only their room's.
 func TestGuestsAreManagedByTheirHostDB(t *testing.T) {
-	f, other := newPartyGuestFixture(t), newPartyGuestFixture(t)
+	pool := databasetest.New(t)
+	f, other := newPartyGuestFixture(t, pool), newPartyGuestFixture(t, pool)
 	guest, _ := f.seat()
 	if _, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "second-profile"); !errors.Is(err, ErrRoomForbidden) {
 		t.Errorf("another profile invited: %v", err)
@@ -447,7 +432,7 @@ func TestGuestsAreManagedByTheirHostDB(t *testing.T) {
 // Removing a guest on one server closes the connection another one holds, and
 // their invite and pass do not let them back in.
 func TestRemovedGuestLeavesEveryServerDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	guest, _ := f.seat()
 	remote := f.newService()
 	conn := &closingGuestConn{ended: make(chan struct{}, 1)}
@@ -493,7 +478,7 @@ func (c *closingGuestConn) CloseGuestEnded() { c.ended <- struct{}{} }
 
 // A guest may attach only the stream they were given, not the host's.
 func TestGuestAttachesOnlyTheirStreamDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	guest, _ := f.seat()
 	reg, _, err := f.s.ConnectGuest(t.Context(), guest, new(recordingConn))
 	if err != nil {
@@ -532,6 +517,7 @@ func (f *partyGuestFixture) startStream(guest GuestPrincipal, attemptID string) 
 // A guest's stream lives only while the party plays what it was started for and
 // its host is signed in and watching.
 func TestGuestStreamFollowsThePartyDB(t *testing.T) {
+	pool := databasetest.New(t)
 	for name, test := range map[string]struct {
 		change string
 		runs   bool
@@ -546,7 +532,7 @@ func TestGuestStreamFollowsThePartyDB(t *testing.T) {
 		"guest_removed":                {`UPDATE watch_together_guests SET ended_at = now(), end_reason = 'removed' WHERE room_id = $1`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newPartyGuestFixture(t)
+			f := newPartyGuestFixture(t, pool)
 			guest, _ := f.seat()
 			session := f.startStream(guest, "guest-attempt-"+f.roomID)
 			f.exec(test.change, f.roomID)
@@ -567,7 +553,7 @@ func TestGuestStreamFollowsThePartyDB(t *testing.T) {
 // A guest has one stream. A new start takes the authority of the last one, even
 // of one that is still being prepared, and a repeated start is itself.
 func TestGuestStartReplacesTheirLastDB(t *testing.T) {
-	f := newPartyGuestFixture(t)
+	f := newPartyGuestFixture(t, databasetest.New(t))
 	guest, _ := f.seat()
 	other, _ := f.seat()
 	first, second := "first-"+f.roomID, "second-"+f.roomID

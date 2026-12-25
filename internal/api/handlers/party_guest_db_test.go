@@ -305,6 +305,78 @@ func TestPartyGuestStartDB(t *testing.T) {
 		w.requireLive()
 	})
 
+	run("two guests race for the host's last stream", func(t *testing.T, w *partyGuestWorld) {
+		w.limits = playback.SessionLimits{MaxStreams: 2}
+		// Both have done everything a start does before admission.
+		var ready sync.WaitGroup
+		ready.Add(2)
+		type result struct {
+			answer playback.DecisionResponseV3
+			err    error
+		}
+		results := make(chan result, 2)
+		for _, guest := range []watchtogether.GuestPrincipal{w.guest, w.addGuest("Grace")} {
+			server := w.server(&partyGuestSteps{PartyGuestAuthority: w.rooms, listing: sync.OnceFunc(func() { ready.Done(); ready.Wait() })})
+			go func() {
+				answer, err := server.Start(t.Context(), guest, partyGuestTestCaller, 3, partyGuestRequest("attempt-"+guest.GuestID))
+				results <- result{answer, err}
+			}()
+		}
+		var plays, refused int
+		for range 2 {
+			got := <-results
+			switch {
+			case got.err != nil:
+				t.Errorf("start: %v", got.err)
+			case got.answer.PlaybackPlan != nil:
+				plays++
+			case got.answer.Terminal != nil && got.answer.Terminal.Reason == "stream_limit_reached":
+				refused++
+			default:
+				t.Errorf("start: %+v", got.answer.Terminal)
+			}
+		}
+		if plays != 1 || refused != 1 {
+			t.Errorf("%d guests play and %d are refused, want one of each", plays, refused)
+		}
+		if live := w.count(`SELECT count(*) FROM playback_v3_attempts WHERE user_id=$1 AND session_id IS NOT NULL AND stopped_at IS NULL`, w.user); live != 2 {
+			t.Errorf("%d live streams on the host's account, want 2", live)
+		}
+	})
+
+	run("the host's transcode limit counts guests", func(t *testing.T, w *partyGuestWorld) {
+		w.limits = playback.SessionLimits{MaxTranscodes: 1}
+		w.file.CodecVideo = "hevc"
+		w.file.VideoTracks[0].Codec, w.file.VideoTracks[0].Profile, w.file.VideoTracks[0].Level = "hevc", "main", 120
+		start := func(attempt string) playback.DecisionResponseV3 {
+			t.Helper()
+			req := partyGuestRequest(attempt + "-" + w.room)
+			req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"}, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+			}
+			server := w.server(nil)
+			server.playback.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+			presetLocalRegistryV3(server.playback, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+				{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+				{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+			}))
+			answer, err := server.Start(t.Context(), w.guest, partyGuestTestCaller, 3, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return answer
+		}
+		w.exec(`UPDATE playback_v3_attempts SET frozen_recipe='{"play_method":"transcode"}' WHERE session_id=$1`, w.host)
+		if answer := start("attempt-host-transcodes"); answer.Terminal == nil || answer.Terminal.Reason != "transcode_limit_reached" {
+			t.Fatalf("while the host transcodes: %+v %+v", answer.PlaybackPlan, answer.Terminal)
+		}
+		w.requireLive()
+		w.exec(`UPDATE playback_v3_attempts SET frozen_recipe='{"play_method":"direct"}' WHERE session_id=$1`, w.host)
+		if answer := start("attempt-host-direct"); answer.PlaybackPlan == nil {
+			t.Fatalf("while the host plays directly: %+v", answer.Terminal)
+		}
+	})
+
 	run("a repeat gets the same answer", func(t *testing.T, w *partyGuestWorld) {
 		server := w.server(nil)
 		started, err := w.start(server, "attempt-repeated")

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -28,17 +27,10 @@ type partyGuestSocketFixture struct {
 
 func newPartyGuestSocketFixture(t *testing.T) *partyGuestSocketFixture {
 	t.Helper()
-	pool := connectionTestPool(t)
+	pool := partyGuestTestDB(t)
 	id := uuid.NewString()
 	var host int
 	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, "party-guest-socket-"+id).Scan(&host); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM server_settings WHERE key = 'watch_party.guests_enabled'`)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, host)
-	})
-	if _, err := pool.Exec(t.Context(), `INSERT INTO server_settings (key, value) VALUES ('watch_party.guests_enabled', 'true')`); err != nil {
 		t.Fatal(err)
 	}
 	repo := watchtogether.NewRepository(pool)
