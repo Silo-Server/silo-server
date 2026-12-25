@@ -72,7 +72,7 @@ func TestContinueRowsShowEachBookOnceDB(t *testing.T) {
 	f.StoreProvider = pgstore.NewPostgresProvider(shelf.Pool)
 	shelf.Exec(t, `INSERT INTO media_files (content_id, media_folder_id, file_path) SELECT content_id, $2, content_id FROM media_items WHERE content_id LIKE $1 || '%' AND type = 'ebook'`, shelf.Prefix, shelf.Libraries["a"])
 	for name, editions := range shelf.Books {
-		shelf.Exec(t, `INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, shelf.ID(name), shelf.Edition(name, len(editions)-1))
+		shelf.DescribeBy(t, name, len(editions)-1)
 	}
 	start := time.Now().Add(-24 * time.Hour).Truncate(time.Second)
 

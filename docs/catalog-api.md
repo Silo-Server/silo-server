@@ -926,8 +926,10 @@ Access limits apply to each edition. Everything returned for a book covers only
 the editions the viewer may see, and a book with no visible edition is hidden.
 When the edition supplying the book's title, text, and cover is hidden, they
 come from the next visible edition (see
-[Who may see a book](architecture/book-works.md#who-may-see-a-book)). Durations
-and page counts include only files the viewer may access.
+[Who may see a book](architecture/book-works.md#who-may-see-a-book)). Rules,
+filters, facets, and letters read the book by that edition too, and a text search
+by every edition the viewer may see. Durations and page counts include only files
+the viewer may access.
 
 Cards, batch card fetches, and the detail page all name the same edition in
 `play_content_id`. When `catalog.scope_versions_to_library` is on, a book opened
@@ -1554,7 +1556,9 @@ reads agree again once a refresh of the index is no longer served from the cache
 same ordering the pager uses, so they hold under any database collation; when
 the collation interleaves a letter's titles with another's (an accented or
 punctuated title sorted among plain ones), `count` still covers every title
-under the letter and `position` is the first one. `total` is the exact count of
+under the letter and `position` is the first one. The same goes for a book whose
+sorting title is from an edition the viewer may not see: it files under the title
+they are shown, and keeps its place in the list. `total` is the exact count of
 the result at that moment, so a client can size a virtualized list without
 `skip_total=false`.
 

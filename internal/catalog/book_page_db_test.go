@@ -34,6 +34,7 @@ type bookTable struct {
 	libraries map[string]int
 	people    int64
 	added     int
+	worlds    int
 }
 
 func newBookTable(t *testing.T) *bookTable {
@@ -42,7 +43,12 @@ func newBookTable(t *testing.T) *bookTable {
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	pool, err := pgxpool.New(t.Context(), dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["jit"] = "off" // As on a server.
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +58,7 @@ func newBookTable(t *testing.T) *bookTable {
 	t.Cleanup(func() {
 		for _, sql := range []string{
 			`DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, `DELETE FROM media_folders WHERE name LIKE $1 || '%'`,
-			`DELETE FROM people WHERE name LIKE '%' || $1`, `DELETE FROM users WHERE username = $1`,
+			`DELETE FROM people WHERE name LIKE '%' || $1 || '%'`, `DELETE FROM users WHERE username = $1`,
 		} {
 			if _, err := pool.Exec(context.Background(), sql, b.tag); err != nil {
 				t.Errorf("cleaning up: %v", err)
@@ -155,6 +161,13 @@ func (b *bookTable) refresh(edition string) {
 	}
 }
 
+// source stores that the book has its text from the edition.
+func (b *bookTable) source(book, edition string) {
+	b.t.Helper()
+	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id(book), b.id(edition))
+	b.exec(`UPDATE book_editions SET shown_order = CASE edition_content_id WHEN $2 THEN 1 ELSE 2 END WHERE work_content_id = $1`, b.id(book), b.id(edition))
+}
+
 func (b *bookTable) viewer(limit func(*catalog.AccessFilter)) catalog.AccessFilter {
 	filter := catalog.AccessFilter{UserID: b.userID, ProfileID: "reader"}
 	if limit != nil {
@@ -225,7 +238,7 @@ func (b *bookTable) surfaces() map[string]func(context.Context, catalog.AccessFi
 		"item cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
 			return b.details.GetItemCardsByIDs(ctx, ids, f)
 		},
-		"cover of a tab group": b.tabCovers,
+		"tab group": b.tabGroup,
 		"list cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
 			items, err := stored(ctx)
 			if err != nil {
@@ -262,24 +275,24 @@ func (b *bookTable) surfaces() map[string]func(context.Context, catalog.AccessFi
 			return catalog.NewLibraryCollectionRepository(b.pool).ListCollectionCollageSources(ctx, ids, f)
 		},
 		"personal collages": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			genre := "secret genre"
+			if f.NarrowsCatalog() {
+				genre = "print genre" // The smart one finds the book by what the viewer is shown.
+			}
 			return catalog.NewPersonalCollectionCollages(b.pool, nil).ListSources(ctx, b.userID, []catalog.PersonalCollectionDefinition{
 				{ID: b.id("book"), CollectionType: "manual"},
-				{ID: "smart", CollectionType: "smart", QueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"genre","op":"is","value":"` + b.tag + ` secret genre"}]}]}`},
+				{ID: "smart", CollectionType: "smart", QueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"genre","op":"is","value":"` + b.tag + ` ` + genre + `"}]}]}`},
 			}, f)
 		},
 	}
 }
 
-func (b *bookTable) tabCovers(ctx context.Context, filter catalog.AccessFilter) (any, error) {
+// tabGroup is the group of the Series tab that has the book in it.
+func (b *bookTable) tabGroup(ctx context.Context, filter catalog.AccessFilter) (any, error) {
 	groups, err := catalog.ListAudiobookGroups(ctx, b.pool, catalog.AudiobookGroupsQuery{
-		LibraryID: b.libraries["open"], GroupBy: catalog.AudiobookGroupByAuthor, SearchPrefix: "shared author", CursorPaging: true,
+		LibraryID: b.libraries["open"], GroupBy: catalog.AudiobookGroupBySeries, CursorPaging: true,
 	}, filter)
-	if err != nil || len(groups.Groups) != 1 {
-		return nil, fmt.Errorf("%d groups: %w", len(groups.Groups), err)
-	}
-	// The name of a group is one a list may be sorted and filtered by, which is
-	// the book's stored one.
-	return groups.Groups[0].PosterPaths, nil
+	return groups.Groups, err
 }
 
 // Nothing that a viewer is shown of a book comes from an edition they may not
@@ -333,7 +346,7 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 	if err != nil || len(kept) != 1 || !strings.Contains(kept[0].Title, "secret") {
 		t.Fatalf("the book before = %+v, %v", kept, err)
 	}
-	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("print"))
+	b.source("book", "print")
 	b.exec(`UPDATE media_items book SET (title, sort_title, original_title, overview, tagline, genres, year, release_date, poster_path, poster_thumbhash)
 		= (print.title, print.sort_title, print.original_title, print.overview, print.tagline, print.genres, print.year, print.release_date, print.poster_path, print.poster_thumbhash)
 		FROM media_items print WHERE book.content_id = $1 AND print.content_id = $2`, b.id("book"), b.id("print"))
@@ -343,13 +356,13 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 			t.Errorf("limited by %s, a kept page shows %s", limit, dump)
 		}
 	}
-	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("secret"))
+	b.source("book", "secret")
 
 	// The book has no cover when that of the hidden edition is gone, and another
 	// edition's stands in.
 	b.exec(`UPDATE media_items SET poster_path = '' WHERE content_id = $1`, b.id("secret"))
 	b.refresh("secret")
-	for _, name := range []string{"library collage", "personal collages", "cover of a tab group"} {
+	for _, name := range []string{"library collage", "personal collages", "tab group"} {
 		if shown := read(t, name, b.hidingRecording()["rating"]); !strings.Contains(shown, "/print.jpg") {
 			t.Errorf("without a cover of its own, %s of the book has not the ebook's: %s", name, shown)
 		}

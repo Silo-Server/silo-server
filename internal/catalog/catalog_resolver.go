@@ -387,6 +387,7 @@ func (r *CatalogResolver) resolveQuerySource(ctx context.Context, req CatalogReq
 	}
 
 	if NormalizeQuerySort(req.Query.Sort).Field == "relevance" {
+		items = r.itemRepo.ShowBooksTo(ctx, items, access) // The filters test what the viewer reads.
 		items = filterCatalogSearchItems(items, req.SearchQuery)
 		items = filterCatalogNamePrefix(items, req.NamePrefix)
 		if req.Query.bookTypeRules() > 0 {
@@ -1159,8 +1160,11 @@ func (r *CatalogResolver) resolveExactOrderedItems(ctx context.Context, contentI
 
 func (r *CatalogResolver) resolveExactOrderedMediaItems(ctx context.Context, items []*models.MediaItem, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
 	req = normalizeExactCollectionOverlayRequest(req, items)
-	items = filterCatalogSearchItems(items, req.SearchQuery)
-	items = filterCatalogNamePrefix(items, req.NamePrefix)
+	if strings.TrimSpace(req.SearchQuery) != "" || strings.TrimSpace(req.NamePrefix) != "" {
+		items = r.itemRepo.ShowBooksTo(ctx, items, access) // The filters test what the viewer reads.
+		items = filterCatalogSearchItems(items, req.SearchQuery)
+		items = filterCatalogNamePrefix(items, req.NamePrefix)
+	}
 	if req.UseSourceOrder {
 		var err error
 		items, err = r.filterExactSourceItemsByQuery(ctx, items, req.Query, access)
@@ -1300,7 +1304,7 @@ func (r *CatalogResolver) resolveCandidateItemsWithQuery(
 		if err != nil {
 			return nil, err
 		}
-		sorted = filterCatalogNamePrefix(sorted, req.NamePrefix)
+		sorted = filterCatalogNamePrefix(r.itemRepo.ShowBooksTo(ctx, sorted, access), req.NamePrefix)
 		total := len(sorted)
 		paged := paginateCatalogItems(sorted, req.Offset, req.Limit)
 		return &CatalogResult{
@@ -2691,6 +2695,7 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 		ExcludedMediaTypes: access.ExcludedMediaTypes,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
+		Viewer:             &access,
 	}
 
 	scope := req.Query.MediaScope
@@ -2717,6 +2722,7 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// access.unrated_content on every browse, facet and filter read.
 		MaturityLimits:     access.MaturityLimits,
 		ExcludedMediaTypes: access.ExcludedMediaTypes,
+		Viewer:             &access,
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 

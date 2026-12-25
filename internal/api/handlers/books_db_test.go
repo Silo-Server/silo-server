@@ -96,6 +96,7 @@ func newBookFixture(t *testing.T) *bookFixture {
 	}
 	// The book shows the edition the viewer may not see.
 	f.exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, f.book, f.away)
+	f.exec(`UPDATE book_editions SET shown_order = array_position($2::text[], edition_content_id) WHERE work_content_id = $1`, f.book, []string{f.away, f.ebook, f.audiobook})
 
 	provider := pgstore.NewPostgresProvider(pool)
 	if f.store, err = provider.ForUser(t.Context(), f.user); err != nil {
@@ -837,6 +838,7 @@ func TestContinueCardShowsItsBookDB(t *testing.T) {
 		f.away:  {"A Recording", "Eine Aufnahme"},
 	} {
 		f.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, f.book, shown)
+		f.exec(`UPDATE book_editions SET shown_order = CASE edition_content_id WHEN $2 THEN 1 ELSE 2 END WHERE work_content_id = $1`, f.book, shown)
 		for language, title := range map[string]string{"en": want.english, "de": want.german} {
 			viewer := f.viewer
 			viewer.ProfilePreferredLanguage = language

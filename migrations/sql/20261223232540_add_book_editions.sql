@@ -10,6 +10,11 @@ CREATE TABLE public.book_editions (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     link_source text NOT NULL,
     confidence double precision NOT NULL DEFAULT 1,
+    -- The place of the edition among those of its work (catalog.BestEditionOrder). The
+    -- work has the text and cover of the first, 1. A viewer who may not see that one is
+    -- shown the first that they may. The default keeps an edition last until the refresh
+    -- of its work, in the transaction that links it, gives it a place.
+    shown_order smallint NOT NULL DEFAULT 32767,
     -- When the edition came to this work. The earliest counts when they part.
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
@@ -19,7 +24,12 @@ CREATE TABLE public.book_editions (
     CONSTRAINT book_editions_confidence_check CHECK (confidence >= 0 AND confidence <= 1)
 );
 
-CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id);
+CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id, shown_order, edition_content_id);
+
+-- The few works with fields that an admin wrote. A query for a viewer with limits tests
+-- those fields on the work, and all others on the edition that the viewer is shown.
+CREATE INDEX idx_media_items_locked_books ON public.media_items (content_id)
+    WHERE type = 'book' AND locked_fields <> '{}';
 
 -- What a work holds besides its media_items row. chosen_edition_id is an
 -- admin's choice of the edition the work's text and cover come from, and
@@ -320,6 +330,7 @@ DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_
 DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_insert ON public.media_item_libraries;
 DELETE FROM public.media_items WHERE type = 'book';
+DROP INDEX IF EXISTS public.idx_media_items_locked_books;
 DROP TABLE IF EXISTS public.book_link_retries;
 DROP TABLE IF EXISTS public.book_series;
 DROP TABLE IF EXISTS public.book_works;

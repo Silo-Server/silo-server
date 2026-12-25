@@ -62,6 +62,13 @@ func (qb *QueryBuilder) WithBooks(visible, listed AccessFilter, scope string) *Q
 	return qb
 }
 
+// WithShownBooks says that rows of the query can be books, which its rules test as
+// viewer is shown them.
+func (qb *QueryBuilder) WithShownBooks(viewer AccessFilter, plain, byKey bool) *QueryBuilder {
+	qb.shown = &shownBooks{viewer: viewer, seen: seenEditions, plain: plain, byKey: byKey}
+	return qb
+}
+
 func (qb *QueryBuilder) visibleEditions() string {
 	qb.books.usesVisible = true
 	return visibleEditions
@@ -122,6 +129,11 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 			definitions = append(definitions, listedFiles+" AS NOT MATERIALIZED (\n\t"+
 				filesOfEditionsSQL(listedEditions, qb.books.listed, &args, &argIdx)+"\n)")
 		}
+	}
+	if qb.shown != nil && qb.shown.used {
+		definitions = append(definitions,
+			seenEditions+" AS NOT MATERIALIZED (\n\t"+seenEditionsSQL(qb.shown.viewer, &args, &argIdx)+"\n)",
+			shownEditions+" AS NOT MATERIALIZED (\n\t"+shownEditionsSQL(seenEditions)+"\n)")
 	}
 	switch {
 	case !qb.requireUserHistoryCTE:

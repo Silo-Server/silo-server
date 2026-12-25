@@ -315,3 +315,10 @@ func New(t *testing.T) *Shelf {
 	}
 	return s
 }
+
+// DescribeBy stores that the book has its text from its i-th edition.
+func (s *Shelf) DescribeBy(t *testing.T, book string, i int) {
+	t.Helper()
+	s.Exec(t, `INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, s.ID(book), s.Edition(book, i))
+	s.Exec(t, `UPDATE book_editions SET shown_order = 1 WHERE edition_content_id = $1`, s.Edition(book, i))
+}

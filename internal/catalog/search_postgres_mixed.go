@@ -415,9 +415,11 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	prefixCondition := ""
 	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
 		var arg any
-		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, argIdx)
-		args = append(args, arg)
+		prefixIdx := argIdx
 		argIdx++
+		args = append(args, nil)
+		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, prefixIdx, newShownBooks(filter, mediaTypes, true, &args, &argIdx))
+		args[prefixIdx-1] = arg
 	}
 	postFilter := `FROM scored`
 	if narrowTitleLookup {
@@ -820,17 +822,17 @@ func buildMixedSearchCandidateBranch(
 // searchNamePrefixCondition matches a scored search row against the key title
 // sorting orders by: the sort title (or title) for media items, and
 // episodeSortKeySQL for episodes. It returns the condition with its bind
-// argument for $argIdx.
+// argument for $argIdx. shown is how the viewer is shown books.
 // Each key is read by a scalar subquery, which runs per matched row on the
 // primary key. PostgreSQL may turn an EXISTS here into a hashed subplan, which
 // reads all of episodes and media_items however few rows matched.
-func searchNamePrefixCondition(alias, prefix string, argIdx int) (string, any) {
+func searchNamePrefixCondition(alias, prefix string, argIdx int, shown *shownBooks) (string, any) {
 	episode, arg := namePrefixCondition(episodeSortKeySQL, prefix, argIdx)
-	media, _ := sortTitlePrefixCondition(prefix, argIdx)
+	media, _ := namePrefixCondition(shown.text(sortTitleKeyExpr), prefix, argIdx)
 	return fmt.Sprintf(`COALESCE(CASE WHEN %[1]s.type = 'episode'
 		THEN (SELECT %[2]s FROM episodes e WHERE e.content_id = %[1]s.content_id)
-		ELSE (SELECT %[3]s FROM media_items mi WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
-		alias, episode, media), arg
+		ELSE (SELECT %[3]s FROM media_items mi%[4]s WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
+		alias, episode, media, shown.join()), arg
 }
 
 // appendEpisodeCatalogSearchAccess applies episode-library policy directly to

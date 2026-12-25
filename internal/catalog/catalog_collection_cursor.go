@@ -446,6 +446,10 @@ func (r *CatalogResolver) collectionVisibleBatch(ctx context.Context, ids []stri
 	return page.Items, nil
 }
 
+// listSearchText is what the search in a collection, a personal list or the history
+// looks in. The executor puts the text that the viewer is shown of a book in its place.
+const listSearchText = "public.normalize_search_text(concat_ws(' ',mi.title,mi.sort_title,mi.original_title,mi.overview))"
+
 // Collection search keeps its token-substring semantics in SQL. It does not
 // invoke a catalog-wide relevance provider or mistake unmatched batches for
 // fuzzy-provider results.
@@ -457,7 +461,7 @@ func applyCollectionSearchPredicate(executor *QueryExecutor, raw string) {
 	tokens := strings.Fields(normalizeTitleForComparison(firstNonEmptySearchValue(parsed.Text, raw)))
 	for _, token := range tokens {
 		executor.SourceArgs = append(executor.SourceArgs, "%"+token+"%")
-		condition := fmt.Sprintf("public.normalize_search_text(concat_ws(' ',mi.title,mi.sort_title,mi.original_title,mi.overview)) LIKE $%d", len(executor.SourceArgs))
+		condition := fmt.Sprintf("%s LIKE $%d", listSearchText, len(executor.SourceArgs))
 		if executor.SourceWhere == "" {
 			executor.SourceWhere = condition
 		} else {

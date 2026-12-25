@@ -15,15 +15,19 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// A book's row holds the text and cover of one of its editions, the source
-// edition (book_works.source_edition_id). A viewer who may not see that edition
-// is shown the text and cover of the best one they may see instead: on its page
-// and on every card. Lists still sort and filter by the row.
+// A book's row holds the text and cover of one of its editions, the source edition.
+// It is the first in the order that book_editions.shown_order stores. A viewer who
+// may not see that edition is shown the first one they may see instead: on the
+// book's page, on every card, and in all that filters a list (book_filters.go).
+// Everything reads the stored order, so that a card and the filter that found it
+// speak of the same edition, also while the order waits to be worked out again.
+// Lists still sort by the row.
 
-// BestEditionOrder is the ORDER BY that puts first the edition whose text and
-// cover a book shows: the one an admin chose, else a matched one, else one with a
-// cover, else an ebook, whose cover is upright, else the oldest. One in no library
-// comes after all others.
+// BestEditionOrder is the ORDER BY of the order that is stored: the edition an admin
+// chose, else a matched one, else one with a cover, else an ebook, whose cover is
+// upright, else the oldest. One in no library comes after all others. bookworks works
+// it out when a book or its editions change. Nothing else may read it: the order that
+// counts is the stored one.
 //
 // The query names the item of the edition "edition", and the book's row of
 // book_works "bw", which may be missing.
@@ -41,18 +45,18 @@ const matchedEditionSQL = `(edition.status = 'matched'
 			OR EXISTS (SELECT 1 FROM audiobook_enrichment_state a WHERE a.content_id = edition.content_id AND a.outcome = 'success')
 			OR EXISTS (SELECT 1 FROM ebook_enrichment_state b WHERE b.content_id = edition.content_id AND b.outcome = 'success'))`
 
+// isSourceSQL holds when the row of its book has the text and cover of the edition be.
+const isSourceSQL = "be.shown_order = 1"
+
 // shownEditionSQL selects columns of the edition whose text and cover the book
-// bookID shows, among those conditions admit (editionConditions): its source
-// edition, else the next in BestEditionOrder, which chose that one.
+// bookID shows, among those conditions admit (editionConditions).
 func shownEditionSQL(bookID, columns, conditions string) string {
 	return `SELECT ` + columns + `
 		FROM book_editions be
 		JOIN media_items edition ON edition.content_id = be.edition_content_id
-		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
 		WHERE be.work_content_id = ` + bookID + `
 		  AND ` + conditions + `
-		ORDER BY (edition.content_id = bw.source_edition_id) IS TRUE DESC,
-			` + BestEditionOrder + `
+		ORDER BY be.shown_order, be.edition_content_id
 		LIMIT 1`
 }
 
@@ -60,6 +64,7 @@ func shownEditionSQL(bookID, columns, conditions string) string {
 // from, for each of bookIDs that would otherwise show those of an edition the
 // viewer may not see. The edition is "" when they may see none.
 func editionsShownInstead(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string]string, error) {
+	filter = filter.viewer()
 	if len(bookIDs) == 0 || !filter.NarrowsCatalog() {
 		return nil, nil
 	}
@@ -68,7 +73,7 @@ func editionsShownInstead(ctx context.Context, q rowQuerier, bookIDs []string, f
 	rows, err := q.Query(ctx, `
 		SELECT book.content_id, COALESCE(shown.content_id, '')
 		FROM media_items book
-		LEFT JOIN LATERAL (`+shownEditionSQL("book.content_id", "edition.content_id, edition.content_id = bw.source_edition_id AS is_source",
+		LEFT JOIN LATERAL (`+shownEditionSQL("book.content_id", "edition.content_id, "+isSourceSQL+" AS is_source",
 		editionConditions(filter, false, &args, &argIdx))+`) shown ON TRUE
 		WHERE book.content_id = ANY($1::text[]) AND book.type = '`+bookItemType+`' AND shown.is_source IS NOT TRUE`, args...)
 	if err != nil {
@@ -113,6 +118,7 @@ func (s *DetailService) booksShownTo(ctx context.Context, items []*models.MediaI
 }
 
 func (r *ItemRepository) booksShownTo(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
+	filter = filter.viewer()
 	var bookIDs []string
 	for _, item := range items {
 		if item != nil && item.Type == bookItemType {
@@ -184,7 +190,7 @@ func (r *ItemRepository) bookTexts(ctx context.Context, bookIDs []string, filter
 			`+bookTextOf("book")+`,
 			`+bookTextOf("shown")+`
 		FROM media_items book
-		LEFT JOIN LATERAL (`+shownEditionSQL("book.content_id", "edition.content_id, edition.content_id = bw.source_edition_id AS is_source, edition."+strings.Join(bookTextColumns, ", edition."),
+		LEFT JOIN LATERAL (`+shownEditionSQL("book.content_id", "edition.content_id, "+isSourceSQL+" AS is_source, edition."+strings.Join(bookTextColumns, ", edition."),
 		editionConditions(filter, false, &args, &argIdx))+`) shown ON TRUE
 		WHERE book.content_id = ANY($1::text[]) AND book.type = '`+bookItemType+`'`, args...)
 	if err != nil {
@@ -217,6 +223,7 @@ func anyPosterSQL(bookID string) string {
 // shownPosterSQL is the poster path of the item alias as the viewer may see it,
 // for a query that reads only posters.
 func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int) string {
+	filter = filter.viewer()
 	if !filter.NarrowsCatalog() {
 		return alias + ".poster_path"
 	}

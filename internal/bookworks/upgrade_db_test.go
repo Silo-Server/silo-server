@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -115,9 +116,10 @@ func TestUpgradeFinishesWhereItStoppedDB(t *testing.T) {
 	}
 }
 
-// The edition a book is described by can change without a scan: here it is matched,
-// gets a cover, is chosen or leaves its library. The job finds the book and
-// refreshes it, and then has nothing left to do.
+// The order of a book's editions can change without a scan: here one is matched, gets or
+// loses its cover, is chosen or leaves its library. The first describes the book, and the
+// others stand in for viewers who may not see it. The job finds the book and refreshes
+// it, also when the first stays, and then has nothing left to do.
 func TestUpgradeRefreshesBooksWithABetterEditionDB(t *testing.T) {
 	s := lonelyShelf(t)
 	audiobook := s.add(book{title: "The Long Road", author: "Ada Marsh"})
@@ -131,32 +133,40 @@ func TestUpgradeRefreshesBooksWithABetterEditionDB(t *testing.T) {
 	workID := s.ensure(later)
 	upgrade := &Upgrade{Books: s.service, Library: s.library}
 	for _, step := range []struct{ change, id, want string }{
-		{`SELECT 1 FROM media_items WHERE content_id = $1`, audiobook, "ebook"},
-		{`UPDATE media_items SET poster_path = 'local/a.webp' WHERE content_id = $1`, audiobook, "audiobook"},
-		{`UPDATE media_items SET poster_path = 'local/b.webp' WHERE content_id = $1`, later, "later ebook"},
-		{`UPDATE media_items SET poster_path = 'local/c.webp' WHERE content_id = $1`, ebook, "ebook"},
-		{`UPDATE media_items SET status = 'matched' WHERE content_id = $1`, audiobook, "audiobook"},
-		{`UPDATE book_works SET chosen_edition_id = $1 WHERE work_content_id = (SELECT work_content_id FROM book_editions WHERE edition_content_id = $1)`, later, "later ebook"},
-		{`DELETE FROM media_item_libraries WHERE content_id = $1`, later, "audiobook"},
+		{`SELECT 1 FROM media_items WHERE content_id = $1`, audiobook, "ebook, later ebook, audiobook"},
+		{`UPDATE media_items SET poster_path = 'local/a.webp' WHERE content_id = $1`, audiobook, "audiobook, ebook, later ebook"},
+		{`UPDATE media_items SET poster_path = 'local/b.webp' WHERE content_id = $1`, later, "later ebook, audiobook, ebook"},
+		{`UPDATE media_items SET poster_path = 'local/c.webp' WHERE content_id = $1`, ebook, "ebook, later ebook, audiobook"},
+		{`UPDATE media_items SET poster_path = '' WHERE content_id = $1`, later, "ebook, audiobook, later ebook"},
+		{`UPDATE media_items SET status = 'matched' WHERE content_id = $1`, audiobook, "audiobook, ebook, later ebook"},
+		{`UPDATE book_works SET chosen_edition_id = $1 WHERE work_content_id = (SELECT work_content_id FROM book_editions WHERE edition_content_id = $1)`, later, "later ebook, audiobook, ebook"},
+		{`DELETE FROM media_item_libraries WHERE content_id = $1`, later, "audiobook, ebook, later ebook"},
 	} {
+		order := func() string {
+			return s.strings(`SELECT string_agg(e.overview, ', ' ORDER BY be.shown_order) FROM book_editions be JOIN media_items e ON e.content_id = be.edition_content_id WHERE be.work_content_id = $1`, workID)[0]
+		}
 		s.exec(step.change, step.id)
-		if step.want != s.strings(`SELECT overview FROM media_items WHERE content_id = $1`, workID)[0] {
+		if step.want != order() {
 			if needed, err := upgrade.Needed(t.Context()); err != nil || !needed {
-				t.Fatalf("needed = %v, %v before the %s describes the book", needed, err, step.want)
+				t.Fatalf("needed = %v, %v before the order is %s", needed, err, step.want)
 			}
 		}
 		if _, err := upgrade.Run(t.Context(), false, func(int, int) {}); err != nil {
 			t.Fatal(err)
 		}
-		if got := s.strings(`SELECT overview FROM media_items WHERE content_id = $1`, workID); !slices.Equal(got, []string{step.want}) {
-			t.Fatalf("after %q on %s the book is described by the %s, want the %s", step.change, step.id, got, step.want)
+		if got := order(); got != step.want {
+			t.Fatalf("after %q on %s the order is %s, want %s", step.change, step.id, got, step.want)
+		}
+		first, _, _ := strings.Cut(step.want, ",")
+		if got := s.strings(`SELECT overview FROM media_items WHERE content_id = $1`, workID); !slices.Equal(got, []string{first}) {
+			t.Fatalf("after %q on %s the book is described by the %s, want the %s", step.change, step.id, got, first)
 		}
 		outdated, err := s.service.outdatedSources(t.Context(), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if i := slices.IndexFunc(outdated, func(id string) bool { return id == audiobook || id == ebook || id == later }); i >= 0 {
-			t.Fatalf("%s should still describe its book after the job", outdated[i])
+			t.Fatalf("the book of %s is still out of order after the job", outdated[i])
 		}
 	}
 }

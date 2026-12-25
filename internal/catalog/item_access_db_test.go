@@ -241,9 +241,9 @@ func newBookshelf(t *testing.T) *bookshelf {
 			// The link comes after the membership here, so state it again.
 			exec(`UPDATE media_item_libraries SET first_seen_at = now() WHERE content_id = $1`, editionID)
 			shelf.all, shelf.editions[editionID] = append(shelf.all, editionID), edition
-			// The book's author is credited on its editions too.
-			exec(`INSERT INTO item_people (id, content_id, person_id, kind)
-				SELECT $1, $2, person_id, kind FROM item_people WHERE content_id = $3`, personID+int64(len(shelf.all))*1000, editionID, id(name))
+			// The book has its genre and author from its editions.
+			exec(`UPDATE media_items SET genres = ARRAY[$2] WHERE content_id = $1`, editionID, id(name))
+			exec(`UPDATE item_people SET person_id = (SELECT person_id FROM item_people WHERE content_id = $2) WHERE content_id = $1`, editionID, id(name))
 		}
 	}
 

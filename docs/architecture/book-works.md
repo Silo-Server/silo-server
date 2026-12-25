@@ -204,8 +204,7 @@ also confirms the pair in `literary_work_match_decisions`.
 ## What a work shows
 
 A work's text, genres, dates, cover, authors, and series come from a single
-source edition, picked in `catalog.BestEditionOrder` (used by every query that
-selects a source edition):
+source edition. It is the first in this order (`catalog.BestEditionOrder`):
 
 1. the edition chosen by an admin;
 2. a matched edition;
@@ -217,11 +216,17 @@ selects a source edition):
 An edition in no library is used only when every edition of the work is outside
 a library. Narrators come from all editions.
 
+The order of all editions is stored in `book_editions.shown_order`, written by the
+statement that picks the source edition, which has 1. Every read uses the stored
+order: a card, the page behind it, and the filter that found the book then mean
+the same edition, even when the order is out of date. Only `bookworks` works the
+order out.
+
 An edition can move up in this order at any time, for example after being
 matched or gaining a cover. Most code that makes those changes calls
-`EnsureWork` afterward, which picks again. For the rest (such as an uploaded
-cover), the hourly grouping job checks for books that another edition should
-describe and refreshes them.
+`EnsureWork` afterward, which orders the editions again. For the rest (such as
+an uploaded cover), the hourly grouping job checks for books whose stored order
+is out of date and refreshes them.
 
 - `media_items.locked_fields` on the work stores admin edits to the book
   separately from edition locks.
@@ -238,7 +243,7 @@ describe and refreshes them.
 
 If a viewer can see a book but not its source edition, every field taken from
 that edition (title, overview, genres, dates, cover, authors, and series) falls
-back to the next edition in `BestEditionOrder` that the viewer may see. Admin
+back to the next edition in the stored order that the viewer may see. Admin
 edits on the book itself stay. `DetailService.ShowBooksTo` applies this
 fallback for a finished page of items in one step, and costs viewers without
 access limits nothing. `LocalizeItemModels`, `LocalizeSectionItems`, and the
@@ -248,11 +253,23 @@ read only covers use `shownPosterSQL`, `ListBookAuthors` reads the shown
 edition's authors, and `ListSortNames` reads the author, narrator, or series
 displayed beside a card when a list is sorted by that field.
 
-Lists still filter and sort by the work row's own values, and the Authors,
-Narrators, and Series tabs, facets, and person pages read from the work row as
-well. A restricted viewer can therefore find a book under a genre or sort
-position that does not match the fallback edition shown on its page. Because
-page cursors can hold these sort values, cursors are encrypted.
+Filters follow the page. A rule, a facet, a letter, a name prefix, a search in a
+collection or list, the Authors, Narrators, and Series tabs, and people search
+all read a book as this viewer is shown it: text, authors, and series of the
+fallback edition, narrators of every edition they may see, and admin edits. The
+answer is the one they would get if the hidden editions did not exist. All
+conditions of one query read the same edition, so "genre is not Horror" also
+holds for what the page shows. `book_filters.go` has the SQL for this. It
+replaces the text columns of `mi` in a finished condition, so a new rule on such
+a column is right for books by itself; `testsBookText` lists it to keep it fast. Queries for viewers without access limits do
+not change.
+
+Lists still sort by the work row's own values. A restricted viewer can therefore
+see a book at a position that does not match its shown title, and a letter jump
+lands on the first book shown under that letter, which can stand among others.
+Sorting by the shown edition would take the index on the sort key away from
+every restricted viewer: each page would first have to sort the whole library.
+Because page cursors can hold these sort values, cursors are encrypted.
 
 ## The page of a book
 
