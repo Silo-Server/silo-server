@@ -130,13 +130,13 @@ func (r *ItemRepository) FilterAccessibleSearchIDs(
 // which matched the text of every edition of a book. It also returns what the viewer
 // may read of each hit, see joinHitTexts. viewer is their access without what the
 // search asked for: a search for ebooks finds a book by its audiobook too.
-func (r *ItemRepository) FilterFoundSearchIDs(ctx context.Context, contentIDs []string, filter, viewer AccessFilter, everyText bool) (map[string]hitText, error) {
+func (r *ItemRepository) FilterFoundSearchIDs(ctx context.Context, contentIDs []string, filter, viewer AccessFilter) (map[string]hitText, error) {
 	if len(contentIDs) == 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
 		return nil, nil
 	}
-	query, args := buildSearchItemsByIDsWithAccessSQL(contentIDs, filter, "hydrated_mi.content_id, seen.partly, book.source_shown, book.shown", "mi.content_id, FALSE, NULL, ARRAY[mi.title]",
+	query, args := buildSearchItemsByIDsWithAccessSQL(contentIDs, filter, "hydrated_mi.content_id, seen.partly, book.source_shown, book.shown", "mi.content_id, FALSE, FALSE, NULL::text[]",
 		func(args *[]any, argIdx *int) string {
-			return newBookSearch(nil, viewer, args, argIdx).joinHitTexts(everyText)
+			return newBookSearch(nil, viewer, args, argIdx).joinHitTexts()
 		})
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -249,6 +249,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		}
 		ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Fenced: true, OnePerBook: true, Types: mediaTypes}, filter, &mediaConditions, &args, &argIdx)
 		mediaConditions = append(mediaConditions, MangaChapterExclusionWhere("mi"))
+		mediaConditions = append(mediaConditions, operatorConditions(parsed, mediaTypes, filter, &args, &argIdx)...)
 	}
 
 	var episodeLibraries, episodePolicy []string
@@ -262,6 +263,8 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			args = append(args, filter.ExcludedMediaTypes)
 			argIdx++
 		}
+		episodePolicy = append(episodePolicy, saysAsAsked(parsed,
+			"SELECT unnest(ARRAY[ece.title, (SELECT e.overview FROM episodes e WHERE e.content_id = ece.episode_id)]) AS text", &args, &argIdx)...)
 	}
 
 	if includeMediaItems {

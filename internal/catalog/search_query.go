@@ -17,6 +17,34 @@ type parsedSearchQuery struct {
 	// would otherwise re-normalize on every sparse search).
 	NormalizedText string
 	Year           *int
+	// Quoted are the phrases that a result must have, and Excluded the words and phrases
+	// that it must not, normalized. Only parseSearchOperators fills them.
+	Quoted, Excluded []string
+}
+
+// parseSearchOperators is parseSearchQuery for a search in which quotes and minus signs
+// mean what they do to Meilisearch, which would otherwise answer it. To parseSearchQuery,
+// a phrase in quotes only ranks, and the word after a minus sign is one to find.
+func parseSearchOperators(raw string) parsedSearchQuery {
+	parsed := parseSearchQuery(normalizeCatalogSearchQueryForVector(raw))
+	for _, token := range splitCatalogSearchQuery(raw) {
+		phrase := normalizeTitleForComparison(token.text)
+		_, quoted := unquoteCatalogSearchPhrase(token.text)
+		switch {
+		case phrase == "":
+		case token.excluded:
+			parsed.Excluded = append(parsed.Excluded, phrase)
+		case quoted:
+			parsed.Quoted = append(parsed.Quoted, phrase)
+		}
+	}
+	return parsed
+}
+
+// hasSearchOperators reports whether a search has a quoted phrase or an exclusion.
+func hasSearchOperators(raw string) bool {
+	parsed := parseSearchOperators(raw)
+	return len(parsed.Quoted) > 0 || len(parsed.Excluded) > 0
 }
 
 func parseSearchQuery(raw string) parsedSearchQuery {

@@ -43,7 +43,7 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 	}
 	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($2, $1, 'manual'), ($3, $1, 'manual')`, book, recording, ebook)
 	personID := time.Now().UnixNano()
-	exec(`INSERT INTO people (id, name, sort_name) VALUES ($1, 'Ottoline Quarrington', $2)`, personID, prefix)
+	exec(`INSERT INTO people (id, name, sort_name) VALUES ($1, 'Ottoline Quarrington', $2), ($1 + 1, 'Percival Underhill', $2)`, personID, prefix)
 	exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $4), ($1 + 1, $3, $1, $4)`, personID, book, recording, int(models.PersonKindNarrator))
 
 	viewer := AccessFilter{UserID: 1, AllowedLibraryIDs: []int{library}}
@@ -88,7 +88,14 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 
 	// The search document, and the change of an edition that reaches it.
 	indexer := &CatalogSearchIndexer{pool: pool}
-	titles, err := indexer.withBooksOfTitles(ctx, []string{recording})
+	if err := NewItemRepository(pool).WithActiveSearchProvider(SearchProviderMeilisearch).ReplacePeople(ctx, ebook, []models.ItemPerson{{Person: models.Person{ID: personID + 1}, Kind: models.PersonKindAuthor}}); err != nil {
+		t.Fatal(err)
+	}
+	var queued bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM catalog_search_index_events WHERE content_id = $1)`, ebook).Scan(&queued); err != nil || !queued {
+		t.Errorf("new credits of an edition queued a search event = %v, %v", queued, err)
+	}
+	titles, err := indexer.withBooksOfTitles(ctx, []string{ebook})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,8 +103,8 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 	if err != nil || len(docs) != 1 || docs[0].ContentID != book {
 		t.Fatalf("documents after a change of an edition: %+v, %v", docs, err)
 	}
-	if !slices.Contains(docs[0].TitleVariants, "Thistledown Meridian") || !slices.Contains(docs[0].People, "Ottoline Quarrington") {
-		t.Errorf("the book's document lacks its edition's title or narrator: %+v", docs[0])
+	if !slices.Contains(docs[0].TitleVariants, "Thistledown Meridian") || !slices.Equal(slices.Sorted(slices.Values(docs[0].People)), []string{"Ottoline Quarrington", "Percival Underhill"}) {
+		t.Errorf("the book's document lacks a title or a person of an edition: %+v", docs[0])
 	}
 	if !slices.Equal(docs[0].EditionFormats, []string{"audiobook", "ebook"}) || !slices.Equal(docs[0].EditionRatingAges, []int32{noEditionAge}) || !slices.Equal(docs[0].EditionAdvisoryAges, []int32{noEditionAge}) {
 		t.Errorf("the book's document lacks what its editions have: %+v", docs[0])
@@ -138,10 +145,11 @@ func TestSearchFindsABookByWhatTheViewerSeesDB(t *testing.T) {
 	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order) VALUES ($2, $1, 'manual', 1), ($3, $1, 'manual', 2)`, book, recording, ebook)
 	exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, book, recording)
 	exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
-		VALUES ($1, 'Flocon Errant', 'fr', 'localized', 'test', ''), ($2, 'Silberdistel', 'de', 'alternate', 'test', ''), ($3, 'Boekenhaven', 'nl', 'alternate', 'test', '')`, book, recording, ebook)
+		VALUES ($1, 'Flocon Errant', 'fr', 'localized', 'test', ''), ($2, 'Silberdistel', 'de', 'alternate', 'test', ''), ($2, 'Harbour Vellichor', 'en', 'alternate', 'test', ''),
+		($3, 'Boekenhaven', 'nl', 'alternate', 'test', '')`, book, recording, ebook)
 	personID := time.Now().UnixNano()
 	exec(`INSERT INTO people (id, name, sort_name) VALUES ($1, 'Ottoline Quarrington', $2), ($1 + 1, 'Percival Underhill', $2)`, personID, prefix)
-	exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $5), ($1 + 1, $3, $1, $5), ($1 + 2, $2, $1 + 1, $6), ($1 + 3, $4, $1 + 1, $6)`,
+	exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $5), ($1 + 1, $3, $1, $5), ($1 + 3, $4, $1 + 1, $6)`,
 		personID, book, recording, ebook, int(models.PersonKindNarrator), int(models.PersonKindAuthor))
 
 	index := newSearchIndexOf(t, pool, prefix, []string{book})
@@ -190,10 +198,7 @@ func TestSearchFindsABookByWhatTheViewerSeesDB(t *testing.T) {
 					// none, and also when they leave it out.
 					for _, word := range []string{"thistledown", "quarrington", "zebra"} {
 						finds(name, viewer, "vellichor harbour "+word, false)
-						finds(name, viewer, "vellichor harbour -"+word, true)
 					}
-					finds(name, viewer, "vellichor -windjammer", false)
-					finds(name, viewer, `vellichor -"percival underhill"`, false)
 				}
 			})
 		}
@@ -355,6 +360,111 @@ func TestSearchIndexTypesKeepTheirFormat(t *testing.T) {
 		slices.Sort(types)
 		if err != nil || !slices.Equal(again, types) {
 			t.Errorf("%q is written back as %v, %v, want %v", stored, again, err, types)
+		}
+	}
+}
+
+// Quotes and exclusions of a viewer with limits are applied to what they may read, each
+// text on its own, and by one engine on every page. A search that cannot return books, and
+// that of a viewer without limits, reach Meilisearch as they were typed.
+func TestSearchOperatorsReadWhatTheViewerSeesDB(t *testing.T) {
+	shelf := newBookshelf(t)
+	ctx := t.Context()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := shelf.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	add := func(name, kind, title, original string, age any) string {
+		t.Helper()
+		exec(`INSERT INTO media_items (content_id, type, title, original_title, genres, content_rating_age) VALUES ($1, $2, $3, $4, '{Fantasy}', $5)`, shelf.id(name), kind, title, original, age)
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, shelf.id(name), shelf.folders["a"])
+		return shelf.id(name)
+	}
+	movie, series := add("film", "movie", "Vellichor Harbour", "Windjammer", 8), add("show", "series", "Vellichor Harbour", "Windjammer", 8)
+	exec(`UPDATE media_items SET overview = 'Seven lanterns and a quay.' WHERE content_id = $1`, movie)
+	book := add("volume", "book", "Harbour Vellichor", "Thistledown", nil)
+	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order) VALUES ($1, $3, 'manual', 1), ($2, $3, 'manual', 2)`,
+		add("recording", "audiobook", "Harbour Vellichor", "Thistledown", 17), add("ebook", "ebook", "Vellichor Harbour", "Windjammer", 8), book)
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview) VALUES ($1 || '/1', $1, 1, 1, 'Vellichor Harbour', 'Dusk umbrellas, dusk umbrellas.')`, series)
+	exec(`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1 || '/1', $2)`, series, shelf.folders["a"])
+
+	var asked []string
+	index := newSearchIndexOf(t, shelf.pool, shelf.prefix+"operators", []string{movie, series, book})
+	index.everything = true
+	index.asked = func(query string) { asked = append(asked, query) }
+	search := index.search(t, index.ids)
+	every := []string{movie, series, book}
+	limited := AccessFilter{UserID: shelf.userID, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{`"vellichor harbour"`, every},
+		{`"harbour vellichor"`, nil},  // The recording's title.
+		{`"harbour windjammer"`, nil}, // The end of one text and the start of another.
+		{`vellichor -"harbour windjammer"`, every},
+		{`vellichor -"harbour vellichor"`, every},
+		{`vellichor -thistledown`, every},
+		{`vellichor -zebra`, every},
+		{`vellichor -"7 lanterns"`, []string{series, book}}, // Numbers can be words.
+		{`vellichor -"lanterns a quay"`, []string{series, book}},
+		{`vellichor -lantern`, every},
+		{`vellichor -fantasy`, every}, // PostgreSQL finds nothing by a genre either.
+		{`vellichor -windjammer`, nil},
+		{`-vellichor`, nil},
+	} {
+		asked = nil
+		var found []string
+		request := CatalogSearchRequest{Query: tc.query, ItemTypes: []string{"movie", "series", "book", "audiobook", "ebook"}, Access: limited, CursorPaging: true, Limit: 1}
+		for {
+			page, err := search.Search(ctx, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if page.Provider != SearchProviderPostgres || page.FallbackReason != "" {
+				t.Fatalf("%s was answered by %s: %q", tc.query, page.Provider, page.FallbackReason)
+			}
+			found = append(found, contentIDsFromMediaItems(page.Items)...)
+			if page.Total != len(tc.want) && request.Continuation == nil {
+				t.Errorf("%s has a total of %d, want %d", tc.query, page.Total, len(tc.want))
+			}
+			if request.Continuation = page.Next; page.Next == nil {
+				break
+			}
+		}
+		slices.Sort(found)
+		if want := slices.Sorted(slices.Values(tc.want)); !slices.Equal(found, want) || len(asked) > 0 {
+			t.Errorf("%s found %v, want %v; Meilisearch was asked %q", tc.query, found, want, asked)
+		}
+	}
+
+	// An episode is told apart by its title and overview.
+	for query, want := range map[string]int{`"vellichor harbour"`: 1, `"dusk umbrellas"`: 1, `vellichor -"dusk umbrellas"`: 0, `vellichor -zebra`: 1} {
+		page, err := search.Search(ctx, CatalogSearchRequest{Query: query, ItemTypes: []string{"episode", "book"}, Access: limited, CursorPaging: true, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		episodes := slices.DeleteFunc(contentIDsFromMediaItems(page.Items), func(id string) bool { return id == book })
+		if len(episodes) != want {
+			t.Errorf("%s found the episodes %v, want %d", query, episodes, want)
+		}
+	}
+
+	for name, request := range map[string]CatalogSearchRequest{
+		"movies for a viewer with limits": {ItemTypes: MediaScopeItemTypes(MediaScopeVideo), Access: limited},
+		"a viewer without limits":         {Access: AccessFilter{UserID: shelf.userID}},
+		"a library, without limits":       {Access: AccessFilter{UserID: shelf.userID, AllowedLibraryIDs: []int{shelf.folders["a"]}, Viewer: &AccessFilter{UserID: shelf.userID}}},
+	} {
+		asked = nil
+		request.Query, request.CursorPaging, request.Limit = `vellichor -"harbour windjammer"`, true, 10
+		page, err := search.Search(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids := contentIDsFromMediaItems(page.Items); page.Provider != SearchProviderMeilisearch || !slices.Contains(ids, movie) || !slices.Contains(ids, series) || len(asked) == 0 || asked[0] != request.Query {
+			t.Errorf("%s: %s found %v for %q", name, page.Provider, ids, asked)
 		}
 	}
 }

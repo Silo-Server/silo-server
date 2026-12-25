@@ -243,10 +243,15 @@ func (s *shownBooks) series(few bool) string {
 func lockedBookSQL(bookID string, fields ...int) string {
 	oneOf := ""
 	if len(fields) > 0 {
-		oneOf = " AND locked.locked_fields && ARRAY[" + strings.Trim(strings.ReplaceAll(fmt.Sprint(fields), " ", ", "), "[]") + "]"
+		oneOf = " AND locked.locked_fields && ARRAY[" + sqlInts(fields) + "]"
 	}
 	return "EXISTS (SELECT 1 FROM media_items locked WHERE locked.content_id = " + bookID + " AND locked.type = '" + bookItemType +
 		"' AND locked.locked_fields <> '{}'" + oneOf + ")"
+}
+
+// sqlInts writes constants as the elements of an SQL array.
+func sqlInts(values []int) string {
+	return strings.Trim(strings.ReplaceAll(fmt.Sprint(values), " ", ", "), "[]")
 }
 
 // countShownBooksSQL is countBooksSQL for the books of partPlainBooks. It reads only

@@ -41,6 +41,9 @@
 ./internal/catalog TestSearchFindsABookByWhatTheViewerSeesDB
 # A search leaves gaps in its pages, or counts books that only a hidden title finds.
 ./internal/catalog TestSearchPagesLeaveOutBooksOfHiddenTitlesDB
+# With a quoted phrase or an excluded word, a viewer finds out what a hidden edition is
+# called, or everyone else loses Meilisearch.
+./internal/catalog TestSearchOperatorsReadWhatTheViewerSeesDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # A title's cast, ratings and episode edits stop saving because a credit names

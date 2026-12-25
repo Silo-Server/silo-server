@@ -60,6 +60,27 @@ func shownEditionSQL(bookID, columns, conditions string) string {
 		LIMIT 1`
 }
 
+// ApplySourceShown adds to conditions that the viewer may see the edition which the row of
+// a book alias has its text from. What was made of that row, such as an embedding, tells of
+// that edition, and no other can stand in for it. A viewer without limits and a query for
+// types without books get no condition.
+func ApplySourceShown(alias string, types []string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	viewer := limitedReader(filter, types)
+	if viewer == nil {
+		return
+	}
+	*conditions = append(*conditions, "("+alias+".type <> '"+bookItemType+"' OR "+sourceShownSQL(alias+".content_id", editionConditions(*viewer, false, args, argIdx))+")")
+}
+
+// sourceShownSQL holds when conditions admit the edition that the book bookID has its text
+// from.
+func sourceShownSQL(bookID, conditions string) string {
+	return `EXISTS (
+				SELECT 1 FROM book_editions be
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE be.work_content_id = ` + bookID + ` AND ` + isSourceSQL + ` AND ` + conditions + `)`
+}
+
 // editionsShownInstead returns the edition that a book shows its text and cover
 // from, for each of bookIDs that would otherwise show those of an edition the
 // viewer may not see. The edition is "" when they may see none.

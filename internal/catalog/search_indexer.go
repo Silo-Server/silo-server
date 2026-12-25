@@ -1448,6 +1448,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 			-- of an attribute higher, so a search for a name puts the titles
 			-- that person leads ahead of ones they have a small part in. An
 			-- alphabetical list would instead favor items with short casts.
+			-- A book has the people of all its editions, as it has their titles.
 			LEFT JOIN LATERAL (
 				SELECT array_agg(credited.name ORDER BY credited.billing, credited.kind, credited.name) AS names
 				FROM (
@@ -1456,7 +1457,11 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 					       min(ip.kind) AS kind
 					FROM item_people ip
 					JOIN people p ON p.id = ip.person_id
-					WHERE ip.content_id = mi.content_id
+					WHERE ip.content_id = ANY(ARRAY(
+						SELECT mi.content_id
+						UNION ALL
+						SELECT be.edition_content_id FROM book_editions be WHERE be.work_content_id = mi.content_id
+					  ))
 					  AND p.name IS NOT NULL AND p.name <> ''
 					GROUP BY p.name
 				) credited
