@@ -2145,7 +2145,7 @@ while queued counts once while its file is being sent. Managed entries reported
 as `downloading` do not hold a slot on their own, so an abandoned device
 transfer cannot hold a place.
 
-Creating a download is checked against all of these. Sending a file is checked
+Creating a download is checked against all active slots. Sending a file is checked
 only against queued account-level rows and other files being sent, so entries in
 `preparing` never stop a finished file from being fetched.
 
