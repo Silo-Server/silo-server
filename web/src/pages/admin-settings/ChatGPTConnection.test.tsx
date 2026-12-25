@@ -43,12 +43,6 @@ vi.mock("@/hooks/queries/admin/chatgpt", () => ({
   }),
   useSelectChatGPTAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDisconnectChatGPTAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useChatGPTModels: () => ({
-    data: { models: [{ id: "gpt-6.1-sol", name: "GPT-6.1 Sol" }] },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
 }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
@@ -106,8 +100,6 @@ describe("ChatGPTConnection", () => {
       const confirmed = vi.fn();
       const acceptTransition = vi.fn();
       const props = {
-        model: "",
-        onModelChange: vi.fn(),
         onConnectionConfirmed: confirmed,
         onSettingsTransitionStarted: vi.fn(() => acceptTransition),
       };
@@ -139,7 +131,7 @@ describe("ChatGPTConnection", () => {
   );
 
   it("rejects an authorization link or unrelated callback before submitting", async () => {
-    render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     for (const url of [
       "https://auth.openai.com/api/accounts/authorize?state=fixture-state",
