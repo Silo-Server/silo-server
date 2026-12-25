@@ -17,8 +17,11 @@ Compose files. It is not point-in-time recovery; deployments that need that
 archive WAL at the PostgreSQL layer.
 
 Backups refuse to run on the SQLite user store (`userdb.backend=sqlite`): a
-backup must never claim to be complete without user data. The message is
-"Backups need the PostgreSQL user store. Import your SQLite user store first."
+backup must never claim to be complete without user data. No command or page
+imports that store into PostgreSQL yet (see
+[sqlite-bridge-preflight.md](sqlite-bridge-preflight.md)), so the message tells
+the admin to back up the PostgreSQL database and `/var/lib/silo/userdb` by hand,
+with Silo stopped.
 
 ## Layout
 

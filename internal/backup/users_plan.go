@@ -226,7 +226,7 @@ func (u *userPlanner) plan(ctx context.Context, doc *UserDocument) (accountPlan,
 	plan.item.Account = acct
 	if !u.userStore {
 		plan.item.Status, plan.item.Reason = ItemNotOnThisServer, ReasonUserStore
-		plan.item.Message = "This server uses the SQLite user store. Import it into PostgreSQL before restoring accounts."
+		plan.item.Message = "This server uses the SQLite user store. Accounts can be restored only on the PostgreSQL user store."
 		acct.Match, acct.Target = MatchNew, TargetNew
 		return plan, nil
 	}
