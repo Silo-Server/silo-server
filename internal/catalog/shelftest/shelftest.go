@@ -231,6 +231,7 @@ func New(t *testing.T) *Shelf {
 			"rating or tag":     {{Audiobook, b, 8, 8, true}, {Ebook, b, 17, 8, false}},
 			"advice or tag":     {{Audiobook, a, 8, 16, false}, {Ebook, a, 8, 8, true}},
 			"in both libraries": {{Audiobook, both, 8, 8, false}, {Ebook, b, 17, 16, false}},
+			"two recordings":    {{Audiobook, a, 8, 8, false}, {Ebook, a, 8, 8, false}, {Audiobook, a, 8, 16, false}},
 			"in no library":     {{Audiobook, nil, 8, 8, false}},
 		},
 		Others: map[string]Item{

@@ -2980,6 +2980,12 @@ func (r *ItemRepository) GetPeople(ctx context.Context, contentID string) ([]mod
 // cleared rating also loses its per-source row. Always bumps updated_at.
 // Returns ErrItemNotFound if no row matches contentID.
 func (r *ItemRepository) UpdateMetadata(ctx context.Context, contentID string, upd *MetadataUpdate) error {
+	return r.updateMetadata(ctx, contentID, upd, nil)
+}
+
+// updateMetadata is UpdateMetadata with another write in the same transaction,
+// unless also is nil.
+func (r *ItemRepository) updateMetadata(ctx context.Context, contentID string, upd *MetadataUpdate, also func(tx pgx.Tx) error) error {
 	tx, err := r.pool.BeginTx(ctx, MetadataCurationTxOptions(ctx))
 	if err != nil {
 		return fmt.Errorf("begin metadata update tx: %w", err)
@@ -2991,6 +2997,11 @@ func (r *ItemRepository) UpdateMetadata(ctx context.Context, contentID string, u
 	}
 	if err := r.UpdateMetadataTx(ctx, tx, contentID, upd); err != nil {
 		return err
+	}
+	if also != nil {
+		if err := also(tx); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit metadata update tx: %w", err)

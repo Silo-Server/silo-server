@@ -643,6 +643,21 @@ func TestMatchRefusesBooksDB(t *testing.T) {
 	}
 }
 
+// expectedLinks is a linker that counts the links it was asked for and that are
+// recorded as pending, as they have to be when the server stops before the link.
+type expectedLinks struct {
+	*bookworks.Service
+	f        *bookFixture
+	recorded int
+}
+
+func (l *expectedLinks) EnsureWork(ctx context.Context, id string) (string, error) {
+	var recorded int
+	l.f.scan(&recorded, `SELECT COUNT(*) FROM book_link_retries WHERE edition_content_id = $1`, id)
+	l.recorded += recorded
+	return l.Service.EnsureWork(ctx, id)
+}
+
 // Editing an edition's credits or text changes its book, which shows them. Both
 // are announced, so that cached rows drop the book's card.
 func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
@@ -652,7 +667,8 @@ func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
 	bus := &changedItemsBus{}
 	h := &AdminHandler{pool: f.pool, EventBus: bus}
 	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, bookFiles{f.pool})
-	h.DetailSvc.SetLiteraryWorkLinker(bookworks.NewService(f.pool))
+	links := &expectedLinks{Service: bookworks.NewService(f.pool), f: f}
+	h.DetailSvc.SetLiteraryWorkLinker(links)
 	want := []string{f.audiobook, f.book}
 
 	narrator := f.profile + " Narrator"
@@ -675,6 +691,11 @@ func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
 	f.scan(&shown, `SELECT title FROM media_items WHERE content_id = $1`, f.book)
 	if shown != title || !slices.Equal(bus.changed, want) {
 		t.Fatalf("after its edition's title was edited, the book is %q and %q changed; want %q and %q", shown, bus.changed, title, want)
+	}
+	var pending int
+	f.scan(&pending, `SELECT COUNT(*) FROM book_link_retries WHERE edition_content_id = $1`, f.audiobook)
+	if links.recorded != 1 || pending != 0 {
+		t.Fatalf("the link was recorded %d times before it was made and %d times after; want 1 and 0", links.recorded, pending)
 	}
 }
 

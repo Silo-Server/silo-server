@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
@@ -181,12 +183,15 @@ func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID s
 	if err := applyDefaultSortTitleOnAdminUpdate(ctx, s.itemRepo, contentID, upd); err != nil {
 		return err
 	}
-	if err := s.itemRepo.UpdateMetadata(ctx, contentID, upd); err != nil {
+	var expectLink func(pgx.Tx) error
+	if relinkWork {
+		expectLink = func(tx pgx.Tx) error { return ExpectBookLinkTx(ctx, tx, contentID) }
+	}
+	if err := s.itemRepo.updateMetadata(ctx, contentID, upd, expectLink); err != nil {
 		return err
 	}
 	// Every save of an edition reaches its book: a new title can move it to
-	// another one, and the book may show the edition's text. A save repeated
-	// after a failure here tries again.
+	// another one, and the book may show the edition's text.
 	if relinkWork {
 		if _, err := s.workLinker.EnsureWork(ctx, contentID); err != nil {
 			slog.WarnContext(ctx, "catalog: linking the edition to its book after a metadata update failed", "content_id", contentID, "error", err)

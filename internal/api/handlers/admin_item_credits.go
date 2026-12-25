@@ -50,12 +50,15 @@ func (h *AdminHandler) ReplaceItemCredits(ctx context.Context, contentID string,
 	if err := items.ReplacePeopleKindsTx(ctx, tx, contentID, []models.PersonKind{kind}, credits); err != nil {
 		return err
 	}
+	if err := catalog.ExpectBookLinkTx(ctx, tx, contentID); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit credits update: %w", err)
 	}
 	// A book takes its authors and narrators from its editions, and an author
 	// can decide which book an edition belongs to. The edit stands when this
-	// fails: the edition is noted, and the next full scan links it.
+	// fails: the edition is noted, and a later run links it.
 	if _, err := bookworks.NewService(h.pool).EnsureWork(ctx, contentID); err != nil {
 		slog.WarnContext(ctx, "admin: failed to update the book of an edited item", "component", "api", "content_id", contentID, "error", err)
 	}
