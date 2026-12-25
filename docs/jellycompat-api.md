@@ -367,8 +367,26 @@ requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
 item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+filters, searches, or sorts, that list is capped at 1,000 rows.
+
+Paged reads of movie, series, and episode lists continue after the last row
+returned when the next page arrives within a minute, in order or a few pages
+ahead. `StartIndex=0` starts over, and requesting a page again reads it
+afresh. `TotalRecordCount` on a page inside the list can be up to a minute
+old; the first page and the one that reaches the end count again.
+
+Lists in random order or filtered by favorite, played, resumable, or a person
+read each page from the start. For sorts that can have empty values (release
+date, ratings), the page reaching them and the last page do the same.
+
+A browse of movies and series without `Limit`, such as a library's
+`/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
+match, as in Jellyfin. That supports Seerr's one-request library sync. The
+24-row default without `Limit` applies to searches, requests with a filter Silo
+ignores (such as `HasThemeSong`), collection listings, lists that can return
+episodes, and most resume, played, and favorites lists without another catalog
+filter. In a movie and series browse, `MediaTypes` without `Video` returns
+nothing.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API
@@ -538,6 +556,15 @@ serves.
 | `GET /Items/{id}/Similar`, `/Movies/{id}/Similar`, `/Shows/{id}/Similar` | With recommendations enabled, the item's nearest titles by embedding and co-watch, in that order, keeping those the session may see; otherwise, or when none is left, the top-rated titles of the same type in the item's first genre. An item the session cannot see answers an empty list. |
 | `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` treats punctuation literally and matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
 
+`GET /Items/{id}` and its older alias `GET /Users/{userId}/Items/{id}` accept
+`/Genres` and `/Studios` IDs, returning `Id`, `Type` (`Genre` or `Studio`),
+`Name` and `ServerId`. Jellyfin Web fetches this item before listing its
+titles. The response is `404` when the profile sees no matching title, as for
+a person. Names with `|` also get `404` because title filters split on `|`.
+The server keeps the names for most of these IDs in memory. After a restart
+or on another API server, such an ID gets `404` until that server sends it
+again.
+
 `/Library/VirtualFolders` reports `LibraryOptions.EnableRealtimeMonitor` from
 Silo's configuration: `true` only while both the server-wide
 `scanner.realtime_monitoring` setting and the library's own
@@ -668,6 +695,12 @@ Static direct-play requests without PlaybackInfo cannot transcode an over-limit
 source and receive `PlaybackUnavailable` instead. Negotiated limits are kept
 with the playback session, so policy edits affect only new sessions.
 Query `StartTimeTicks` is honored. Remux-only URLs use `static=false`.
+
+An HLS `TranscodingUrl` can carry a remux. When the client accepts the
+source video, copying it counts toward the account's stream limit and leaves
+its video transcode slots free. With video transcoding disabled, PlaybackInfo
+can still offer that route if the audio can be copied or the account allows
+audio conversion. Starting the stream checks the account's limits again.
 
 PlaybackInfo never offers a version whose file ffprobe rejected with no usable
 stream data recorded (the native API marks it unreadable). Files that have not
