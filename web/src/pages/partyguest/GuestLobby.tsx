@@ -118,7 +118,7 @@ export function GuestLobby({
         open={askLeave}
         onOpenChange={setAskLeave}
         title={t("web.partyGuest.leaveTitle")}
-        description={t("web.partyGuest.ended.newLink")}
+        description={t("web.partyGuest.ended.comeBack")}
         confirmLabel={t("web.partyGuest.leave")}
         variant="destructive"
         onConfirm={() => {

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "@/App";
 import { setAccessToken } from "@/api/client";
@@ -301,6 +301,18 @@ it("says when the party is full and joins once there is room", async () => {
     claims[0]!.body?.guest_pass,
     claims[0]!.body?.guest_pass,
   ]);
+});
+
+it("tells a guest before and after leaving that their link may still work", async () => {
+  holdSeat();
+  open("/party-guest");
+  fireEvent.click(await screen.findByRole("button", { name: "Leave party" }, { timeout: 5000 }));
+  const question = await screen.findByRole("alertdialog");
+  expect(question).toHaveTextContent("open your link again");
+  fireEvent.click(within(question).getByRole("button", { name: "Leave party" }));
+  await screen.findByText("You've left the party");
+  expect(screen.getByText(/open your link again/)).toBeInTheDocument();
+  expect(loadSeat()).toBeNull();
 });
 
 it("offers tracks but no way to control playback", async () => {
