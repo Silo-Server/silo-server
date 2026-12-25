@@ -422,9 +422,12 @@ judged with every version counting: it stands for a movie or whole series, and
 for a season request once the seasons are in at any quality. While the
 requester's ceiling cannot be read, an HD target's completion is held until
 the next pass. A server that counts the copy it already has as the delivery
-would hold the target for good, and a sent request cannot be withdrawn. So once
-the server has reported the same completion for 24 hours, the target fails with
-that reason (`heldTooLong`). An admin can then retry or close the request. If
+would hold the target for good, and a sent request cannot be withdrawn. So the
+first pass that sees a target reported done while the library holds what was
+asked for only above the ceiling writes that reason to the target's
+`last_error`, and 24 hours later the target fails with it (`heldTooLong`). The
+reason is cleared, and the 24 hours start over, when the server takes the
+completion back or the library no longer has that copy. An admin can then retry or close the request. If
 it delivered nothing, the library still completes it when a version the
 requester may play arrives within 30 days. If its 4K target completed, the HD
 one needs a retry.

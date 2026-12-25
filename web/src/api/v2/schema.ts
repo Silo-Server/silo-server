@@ -44254,7 +44254,7 @@ export interface components {
        */
       integration_kind?: string;
       is_anime: boolean;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
+      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the target failed, or why a queued or downloading one that its server reports as done is still open */
       last_error?: string;
       /** @example 1080p */
       quality: string;

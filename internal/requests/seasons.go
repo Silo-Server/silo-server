@@ -268,35 +268,52 @@ func (c *completionCheck) reported(ctx context.Context, s *Service, quality Qual
 	return reported
 }
 
-// msgOnlyAboveLimit is the last_error of a target heldTooLong failed.
+// msgOnlyAboveLimit is the last_error of a target whose server reports it done
+// while the library holds what was asked for only above the requester's
+// ceiling. A live target carries it from the first pass that saw this, so its
+// updated_at dates the hold; once it is stalledTargetHorizon old the target
+// fails with it.
 const msgOnlyAboveLimit = "the download server reports this as done, but the library only has a version above the requester's playback quality limit"
 
-// heldTooLong reports whether a completion reported did not let stand should
-// fail the target: the library holds what was asked for only above the
-// requester's ceiling, and the server has reported the completion, with the raw
-// status external, for stalledTargetHorizon. Such a server counts the copy it
+// onlyAboveLimit reports whether a completion reported held back is held
+// because the library has what was asked for only above the requester's
+// ceiling, rather than not at all. ok is false when that cannot be read.
+func (c *completionCheck) onlyAboveLimit(ctx context.Context, s *Service, quality Quality) (above, ok bool) {
+	if quality == Quality2160p {
+		return false, true // judged with every version counting: not here yet
+	}
+	ceiling, ok := s.requesterPresenceQuality(ctx, c.req)
+	if !ok || c.err != nil {
+		return false, false
+	}
+	if ceiling == "" || !isSeasonRequest(c.req) {
+		// titleCompletionStands holds a title back for no other reason.
+		return ceiling != "", true
+	}
+	above, err := s.heldAtAnyQuality(ctx, c.req)
+	if err != nil {
+		c.err = err
+	}
+	return above, err == nil
+}
+
+// heldTooLong reports whether a target held back by onlyAboveLimit should
+// fail: it has been for stalledTargetHorizon. Such a server counts the copy it
 // has as the delivery and sends no other, and a target that is neither failed
 // nor completed can be neither withdrawn nor retried. A failed one can. The
 // library still completes a failed request that delivered nothing if a version
 // the requester may play arrives.
-func (c *completionCheck) heldTooLong(ctx context.Context, s *Service, target Target, external string) bool {
-	if external != target.ExternalStatus || target.UpdatedAt.After(s.now().Add(-stalledTargetHorizon)) {
-		return false
-	}
-	if quality, ok := s.requesterPresenceQuality(ctx, c.req); !ok || quality == "" {
+func (c *completionCheck) heldTooLong(ctx context.Context, s *Service, target Target) bool {
+	if target.LastError != msgOnlyAboveLimit || target.UpdatedAt.After(s.now().Add(-stalledTargetHorizon)) {
 		return false
 	}
 	// Read again under the ceiling: a batched answer may be older than a
 	// copy that arrived since, and must not fail its target.
 	playable, err := s.pluginCompletionStands(ctx, c.req)
-	held := false
-	if err == nil && !playable {
-		held, err = s.heldAtAnyQuality(ctx, c.req)
-	}
 	if err != nil {
 		c.err = err
 	}
-	return err == nil && held
+	return err == nil && !playable
 }
 
 // heldAtAnyQuality reports whether the library fulfills req with every version

@@ -515,9 +515,9 @@ func TestSeriesHeldOnlyIn4KNeedsASeasonRouter(t *testing.T) {
 }
 
 // A server that counts the 4K copy it already has as the delivery never sends
-// another. Its HD target fails once it was held for a day, so the request can
-// be retried or closed, unless a playable copy arrived or this is the first
-// time the server says so.
+// another. Its HD target fails once a pass has seen the library hold only that
+// copy for a day, so the request can be retried or closed. A delivery that is
+// merely slow keeps its target.
 func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	movie := Request{MediaType: MediaTypeMovie, TMDBID: 603}
@@ -525,16 +525,19 @@ func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		req      Request
-		held     time.Duration
-		reported string
+		since    time.Duration
+		seenHeld bool
 		hdCopy   bool
 		want     Status
 	}{
-		{"movie held for an hour", movie, time.Hour, "imported", false, StatusQueued},
-		{"movie held for a day", movie, 25 * time.Hour, "imported", false, StatusFailed},
-		{"season held for a day", season, 25 * time.Hour, "imported", false, StatusFailed},
-		{"long download that just finished", movie, 25 * time.Hour, "queued", false, StatusQueued},
-		{"playable copy arrived", movie, 25 * time.Hour, "imported", true, StatusCompleted},
+		{"movie held for an hour", movie, time.Hour, true, false, StatusQueued},
+		{"movie held for a day", movie, 25 * time.Hour, true, false, StatusFailed},
+		{"season held for a day", season, 25 * time.Hour, true, false, StatusFailed},
+		// Its server said done with the same raw status before the hold began:
+		// all through the download, or while the season was in no version yet.
+		{"long download that just finished", movie, 25 * time.Hour, false, false, StatusQueued},
+		{"4K season arrived after a day's wait", season, 25 * time.Hour, false, false, StatusQueued},
+		{"playable copy arrived", movie, 25 * time.Hour, true, true, StatusCompleted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeStore()
@@ -544,8 +547,12 @@ func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 			req.RequestedByUserID, req.RequestedByProfileID = standardUser, "profile-1"
 			store.requests["r1"] = &req
 			store.candidates = []*Request{&req}
-			if _, err := store.CreateTarget(t.Context(), Target{RequestID: "r1", IntegrationID: "router-1", Quality: Quality1080p,
-				Status: StatusQueued, ExternalStatus: tc.reported, UpdatedAt: now.Add(-tc.held)}); err != nil {
+			target := Target{RequestID: "r1", IntegrationID: "router-1", Quality: Quality1080p,
+				Status: StatusQueued, ExternalStatus: "imported", UpdatedAt: now.Add(-tc.since)}
+			if tc.seenHeld {
+				target.LastError = msgOnlyAboveLimit
+			}
+			if _, err := store.CreateTarget(t.Context(), target); err != nil {
 				t.Fatal(err)
 			}
 			presence := severanceS1InUHDOnly()

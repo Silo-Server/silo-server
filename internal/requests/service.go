@@ -1,7 +1,6 @@
 package requests
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -3451,10 +3450,10 @@ func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
 // download refresh pass apply statuses here. A completion the plugin reports
 // does not always stand: a season request waits for its seasons, and a title
 // held only above the requester's ceiling for a version they may play (see
-// completionCheck). Until then the target keeps its status and only the raw
-// status is written, or it fails once held too long (see heldTooLong). When
-// the library cannot be read, the other statuses are still applied and the
-// error is returned afterwards.
+// completionCheck). Until then the target keeps its status, with the raw status
+// and any msgOnlyAboveLimit written, or it fails once held too long (see
+// heldTooLong). When the library cannot be read, the other statuses are still
+// applied and the error is returned afterwards.
 func (s *Service) applyTargetStatuses(ctx context.Context, check *completionCheck, targets []Target, statuses []RouterTargetStatus) (reconcileChange, error) {
 	change := reconcileUnchanged
 	answered := make([]bool, len(targets))
@@ -3472,19 +3471,32 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			continue
 		}
 		status := target.Status
-		message, external := st.Message, st.ExternalStatus
+		message := st.Message
 		newStatus := check.reported(ctx, s, target.Quality, target.Status, st.Status)
-		held := st.Status == StatusCompleted && newStatus == target.Status
-		if held {
-			// The raw status marks a hold that has begun, so it needs one.
-			external = cmp.Or(external, string(StatusCompleted))
-			if check.heldTooLong(ctx, s, *target, external) {
+		// hold is the live target's last_error after this pass. unheld is the
+		// one it has without msgOnlyAboveLimit.
+		hold, unheld := target.LastError, target.LastError
+		if unheld == msgOnlyAboveLimit {
+			unheld = ""
+		}
+		switch {
+		case st.Status != "" && st.Status != StatusCompleted:
+			hold = unheld
+		case st.Status == StatusCompleted && newStatus == target.Status:
+			above, ok := check.onlyAboveLimit(ctx, s, target.Quality)
+			switch {
+			case !ok:
+			case !above:
+				hold = unheld
+			case check.heldTooLong(ctx, s, *target):
 				newStatus, message = StatusFailed, msgOnlyAboveLimit
+			default:
+				hold = msgOnlyAboveLimit
 			}
 		}
 		switch {
 		case newStatus != "" && newStatus != target.Status:
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", external, message, Viewer{})
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, message, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
 				continue
@@ -3494,10 +3506,10 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			}
 			status = newStatus
 			change = mergeReconcileChange(change, newStatus)
-		case held && external != target.ExternalStatus:
+		case hold != target.LastError:
 			// Rewriting the status starts heldTooLong's clock now rather than
 			// at the target's last change, which a long download left behind.
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, target.Status, "", external, "", Viewer{})
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, target.Status, "", st.ExternalStatus, hold, Viewer{})
 			if err != nil && !errors.Is(err, ErrInvalidState) {
 				return reconcileUnchanged, err
 			}
