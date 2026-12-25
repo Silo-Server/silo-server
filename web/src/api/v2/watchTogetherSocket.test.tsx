@@ -310,6 +310,7 @@ it("renews a healthy five-minute connection and recovers from a transient networ
 });
 
 it("reconnects with a refreshed login when the access token expires during the party", async () => {
+  vi.useFakeTimers();
   setRefreshToken("refresh-1");
   let expired = false;
   const roomProofs: (string | null)[] = [];
@@ -340,13 +341,14 @@ it("reconnects with a refreshed login when the access token expires during the p
   const view = renderHook(() =>
     useWatchTogetherRoomConnection({ roomId: "room", roomToken: "room-proof" }),
   );
-  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(0));
   act(() => RoomSocket.all[0]!.open());
 
   // The server ends the socket when the token it was opened with expires.
   expired = true;
   act(() => RoomSocket.all[0]!.close());
-  await waitFor(() => expect(RoomSocket.all).toHaveLength(2), { timeout: 3_000 });
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(RoomSocket.all).toHaveLength(2);
   act(() => RoomSocket.all[1]!.open());
   expect(view.result.current.connectionState).toBe("connected");
   expect(view.result.current.closedReason).toBeNull();
