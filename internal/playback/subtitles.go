@@ -197,10 +197,12 @@ func sourceDemuxStopped(stderr string) (stopped bool, err error) {
 		// An MP4 whose sample table gives one sample an absurd size. A host
 		// short of memory logs the same, which can't be told apart.
 		reason == "Cannot allocate memory" ||
-		// Ogg files joined into one, at the start of the next. The reason
-		// that follows, such as "Invalid argument", can also be a failed
-		// read's, but this line can't.
-		strings.Contains(stderr, "] failed to create or replace stream")
+		// Ogg files joined into one stop where the next file starts, for one
+		// of two reasons. A failed read can also give the second, but rarely
+		// in a file that logs this line. FFmpeg may log the line on opening
+		// the file, so it says nothing about any other reason.
+		reason == "Not yet implemented in FFmpeg, patches welcome" ||
+		(reason == "Invalid argument" && strings.Contains(stderr, "] failed to create or replace stream"))
 	if damaged {
 		return true, nil
 	}

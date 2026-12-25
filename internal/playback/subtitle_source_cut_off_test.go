@@ -171,20 +171,24 @@ func TestExtractSubtitleOfAFileNamedAfterTheDemuxError(t *testing.T) {
 	}
 }
 
-// FFmpeg stops where a second Ogg file was joined on, for a reason it also
-// gives for a failed read. Only the line before it tells them apart.
+// FFmpeg stops where a second Ogg file was joined on. It can give the same
+// reason for a failed read, and can log the line that tells them apart on
+// opening the file, before a read fails.
 func TestExtractSubtitleOfJoinedOggFiles(t *testing.T) {
-	const stopped = "echo '[in#0/ogg @ 0x1] Error during demuxing: Invalid argument' >&2\n"
+	const newStream = "[in#0/ogg @ 0x1] failed to create or replace stream\n"
 	for _, tc := range []struct {
-		name, log string
-		served    bool
+		name, log, reason string
+		served            bool
 	}{
-		{name: "joined files", log: "echo '[in#0/ogg @ 0x1] failed to create or replace stream' >&2\n" + stopped, served: true},
-		{name: "failed read", log: stopped},
+		{name: "joined files", log: newStream, reason: "Invalid argument", served: true},
+		{name: "joined files with other channels", reason: "Not yet implemented in FFmpeg, patches welcome", served: true},
+		{name: "failed read", reason: "Invalid argument"},
+		{name: "failed read in joined files", log: newStream, reason: "Input/output error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-			writeExecutable(t, ffmpeg, "#!/bin/sh\necho cues\n"+tc.log)
+			writeExecutable(t, ffmpeg, "#!/bin/sh\necho cues\ncat >&2 <<'LOG'\n"+tc.log+
+				"[in#0/ogg @ 0x1] Error during demuxing: "+tc.reason+"\nLOG\n")
 			if data, _, err := ExtractSubtitle(t.Context(), "/media/joined.ogv", 0, ffmpeg); (err == nil) != tc.served {
 				t.Errorf("ExtractSubtitle = %q, %v, want served %v", data, err, tc.served)
 			}
