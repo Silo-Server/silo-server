@@ -495,7 +495,8 @@ func TestGuestAttachesOnlyTheirStreamDB(t *testing.T) {
 		t.Fatalf("own session: %v", err)
 	}
 	snapshot, err := f.s.GuestSnapshot(t.Context(), guest)
-	if err != nil || snapshot.AttachedSessionID != stream {
+	// Joining is not falling behind: the player would say the party went on.
+	if err != nil || snapshot.AttachedSessionID != stream || snapshot.SelfIgnoreWait {
 		t.Fatalf("snapshot %+v %v", snapshot, err)
 	}
 }

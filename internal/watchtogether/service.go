@@ -757,7 +757,7 @@ func (s *Service) attachSessionForConnection(
 	}
 	member.correctionCommand = nil
 	reattaching := member.sessionID == sessionID
-	member.ignoreWait = member.isPartyGuest()
+	member.ignoreWait = false
 	if !reattaching {
 		member.playedInRoom = false
 		member.sessionID = sessionID

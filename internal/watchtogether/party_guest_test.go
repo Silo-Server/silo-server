@@ -19,7 +19,7 @@ func (f *bufferingRoom) addPartyGuest() {
 	conn := new(recordingConn)
 	f.conns[testGuestProfile] = conn
 	f.s.rooms[f.repo.room.ID].members[guestMemberKey(testGuestID)] = &memberState{
-		profileID: testGuestProfile, displayName: "Alex", sessionID: testGuestProfile + "-session", connection: conn, ignoreWait: true,
+		profileID: testGuestProfile, displayName: "Alex", sessionID: testGuestProfile + "-session", connection: conn,
 	}
 }
 
