@@ -1282,11 +1282,11 @@ type catalogSearchDocument struct {
 	LibraryIDs    []int32  `json:"library_ids,omitempty"`
 	// Only a book has these. A viewer with limits must not find a book by the text of an
 	// edition that they may not see, so they search documents that have the text of one
-	// edition each, and the database says whether they may see it. Editions tells the two
-	// kinds of documents of a book with several editions apart: the one under the book's
-	// ID has the text of all of them, for everyone else (documentOfAllEditions), and each
-	// edition has one under its own ID (documentOfOneEdition). The single document of a
-	// book with one edition serves both, and Editions is empty.
+	// edition each, and the database says whether they may see it. Editions tells the
+	// documents of books apart. A book with several editions has one under its own ID with
+	// the text of all of them, for everyone else (documentOfAllEditions), and one for each
+	// edition under that one's ID (documentOfOneEdition). A book with a single edition has
+	// one document, which serves both (documentOfOnlyEdition).
 	//
 	// EditionID is the edition that a document has the text of, unless it has that of all,
 	// and the ages are the minimum ages of that edition, noEditionAge for none. The
@@ -1320,6 +1320,7 @@ type catalogSearchDocument struct {
 const (
 	documentOfAllEditions = "all"
 	documentOfOneEdition  = "one"
+	documentOfOnlyEdition = "only"
 	// noEditionAge stands in the document of a book for an edition without an age.
 	noEditionAge = -1
 )
@@ -1472,7 +1473,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				-- metadata refresh), so the indexed value refreshes when the
 				-- document is reindexed for another reason or rebuilt.
 				COALESCE(popularity.votes, 0),
-				CASE WHEN mi.type = 'book' AND editions.only_one IS NULL THEN '%[8]s' ELSE '' END,
+				CASE WHEN mi.type <> 'book' THEN '' WHEN editions.only_one IS NULL THEN '%[8]s' ELSE '%[11]s' END,
 				COALESCE(editions.only_one, ''),
 				editions.formats,
 				CASE WHEN editions.only_one IS NOT NULL THEN editions.rating_age END,
@@ -1570,7 +1571,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 		ORDER BY content_id ASC`,
 		mediaPredicate, catalogSearchListedSQL, mediaTypePredicate,
 		episodePredicate, episodeTypePredicate, limitClause, noEditionAge, documentOfAllEditions,
-		fieldCastLocked, fieldCrewLocked)
+		fieldCastLocked, fieldCrewLocked, documentOfOnlyEdition)
 }
 
 // editionDocumentWhere holds for a link be whose edition has a document of its own: all

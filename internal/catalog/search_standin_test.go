@@ -117,7 +117,7 @@ func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchP
 }
 
 var (
-	standInEditions = regexp.MustCompile(`editions != "(\w+)"`)
+	standInEditions = regexp.MustCompile(`editions (IN|!=) \[?([^\])]*)`)
 	standInTypes    = regexp.MustCompile(`\btype = "(\w+)"`)
 )
 
@@ -195,8 +195,14 @@ func standInMeilisearch(docs []catalogSearchDocument) func(meilisearchSearchRequ
 			})
 		}
 		filtered := slices.DeleteFunc(slices.Clone(index), func(doc indexed) bool {
-			if kind := standInEditions.FindStringSubmatch(request.Filter); kind != nil && doc.Editions == kind[1] {
-				return true
+			if kinds := standInEditions.FindStringSubmatch(request.Filter); kinds != nil {
+				named := strings.Contains(kinds[2], strconv.Quote(doc.Editions))
+				switch {
+				case kinds[1] == "IN" && doc.Type == bookItemType && !named, kinds[1] == "!=" && named:
+					return true
+				case kinds[1] == "!=" && !slices.ContainsFunc(docs, func(doc catalogSearchDocument) bool { return doc.Editions != "" }):
+					return true // No document has the attribute. Meilisearch then finds nothing.
+				}
 			}
 			types := standInTypes.FindAllStringSubmatch(strings.ReplaceAll(request.Filter, `OR type = "book")`, ")"), -1)
 			if len(types) > 0 && !slices.ContainsFunc(types, func(kind []string) bool { return kind[1] == doc.Type }) {

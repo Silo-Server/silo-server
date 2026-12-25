@@ -1775,15 +1775,15 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 	}
 	if rowsJudgedAmong(types, access) != everyRow {
 		// Which documents of a book the viewer searches (catalogSearchDocument.Editions).
-		// Those of other items have no such attribute and pass both.
-		others := documentOfOneEdition
+		// The filter names those, and not the others: in an index where no document has
+		// an attribute, Meilisearch finds nothing at all by a != on it. Every document
+		// has a type.
+		documents := documentOfAllEditions
 		if limitedReader(access, types) != nil {
-			others = documentOfAllEditions
+			documents = documentOfOneEdition
 		}
-		parts = append(parts, `editions != "`+others+`"`)
-		if books := meilisearchBookFilter(access.inFormatOf(types)); books != "" {
-			parts = append(parts, `(type != "`+bookItemType+`" OR `+books+")")
-		}
+		books := joinMeilisearchFilters(fmt.Sprintf("editions IN [%q, %q]", documents, documentOfOnlyEdition), meilisearchBookFilter(access.inFormatOf(types)))
+		parts = append(parts, `(type != "`+bookItemType+`" OR `+books+")")
 	}
 	return strings.Join(parts, " AND ")
 }

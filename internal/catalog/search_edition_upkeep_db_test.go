@@ -190,7 +190,7 @@ func TestSearchDocumentsFollowBooksAndEditionsDB(t *testing.T) {
 			kinds[strings.SplitN(stored, " ", 2)[0]]++
 		}
 	}
-	if kinds[documentOfAllEditions] == 0 || kinds[documentOfOneEdition] == 0 || kinds[""] == 0 {
+	if kinds[documentOfAllEditions] == 0 || kinds[documentOfOneEdition] == 0 || kinds[documentOfOnlyEdition] == 0 || kinds[""] == 0 {
 		t.Errorf("the changes made documents of these kinds only: %v", kinds)
 	}
 }
@@ -229,5 +229,66 @@ func TestOnlyTheDescribingEditionHasTheEmbeddingDB(t *testing.T) {
 	}
 	if slices.Sort(with); len(docs) != 3 || !slices.Equal(with, []string{book, editions[1]}) {
 		t.Errorf("%d documents, of which %q have the embedding, want the book and %s", len(docs), with, editions[1])
+	}
+}
+
+// A new server has books with one edition each, or no books at all, so that no document of
+// its index has some of the attributes that a filter names. Everyone still finds what they
+// may see.
+func TestSearchOfAnIndexOfOneKindDB(t *testing.T) {
+	shelf := newBookshelf(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := shelf.pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	add := func(name, kind, library string, age any) string {
+		t.Helper()
+		id := shelf.id(name)
+		exec(`INSERT INTO media_items (content_id, type, title, content_rating_age, advisory_age, custom_tags) VALUES ($1, $2, 'Vellichor Harbour', $3::int, $3::int, CASE WHEN $3::int > 13 THEN '{gore}'::text[] ELSE '{}' END)`, id, kind, age)
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, shelf.folders[library])
+		return id
+	}
+	book := func(name, kind, library string, age int) string {
+		t.Helper()
+		id := add(name, "book", library, nil)
+		exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order) VALUES ($1, $2, 'manual', 1)`, add(name+"-edition", kind, library, age), id)
+		return id
+	}
+	books := []string{book("book-shown", "ebook", "a", 8), book("book-hidden", "audiobook", "b", 17)}
+	movies := []string{add("movie-shown", "movie", "a", 8), add("movie-hidden", "movie", "b", 17)}
+	contents := map[string][]string{"books": books, "movies": movies, "books and movies": slices.Concat(books, movies), "nothing": nil}
+	limits := map[string]AccessFilter{
+		"nothing": {}, "a library page": {AllowedLibraryIDs: []int{shelf.folders["a"]}, Viewer: &AccessFilter{}},
+		"a library": {AllowedLibraryIDs: []int{shelf.folders["a"]}}, "a disabled library": {DisabledLibraryIDs: []int{shelf.folders["b"]}},
+		"a rating": {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}, "an advisory age": {MaturityLimits: access.MaturityLimits{MaxAdvisoryAge: 10}},
+		"a tag": {MaturityLimits: AccessFilter{}.WithExcludedTags([]string{"gore"})}, "no audiobooks": {ExcludedMediaTypes: []string{"audiobook"}},
+	}
+	for name, titles := range contents {
+		index := newSearchIndexOf(t, shelf.pool, shelf.prefix+strings.ReplaceAll(name, " ", "-"), titles)
+		search := index.search(t, index.ids)
+		for limit, viewer := range limits {
+			for _, scope := range []string{"", "book", "video", "ebook"} {
+				var want []string
+				for _, id := range titles {
+					isBook, hidden := slices.Contains(books, id), strings.HasSuffix(id, "hidden")
+					switch {
+					case hidden && (limit != "nothing" && (limit != "no audiobooks" || isBook) || scope == "ebook"):
+					case scope == "" || scope == "video" && !isBook || (scope == "book" || scope == "ebook") && isBook:
+						want = append(want, id)
+					}
+				}
+				page, err := search.Search(t.Context(), CatalogSearchRequest{Query: "vellichor", ItemTypes: MediaScopeItemTypes(scope), Access: viewer, CursorPaging: true, Limit: 10})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := contentIDsFromMediaItems(page.Items)
+				slices.Sort(got)
+				if slices.Sort(want); page.Provider != SearchProviderMeilisearch || !slices.Equal(got, want) || page.Total != len(want) {
+					t.Errorf("of an index of %s, limited by %s in the scope %q, %s found %v, total %d, want %v: %s", name, limit, scope, page.Provider, got, page.Total, want, page.FallbackReason)
+				}
+			}
+		}
 	}
 }
