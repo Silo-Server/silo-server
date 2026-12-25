@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -442,6 +443,7 @@ type keyPassV3 struct {
 	record    string
 	clearAlso string
 	writes    bool
+	unkeyed   bool
 }
 
 // pinProxyEgressV3 returns r with the egress of every workload the operator
@@ -499,6 +501,22 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
+	// The conversion of the requested file that a direct version was to
+	// replace, set once no such version could start. From then on the request
+	// plans the requested file under its route's key, without recording the
+	// observations again. Only a lower original within that route's budget can
+	// replace it (see planLowerVersions).
+	replacedConversion *alternateCandidateV3
+	// failedRoutes are the routes of other versions tried in the conversion's
+	// place that could not start. No later plan of the request uses them.
+	failedRoutes map[versionRouteV3]struct{}
+	// conversionRefusal is why the conversion itself could not start.
+	conversionRefusal *transportErrorV3
+	// budgetKbps is the lowest bandwidth budget the request planned under. A
+	// search after that refusal keeps to it, even when the client's cap or
+	// estimate allows more: a plan under no key (see planUnderKeysV3) can serve
+	// a version that was found under the proxy's budget.
+	budgetKbps int
 	// A lost proxy can change the route, but the same source is still
 	// unavailable on workers that refused it during the pinned commit.
 	refusedFileID int
@@ -529,6 +547,131 @@ func (k *keyRetryV3) lost(failure *transportErrorV3) bool {
 	return k != nil && k.pinned && !k.unkeyed && failure != nil && failure.routeRefusal
 }
 
+// keepsConversion reports whether the request was started again for the
+// requested file, after no direct version could replace its conversion.
+func (k *keyRetryV3) keepsConversion() bool {
+	return k != nil && k.replacedConversion != nil
+}
+
+// planLowerVersions says which lower originals a request started again may
+// play instead of the conversion. The conversion comes before a second one:
+// after a version failed to start, the search waits until the conversion was
+// refused too. It is then the last resort, and takes any version that keeps
+// what the viewer selected. Another audio language needs a track that the
+// server chose, and a refusal that isn't about converting audio.
+func (k *keyRetryV3) planLowerVersions(p *planningV3) {
+	if !k.keepsConversion() || len(k.failedRoutes) > 0 && k.conversionRefusal == nil {
+		return
+	}
+	p.sameTracksAs = k.replacedConversion
+	p.lastResort = k.conversionRefusal != nil
+	p.lowestBudget = p.lastResort
+	p.otherAudioLanguage = p.lastResort && p.serverAudio && k.conversionRefusal.reason != audioTranscodingDisabledReasonV3
+}
+
+// versionRouteV3 is one way to play a version: a delivery with an audio track.
+// Preparing it already tries every host its request may use. The original file
+// is served whole, so that route is the same for all its tracks.
+type versionRouteV3 struct {
+	fileID     int
+	delivery   playback.DeliveryV3
+	audioIndex int
+	// pinned marks a route that only failed on the proxy its commit was pinned
+	// to, while the operator's policy also lets the API host serve it.
+	pinned bool
+}
+
+func versionRouteOfV3(plan *playback.PlanV3, audioIndex int) versionRouteV3 {
+	if plan.Delivery == playback.DeliveryOriginalHTTPV3 {
+		audioIndex = -1
+	}
+	return versionRouteV3{fileID: plan.EffectiveMediaFileID, delivery: plan.Delivery, audioIndex: audioIndex}
+}
+
+// versionFailed records that the plans of another version, tried in place of
+// conversion, could not start with the audio track at audioIndex. policy is the
+// operator's, without the pin. False when all of them had failed before, so
+// trying again would get no further.
+func (k *keyRetryV3) versionFailed(conversion *alternateCandidateV3, policy config.PlaybackRoutingPolicy, audioIndex int, plans ...*playback.PlanV3) bool {
+	if conversion != nil {
+		k.replacedConversion = conversion
+	}
+	if k.failedRoutes == nil {
+		k.failedRoutes = make(map[versionRouteV3]struct{})
+	}
+	known := len(k.failedRoutes)
+	for _, plan := range plans {
+		route, egress := versionRouteOfV3(plan, audioIndex), policy.RemuxEgress
+		if plan.Delivery == playback.DeliveryOriginalHTTPV3 {
+			egress = policy.DirectPlayEgress
+		}
+		route.pinned = k.pinned && egress != config.PlaybackEgressProxyOnly
+		k.failedRoutes[route] = struct{}{}
+	}
+	return len(k.failedRoutes) > known
+}
+
+// routeFailed reports whether route can't start in this run. One that only
+// failed on a pinned proxy can, once the request runs under no key.
+func (k *keyRetryV3) routeFailed(route versionRouteV3) bool {
+	_, failed := k.failedRoutes[route]
+	if !failed && !k.unkeyed {
+		route.pinned = true
+		_, failed = k.failedRoutes[route]
+	}
+	return failed
+}
+
+// apiHostLeft reports whether the last resort can still try a version on the
+// API host that failed on a pinned proxy.
+func (k *keyRetryV3) apiHostLeft() bool {
+	if k.conversionRefusal == nil {
+		return false
+	}
+	for route := range k.failedRoutes {
+		if route.pinned {
+			return true
+		}
+	}
+	return false
+}
+
+// noteBudget remembers the budget of req as a pass plans it.
+func (k *keyRetryV3) noteBudget(req playback.StartRequestV3) {
+	if budget := bufferedVersionBudgetV3(req); k != nil && budget > 0 && (k.budgetKbps == 0 || budget < k.budgetKbps) {
+		k.budgetKbps = budget
+	}
+}
+
+// versionTried reports whether a route of fileID failed already.
+func (k *keyRetryV3) versionTried(fileID int) bool {
+	if k == nil {
+		return false
+	}
+	for route := range k.failedRoutes {
+		if route.fileID == fileID {
+			return true
+		}
+	}
+	return false
+}
+
+// plan plans input without the routes that failed. It marks those attempted on
+// input, so the planner goes on to the version's next route.
+func (k *keyRetryV3) plan(input *playback.PlannerInputV3) playback.PlannerResultV3 {
+	for {
+		result := playback.PlanPlaybackV3(*input)
+		if k == nil || result.Plan == nil || !k.routeFailed(versionRouteOfV3(result.Plan, input.AudioTrackIndex)) {
+			return result
+		}
+		key := playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil)
+		if slices.Contains(input.AttemptedKeys, key) {
+			return result
+		}
+		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys), key)
+	}
+}
+
 // planUnderKeysV3 runs plan under the connection keys of the start policy: at
 // most two plans beyond the first, only for a request assigned direct on the API
 // host.
@@ -549,11 +692,11 @@ func (k *keyRetryV3) lost(failure *transportErrorV3) bool {
 func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, plan func(keyPassV3) T, resultOf func(T) playback.PlannerResultV3, modeOf func(T) mediaAuthModeV3, failed func(T) bool) (T, *http.Request) {
 	retry := keyRetryFromContext(r.Context())
 	if retry != nil && retry.unkeyed {
-		return plan(keyPassV3{}), r
+		return plan(keyPassV3{unkeyed: true}), r
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
-	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: true})
+	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: !retry.keepsConversion()})
 	if proxyKey == apiKey {
 		return first, r
 	}
@@ -572,7 +715,7 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 		}
 		return second, pinned
 	}
-	return plan(keyPassV3{}), r
+	return plan(keyPassV3{unkeyed: true}), r
 }
 
 // noLegalRouteV3 is the refusal of a request that no route can serve: its

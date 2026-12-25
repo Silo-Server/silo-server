@@ -737,10 +737,31 @@ Servers advertising `fixed_media_file_v1` accept the optional start field
 requested file through quality, track, output, seek, and recovery replans.
 Transcoding and delivery changes remain available for that file. If it cannot
 play, the server returns an adaptation refusal instead of substituting another
-version with a potentially different timeline. Omitted or `true` retains the
-existing alternate-version behavior. The choice is persisted with the attempt
-and cannot be relaxed by a replan. A multipart resume can open another part of the
-same version ([multipart video](progress-api.md#multipart-video)).
+version with a potentially different timeline. Omitted or `true` allows
+version substitution. The choice is persisted with the attempt and cannot be
+relaxed by a replan. A multipart resume can open another part of the same
+version ([multipart video](progress-api.md#multipart-video)).
+
+On an Auto start that would convert the video, the server can select an
+authorized version of the same edition that plays directly. That version must
+be the same presentation part, have a known duration within five seconds, and
+have a resolution class, bitrate and audio channel count that can stand in for
+the conversion. It must fit the bandwidth budget, keep the selected audio track
+and subtitle, and offer every audio language the requested version does. It must
+also have subtitles in the selected audio's language, forced ones included, where
+the requested version does; subtitles in other languages can be missing. The
+selected subtitle needs a single known language. The match uses its language,
+flags and descriptive title, including descriptors in sidecar names. If that
+leaves any doubt or the sibling's transport is unavailable, the server tries
+the requested version's conversion with its selected tracks. A separate proxy
+connection budget can pick another sibling that meets the same checks and fits
+the proxy's capacity. If none does and the conversion needs that proxy, a lower
+version within the budget that keeps the same tracks is used before converting.
+If the conversion is refused too, a lower version within the budget can still
+play, by a route that hasn't failed. It keeps the selected subtitle, and any
+audio track the viewer picked or saved. Another audio language is used only when
+the server chose the track and nothing else plays. The response identifies the
+chosen version in `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

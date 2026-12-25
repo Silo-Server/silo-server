@@ -2574,6 +2574,99 @@ the refusal and retryability of the file that triggered the alternate search.
 On a replan this can be the mounted version. If the planner tries that file
 again without a lower version, the final attempt determines the refusal.
 
+An Auto start that would convert the requested file's video plays an
+authorized sibling directly instead when one can stand in for the conversion.
+A start that only converts audio keeps the requested file and its picture. The
+sibling must:
+
+- have the same presentation part and total, and a known duration within five
+  seconds that the start position falls inside;
+- reach the resolution class the conversion delivers, with at least half the
+  conversion's video bitrate counted in the same codec. The conversion counts
+  for no more than its class's highest menu rung. An unknown bitrate doesn't
+  qualify;
+- fit the estimate and any bandwidth or server cap without a reduction;
+- deliver at least as many audio channels as the conversion;
+- keep the selected subtitle without burn-in. The track must have a single
+  known language.
+  The language, forced and SDH flags must match, and its title must match
+  exactly one such track in each file.
+  When each file has a single such track, either title can be missing. The
+  match ignores scanner-generated codec labels such as `SUBRIP` and keeps
+  sidecar descriptors such as `full-dialog`. A selected sidecar must be
+  readable on the sibling. A downloaded subtitle belongs to one file, so
+  selecting one keeps the requested file;
+- keep the selected audio track's language and role. A commentary or audio
+  description track must have the same title. So must a main track that the
+  viewer picked for this start or saved for the series, because two mixes can
+  share a language. The title of a picked or saved track must name only one such
+  track in each file. If either has no title, each file must have a single main
+  track in that language. A codec name that the scanner used as a title counts
+  as none;
+- offer every audio language the requested file offers;
+- have a playable subtitle in the selected audio's language if the requested file
+  has one, and a forced one if it has a forced one. Subtitles in other languages
+  can be missing;
+- have a working route. When `playback.routing.direct_play_egress` is
+  `proxy_only`, a reachable proxy must have capacity and be able to authorize
+  playback. If the proxy has a separate connection budget, the server checks
+  each eligible sibling against that budget, proxy capacity and the original
+  conversion's quality and track requirements. If no sibling passes or the
+  chosen transport fails to prepare, the server retries the conversion of
+  the requested file with its selected tracks on an allowed route. When no
+  sibling passed and the conversion would exceed its route's budget, a lower
+  original within that budget replaces the conversion if it keeps the tracks
+  as above and the start position falls inside it; it can be below the
+  conversion's quality.
+
+When a version chosen this way can't start, the conversion is tried next. If
+the conversion is refused too, for example at the account's transcode limit, the
+server searches the lower originals once more. This search keeps to the lowest
+budget the start has planned under, such as a proxy's, even if the client's own
+cap or estimate is higher. It takes the first of these that is left:
+
+1. a version that keeps the tracks as above;
+2. a version that keeps the selected audio track and subtitle but lacks an
+   unselected track;
+3. if the server chose the audio track, a version that keeps the selected
+   subtitle and plays a main track in another language.
+
+When the server chose the audio track, the search tries every main track of a
+version that fits the step, starting with the closest match. A track counts only
+if it plays without converting the video, so an English AAC track beside an
+unplayable English TrueHD one comes before any French version. A track that the
+viewer picked or saved is the only one tried.
+
+A failed start rules out one route: that version's delivery with that audio
+track. The original file is one route for all its tracks. The search goes on with
+the version's remaining deliveries and tracks, after the versions that haven't
+failed, so an English track that a remux can carry still comes before a French
+version. A route that failed on a proxy is tried once more if the policy also
+lets the API host serve it. No route is tried again otherwise.
+
+If none is left, the start returns the conversion's refusal. A stop that lands
+while any transport is prepared ends the start with `session_expired`, even when
+the route itself was refused.
+
+A bare language tag matches a regional one (`en` and `en-US`), but two regions
+differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
+
+When the server chose the audio track, the sibling's other main tracks in that
+language are tried too. One that needs a remux or has too few channels doesn't
+rule out the rest. Siblings are tried in the fallback order above. The requested
+file already plays, so this search plans direct play only. It checks no encoder,
+tone-mapping or node capability and reads no media data. A sibling
+whose metadata needs repair is left out. Siblings that pass the part, runtime,
+quality and bandwidth checks are looked for on disk. Their file checks share a
+two-second deadline with the selected sidecar checks, including when a proxy
+budget triggers another search. The sidecar is checked after the server cap,
+direct-play support, audio channels, tracks and route have passed. The searches
+for a lower original above end with the same deadline, whether the selected
+subtitle is a sidecar, embedded or off. They can repair a version's metadata, but
+only until then. A repair they left queued doesn't start after that, unless
+another search still waits for it or any other request, such as a catalog page,
+joined it. That request needn't still be waiting.
+
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
 choosing a new alias source. Grouping adds no media probes. When an automatic

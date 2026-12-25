@@ -3,6 +3,7 @@ package naming
 import (
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/Silo-Server/silo-server/internal/lang"
 )
@@ -40,10 +41,7 @@ func SubtitleSuffix(videoBase, subtitleBase string) (suffix string, ok bool) {
 // or a flag ParseSubtitleSuffix knows. ok is false when any word is something
 // else, so "Other Movie.en" is not a descriptor.
 func SubtitleDescriptorTags(subtitleBase string) (SubtitleTags, bool) {
-	words := subtitleBase
-	if digits := strings.IndexFunc(words, func(r rune) bool { return r < '0' || r > '9' }); digits > 0 && words[digits] == '_' {
-		words = words[digits+1:]
-	}
+	words := subtitleDescriptorWords(subtitleBase)
 	if words == "" {
 		return SubtitleTags{}, false
 	}
@@ -63,15 +61,56 @@ func SubtitleDescriptorTags(subtitleBase string) (SubtitleTags, bool) {
 // subtitle for the video at videoPath. ok is false when the names do not
 // match, as SubtitleSuffix decides.
 func SidecarSubtitleTags(videoPath, subtitlePath string) (SubtitleTags, bool) {
-	videoBase := filepath.Base(videoPath)
-	subtitleBase := filepath.Base(subtitlePath)
-	suffix, ok := SubtitleSuffix(
-		strings.TrimSuffix(videoBase, filepath.Ext(videoBase)),
-		strings.TrimSuffix(subtitleBase, filepath.Ext(subtitleBase)))
+	suffix, ok := sidecarSubtitleSuffix(videoPath, subtitlePath)
 	if !ok {
 		return SubtitleTags{}, false
 	}
 	return ParseSubtitleSuffix(suffix), true
+}
+
+// SidecarSubtitleDescription returns the words that describe a scanned
+// sidecar beyond the video name, the subtitle language and flags. A sidecar
+// in a video-specific directory can use a standalone name instead.
+func SidecarSubtitleDescription(videoPath, subtitlePath string) string {
+	suffix, ok := sidecarSubtitleSuffix(videoPath, subtitlePath)
+	if !ok {
+		base := filepath.Base(subtitlePath)
+		suffix = subtitleDescriptorWords(strings.TrimSuffix(base, filepath.Ext(base)))
+	}
+	tags := ParseSubtitleSuffix(suffix)
+	var description []string
+	for _, word := range strings.Split(suffix, ".") {
+		word = strings.TrimSpace(word)
+		switch strings.ToLower(word) {
+		case "", "forced", "sdh", "cc", "hi":
+			continue
+		}
+		if tags.Language != "" && lang.RegisteredTag(word) == tags.Language {
+			continue
+		}
+		description = append(description, word)
+	}
+	label := strings.Join(description, ".")
+	if !strings.ContainsFunc(label, unicode.IsLetter) {
+		// A track number alone doesn't identify its contents across versions.
+		return ""
+	}
+	return label
+}
+
+func subtitleDescriptorWords(base string) string {
+	if digits := strings.IndexFunc(base, func(r rune) bool { return r < '0' || r > '9' }); digits > 0 && base[digits] == '_' {
+		return base[digits+1:]
+	}
+	return base
+}
+
+func sidecarSubtitleSuffix(videoPath, subtitlePath string) (string, bool) {
+	videoBase := filepath.Base(videoPath)
+	subtitleBase := filepath.Base(subtitlePath)
+	return SubtitleSuffix(
+		strings.TrimSuffix(videoBase, filepath.Ext(videoBase)),
+		strings.TrimSuffix(subtitleBase, filepath.Ext(subtitleBase)))
 }
 
 // ParseSubtitleSuffix reads the dot-separated words of a sidecar suffix such
