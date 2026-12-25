@@ -668,7 +668,7 @@ export function AccessGroupEditor({
           />
           <ToggleRow
             label={t("web.admin.common.policy.partyGuests")}
-            description={t("web.admin.common.policy.partyGuestsHelp")}
+            description={t("web.admin.access.groups.streams.partyGuestsDescription")}
             checked={watchPartyGuestsAllowed}
             onCheckedChange={setWatchPartyGuestsAllowed}
           />

@@ -6141,6 +6141,12 @@
       "value": "Max transcodes"
     }
   ],
+  "web.admin.access.groups.streams.partyGuestsDescription": [
+    {
+      "type": 0,
+      "value": "Members may invite people without an account to parties they host."
+    }
+  ],
   "web.admin.access.groups.streams.videoTranscode": [
     {
       "type": 0,

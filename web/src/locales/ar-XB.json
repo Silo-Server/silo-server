@@ -6257,6 +6257,12 @@
       "value": "\u200F\u202EMax transcodes\u202C"
     }
   ],
+  "web.admin.access.groups.streams.partyGuestsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMembers may invite people without an account to parties they host.\u202C"
+    }
+  ],
   "web.admin.access.groups.streams.videoTranscode": [
     {
       "type": 0,

@@ -6385,6 +6385,12 @@
       "value": "⟦Ṁåẋ ţŕåñšçöđéš~~~~~~⟧"
     }
   ],
+  "web.admin.access.groups.streams.partyGuestsDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéɱƀéŕš ɱåý îñṽîţé þéöþļé ŵîţĥöûţ åñ åççöûñţ ţö þåŕţîéš ţĥéý ĥöšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.access.groups.streams.videoTranscode": [
     {
       "type": 0,
