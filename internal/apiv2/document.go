@@ -820,6 +820,7 @@ func registerAll(reg *Registry) {
 	registerWatchlist(reg)
 	registerWatchlistTitles(reg)
 	registerWatch(reg)
+	registerWatchCompanion(reg)
 	registerWatchTrickplay(reg)
 	registerAdminTrickplay(reg)
 	registerOpenAPIDocument(reg)
