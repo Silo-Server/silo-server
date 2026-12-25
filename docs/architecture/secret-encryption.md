@@ -76,16 +76,14 @@ If the key is gone, there is no supported way to start on that database.
 An unencrypted backup, which is one kept on the server's disk rather than in a
 bucket, can still be restored into a new install:
 
-1. Copy the backup folder out of the old data directory
-   (`config/silo/artwork/backups` under `SILO_DATA_ROOT` with
-   `docker-compose.yml`): clearing that directory for a new install deletes it.
-   Keep the old directory until the restored server works. Prefer a
-   nightly or manual backup: one whose name ends in `-before-upgrade` holds
-   [only the database](backups.md#restoring-one).
+1. Copy one backup's folder, the one that holds `manifest.json`, out of the old
+   data directory (`config/silo/artwork/backups/<server-id>/<backup>` under
+   `SILO_DATA_ROOT` with `docker-compose.yml`): clearing that directory for a new
+   install deletes it. Keep the old directory until the restored server works.
+   Prefer a nightly or manual backup: one whose name ends in `-before-upgrade`
+   holds [only the database](backups.md#restoring-one).
 2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
-   empty data directory, and start it once. Create no account. If the old install
-   used its own artwork path, first mount that path, writable by `PUID`, and set
-   `SILO_ARTWORK_PATH` to it: the restore refuses a different storage location.
+   empty data directory, and start it once. Create no account.
 3. Stop Silo but leave PostgreSQL running, then run the
    [full restore](backups.md#full-restore) with `--accept-lost-credentials`. The
    new key cannot verify the backup, so the command also needs
@@ -102,6 +100,9 @@ bucket, can still be restored into a new install:
      --accept-lost-credentials --accept-superuser
    ```
 
+   If it stops because the backup records another storage location, add
+   `--database-only` and copy the files yourself, as below. That happens when the
+   old install used its own artwork path or dates from before the omnibus image.
    When it has finished, `docker compose restart silo` starts Silo again.
 
 Accounts, profiles, watch history and libraries come back, and everyone signs in
@@ -121,9 +122,10 @@ again. The rest needs work:
 - **Settings that describe the server are the new install's:** public URLs,
   storage, search and AI providers. So is any access or delivery setting that is
   stricter there; the command names those.
-- **A `before-upgrade` backup brings back no files.** For uploaded artwork, avatars,
-  branding and subtitles, copy everything except `backups/` from the old artwork
-  directory into the new one while Silo is stopped.
+- **`--database-only` or a `before-upgrade` backup brings back no files.** For
+  uploaded artwork, avatars, branding and subtitles, copy everything except
+  `backups/` from the old artwork directory into the new one while Silo is
+  stopped.
 
 **Backups in an S3 bucket are lost.** Every object of an S3 backup is encrypted
 with a key derived from `SECRET_KEY` (HKDF-SHA256, info
