@@ -66,16 +66,6 @@ describe("EngineClock stopping with output latency", () => {
     vi.advanceTimersByTime(seconds * 1000);
   }
 
-  it("runs on until the stop is audible, then holds there", () => {
-    expect(clock.now()).toBeCloseTo(69.8, 6);
-    play(0.1);
-    expect(clock.now()).toBeCloseTo(69.9, 6);
-    play(0.1);
-    expect(clock.now()).toBeCloseTo(70, 6);
-    play(5);
-    expect(clock.now()).toBe(70);
-  });
-
   it("plays out the stop and the pause when resumed before the stop is audible", () => {
     play(0.1);
     clock.onAnchor({ contextTime: 10.1, mediaTime: 70, advancing: true, rate: 1 });

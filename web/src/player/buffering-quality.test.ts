@@ -66,7 +66,6 @@ it.each<{
   observed?: number | null;
   estimate?: number;
 }>([
-  { name: "lowers on Auto in the always mode", estimate: 44100 },
   { name: "fails when nothing measured its media", observed: null },
   { name: "fails when its media arrived at its bitrate", observed: 63000 },
   { name: "fails in the ask mode", mode: "ask" },

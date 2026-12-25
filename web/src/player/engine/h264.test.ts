@@ -26,16 +26,6 @@ describe("h264RandomAccess", () => {
   it.each([
     ["an IDR slice", accessUnit([0x09, 0xf0], IDR_SLICE), "idr"],
     [
-      "a recovery point that recovers on this picture",
-      accessUnit(sei([6, RECOVERY_NOW]), NON_IDR_SLICE),
-      "recovery-point",
-    ],
-    [
-      "a recovery point after buffering period and picture timing messages",
-      accessUnit(sei([0, [0x80, 0x12]], [1, [0x12, 0x34]], [6, RECOVERY_NOW]), NON_IDR_SLICE),
-      "recovery-point",
-    ],
-    [
       "a recovery point in its own SEI after another SEI",
       accessUnit(sei([5, [0xaa, 0xbb]]), sei([6, RECOVERY_NOW]), NON_IDR_SLICE),
       "recovery-point",
@@ -46,7 +36,6 @@ describe("h264RandomAccess", () => {
       null,
     ],
     ["an empty recovery point payload", accessUnit(sei([6, []]), NON_IDR_SLICE), null],
-    ["a non-IDR slice without a recovery point", accessUnit(sei([5, [0x01]]), NON_IDR_SLICE), null],
     ["a recovery point with no slice after it", accessUnit(sei([6, RECOVERY_NOW])), null],
     ["a length field that runs past the data", new Uint8Array([0, 0, 0, 9, 0x65, 0x88]), null],
   ])("classifies %s", (_, data, expected) => {

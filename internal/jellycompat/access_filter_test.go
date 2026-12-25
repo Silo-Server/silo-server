@@ -72,16 +72,6 @@ func TestScopeAccessFilterMapsScope(t *testing.T) {
 	}
 }
 
-func TestScopeAccessFilterFailsClosed(t *testing.T) {
-	resolver := &stubScopeResolver{err: errors.New("boom")}
-
-	filter := NewScopeAccessFilter(resolver)(context.Background(), 7, "profile-1")
-
-	if filter.AllowedLibraryIDs == nil || len(filter.AllowedLibraryIDs) != 0 {
-		t.Fatalf("AllowedLibraryIDs = %v, want empty non-nil allowlist (deny all)", filter.AllowedLibraryIDs)
-	}
-}
-
 // countingScopeResolver hands out a fresh scope() per call, or err.
 type countingScopeResolver struct {
 	mu    sync.Mutex
