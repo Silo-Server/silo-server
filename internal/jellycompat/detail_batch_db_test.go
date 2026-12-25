@@ -150,6 +150,7 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 		ids = append(ids, codec.EncodeStringID(EncodedIDItem, prefix+id))
 	}
 	idsPath := "/Users/" + session.PseudoUserID.String() + "/Items?Ids=" + url.QueryEscape(strings.Join(ids, ",")) + "&Fields=MediaSources,People"
+	favoritesPath := "/Items?UserId=" + session.PseudoUserID.String() + "&Filters=IsFavorite&IncludeItemTypes=Movie&Recursive=true&Fields=MediaSources,People"
 	f.requests = []detailBatchRequest{
 		{
 			name:         "next up with media sources",
@@ -181,6 +182,22 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 			wantContains: []string{"Movie 0", "Movie 2"},
 			wantAbsent:   []string{"Season 1", "Episode 2 of series 1", "Series 2"},
 		},
+		{
+			name:         "favorites with media sources",
+			path:         favoritesPath,
+			budget:       40,
+			wantContains: []string{"Movie 0", "Movie 2", `"MediaSources":[{`, "Lead Actor"},
+			wantAbsent:   []string{"Movie 1"},
+		},
+		{
+			// BrowseFavorites cannot sort by rating, so the catalog browse
+			// lists these.
+			name:         "favorites by rating with media sources",
+			path:         favoritesPath + "&SortBy=CommunityRating",
+			budget:       40,
+			wantContains: []string{"Movie 0", "Movie 2", `"MediaSources":[{`, "Lead Actor"},
+			wantAbsent:   []string{"Movie 1"},
+		},
 	}
 	return f
 }
@@ -188,8 +205,8 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 // seedDetailBatchLibrary stores prefix's user and profile, a series library
 // holding four series of two episodes each with the first one watched (two
 // years ago for series 0, within the last hour for the rest), and a movie
-// library holding three movies, all with artwork and two credits, and returns
-// the user's and the movie library's ids.
+// library holding three movies, all but movie 1 favorites, all with artwork and
+// two credits, and returns the user's and the movie library's ids.
 func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (int, int) {
 	tb.Helper()
 	ctx := context.Background()
@@ -275,6 +292,11 @@ func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (i
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, movie, movieLibrary)
 		artworkAndCredits(movie)
 		addFile(models.MediaFile{ContentID: movie, MediaFolderID: movieLibrary, FilePath: "/" + movie + ".mkv", Duration: 6000})
+		if i != 1 {
+			if _, err := store.AddFavorite(ctx, "profile-1", movie); err != nil {
+				tb.Fatalf("seed favorite: %v", err)
+			}
+		}
 	}
 	exec(`INSERT INTO media_item_backdrops (content_id, ordinal, path, source_path) VALUES ($1, 1, 'local/' || $1 || '/cc/backdrop/original.r1.webp', 'file:///media/fanart-1.jpg')`, prefix+"movie-0")
 	return userID, movieLibrary
@@ -292,10 +314,10 @@ func (f *detailBatchFixture) serve(tb testing.TB, h http.Handler, path string) [
 	return rec.Body.Bytes()
 }
 
-// TestCompatDetailBatchesMatchPerItemDB pins a NextUp page that asks for
-// detail fields, and Ids lists, to one batched detail fetch with per-item
-// lookups only for what the batch leaves out, and to a statement budget. Each
-// response must be byte for byte the one per-item lookups build.
+// TestCompatDetailBatchesMatchPerItemDB pins NextUp pages, Ids lists and
+// favorites lists that ask for detail fields to one batched detail fetch with
+// per-item lookups only for what the batch leaves out, and to a statement
+// budget. Each response must be byte for byte the one per-item lookups build.
 func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
 	f := newDetailBatchFixture(t)
 	for _, rq := range f.requests {
