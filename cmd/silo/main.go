@@ -4546,10 +4546,11 @@ func main() {
 		if deps.DB != nil {
 			compatDeps.RestoreReconstructedWatch = handlers.ReconstructedWatchRestorer(handlers.NewPGPlaybackAdminStore(deps.DB, nil))
 			compatDeps.StreamEnds = deps.StreamEnds
-			browseRepo := catalog.NewBrowseRepository(deps.DB)
+			pageBookmarks := catalog.NewPageBookmarks()
+			browseRepo := catalog.NewBrowseRepository(deps.DB).WithPageBookmarks(pageBookmarks)
 			itemRepo := catalog.NewItemRepository(deps.DB)
 			seasonRepo := catalog.NewSeasonRepository(deps.DB)
-			episodeRepo := catalog.NewEpisodeRepository(deps.DB)
+			episodeRepo := catalog.NewEpisodeRepository(deps.DB).WithPageBookmarks(pageBookmarks)
 			providerIDRepo := catalog.NewProviderIDRepository(deps.DB)
 			personRepo := catalog.NewPersonRepository(deps.DB)
 			folderRepo := deps.FolderRepo
