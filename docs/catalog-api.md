@@ -621,10 +621,10 @@ only that library's versions.
 
 The profile's own records keep movies above the ceiling: favorites, the watchlist, watch history
 (including the Jellyfin played filter), and hand-picked or imported personal collections
-(including ones another profile shares with the viewer) across their pages, counts, filter values
-and Home rows. Smart collections, both server and personal, leave them out, and so do the two
-request rows on Home. A box set lists only its movies within the ceiling, so the page of a movie
-above it shows no box set.
+(including ones another profile shares with the viewer) across their pages, counts, filter
+values and Home rows. Server and personal smart collections leave them out, and so do the two
+request rows on Home. A box set lists only movies within the ceiling, so the page for a movie
+above the ceiling shows no box set.
 
 This rule is for movies. Library listings and search keep a series even when all its episodes are
 above the ceiling, while Recently Added leaves it out.

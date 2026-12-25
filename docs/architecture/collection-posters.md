@@ -122,13 +122,12 @@ directly (`ListLibraryCollectionsOptions.Viewer`): stored members are counted un
 the pass that counts them anyway, and smart collections use the counts `SmartCountRefresher` stores
 in `library_collection_quality_counts` for each ceiling set on an account, profile or access group.
 With the SQLite user store, or when only a custom policy sets the ceiling, there is no such row for
-a profile's ceiling and its smart collections are counted live.
-A stored count is used only when its `total` matches `item_count_cached`; when no matching row
-exists, the collection is counted live. An older count whose total happens to match, for example
-after a node on an older version recounts, lasts until the next recount. While any ceiling is in
-use, a scan of a library that can hold movies also updates these counts for the smart collections
-that hold movies and don't draw from it, because a 1080p copy added to one library can make a movie in another
-library playable.
+a profile's ceiling. Smart collections for that profile are counted live. A stored count is used
+only when its `total` matches `item_count_cached`; when no matching row exists, the collection is
+counted live. An older count whose total happens to match, for example after a node on an older
+version recounts, lasts until the next recount. While any ceiling is in use, scanning a library that
+can hold movies also updates these counts for smart collections that hold movies and don't draw from
+that library. Adding a 1080p copy to one library can make a movie in another library playable.
 
 ## Personal collections
 

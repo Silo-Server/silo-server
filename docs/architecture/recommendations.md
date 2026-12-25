@@ -417,12 +417,12 @@ empty is cached empty (see Cluster rows).
 
 ## Access
 
-Rows are built under the scope the API resolves for the profile (the policy
-viewer resolver, with `access.Resolver` as the legacy fallback): account and
+Rows are built without PIN verification, under the scope the API resolves for
+the profile (the policy viewer resolver, with `access.Resolver` as the legacy fallback): account and
 access-group libraries, profile restrictions, hidden libraries, maturity
-limits and the playback-quality ceiling, with PIN verification skipped. A profile
-whose scope cannot be resolved is not cached. Profile restriction, quality ceiling, hidden
-library, account and access-group changes trigger a rebuild; account- and
+limits and the playback-quality ceiling. A profile whose scope cannot be resolved
+is not cached. Changes to the account, access groups, profile restrictions, hidden
+libraries or the playback-quality ceiling trigger a rebuild; account- and
 group-wide changes mark the affected profiles stale in one statement for the
 stale sweep. A policy change marks every profile stale the same way, since a
 custom scope policy can change any account's scope. Every server announces a
