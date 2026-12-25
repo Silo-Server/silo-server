@@ -39,6 +39,38 @@ func IsUploadedImageSource(source string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(source)), uploadedImageSourcePrefix)
 }
 
+// UploadedArtworkKeyQuery selects the storage keys of one kind of uploaded
+// artwork, one key per row.
+type UploadedArtworkKeyQuery struct {
+	Table  string // the only table SQL reads
+	Source string // what the keys are, for messages
+	SQL    string
+}
+
+// UploadedArtworkKeyQueries cover every key that holds artwork uploaded for an
+// item, season, episode or person. Those bytes exist only in artwork storage,
+// so backups and storage transitions copy these keys and the sizes beside
+// them. Collection images and library posters have their own prefixes and are
+// not included.
+func UploadedArtworkKeyQueries() []UploadedArtworkKeyQuery {
+	storedKeys := func(table, column, source string) UploadedArtworkKeyQuery {
+		return UploadedArtworkKeyQuery{Table: table, Source: source,
+			SQL: fmt.Sprintf(`SELECT DISTINCT %[1]s FROM public.%[2]s WHERE coalesce(%[1]s, '') NOT IN ('', '-') AND %[1]s NOT LIKE '%%://%%'`, column, table)}
+	}
+	var queries []UploadedArtworkKeyQuery
+	for _, col := range UploadedArtworkColumns() {
+		query := storedKeys(col.Table, col.PathColumn, "uploaded artwork")
+		query.SQL += fmt.Sprintf(` AND lower(coalesce(%s, '')) LIKE '%s'`, col.SourceColumn, IsUploadedSourceSQL)
+		queries = append(queries, query)
+	}
+	// Posters uploaded for arranged seasons (episode ordering), held even
+	// while no season row shows them.
+	return append(queries,
+		storedKeys("series_custom_seasons", "poster_path", "arranged season poster"),
+		storedKeys("series_custom_season_uploads", "path", "arranged season poster upload"),
+	)
+}
+
 // ApplyUploadedItemImageRequest describes an image an admin uploaded for a
 // movie or series, or a season's poster.
 type ApplyUploadedItemImageRequest struct {
