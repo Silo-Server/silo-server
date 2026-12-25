@@ -354,7 +354,7 @@ func TestSessionStartErrorV3SeparatesAccountLimitsFromServerCapacity(t *testing.
 }
 
 func TestRemotePlaybackTransportSanitizesNodeURLFromTransportError(t *testing.T) {
-	handler := &PlaybackHandler{}
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("test-secret")}
 	_, _, err := handler.startRemotePlaybackTransport(
 		context.Background(),
 		"http://node-user:node-password@127.0.0.1:1?api_key=node-secret#node-fragment",

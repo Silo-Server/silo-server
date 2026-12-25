@@ -512,6 +512,9 @@ type CarriedCredentials struct {
 	// Limited names the rows carried with a switch turned off (carryLimit),
 	// and why.
 	Limited []string
+	// DialogueOff names the restored libraries whose dialogue processing was
+	// turned off because no live server's AI settings sit beside them.
+	DialogueOff []string
 	// Cleared names the restored connections to outside services whose
 	// credentials were cleared (secretScrubbed): the live server has no
 	// such row.
@@ -535,6 +538,10 @@ func carryCredentials(ctx context.Context, loader DatabaseLoader, dbURL, liveURL
 	defer printAppKeys(out, carriedRows.AppKeys, liveURL, keys)
 	if liveURL == "" {
 		_, _ = fmt.Fprintf(out, "Left out the backup's %s; create new ones after Silo starts.\n", carriedKinds)
+		if len(carriedRows.DialogueOff) > 0 {
+			_, _ = fmt.Fprintf(out, "Turned off dialogue processing on %s: this server keeps its own AI settings; turn it on again where wanted.\n",
+				strings.Join(carriedRows.DialogueOff, ", "))
+		}
 		return carriedRows, nil
 	}
 	if len(carriedRows.Absent) > 0 {
@@ -621,6 +628,8 @@ func (l PGLoader) CarryCredentials(ctx context.Context, dbURL, liveURL string, k
 			if err := keepStricterFlags(ctx, tx, liveState.stricter, &result); err != nil {
 				return err
 			}
+		} else if err := turnOffDialogueProcessing(ctx, tx, &result); err != nil {
+			return err
 		}
 		if err := carriedOwners(ctx, tx, liveState.authority); err != nil {
 			return err

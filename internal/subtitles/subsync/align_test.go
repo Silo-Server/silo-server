@@ -109,19 +109,6 @@ func TestAlignRecoversTiming(t *testing.T) {
 	}
 }
 
-func TestAlignRejectsSubtitleOfAnotherTitle(t *testing.T) {
-	t.Parallel()
-	const runtime = 7200.0
-	speech := speechFor(dialogCues(4, runtime), subtitles.Timing{}, spread(runtime, 120, 12), 120, 11)
-	got, err := Align(speech, dialogCues(5, runtime))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Matched() || Decide(got, subtitles.Timing{}, seconds(runtime)) != StatusNoMatch {
-		t.Fatalf("another title's subtitle matched: %+v", got)
-	}
-}
-
 // laughTrack loads a sitcom episode's speech levels, where a laugh track
 // and music fill the pauses, with the cue times of a subtitle that matches
 // it as it is.

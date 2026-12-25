@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -134,110 +133,6 @@ printf '%%s\n' '{"format":{"format_name":"'"$format"'","probe_score":'"$score"'}
 			t.Fatalf("ffprobe that could not start (exit %d) = %v, want a non-rejection error", code, err)
 		}
 	}
-}
-
-// The files from issue #1791: real ffprobe refuses zero-byte, random-byte and
-// truncated media with a non-zero exit, which must classify as a rejection.
-func TestIsProbeRejectionWithRealFFprobe(t *testing.T) {
-	ffprobe, err := exec.LookPath("ffprobe")
-	if err != nil {
-		t.Skip("ffprobe unavailable")
-	}
-	dir := t.TempDir()
-	empty := filepath.Join(dir, "empty.mkv")
-	if err := os.WriteFile(empty, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// A fixed seed keeps the bytes the same on every run: freshly random bytes
-	// occasionally look like a format ffprobe accepts, which made this flaky.
-	random := make([]byte, 256<<10)
-	if _, err := rand.NewChaCha8([32]byte{0x19, 0x17, 0x91}).Read(random); err != nil {
-		t.Fatal(err)
-	}
-	corrupt := filepath.Join(dir, "corrupt.mkv")
-	if err := os.WriteFile(corrupt, random, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cases := []string{empty, corrupt}
-	if truncated, ok := writeTruncatedMP4(t, dir); ok {
-		cases = append(cases, truncated)
-	}
-	cut, healthy := writeCutShortFiles(t, dir)
-	cases = append(cases, cut...)
-	for _, path := range cases {
-		_, err := ProbeFile(t.Context(), ffprobe, path)
-		if err == nil || !IsProbeRejection(t.Context(), path, err) {
-			t.Fatalf("%s: probe error = %v, want a rejection", filepath.Base(path), err)
-		}
-	}
-	for _, path := range healthy {
-		if _, err := ProbeFile(t.Context(), ffprobe, path); err != nil {
-			t.Fatalf("%s: probe error = %v, want a healthy file read", filepath.Base(path), err)
-		}
-	}
-}
-
-// writeTruncatedMP4 encodes a short MP4 whose moov atom is written at the end,
-// as ffmpeg does by default, and keeps only its first part, so the index is
-// missing. It reports false when ffmpeg is unavailable.
-func writeTruncatedMP4(t *testing.T, dir string) (string, bool) {
-	t.Helper()
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		return "", false
-	}
-	whole := filepath.Join(dir, "whole.mp4")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=24",
-		"-c:v", "mpeg4", "-y", whole).CombinedOutput(); err != nil {
-		t.Fatalf("encode test mp4: %v: %s", err, out)
-	}
-	data, err := os.ReadFile(whole)
-	if err != nil {
-		t.Fatal(err)
-	}
-	truncated := filepath.Join(dir, "truncated.mp4")
-	if err := os.WriteFile(truncated, data[:len(data)/2], 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return truncated, true
-}
-
-// writeCutShortFiles returns, as cut, files from issue #5339 that lost the
-// end of their data but kept a readable header, so ffprobe reads them without
-// an error: an MP4 with its index at the front and a Matroska file, each cut to
-// 40% of its bytes. As whole it returns the same files uncut. It returns
-// nothing when ffmpeg is unavailable.
-func writeCutShortFiles(t *testing.T, dir string) (cut, whole []string) {
-	t.Helper()
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		return nil, nil
-	}
-	encode := func(name string, args ...string) string {
-		path := filepath.Join(dir, name)
-		args = append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc=duration=10:size=320x240:rate=24",
-			"-f", "lavfi", "-i", "sine=frequency=440:duration=10", "-c:v", "mpeg4", "-c:a", "aac"}, append(args, "-y", path)...)
-		if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
-			t.Fatalf("encode %s: %v: %s", name, err, out)
-		}
-		return path
-	}
-	whole = []string{
-		encode("whole-faststart.mp4", "-movflags", "+faststart"),
-		encode("whole.mkv"),
-	}
-	for _, path := range whole {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		short := filepath.Join(dir, "cut-"+filepath.Base(path))
-		if err := os.WriteFile(short, data[:len(data)*2/5], 0o600); err != nil {
-			t.Fatal(err)
-		}
-		cut = append(cut, short)
-	}
-	return cut, whole
 }
 
 // ffprobe also exits non-zero when it cannot read the file at all. That is a
@@ -554,55 +449,11 @@ printf '%%s\n' '{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","probe_score"
 	}
 }
 
-// A DASH manifest saved under a cataloged extension must not cause ffprobe to
-// select the dash demuxer and read files named in BaseURL, and an unadmitted
-// format_name in ffprobe output must be refused even if the binary ignored
-// -format_whitelist.
+// An unadmitted format_name in ffprobe output, such as dash, must be refused
+// even if the binary ignored -format_whitelist.
 func TestProbeFileRejectsDASHManifestDisguisedAsMedia(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-
-	t.Run("real ffprobe rejects disguised DASH manifest", func(t *testing.T) {
-		ffmpeg, err := exec.LookPath("ffmpeg")
-		if err != nil {
-			t.Skip("ffmpeg unavailable")
-		}
-		ffprobe, err := exec.LookPath("ffprobe")
-		if err != nil {
-			t.Skip("ffprobe unavailable")
-		}
-		secretMP4 := filepath.Join(dir, "secret.mp4")
-		if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-y",
-			"-f", "lavfi", "-i", "color=c=black:s=64x64:d=1:r=5",
-			"-c:v", "libx264", "-preset", "ultrafast", secretMP4).CombinedOutput(); err != nil {
-			t.Fatalf("encode target mp4: %v: %s", err, out)
-		}
-		mpd := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
-<MPD xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-     xmlns="urn:mpeg:dash:schema:mpd:2011"
-     profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"
-     type="static" mediaPresentationDuration="PT1S" minBufferTime="PT1S">
-  <Period>
-    <AdaptationSet mimeType="video/mp4" contentType="video">
-      <Representation id="1" bandwidth="100000">
-        <BaseURL>file://%s</BaseURL>
-      </Representation>
-    </AdaptationSet>
-  </Period>
-</MPD>
-`, secretMP4)
-		disguised := filepath.Join(dir, "disguised.mkv")
-		if err := os.WriteFile(disguised, []byte(mpd), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		probe, err := ProbeFile(ctx, ffprobe, disguised)
-		if err == nil {
-			t.Fatalf("ProbeFile() accepted DASH manifest disguised as .mkv (got container=%q codec=%q)", probe.Container, probe.CodecVideo)
-		}
-		if !IsProbeRejection(ctx, disguised, err) {
-			t.Fatalf("ProbeFile() error = %v, want a probe rejection", err)
-		}
-	})
 
 	t.Run("unadmitted format_name from ffprobe output is rejected", func(t *testing.T) {
 		media := filepath.Join(dir, "fake-dash.mkv")

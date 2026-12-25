@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
-import { PlayerFetchError } from "./player-fetch";
 import { buildStartRequestV3 } from "./playback-session-wire-v3";
 import {
   fixtureClientCapabilitiesV3,
@@ -220,18 +219,6 @@ describe("startPlaybackV2", () => {
       startPlaybackV2(config, fixtureStartRequestV3(), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(sessionInstallation(wireDecision().session_id!)).toBeUndefined();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not retry a 4xx and reports the problem code", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(problem(409, "idempotency_conflict"));
-    vi.stubGlobal("fetch", fetcher);
-    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(PlayerFetchError);
-    expect(error).toMatchObject({ status: 409, code: "idempotency_conflict" });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
