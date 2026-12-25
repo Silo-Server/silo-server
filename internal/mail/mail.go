@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -92,6 +93,8 @@ type Sender interface {
 	// can skip composing messages that could never send.
 	Enabled(ctx context.Context) bool
 	// Send delivers one message, returning ErrNotConfigured when email is off.
+	// It returns nil once the mail server has accepted the message, so callers
+	// may retry any error without repeating mail known to be accepted.
 	Send(ctx context.Context, msg Message) error
 }
 
@@ -204,7 +207,7 @@ func (s *SMTPSender) Enabled(ctx context.Context) bool {
 }
 
 // Send delivers one message over SMTP.
-func (s *SMTPSender) Send(ctx context.Context, msg Message) (err error) {
+func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	cfg, err := s.loadConfig(ctx)
 	if err != nil {
 		return err
@@ -233,15 +236,23 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) (err error) {
 	if err != nil {
 		return errors.Join(ErrNotSent, fmt.Errorf("smtp dial: %w", err))
 	}
-	defer func() {
-		if closeErr := client.CloseWithSMTPClient(conn); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("smtp close: %w", closeErr))
-		}
-	}()
+	var sendErr error
 	if err := client.SendWithSMTPClient(conn, message); err != nil {
-		return fmt.Errorf("smtp send: %w", err)
+		sendErr = fmt.Errorf("smtp send: %w", err)
 	}
-	return nil
+	if err := client.CloseWithSMTPClient(conn); err != nil {
+		sendErr = errors.Join(sendErr, fmt.Errorf("smtp close: %w", err))
+	}
+	// The client still sends RSET and QUIT after the server accepts the
+	// message. A failure there does not undo the delivery, and reporting it
+	// would make callers send the same message again.
+	if message.IsDelivered() {
+		if sendErr != nil {
+			slog.WarnContext(ctx, "email: the mail server accepted the message, but the session did not end cleanly", "error", sendErr)
+		}
+		return nil
+	}
+	return sendErr
 }
 
 func buildMessage(cfg *smtpConfig, msg Message) (*gomail.Msg, error) {
