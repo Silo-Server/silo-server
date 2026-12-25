@@ -4,5 +4,8 @@
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
+# A restricted profile's watched list repeats or drops titles between pages, or
+# its total counts titles hidden from the profile.
+./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
 # After a database outage, a refused video encode can leave playback running.
 ./internal/jellycompat TestRefusedEncodeRecoversStopDB

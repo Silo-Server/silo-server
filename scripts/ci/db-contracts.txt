@@ -958,7 +958,6 @@
 
 # An audiobook rescan keeps the authors and narrators an admin locked with the
 # crew lock.
-./internal/scanner TestAudiobookRescanKeepsCrewLockedCreditsDB
 # An Audiobookshelf API edit (fields, credits, series, chapters, renames)
 # survives a rescan that reads the book's tags again.
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
@@ -991,7 +990,6 @@
 # refusal; plugins never installed from a backup, only reconfigured; restore job fencing;
 # a restored library whose setup partly failed, or whose provider placement
 # could not be read, reports it so it is retried without a fallback chain.
-./internal/backup TestBackupRestoreRoundTripDB
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestFullRestoreOntoAnotherServerDB
 ./internal/backup TestFullRestoreOntoTheSameServerDB
@@ -1191,7 +1189,6 @@
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
-./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB

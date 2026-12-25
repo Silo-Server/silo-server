@@ -92,6 +92,88 @@ it("asks for a new session when a report learns the server no longer has it", as
   expect(onSessionEnded).not.toHaveBeenCalled();
 });
 
+// A recap request names the playback attempt, and the server refuses it until
+// it holds a sample for that attempt. The player learns the sample is held only
+// when the report that carried it is accepted, not when it is sent.
+it("tells the player a report was accepted only once the server has accepted it", async () => {
+  const { video, fire } = loadedVideo();
+  let accept: () => void = () => {};
+  mocks.send.mockReturnValue(
+    new Promise<void>((resolve) => {
+      accept = resolve;
+    }),
+  );
+  const accepted = vi.fn();
+  renderHook(
+    () =>
+      useWatchProgress("session", { current: video }, undefined, undefined, undefined, accepted),
+    { wrapper },
+  );
+
+  act(() => fire("play"));
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(accepted.mock.calls, "while the report is still in flight").toEqual([]);
+
+  await act(async () => {
+    accept();
+    await Promise.resolve();
+  });
+  expect(accepted.mock.calls, "once the server has accepted the report").toEqual([
+    [{ sessionId: "session", position: 42, isPaused: false, pauseId: 0 }],
+  ]);
+});
+
+// "So far" asks for the point of a pause once the server accepted the report of
+// that pause. A quick pause, play and pause can have the first report accepted
+// after the second pause began, so each pause is numbered when it begins, before
+// its report is sent, and the report keeps the number.
+it("numbers each pause when it begins, and its report keeps that number when it is accepted late", async () => {
+  const { video, fire } = loadedVideo();
+  const accepts: (() => void)[] = [];
+  mocks.send.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        accepts.push(resolve);
+      }),
+  );
+  const accepted = vi.fn();
+  const began = vi.fn();
+  renderHook(
+    () =>
+      useWatchProgress(
+        "session",
+        { current: video },
+        undefined,
+        undefined,
+        undefined,
+        accepted,
+        began,
+      ),
+    { wrapper },
+  );
+
+  act(() => fire("pause"));
+  act(() => fire("play"));
+  act(() => fire("pause"));
+  expect(began.mock.calls, "the pauses numbered before any report was accepted").toEqual([
+    [1],
+    [2],
+  ]);
+  await act(async () => {
+    accepts.forEach((accept) => accept());
+    await Promise.resolve();
+  });
+
+  expect(
+    accepted.mock.calls.map(([report]) => [report.isPaused, report.pauseId]),
+    "the pause number each report kept",
+  ).toEqual([
+    [true, 1],
+    [false, 0],
+    [true, 2],
+  ]);
+});
+
 // Leaving flushes progress first; a flush the server refuses because it
 // already ended the session must say so, or a minimized player keeps it.
 it.each([

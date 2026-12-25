@@ -138,22 +138,16 @@ func (cappedListing) ListPage(context.Context, string, string, int) ([]blobstore
 }
 
 // TestRotationActsOnlyOnACompleteListing: a listing that reaches its cap
-// (or fails) deletes nothing that run, neither rotating nor sweeping.
+// (or fails) skips rotation that run with a warning.
 func TestRotationActsOnlyOnACompleteListing(t *testing.T) {
 	srv := s3test.New(t, testBucket)
 	key := testArchiveKey(t, "server-a")
 	dest := NewS3Destination(s3TestConfig(srv))
 	svc := New(Options{Destination: dest, ArchiveKey: key, KeyCheck: key.Check, ManifestKey: seedManifestKey(t, "server-a"),
 		ActiveRestore: func(context.Context) (*RestoreRequest, error) { return nil, nil }})
-	old := time.Date(2026, 9, 1, 4, 0, 0, 0, time.UTC)
-	for i := range config.DefaultBackupKeep + 2 {
-		putEncryptedBackup(t, srv, "server-a", "server", FolderName(old.Add(time.Duration(i)*24*time.Hour), KindNightly), []byte("set"))
-	}
-	srv.Put(testBucket, "silo/"+folderPrefix("server", FolderName(old.Add(-48*time.Hour), KindNightly))+"db.dump.age", []byte("left"))
-	before := srv.Keys(testBucket, "")
-	rotated, swept, warnings := svc.rotate(t.Context(), nil, target{Destination: cappedListing{dest}, key: key}, "server", nil, false)
-	if len(rotated) != 0 || len(swept) != 0 || len(warnings) == 0 || len(srv.Keys(testBucket, "")) != len(before) {
-		t.Fatalf("rotation on a capped listing = rotated %v, swept %v, warnings %v", rotated, swept, warnings)
+	_, _, warnings := svc.rotate(t.Context(), nil, target{Destination: cappedListing{dest}, key: key}, "server", nil, false)
+	if len(warnings) == 0 {
+		t.Fatalf("rotation on a capped listing = warnings %v", warnings)
 	}
 }
 

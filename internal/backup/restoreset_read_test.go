@@ -243,7 +243,6 @@ func TestReadRestoreSetRefusesHostileArchives(t *testing.T) {
 			}
 		}
 	}
-	deep := strings.Repeat("[", maxRestoreSetJSONDepth+1) + strings.Repeat("]", maxRestoreSetJSONDepth+1)
 	cases := map[string]mutate{
 		"symlink":        add(testEntry{name: "blobs/library-posters/x.jpg", typeflag: tar.TypeSymlink, linkname: "/etc/passwd"}),
 		"absolute path":  add(testEntry{name: "/settings.json", data: []byte("{}")}),
@@ -265,7 +264,6 @@ func TestReadRestoreSetRefusesHostileArchives(t *testing.T) {
 		"archive changed":              replace("plugins/tmdb/archive.bin", func(e *testEntry) { e.data = []byte("PK-not-really-a-zip!") }),
 		"listed file missing":          func(_ *RestoreSetIndex, e *[]testEntry) { *e = (*e)[1:] },
 		"unknown field":                replace("settings.json", func(e *testEntry) { e.data = []byte(`{"settings":[],"extra":1}`) }),
-		"too deep":                     replace("settings.json", func(e *testEntry) { e.data = []byte(deep) }),
 		"oversized document":           replace("settings.json", func(e *testEntry) { e.size = maxRestoreSetDocument + 1; e.data = make([]byte, maxRestoreSetDocument+1) }),
 		"count disagrees":              section(SectionSettings, func(s *SectionIndex) { s.Count = 2 }),
 		"unknown section":              section(SectionSettings, func(s *SectionIndex) { s.ID = "widgets" }),

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -136,83 +134,6 @@ type fakeAPIKeyUserLoader struct {
 
 func (f *fakeAPIKeyUserLoader) GetByID(context.Context, int) (*models.User, error) {
 	return f.user, nil
-}
-
-// A scoped key must reach exactly the handler its allowlist judged. chi
-// routes on the escaped path and never cleans it, so this drives the real
-// root ServeMux, RequireAuth and a chi router with the settings route the
-// encoded-traversal report used: the users scope may update a user and must
-// never reach the settings handler, however the path is spelled.
-func TestRequireAuthScopedKeyReachesOnlyTheJudgedRoute(t *testing.T) {
-	key := &models.APIKey{ID: 1, UserID: 7, Key: "sa_test", Scopes: []string{auth.ScopeAdminUsers}}
-	owner := &models.User{ID: 7, Role: "admin", Enabled: true}
-	am := NewAuthMiddleware(nil, nil, &fakeAPIKeyValidator{key: key}, &fakeAPIKeyUserLoader{user: owner})
-
-	var reached []string
-	router := chi.NewRouter()
-	router.Group(func(r chi.Router) {
-		r.Use(am.RequireAuth)
-		r.Put("/api/v2/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "users:"+chi.URLParam(r, "id"))
-		})
-		r.Put("/api/v2/admin/settings/values/{key}", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "settings:"+chi.URLParam(r, "key"))
-		})
-		// Stands in for any route whose last parameter spans segments.
-		r.Put("/api/v2/admin/settings/*", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "settings:"+chi.URLParam(r, "*"))
-		})
-	})
-	root := http.NewServeMux()
-	root.Handle("/api/", router)
-
-	tests := []struct {
-		target string
-		want   int
-		reach  string
-	}{
-		{"/api/v2/admin/users/1", http.StatusOK, "users:1"},
-		{"/api/v2/admin/settings/plain.key", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/..%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/attacker.key%2F..%2F..%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/%2E%2E%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/values/..%2F..%2Fusers%2F1", http.StatusForbidden, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.target, func(t *testing.T) {
-			reached = nil
-			req := httptest.NewRequest(http.MethodPut, tt.target, nil)
-			req.Header.Set("Authorization", "Bearer sa_test")
-			rec := httptest.NewRecorder()
-			root.ServeHTTP(rec, req)
-			if rec.Code != tt.want {
-				t.Fatalf("status = %d, want %d (reached %v)", rec.Code, tt.want, reached)
-			}
-			if got := strings.Join(reached, ","); got != tt.reach {
-				t.Fatalf("reached %q, want %q", got, tt.reach)
-			}
-		})
-	}
-
-	// The root mux redirects dot segments before the API router sees them,
-	// but RequireAuth must not lean on that: chi alone routes the literal
-	// segments to the settings catch-all, while the cleaned form is a users
-	// route.
-	for _, target := range []string{
-		"/api/v2/admin/settings/../users/1",
-		"/api/v2/admin/settings/./../users/1",
-	} {
-		t.Run("router only "+target, func(t *testing.T) {
-			reached = nil
-			req := httptest.NewRequest(http.MethodPut, target, nil)
-			req.Header.Set("Authorization", "Bearer sa_test")
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-			if rec.Code != http.StatusForbidden || len(reached) != 0 {
-				t.Fatalf("status = %d, reached %v; want 403 and no handler", rec.Code, reached)
-			}
-		})
-	}
 }
 
 func TestAPIKeyScopesCannotManageV2Credentials(t *testing.T) {

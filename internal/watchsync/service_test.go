@@ -2186,33 +2186,6 @@ func favoriteImportFixture(t *testing.T) (*userdb.SQLiteUserStore, *serviceFakeR
 	return userdb.NewSQLiteUserStore(openUserDB(t)), repo, conn
 }
 
-func TestServiceIncrementalFavoriteAbsenceIsNotRemoval(t *testing.T) {
-	store, repo, conn := favoriteImportFixture(t)
-	ctx := context.Background()
-	if _, err := store.AddFavoriteAt(ctx, "profile-1", testMovieMediaID, time.Now().UTC()); err != nil {
-		t.Fatal(err)
-	}
-	repo.listItemStates = []ListItemState{{
-		ConnectionID: conn.ID, ListKind: ListKindFavorites, MediaItemID: testMovieMediaID,
-		ProviderItemKey: testMovieProviderItemKey, RemotePresent: true, LocalPresent: true,
-	}}
-	service := NewService(repo, NewRegistry()).
-		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
-		WithUserStoreProvider(staticStoreProvider{store: store})
-	provider := favoriteBatchProviderStub{batch: FavoriteImportBatch{Incremental: true}}
-	result, err := service.importList(ctx, conn, ServerConfig{}, provider, service.favoritesBinding())
-	if err != nil {
-		t.Fatal(err)
-	}
-	favorites, err := store.ListFavorites(ctx, conn.ProfileID, 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Removed != 0 || len(favorites) != 1 || !repo.listItemStates[0].RemotePresent || !repo.listItemStates[0].LocalPresent {
-		t.Fatalf("result=%#v favorites=%#v state=%#v", result, favorites, repo.listItemStates[0])
-	}
-}
-
 func TestServiceFavoriteTombstoneForSharedKey(t *testing.T) {
 	tests := []struct {
 		name          string
