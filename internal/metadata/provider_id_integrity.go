@@ -1094,7 +1094,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			)
 			UPDATE watch_provider_history_exports e SET media_item_id = $2, updated_at = NOW()
 			FROM locked WHERE e.id = locked.id`},
-	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
+	// updated_at stays: it dates the play, and it is a delivery's lease token.
+	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2 WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `
 			UPDATE watch_provider_list_items dest
 			SET remote_present = dest.remote_present OR src.remote_present,

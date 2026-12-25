@@ -369,6 +369,16 @@ count. Longer lists still require paging using `TotalRecordCount` and
 item the viewer can see, as in Jellyfin. When it names no collection and also
 filters, searches, or sorts, that list is capped at 1,000 rows.
 
+Paged reads of movie, series, and episode lists continue after the last row
+returned when the next page arrives within a minute, in order or a few pages
+ahead. `StartIndex=0` starts over, and requesting a page again reads it
+afresh. `TotalRecordCount` on a page inside the list can be up to a minute
+old; the first page and the one that reaches the end count again.
+
+Lists in random order or filtered by favorite, played, resumable, or a person
+read each page from the start. For sorts that can have empty values (release
+date, ratings), the page reaching them and the last page do the same.
+
 A browse of movies and series without `Limit`, such as a library's
 `/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
 match, as in Jellyfin. That supports Seerr's one-request library sync. The
