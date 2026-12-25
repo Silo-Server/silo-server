@@ -15,7 +15,8 @@ import (
 
 // itemResolver maps a document's content ids to this server's catalog. A
 // content id this catalog holds is the same item (content ids are
-// deterministic); any other is matched by the provider ids the document
+// deterministic). One that a book of this server gave up is that book, under
+// the id it has now. Any other is matched by the provider ids the document
 // recorded, through the history import matcher. Items it cannot map are
 // recorded by title for the report.
 type itemResolver struct {
@@ -57,6 +58,10 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	}
 	for _, id := range found {
 		r.present[id] = true
+		delete(ids, id)
+	}
+	if err := r.followBooks(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
 		return nil, err
@@ -64,13 +69,39 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	return r, nil
 }
 
-// matchAll matches every ref the catalog does not hold by its provider
+// followBooks maps each of ids that a book or an edition of one had before to
+// the item it is now.
+func (r *itemResolver) followBooks(ctx context.Context, q queryer, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	moved, err := catalog.MovedBookIDs(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	// The book can be gone since.
+	here, err := collectStringsArgs(ctx, q, `SELECT content_id FROM media_items WHERE content_id = ANY($1::text[])`, slices.Collect(maps.Values(moved)))
+	if err != nil {
+		return fmt.Errorf("finding books by their earlier ids: %w", err)
+	}
+	for id, now := range moved {
+		if slices.Contains(here, now) {
+			r.matched[id] = now
+		}
+	}
+	return nil
+}
+
+// matchAll matches every other ref the catalog does not hold by its provider
 // ids; one without any matches nothing.
 func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	var sources []string
 	var records []historyimport.Record
 	for _, source := range slices.Sorted(maps.Keys(r.refs)) {
-		if r.present[source] {
+		if r.present[source] || r.matched[source] != "" {
 			continue
 		}
 		record, matchable := matchRecord(r.refs[source])

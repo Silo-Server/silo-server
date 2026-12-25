@@ -78,5 +78,34 @@ func MoveBookLinksTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error 
 			return err
 		}
 	}
+	if err := moveMatchDecisionsTx(ctx, tx, fromID, toID); err != nil {
+		return err
+	}
 	return reattribute.MoveMergedEdition(ctx, tx, fromID, toID, toBook)
+}
+
+// moveMatchDecisionsTx carries over what admins said about an edition that merges
+// into another: with which editions it is one book, and with which it is not. They
+// would go with the item, and the link rules would undo a "Move out". Where both
+// have a decision about the same edition, the later one stays.
+func moveMatchDecisionsTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error {
+	const said = `(
+		SELECT target_content_id AS other, source_content_id AS id, decision, created_by, created_at, updated_at FROM literary_work_match_decisions
+		UNION ALL
+		SELECT source_content_id, target_content_id, decision, created_by, created_at, updated_at FROM literary_work_match_decisions)`
+	for _, sql := range []string{
+		`DELETE FROM literary_work_match_decisions d USING ` + said + ` moved
+			WHERE moved.id = $1 AND moved.updated_at > d.updated_at
+			  AND (d.source_content_id, d.target_content_id) IN (($2, moved.other), (moved.other, $2))`,
+		`INSERT INTO literary_work_match_decisions (source_content_id, target_content_id, decision, created_by, created_at, updated_at)
+			SELECT DISTINCT ON (moved.other) moved.other, $2, moved.decision, moved.created_by, moved.created_at, moved.updated_at FROM ` + said + ` moved
+			WHERE moved.id = $1 AND moved.other <> $2
+			  AND NOT EXISTS (SELECT 1 FROM ` + said + ` kept WHERE kept.id = $2 AND kept.other = moved.other)
+			ORDER BY moved.other, moved.updated_at DESC`,
+	} {
+		if _, err := tx.Exec(ctx, sql, fromID, toID); err != nil {
+			return fmt.Errorf("moving the match decisions of %s to %s: %w", fromID, toID, err)
+		}
+	}
+	return nil
 }

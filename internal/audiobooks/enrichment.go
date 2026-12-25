@@ -809,6 +809,10 @@ func (e *Enricher) persistMetadataAndProviderIDsTx(
 	`, now, item.ContentID); err != nil {
 		return fmt.Errorf("stamping audiobook enrichment transaction: %w", err)
 	}
+	// The outcome is final with this commit, and the book follows after it.
+	if err := catalog.ExpectBookLinkTx(ctx, tx, item.ContentID); err != nil {
+		return err
+	}
 	if err := e.state.RecordOutcomeTx(ctx, tx, item.ContentID, item.ClaimToken, EnrichmentOutcomeSuccess); err != nil {
 		return err
 	}
