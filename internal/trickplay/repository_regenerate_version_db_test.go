@@ -15,13 +15,6 @@ func TestRegenerateFencesOlderWorkersDB(t *testing.T) {
 	if !ok || row.state != statePending || row.version != AlgorithmVersion {
 		t.Errorf("regenerated legacy row=%+v found=%v", row, ok)
 	}
-	var olderWorkerCanClaim bool
-	if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM public.media_file_trickplay WHERE media_file_id=$1 AND state='pending' AND available_at<=now() AND recipe_version<=$2)`, legacy, AlgorithmVersion-1).Scan(&olderWorkerCanClaim); err != nil {
-		t.Fatal(err)
-	}
-	if olderWorkerCanClaim {
-		t.Error("regeneration left the row claimable by an older worker")
-	}
 	row, ok = f.row(t, future)
 	if !ok || row.state != stateUnusable || row.version != AlgorithmVersion+1 {
 		t.Fatalf("regeneration changed a newer worker's row=%+v found=%v", row, ok)

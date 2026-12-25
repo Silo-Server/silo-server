@@ -322,7 +322,7 @@ func (e *Enricher) ResetMatchTx(ctx context.Context, tx pgx.Tx, contentID, token
 	if _, err := tx.Exec(ctx, `
 		UPDATE media_items SET
 			sort_title = '', original_title = '',
-			year = 0, overview = '', tagline = '', release_date = NULL,
+			year = 0, overview = '', overview_language = '', tagline = '', tagline_language = '', release_date = NULL,
 			genres = '{}', studios = '{}', content_rating = '',
 			tmdb_id = '', tvdb_id = '', imdb_id = '',
 			poster_path          = CASE WHEN poster_source_path LIKE 'http%' THEN '' ELSE poster_path END,

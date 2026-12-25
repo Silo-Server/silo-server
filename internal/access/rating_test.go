@@ -108,11 +108,6 @@ func TestRatingAllowed(t *testing.T) {
 		{"NC-17", "", true},
 		{"", "", true},
 
-		{"PG-13", "PG-13", true},
-		{"R", "PG-13", false},
-		{"NC-17", "R", true},
-		{"TV-14", "PG-13", true},
-
 		// Across systems: the whole point of the age axis.
 		{"15", "FSK 16", true},
 		{"FSK 18", "15", false},

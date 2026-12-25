@@ -319,6 +319,13 @@ listings here and on series and season parents apply the item-query predicates,
 `IsFavorite=true` included; studios, official ratings and genres are the
 series', and premiere dates are the episodes' air dates.
 
+`IsFavorite=false` on `/Items` leaves out the profile's favorites, as in
+Jellyfin. `Filters=IsFavorite` wins over it. Like the other filters, it moves a
+search or played list with a type filter to the catalog browse, which matches
+titles only and uses the browse sort. An `Ids` lookup also comes back in the
+browse sort. Silo ignores `false` for a collection `ParentId`, a resume list,
+and a search or played list without a type filter.
+
 A recursive `/Items` browse that lists `Episode` beside other types (such as
 `IncludeItemTypes=Episode,Movie&Recursive=true`) returns the other types first,
 then the episodes, each part in the requested sort, and `TotalRecordCount`
@@ -360,8 +367,26 @@ requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
 item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+filters, searches, or sorts, that list is capped at 1,000 rows.
+
+Paged reads of movie, series, and episode lists continue after the last row
+returned when the next page arrives within a minute, in order or a few pages
+ahead. `StartIndex=0` starts over, and requesting a page again reads it
+afresh. `TotalRecordCount` on a page inside the list can be up to a minute
+old; the first page and the one that reaches the end count again.
+
+Lists in random order or filtered by favorite, played, resumable, or a person
+read each page from the start. For sorts that can have empty values (release
+date, ratings), the page reaching them and the last page do the same.
+
+A browse of movies and series without `Limit`, such as a library's
+`/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
+match, as in Jellyfin. That supports Seerr's one-request library sync. The
+24-row default without `Limit` applies to searches, requests with a filter Silo
+ignores (such as `HasThemeSong`), collection listings, lists that can return
+episodes, and most resume, played, and favorites lists without another catalog
+filter. In a movie and series browse, `MediaTypes` without `Video` returns
+nothing.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API
@@ -520,7 +545,7 @@ serves.
 | `GET /Items/{id}/Ancestors` | Visible episode/season/series/library ancestry. When an item belongs to multiple libraries, chooses its first visible library parent. |
 | `GET /Library/MediaFolders` | The session's visible libraries as a `QueryResult` of `CollectionFolder` items, with the `Id` and `CollectionType` that `/UserViews` reports (`movies`, `tvshows`, …). The synthetic Collections view is not a media folder and is left out. Silo has no hidden media folders, so `isHidden=true` returns an empty list. Jellyfin SDK `getMediaFolders()` discovers libraries here. |
 | `GET /Items/Filters`, `/Items/Filters2` | Visible catalog genre facets; the legacy shape includes years and official ratings. For Movie, Series, Season, or Episode queries, `Filters2` also lists `AudioLanguages` and `SubtitleLanguages` as `{Name: "English (en)", Value: "en"}` pairs sorted by name. |
-| `GET /Items/Counts` | Jellyfin's `ItemCounts` for what the session can see: `MovieCount`, `SeriesCount`, `EpisodeCount`, and `BoxSetCount`, with `ItemCount` their sum (Jellyfin also counts seasons there). `isFavorite=true` counts the profile's favorites; box sets cannot be favorites, so they count zero. Silo serves no music, trailers, books or Live TV, so those counts are zero. A `userId` other than the session's answers 404. |
+| `GET /Items/Counts` | Jellyfin's `ItemCounts` for what the session can see: `MovieCount`, `SeriesCount`, `EpisodeCount`, and `BoxSetCount`, with `ItemCount` their sum (Jellyfin also counts seasons there). `isFavorite=true` counts the profile's favorites; box sets cannot be favorites, so they count zero. `isFavorite=false` counts everything else, box sets included. Silo serves no music, trailers, books or Live TV, so those counts are zero. A `userId` other than the session's answers 404. |
 | `GET /Items/{id}/Collections` | Jellyfin 12 "Included In": visible BoxSets that store the item, sorted by name and paged by `StartIndex`/`Limit`. An item the viewer cannot see returns 404 regardless of membership; visible episodes and any season return an empty result. Smart collections have no stored membership and are not listed. |
 | `GET /Studios` | Visible catalog studios with paging. |
 | `GET /Shows/Upcoming` | Scoped episodes dated from yesterday in UTC onward, with paging. |
@@ -661,6 +686,12 @@ Static direct-play requests without PlaybackInfo cannot transcode an over-limit
 source and receive `PlaybackUnavailable` instead. Negotiated limits are kept
 with the playback session, so policy edits affect only new sessions.
 Query `StartTimeTicks` is honored. Remux-only URLs use `static=false`.
+
+An HLS `TranscodingUrl` can carry a remux. When the client accepts the
+source video, copying it counts toward the account's stream limit and leaves
+its video transcode slots free. With video transcoding disabled, PlaybackInfo
+can still offer that route if the audio can be copied or the account allows
+audio conversion. Starting the stream checks the account's limits again.
 
 PlaybackInfo never offers a version whose file ffprobe rejected with no usable
 stream data recorded (the native API marks it unreadable). Files that have not

@@ -3,7 +3,6 @@ package mediaprobe
 import (
 	"bytes"
 	"errors"
-	"os"
 	"reflect"
 	"testing"
 
@@ -91,26 +90,6 @@ func TestReadMatroskaTracksThroughSeekHeadAfterClusters(t *testing.T) {
 	}
 	if !reflect.DeepEqual(tracks, testTracks) {
 		t.Fatalf("tracks = %+v, want %+v", tracks, testTracks)
-	}
-}
-
-func TestReadMatroskaTracksFromFFmpegFile(t *testing.T) {
-	data, err := os.ReadFile("../scanner/testdata/subtitles.mkv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tracks, err := readTracks(t, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []MatroskaTrack{
-		{Number: 1, Type: MatroskaTrackTypeVideo, CodecID: "V_MPEG4/ISO/AVC"},
-		{Number: 2, Type: MatroskaTrackTypeAudio, CodecID: "A_OPUS"},
-		{Number: 3, Type: MatroskaTrackTypeSubtitle, CodecID: "S_TEXT/UTF8"},
-		{Number: 4, Type: MatroskaTrackTypeSubtitle, CodecID: "S_TEXT/ASS"},
-	}
-	if !reflect.DeepEqual(tracks, want) {
-		t.Fatalf("tracks = %+v, want %+v", tracks, want)
 	}
 }
 

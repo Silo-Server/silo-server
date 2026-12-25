@@ -100,5 +100,17 @@ if ((${#pkgs[@]} == 0)); then
 	# package even though no line in it can have a finding.
 	pkgs=(./internal/fspath)
 fi
+
+# Trimmed paths let worktrees share compiled packages and lint results. Shared cgo
+# output still names the worktree that built it, so its findings would miss this
+# diff: lint cgo packages with full paths. CI sets its own GOFLAGS.
+if [[ -z "${CI:-}" ]]; then
+	goflags=$(go env GOFLAGS)
+	if [[ -n "$(go list -e -f '{{if .CgoFiles}}{{.Dir}}{{end}}' "${pkgs[@]}")" ]]; then
+		export GOFLAGS="${goflags:+$goflags }-trimpath=false"
+	elif [[ " $goflags" != *" -trimpath"* ]]; then
+		export GOFLAGS="${goflags:+$goflags }-trimpath"
+	fi
+fi
 echo "lint-changed: linting ${#pkgs[@]} package(s) in shard $lint_shard since $base" >&2
 golangci-lint run --new-from-patch="$scratch/changes.patch" "$@" "${pkgs[@]}"

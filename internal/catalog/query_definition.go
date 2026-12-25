@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,6 +102,7 @@ const (
 	ruleFieldDecade              = "decade"
 	ruleFieldKeyword             = "keyword"
 	ruleFieldShowTitle           = "show_title"
+	ruleFieldStatus              = "status"
 	latestEpisodeAddedColumn     = "latest_episode_added_at"
 	latestAvailableAirDateColumn = "latest_available_episode_air_date_at"
 )
@@ -634,14 +636,11 @@ func QueryFieldRequiresProfile(field string) bool {
 // definition's membership/ordering differs per profile, so it must never be
 // served from a user-agnostic shared cache keyed only by access scope.
 func (q QueryDefinition) IsPersonalized() bool {
-	for _, group := range q.Groups {
-		for _, rule := range group.Rules {
-			if QueryFieldRequiresProfile(rule.Field) {
-				return true
-			}
-		}
-	}
-	return QuerySortRequiresProfile(q.Sort.Field)
+	return slices.ContainsFunc(q.Groups, QueryGroup.isPersonalized) || QuerySortRequiresProfile(q.Sort.Field)
+}
+
+func (g QueryGroup) isPersonalized() bool {
+	return slices.ContainsFunc(g.Rules, func(rule QueryRule) bool { return QueryFieldRequiresProfile(rule.Field) })
 }
 
 func NormalizeLegacySectionFilter(config json.RawMessage) (QueryDefinition, error) {
