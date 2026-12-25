@@ -63,13 +63,14 @@ type QueryExecutor struct {
 	// EditionAccess is the viewer's access for a query whose BaseRelationSQL
 	// already applied it, so that the access passed along has no limits. A sort
 	// looks through books only to the editions it allows, and without it to none.
-	EditionAccess         *AccessFilter
-	allowDateViewedStream bool
+	EditionAccess *AccessFilter
 	// joinsSource says that the caller joins a list of items to the plan it
 	// builds, which then finds its items by key (ItemRead.ByKey).
 	joinsSource bool
 	// countsOnly says that the plan it builds is only counted.
 	countsOnly bool
+	// cursorPage is set on forCursorPage's copy.
+	cursorPage bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -335,6 +336,9 @@ type previewPagePlan struct {
 	// titleOrder is true when the plan sorts by the scope's title key with no
 	// source ordering. Seek anchors apply only to it.
 	titleOrder bool
+	// shows, when set, pages a date-added episode page shows first (see
+	// episode_date_added_page.go).
+	shows *episodeShowsPage
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -596,6 +600,7 @@ func (e *QueryExecutor) buildPartPlan(
 			libraryIDs,
 			access.DisabledLibraryIDs,
 			1,
+			e.pagesByDateAdded(def, libraryIDs),
 		)
 	}
 	if strings.TrimSpace(baseRelation) == "" {
@@ -616,7 +621,7 @@ func (e *QueryExecutor) buildPartPlan(
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
 	}
-	if e.allowDateViewedStream && e.streamsDateViewed(def, effectiveScope, access) {
+	if e.cursorPage && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
 		// The stream already selects visible completed plays. Its gate
 		// guarantees the watched rule is the entire filter.
@@ -682,6 +687,7 @@ func (e *QueryExecutor) buildPartPlan(
 		}
 		argIdx++
 	}
+	accessStart := len(conditions)
 	if isEpisodeCatalogScope(effectiveScope) {
 		applyEpisodeRelationAccessFilter("mi", access, &conditions, &args, &argIdx)
 	} else {
@@ -697,6 +703,7 @@ func (e *QueryExecutor) buildPartPlan(
 		}, viewer, scopeTypes, &conditions)
 		ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
 	}
+	accessEnd := len(conditions)
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
 	}
@@ -710,6 +717,7 @@ func (e *QueryExecutor) buildPartPlan(
 		}
 	}
 
+	pageTestsStart := len(conditions)
 	if e.SnapshotAt != nil {
 		conditions = append(conditions, fmt.Sprintf("mi.created_at <= $%d", argIdx))
 		args = append(args, *e.SnapshotAt)
@@ -719,6 +727,7 @@ func (e *QueryExecutor) buildPartPlan(
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
+	mangaEnd := len(conditions)
 
 	if prefix := strings.TrimSpace(access.NamePrefix); prefix != "" {
 		// Match only the scope-specific sort key that title sorting orders by,
@@ -832,6 +841,11 @@ func (e *QueryExecutor) buildPartPlan(
 	}
 	if part == partOthers {
 		plan.longRuntime = def.longRuntime()
+	}
+	// See episode_date_added_page.go for the pages that take their own form.
+	if isEpisodeCatalogScope(effectiveScope) && e.pagesByDateAdded(def, libraryIDs) {
+		plan.shows = episodeShowsPageFor(def, libraryIDs, access, sortPlan, conditions, filterWhere,
+			conditions[accessStart:accessEnd], conditions[pageTestsStart:mangaEnd])
 	}
 	return plan, nil
 }

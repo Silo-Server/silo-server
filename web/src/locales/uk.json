@@ -31840,6 +31840,44 @@
       "value": "Виявляти мітки титрів (за можливості)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "Обробляти діалоги"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "Коли хтось починає епізод, ставить на паузу епізод чи фільм або відкриває «Нагадати сюжет», Silo надсилає текст субтитрів цього твору й попередніх епізодів, про які нагадує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ» (зараз "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Silo створює стислі перекази, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. «Щойно сказано» працює й без цього."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "Коли хтось починає епізод, ставить на паузу епізод чи фільм або відкриває «Нагадати сюжет», Silo надсилає текст субтитрів цього твору й попередніх епізодів, про які нагадує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ». Silo створює стислі перекази, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. «Щойно сказано» працює й без цього."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "Постачальника текстового ШІ не вибрано, тому нічого не надсилається. Налаштуйте його в розділі «Сервіси ШІ»."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "Спочатку налаштуйте постачальника текстового ШІ в розділі «Сервіси ШІ»."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -36606,6 +36644,16 @@
     {
       "type": 0,
       "value": "Не вдалося виконати завдання. Подробиці дивіться в діагностиці адміністратора."
+    }
+  ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Зупинено після досягнення максимального часу виконання: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
     }
   ],
   "web.admin.common.taskStatus.queued": [
@@ -46318,6 +46366,12 @@
       "value": "Жоден пристрій не містить завантажень."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Жоден пристрій, на якому виконано вихід, не містить завантажень."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46578,6 +46632,78 @@
     {
       "type": 0,
       "value": "Оригінал"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Вилучити…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Вилучити"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Якщо вилучити цей пристрій, на якому виконано вихід, буде видалено лише записи сервера про його завантаження. Файли, які ще є на пристрої, залишаться там, навіть якщо хтось знову ввійде. Це стосується й завантажень, які ви відкликали."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося вилучити пристрій."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " вилучено"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Вилучення…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Вилучити пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Вилучити пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " зі списку"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47582,6 +47708,12 @@
     {
       "type": 0,
       "value": "Показати більше"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Вихід виконано"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -60754,6 +60886,12 @@
       "value": "За цей період ШІ не використовувався."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "Перекази Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -67214,6 +67352,12 @@
       "value": "Упевненість"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Шлях до файлу"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68842,6 +68986,158 @@
       "value": "Не вдалося скасувати"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ці файли належать до серіалу, але не прив’язані до жодного епізоду, тому не відображаються в жодному сезоні. Перейменуйте файл, додавши номер сезону й епізоду, наприклад "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", або "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " для спецвипуску ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не підтримується), а потім проскануйте бібліотеку. Якщо назва файлу вже правильна, натомість скористайтеся дією «Оновити метадані» на сторінці серіалу."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фільтрувати за назвою, шляхом або бібліотекою…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити неприв’язані файли епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів, що відповідають фільтру."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файли"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлу"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Неприв’язані файли епізодів"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -68982,6 +69278,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Під час сканування пропускаються образи дисків, папки DVD і Blu-ray та файли RealMedia. Щоб додати такий вміст, збережіть його в іншому застосунку як один відеофайл, наприклад MKV або MP4, а потім проскануйте бібліотеку. Оригінал залишається в цьому списку, доки він у папці бібліотеки."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Пропущених файлів не виявлено. Проскануйте бібліотеку, щоб оновити цей список."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фільтрувати за шляхом або бібліотекою…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Немає файлів, що відповідають фільтру."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Образ диска (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Папка Blu-ray або AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Файли DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Файли поза каталогом"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -69728,6 +70078,12 @@
     {
       "type": 0,
       "value": "Очищено"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Скинуто"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -84641,6 +84997,12 @@
     {
       "type": 0,
       "value": "Перекладає субтитри, описи й слогани"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "Перекладає субтитри й описи та створює стислі перекази"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -104917,10 +105279,46 @@
       "value": "Не вдалося підготувати перенесення сховища."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Сховище S3 відмовило в доступі. Перевірте назву бакета, ключ доступу й секретний ключ. Ключі повинні мати дозвіл переглядати список файлів у бакеті, а також читати, записувати й видаляти їх."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не вдалося знайти бакет S3. Перевірте назву бакета й кінцеву точку."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не вдалося перевірити цільове сховище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не може записувати в нову папку. Надайте право на запис системному користувачу, від імені якого працює Silo. У Docker також перевірте, чи змонтовано папку в контейнер."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Нова папка доступна лише для читання. Змонтуйте її з правом на запис і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Для нової папки недостатньо вільного місця. Звільніть місце, збільште квоту сховища або виберіть інший диск і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не вдалося під’єднатися до сховища S3. Перевірте кінцеву точку й те, чи може цей сервер до неї під’єднатися."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -124489,6 +124887,20 @@
       "value": "Порядок колекції"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Типово ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -137857,6 +138269,12 @@
       "value": "Не вдалося змінити порядок елементів"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перейти до типового сортування"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -140517,6 +140935,18 @@
       "value": "Не вдалося скинути ваші ряди"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ручні мітки вилучено. Виявлення й постачальники міток можуть розставити їх знову."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося скинути мітки"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -141791,6 +142221,12 @@
       "value": "Переглянути серіал"
     }
   ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "Нагадати сюжет"
+    }
+  ],
   "web.detail.actions.download": [
     {
       "type": 0,
@@ -142899,6 +143335,258 @@
     {
       "type": 0,
       "value": "Сценаристи"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "Рядок субтитрів · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "Епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "Епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "Епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "Це перший епізод сезону "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "Нагадати сюжет перед "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "Переказ до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 0,
+      "value": "Відтворити "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Раніше · Епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Раніше · Епізоди "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 0,
+      "value": "Продовжити "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "Досі в цьому епізоді · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "Досі · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "Досі в цій частині · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 0,
+      "value": "Перед "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 0,
+      "value": "Перед "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 0,
+      "value": "Перш ніж продовжити "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " з "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 0,
+      "value": "Перш ніж продовжити з "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "Нагадати сюжет"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -161678,6 +162366,24 @@
       "value": "початок"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Буде відкинуто всі зміни міток, які будь-хто зробив вручну в цій версії. Цих міток не буде, доки їх не знайде виявлення або постачальник міток, а цього може й не статися."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -161718,6 +162424,16 @@
     {
       "type": 0,
       "value": "немає"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Повернуто автоматичну мітку: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [
@@ -164330,6 +165046,1132 @@
     {
       "type": 0,
       "value": "Розділи"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "Рядок субтитрів · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "Рядок субтитрів · С"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "Опис епізоду"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "С"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "Підсумок субтитрів від ШІ."
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "Підсумок субтитрів від ШІ. Виберіть рядок, щоб перевірити його."
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "Підсумок субтитрів від ШІ. Виберіть момент, щоб перейти до нього."
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "За останні 30 секунд нічого не сказано."
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося прочитати субтитри цього відео. Спробуйте пізніше."
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "У Watch Party перемотувати може лише організатор."
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "Виберіть рядок, щоб відтворити його знову."
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "Це відео не має текстових субтитрів."
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "Читання субтитрів…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 0,
+      "value": "Відтворити з "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 0,
+      "value": "До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 0,
+      "value": "До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останній "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод · Показати"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди · Показати"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів · Показати"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду · Показати"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останній "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод · Приховати"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди · Приховати"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів · Приховати"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду · Приховати"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "Минулий сезон"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "Підсумок сезону "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "Відкрити Watch Companion"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Щойно сказано "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " рядок"
+                }
+              ]
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Щойно сказано "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " рядки"
+                }
+              ]
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Щойно сказано "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " рядків"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Щойно сказано "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " рядка"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останній "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод · Переглянути"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди · Переглянути"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів · Переглянути"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Останні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду · Переглянути"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Е"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Е"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Е"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "Досі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· До "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "Досі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Створення…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "Нагадати сюжет"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "Назад до підсумку"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "Попередні епізоди"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "Немає попередніх епізодів."
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити попередні епізоди."
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "Завантаження попередніх епізодів…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "Попередні епізоди · Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "Попередні епізоди · Е"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–Е"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Епізоди "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "Призупиніть відтворення на мить, щоб отримати підсумок того, що вже відбулося."
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Цей епізод · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "Цей фільм · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "Ця частина · До "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 0,
+      "value": "Перейти до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "Доступно після 2:00."
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "Цей епізод · Створення…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "Цей фільм · Створення…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "Ця частина · Створення…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 0,
+      "value": "Створення підсумку до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "Підсумок сезону "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Відкриває підсумок минулого сезону."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· С"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · Е"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі: сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", епізод "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ". Відкриває підсумок."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Е"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· С"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · Е"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Е"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі: сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", епізоди від "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " до "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Відкриває підсумок."
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Е"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–Е"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося створити підсумок. Спробуйте пізніше."
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "Немає попереднього сезону для підсумку."
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "Доступно в першому епізоді сезону."
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "У цьому сезоні немає попередніх епізодів."
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "Поки що нема чого підсумовувати."
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "Підсумки недоступні для цієї бібліотеки."
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "Створення підсумку минулого сезону…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "Підготовка попередніх епізодів…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "Створення підсумку…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "Щойно сказано"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "Розділи Watch Companion"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "Раніше в серіалі"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "Досі"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перекласти підсумок. Показано оригінал."
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 0,
+      "value": "Перекладено з мови: "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити оригінал. Спробуйте ще раз."
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "Показати оригінал"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "Показати переклад"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "Переклад підсумку…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [

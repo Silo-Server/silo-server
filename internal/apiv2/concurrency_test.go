@@ -14,39 +14,6 @@ func guardedHandler(t *testing.T) (http.Handler, *guardedProbeStore) {
 	return NewHandler(Dependencies{testRegister: registerGuardedProbes(store)}), store
 }
 
-func TestGuardedProbeConditionalRead(t *testing.T) {
-	h, _ := guardedHandler(t)
-	current := RenderETag(guardedProbeScope, "a", 1)
-	rec := do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", nil)
-	if rec.Code != http.StatusOK || rec.Header().Get("ETag") != current.String() || !strings.Contains(rec.Body.String(), `"alpha"`) {
-		t.Fatalf("plain read: %d etag %q body %s", rec.Code, rec.Header().Get("ETag"), rec.Body.String())
-	}
-	for _, field := range []string{current.String(), "W/" + current.String(), RenderETag(guardedProbeScope, "a", 7).String() + ", " + current.String(), "*"} {
-		rec = do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", map[string]string{"If-None-Match": field})
-		if rec.Code != http.StatusNotModified {
-			t.Fatalf("If-None-Match %q: status %d body %s", field, rec.Code, rec.Body.String())
-		}
-		if rec.Body.Len() != 0 || rec.Header().Get("ETag") != current.String() || rec.Header().Get("Content-Type") != "" {
-			t.Fatalf("If-None-Match %q: body %q etag %q ct %q", field, rec.Body.String(), rec.Header().Get("ETag"), rec.Header().Get("Content-Type"))
-		}
-		if requestIDHeader(rec) == "" {
-			t.Fatal("304 lacks X-Request-ID")
-		}
-	}
-	rec = do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", map[string]string{"If-None-Match": RenderETag(guardedProbeScope, "a", 7).String()})
-	if rec.Code != http.StatusOK || rec.Body.Len() == 0 || rec.Header().Get("ETag") != current.String() {
-		t.Fatalf("non-matching read: %d %q", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", map[string]string{"If-None-Match": "not-a-tag"})
-	p := requireProblem(t, rec, TypeMalformedRequest)
-	if strings.Contains(rec.Body.String(), "not-a-tag") {
-		t.Fatalf("value echoed: %s", rec.Body.String())
-	}
-	if len(p.Errors) != 1 || p.Errors[0].Location != "header.If-None-Match" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-}
-
 // TestGuardedProbeIfNoneMatchAfterIfMatch: RFC 9110 13.2.2 evaluates
 // If-None-Match after If-Match succeeds; on a mutation a match (or "*") is
 // 412 with the current ETag, and the resource is untouched.

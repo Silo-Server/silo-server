@@ -180,6 +180,8 @@ interface LibraryValues {
   chapter_thumbnails_enabled: boolean;
   trickplay_enabled: boolean;
   trickplay_generate: boolean;
+  /** Whether Watch Companion may send the library's dialogue to the AI provider. */
+  dialogue_processing_enabled: boolean;
   box_sets_enabled: boolean;
   box_set_min_movies: number;
   box_sets_in_search: boolean;
@@ -203,6 +205,7 @@ function valuesOf(library: Library | null): LibraryValues {
     chapter_thumbnails_enabled: library?.chapter_thumbnails_enabled ?? false,
     trickplay_enabled: library?.trickplay_enabled ?? false,
     trickplay_generate: library?.trickplay_generate ?? true,
+    dialogue_processing_enabled: library?.dialogue_processing_enabled ?? false,
     box_sets_enabled: library?.box_sets_enabled ?? false,
     box_set_min_movies: library?.box_set_min_movies ?? DEFAULT_BOX_SET_MIN_MOVIES,
     box_sets_in_search: library?.box_sets_in_search ?? true,
@@ -387,6 +390,7 @@ export function useLibraryForm({
       trickplay_enabled: settingSupport.trickplay && values.trickplay_enabled,
       // Saved even while previews are off, so turning them back on keeps the choice.
       trickplay_generate: values.trickplay_generate,
+      dialogue_processing_enabled: settingSupport.dialogue && values.dialogue_processing_enabled,
       box_sets_enabled: boxSets,
       ...(boxSets
         ? {
@@ -492,10 +496,11 @@ export function useLibraryForm({
     const settings = settingsToSave();
     const body: CreateLibraryRequest = {
       ...settings,
-      // Servers without seek previews or box sets reject these members, and a
+      // Servers without these settings reject the members, and a
       // web build can reach one during a rolling upgrade.
       trickplay_enabled: settings.trickplay_enabled || undefined,
       trickplay_generate: settings.trickplay_generate ? undefined : false,
+      dialogue_processing_enabled: settings.dialogue_processing_enabled || undefined,
       box_sets_enabled: settings.box_sets_enabled || undefined,
     };
     if (contentLevels.some((level) => editedChains[level])) {
@@ -535,6 +540,8 @@ export function useLibraryForm({
     setTrickplayEnabled: (next: boolean) => edit({ trickplay_enabled: next }),
     trickplayGenerate: values.trickplay_generate,
     setTrickplayGenerate: (next: boolean) => edit({ trickplay_generate: next }),
+    dialogueEnabled: values.dialogue_processing_enabled,
+    setDialogueEnabled: (next: boolean) => edit({ dialogue_processing_enabled: next }),
     boxSetsEnabled: values.box_sets_enabled,
     setBoxSetsEnabled: (next: boolean) => edit({ box_sets_enabled: next }),
     boxSetMinMovies: values.box_set_min_movies,

@@ -81,6 +81,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/ebooks"
+	"github.com/Silo-Server/silo-server/internal/envutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/extrastills"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -3007,9 +3008,23 @@ func main() {
 					return
 				}
 			}
-			if err := watchProviderService.SweepOpenScrobbles(ctx); err != nil {
-				slog.WarnContext(ctx, "failed to sweep open watch provider scrobbles", "component", "app", "error", err)
+			sweep := func() {
+				if err := watchProviderService.SweepOpenScrobbles(ctx); err != nil {
+					slog.WarnContext(ctx, "failed to sweep open watch provider scrobbles", "component", "app", "error", err)
+				}
 			}
+			// Plays this restart cut off have not ended yet. The delay counts
+			// from here, so a slow first sweep does not hold them past the
+			// window in which they may still be sent.
+			resweep := time.After(watchsync.OpenScrobbleResweepDelay)
+			sweep()
+			go func() {
+				select {
+				case <-resweep:
+					sweep()
+				case <-ctx.Done():
+				}
+			}()
 		})
 	}
 	// Auto-remove fully-watched movies from the watchlist (standalone behavior,
@@ -4395,6 +4410,11 @@ func main() {
 			playback.SetRenditionKeptTracks(deps.KeptSubtitles)
 		}
 	}
+
+	// Dialogue transcripts are off unless the operator sets the variable; the
+	// index reader needs no kept-track store, so every API server gets one.
+	deps.DialogueEnabled = envutil.BoolDefault("SILO_DIALOGUE_ENABLED", false)
+	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
 

@@ -203,12 +203,12 @@ func TestScoreResultMatchesPunctuatedTitles(t *testing.T) {
 
 func TestManagerUploadRejectsOversizedFile(t *testing.T) {
 	manager := NewManager(newMockSubtitleRepo(), newMockBlobStore())
-	data := make([]byte, MaxUploadSize+1)
+	cue := "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"
 	_, err := manager.Upload(context.Background(), UploadRequest{
 		MediaFileID: 1,
 		Language:    "en",
 		Filename:    "big.srt",
-		Data:        data,
+		Data:        []byte(strings.Repeat(cue, MaxUploadSize/len(cue)+1)),
 	})
 	if err == nil {
 		t.Fatal("expected error for oversized file")

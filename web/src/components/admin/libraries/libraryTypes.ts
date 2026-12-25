@@ -81,10 +81,13 @@ export function librarySettingSupport(type: string) {
   // The scanner routes these types to dedicated pipelines; everything else
   // follows the video pipeline, including custom library types.
   const video = !["books", "manga", "podcast", "podcasts"].includes(kind);
+  // Movies and shows are what previews and dialogue recaps cover.
+  const titles = ["movie", "movies", "series", "tv", "show", "tvshows", "mixed"].includes(kind);
   return {
     trailers: video,
     chapterThumbnails: video,
-    trickplay: ["movie", "movies", "series", "tv", "show", "tvshows", "mixed"].includes(kind),
+    trickplay: titles,
+    dialogue: titles,
     introDetection: kind === "series" || kind === "mixed" || kind === "movies",
     // Movies get local credits only, on a best-effort basis, so new movie
     // libraries leave detection off. Mixed libraries also hold episodes,

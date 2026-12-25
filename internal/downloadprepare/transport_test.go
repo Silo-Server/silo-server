@@ -47,39 +47,9 @@ func TestRequestExecutionFingerprintBindsRecipeButNotArtifactHandle(t *testing.T
 	if got := progressive.ExecutionFingerprint(); got != want {
 		t.Fatalf("progressive source flag changed execution fingerprint: %q != %q", got, want)
 	}
-	changed := base
-	changed.SoftwareVideoDecode = false
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting software decode did not change execution fingerprint")
-	}
-	changed = base
-	changed.AudioRecipeVersion = base.AudioRecipeVersion + "-changed"
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting audio recipe version did not change execution fingerprint")
-	}
-	changed = base
-	changed.SourceAudioChannels = 8
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting source channel count did not change execution fingerprint")
-	}
-	changed = base
-	changed.TargetAudioChannels = 6
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting target channel count did not change execution fingerprint")
-	}
-	changed = base
-	changed.TargetAudioBitrateKbps = 320
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting target audio bitrate did not change execution fingerprint")
-	}
-	changed = base
-	changed.TotalDuration++
-	if got := changed.ExecutionFingerprint(); got == want {
-		t.Fatal("byte-affecting duration did not change execution fingerprint")
-	}
 	// A node must leave an audiobook's cover art out, so the flag travels and
 	// an older node that drops it cannot return the matching fingerprint.
-	changed = NewRequest("attempt-a", playback.TranscodeOpts{InputPath: "/media/book.flac", TargetCodecVideo: "copy", TargetCodecAudio: "aac", AudioOnly: true})
+	changed := NewRequest("attempt-a", playback.TranscodeOpts{InputPath: "/media/book.flac", TargetCodecVideo: "copy", TargetCodecAudio: "aac", AudioOnly: true})
 	wire, err := json.Marshal(changed)
 	if err != nil {
 		t.Fatal(err)

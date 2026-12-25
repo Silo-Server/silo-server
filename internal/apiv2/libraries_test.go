@@ -66,6 +66,7 @@ func (f *fakeLibraryAdmin) CreateLibrary(_ context.Context, req handlers.Library
 	v.Paths = req.Paths
 	v.Type = req.Type
 	v.BookFormats = req.BookFormats
+	v.DialogueProcessingEnabled = req.DialogueProcessingEnabled
 	return v, nil
 }
 
@@ -78,10 +79,16 @@ func (f *fakeLibraryAdmin) UpdateLibrary(_ context.Context, id, userID int, req 
 		return handlers.LibraryView{}, &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Field: "type",
 			Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
 	}
-	for _, v := range f.libraries {
+	for i, v := range f.libraries {
 		if v.ID == id {
 			if req.Name != nil {
 				v.Name = *req.Name
+			}
+			// The opt-in is the one member the double keeps, so a later list
+			// shows what an update saved.
+			if req.DialogueProcessingEnabled != nil {
+				f.libraries[i].DialogueProcessingEnabled = *req.DialogueProcessingEnabled
+				v.DialogueProcessingEnabled = *req.DialogueProcessingEnabled
 			}
 			return v, nil
 		}
@@ -331,6 +338,73 @@ func TestLibraryProblemKeepsStatusAndMember(t *testing.T) {
 		}
 		if p.Type != tc.want.URI() || p.Status != tc.want.Status || len(p.Errors) > 1 || location != tc.location {
 			t.Errorf("%d on %q: %s with errors %+v, want %s at %q", tc.status, tc.field, p.Type, p.Errors, tc.want.ID, tc.location)
+		}
+	}
+}
+
+// TestLibraryDialogueProcessingRoundTrip: an administrator saves the Watch
+// Companion opt-in through createLibrary and updateLibrary and reads it on
+// listLibraries. An update that leaves it out keeps it, and false saves with
+// no AI provider behind the double.
+func TestLibraryDialogueProcessingRoundTrip(t *testing.T) {
+	deps, svc := libraryDeps(t)
+	h := newTestHandler(t, deps)
+	type libraryBody struct {
+		ID                        string `json:"id"`
+		DialogueProcessingEnabled bool   `json:"dialogue_processing_enabled"`
+	}
+	patch := func(body string) bool {
+		t.Helper()
+		rec := do(t, h, http.MethodPatch, Prefix+"/libraries/1", body, bearer(adminToken))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PATCH %s: %d %s", body, rec.Code, rec.Body)
+		}
+		var lib libraryBody
+		decodeJSON(t, rec.Body, &lib)
+		return lib.DialogueProcessingEnabled
+	}
+	listed := func() bool {
+		t.Helper()
+		rec := do(t, h, http.MethodGet, Prefix+"/libraries", "", bearer(adminToken))
+		var list struct {
+			Items []libraryBody `json:"items"`
+		}
+		decodeJSON(t, rec.Body, &list)
+		for _, lib := range list.Items {
+			if lib.ID == "1" {
+				return lib.DialogueProcessingEnabled
+			}
+		}
+		t.Fatalf("library 1 is not listed: %s", rec.Body)
+		return false
+	}
+
+	if listed() {
+		t.Fatal("a library starts with the opt-in on")
+	}
+	if !patch(`{"dialogue_processing_enabled":true}`) || !listed() {
+		t.Error("true did not read back true")
+	}
+	if !patch(`{"name":"Films"}`) || !listed() {
+		t.Error("an update without the field changed it")
+	}
+	if patch(`{"dialogue_processing_enabled":false}`) || listed() {
+		t.Error("false did not read back false")
+	}
+
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{{`{"paths":["/media/a"],"type":"movies","name":"A","dialogue_processing_enabled":true}`, true},
+		{`{"paths":["/media/b"],"type":"movies","name":"B"}`, false}} {
+		rec := do(t, h, http.MethodPost, Prefix+"/libraries", tc.body, bearer(adminToken))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST %s: %d %s", tc.body, rec.Code, rec.Body)
+		}
+		var lib libraryBody
+		decodeJSON(t, rec.Body, &lib)
+		if lib.DialogueProcessingEnabled != tc.want || svc.lastCreate.DialogueProcessingEnabled != tc.want {
+			t.Errorf("create %s: answered %v, sent on %v, want %v", tc.body, lib.DialogueProcessingEnabled, svc.lastCreate.DialogueProcessingEnabled, tc.want)
 		}
 	}
 }

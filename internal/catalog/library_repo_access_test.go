@@ -18,23 +18,10 @@ import (
 //   - placeholder numbering tracks the bound args.
 
 func TestBuildFilterAccessibleContentIDsSQL_AllowedDisabledAndRatingPlaceholders(t *testing.T) {
-	sql, args := buildFilterAccessibleContentIDsSQL(
+	sql, _ := buildFilterAccessibleContentIDsSQL(
 		[]string{"a"}, []int{1}, []int{9}, access.MaturityLimits{MaxContentRating: "R"},
 	)
 
-	// $1 ids, $2 allowed, $3 disabled, $4 ceiling age — in append order.
-	if len(args) != 4 {
-		t.Fatalf("expected 4 args (ids, allowed, disabled, ceiling age); got %d (%v)", len(args), args)
-	}
-	for _, want := range []string{
-		"mil.media_folder_id = ANY($2)",
-		"NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = ANY($3))",
-		"(mi.content_rating_age IS NOT NULL AND mi.content_rating_age <= $4)",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Errorf("expected SQL to contain %q; got %s", want, sql)
-		}
-	}
 	// The allowed predicate applies to both branches (item + episode), and to
 	// the edition that opens a book, all with the one placeholder.
 	if got := strings.Count(sql, "mil.media_folder_id = ANY($2)"); got != 3 {

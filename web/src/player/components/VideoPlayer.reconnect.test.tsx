@@ -34,6 +34,11 @@ vi.mock("../hooks/useWatchProgress", () => ({
   useWatchProgress: () => vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../hooks/useKeyboardShortcuts", () => ({ useKeyboardShortcuts: vi.fn() }));
+// No Watch Companion here: the server's capability is never asked for.
+vi.mock("../companion/useWatchCompanion", () => ({
+  useWatchCompanionCapability: () => ({ data: undefined }),
+  useWatchCompanionRead: () => ({ data: undefined, refetch: () => {} }),
+}));
 vi.mock("../hooks/useSubtitleTracks", () => ({ useSubtitleTracks: () => [] }));
 vi.mock("../hooks/useASSSubtitles", () => ({ useASSSubtitles: () => ({ isActive: false }) }));
 // The delay is the profile's saved offset; plain state stands in for the query.

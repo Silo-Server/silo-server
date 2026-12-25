@@ -103,6 +103,7 @@ const (
 	ruleFieldDecade              = "decade"
 	ruleFieldKeyword             = "keyword"
 	ruleFieldShowTitle           = "show_title"
+	ruleFieldStatus              = "status"
 	latestEpisodeAddedColumn     = "latest_episode_added_at"
 	latestAvailableAirDateColumn = "latest_available_episode_air_date_at"
 )

@@ -44,3 +44,5 @@
 # A server collection keeps an edition an admin removed, or lists a book twice.
 ./internal/api/handlers TestServerCollectionsHoldBooksDB
 ./internal/api/handlers TestWatchedBatchTakesBooksDB
+# A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
+./internal/api/handlers TestLibraryDialogueProcessingPersistsDB

@@ -264,6 +264,8 @@ type createLibraryRequest struct {
 	BoxSetsEnabled  bool  `json:"-"`
 	BoxSetMinMovies int   `json:"-"`
 	BoxSetsInSearch *bool `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 createLibrary operation.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 // updateLibraryRequest represents the JSON body for PUT /libraries/{id}.
@@ -294,6 +296,8 @@ type updateLibraryRequest struct {
 	BoxSetsInSearch *bool `json:"-"`
 	// EpisodeOrderProvider is set only by the v2 updateLibrary operation.
 	EpisodeOrderProvider *string `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 updateLibrary operation.
+	DialogueProcessingEnabled *bool `json:"-"`
 }
 
 // affectsTrickplay reports whether the update can change which of the
@@ -356,6 +360,8 @@ type libraryResponse struct {
 	BoxSetsInSearch bool `json:"-"`
 	// EpisodeOrderProvider is read by the v2 library view only.
 	EpisodeOrderProvider string `json:"-"`
+	// DialogueProcessingEnabled is read by the v2 library view only.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 type libraryMountCheckRootResponse struct {
@@ -507,6 +513,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		BoxSetMinMovies:            f.BoxSetMinMovies,
 		BoxSetsInSearch:            f.BoxSetsInSearch,
 		EpisodeOrderProvider:       f.EpisodeOrderProvider,
+		DialogueProcessingEnabled:  f.DialogueProcessingEnabled,
 	}
 }
 
