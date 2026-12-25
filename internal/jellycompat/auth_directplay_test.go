@@ -129,12 +129,14 @@ func requestWithCompatRouteItem(req *http.Request, itemID string) *http.Request 
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
 }
 
-// Jellyfin for Android TV and Findroid open static streams with no token and
-// no PlaySessionId. While the administrator allows the address-only grant,
-// only a live, recently active negotiation from the same client address and
-// transport peer for the same item and source grants one.
+// Jellyfin for Android TV and Findroid open static streams, and Rivulet before
+// 1.4.0 fetches subtitles, with no token and no PlaySessionId. While the
+// administrator allows the address-only grant, only a live, recently active
+// negotiation from the same client address and transport peer for the same item
+// and source grants one.
 func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 	const grantPath = "/Videos/item123/stream?static=true&mediaSourceId=src9"
+	const subtitlePath = "/Videos/item123/src9/Subtitles/2/stream.srt"
 	for _, tc := range []struct {
 		name, method, path string
 		// peer is the transport address; forwarded is an X-Forwarded-For value.
@@ -161,6 +163,10 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 		{name: "media-source route alias rejected without credential", path: "/Videos/src9/stream?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "download route", path: "/Items/item123/Download?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "other address", path: grantPath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
+		{name: "subtitle", path: subtitlePath, want: http.StatusOK},
+		{name: "subtitle with setting off", path: subtitlePath, settings: addressGrantSettings(false), want: http.StatusUnauthorized},
+		{name: "subtitle from other source", path: "/Videos/item123/other/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
+		{name: "subtitle from other address", path: subtitlePath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
 		{name: "proxied request for a directly connected negotiation", path: grantPath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", directNegotiation: true, want: http.StatusUnauthorized},
 		{name: "invalid token is not rescued by a grant", path: grantPath, token: "invalid", want: http.StatusUnauthorized},
 		{name: "idle negotiation", path: grantPath, mutate: func(now *time.Time, _ *SessionStore, _ *PlaybackSessionStore) {

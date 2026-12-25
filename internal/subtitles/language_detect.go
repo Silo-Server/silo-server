@@ -545,6 +545,27 @@ func stripASSTags(line string) string {
 	return b.String()
 }
 
+var (
+	// cueMarkupTag matches an HTML or WebVTT tag (<i>, </i>, <c.yellow>) and a
+	// WebVTT timestamp tag (<00:01.000>). A bare "<" in dialogue is not one.
+	cueMarkupTag  = regexp.MustCompile(`</?[A-Za-z][^<>]*>|<(?:\d+:)?\d{1,2}:\d{2}\.\d{3}>`)
+	cueLineBreaks = strings.NewReplacer(`\N`, " ", `\n`, " ")
+	// cueEntities unescapes in one pass, so "&amp;lt;" becomes "&lt;".
+	cueEntities = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&nbsp;", " ")
+)
+
+// CleanCueText returns the text a viewer reads from one subtitle line: ASS
+// override blocks, HTML and WebVTT tags removed, "\N" and "\n" turned into
+// spaces, the HTML entities &amp; &lt; &gt; &nbsp; unescaped, and the result
+// trimmed. It extends stripASSTags, which DetectSubtitleLanguage uses.
+func CleanCueText(line string) string {
+	line = stripASSTags(line)
+	line = cueLineBreaks.Replace(line)
+	line = cueMarkupTag.ReplaceAllString(line, "")
+	line = cueEntities.Replace(line)
+	return strings.TrimSpace(line)
+}
+
 func splitFilenameTokens(base string) []string {
 	replaced := strings.NewReplacer("_", ".", "-", ".", " ", ".").Replace(base)
 	raw := strings.Split(replaced, ".")
@@ -616,30 +637,6 @@ func SubDLLanguageCode(value string) string {
 	}
 	base, _, _ := strings.Cut(canonical, "-")
 	return strings.ToUpper(base)
-}
-
-// SubDLLanguageAliases lists lowercase provider values equivalent to a language
-// for queries against rows saved before provider language normalization.
-func SubDLLanguageAliases(value string) []string {
-	code := NormalizeProviderLanguage(subDLProviderName, value)
-	aliases := []string{strings.ToLower(strings.TrimSpace(code))}
-	for name, language := range subDLLanguageCodes {
-		if language == code {
-			aliases = append(aliases, strings.ToLower(name))
-		}
-	}
-	for name, language := range metadataLanguageNames {
-		if language == code {
-			aliases = append(aliases, name)
-		}
-	}
-	for name, language := range filenameLanguageAliases {
-		if language == code {
-			aliases = append(aliases, name)
-		}
-	}
-	slices.Sort(aliases)
-	return slices.Compact(aliases)
 }
 
 // LanguageAliases lists known legacy spellings that canonicalize to value.

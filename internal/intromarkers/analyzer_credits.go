@@ -177,6 +177,11 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 			}
 		}
 	}
+	if opts.persistState {
+		if err := a.recordAttempt(ctx, kindCredits, state); err != nil {
+			return summary, err
+		}
+	}
 
 	var targets []Candidate
 	for _, candidate := range group.Candidates {

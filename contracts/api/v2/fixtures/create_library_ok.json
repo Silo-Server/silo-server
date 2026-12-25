@@ -11,6 +11,7 @@
   "chapter_thumbnails_enabled": false,
   "chapter_thumbnails_supported": true,
   "intro_detection_enabled": false,
+  "dialogue_processing_enabled": false,
   "trickplay_enabled": false,
   "trickplay_generate": false,
   "trickplay_supported": true,

@@ -11,12 +11,6 @@ import { adminKeys } from "../keys";
 export type GroupMapping = V2Result<"GET /api/v2/admin/plugins/installations/{id}/group-mapping">;
 export type GroupMappingWrite =
   V2Body<"PUT /api/v2/admin/plugins/installations/{id}/group-mapping">;
-export type GroupMappingRule = GroupMapping["rules"][number];
-export type GroupMappingAccount =
-  V2Result<"GET /api/v2/admin/plugins/installations/{id}/group-mapping/accounts">["items"][number];
-export type AccountGroupManagement =
-  V2Result<"GET /api/v2/admin/users/{id}/access-group-management">;
-
 /** A mapping read with the ETag its save must send. */
 export interface GroupMappingEditor {
   mapping: GroupMapping;
