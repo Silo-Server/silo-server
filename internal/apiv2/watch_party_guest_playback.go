@@ -91,9 +91,15 @@ func registerWatchPartyGuestPlayback(reg *Registry) {
 		request := in.Body.domain()
 		// The party supplies the file and the profile. Placeholders let the
 		// rest be judged before a start is reserved, which ends the guest's
-		// current stream.
+		// current stream. Track IDs name their file, so they supply it here.
 		checked := request
 		checked.FileID, checked.ProfileID = 1, guest.ProfileID()
+		for _, track := range []string{request.AudioTrackID, request.SubtitleTrackID} {
+			if file, _, _, ok := playback.ParseTrackIDV3(track); ok {
+				checked.FileID = file
+				break
+			}
+		}
 		if p := validatePlaybackStart(checked); p != nil {
 			return nil, p
 		}

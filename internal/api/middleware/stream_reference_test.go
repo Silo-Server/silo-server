@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -35,6 +36,8 @@ type streamReferenceFixture struct {
 	attempts   map[string]StreamReferenceAttempt
 	attemptErr error
 	access     string
+	// guests is the check of a Watch Party guest's stream, when wired.
+	guests func(context.Context, string) (GuestStreamHost, bool, error)
 }
 
 func newStreamReferenceFixture(t *testing.T) *streamReferenceFixture {
@@ -80,6 +83,7 @@ func (f *streamReferenceFixture) serve(t *testing.T, path string, header http.He
 	}, func(_ context.Context, id string) (StreamReferenceAttempt, error) {
 		return f.attempts[id], f.attemptErr
 	})
+	am.SetPartyGuestStreams(f.guests)
 	viewer := NewViewerAccessMiddleware(&fakeViewerResolver{
 		profiles: map[string]int{"p-kid": 7, "p-other": 7},
 		pinned:   map[string]bool{"p-kid": true},
@@ -196,4 +200,42 @@ func TestRequireStreamReferenceAuthRefuses(t *testing.T) {
 			t.Fatalf("status %d claims %+v", rec.Code, claims)
 		}
 	})
+}
+
+// A Watch Party guest's player has only the plan's reference. The party decides
+// whether it still plays, and the host's PIN-locked profile decides the access.
+func TestRequireStreamReferenceAuthPartyGuest(t *testing.T) {
+	f := newStreamReferenceFixture(t)
+	const guestSession = "88888888-8888-4888-8888-888888888888"
+	guest := playback.PartyGuestProfileID("99999999-9999-4999-8999-999999999999")
+	f.attempts[guestSession] = StreamReferenceAttempt{UserID: 7, ProfileID: guest, Live: true}
+	path := "/media/" + guestSession + "?st=" + f.reference(t, guestSession, 7, guest)
+	host := GuestStreamHost{UserID: 7, ProfileID: "p-kid"}
+
+	for _, test := range []struct {
+		name   string
+		guests func(context.Context, string) (GuestStreamHost, bool, error)
+		status int
+	}{
+		{"authorized", func(context.Context, string) (GuestStreamHost, bool, error) { return host, true, nil }, http.StatusOK},
+		{"not wired", nil, http.StatusGone},
+		{"party ended it", func(context.Context, string) (GuestStreamHost, bool, error) { return host, false, nil }, http.StatusGone},
+		{"undecided", func(context.Context, string) (GuestStreamHost, bool, error) {
+			return GuestStreamHost{}, false, errors.New("connection refused")
+		}, http.StatusServiceUnavailable},
+		{"another account's party", func(context.Context, string) (GuestStreamHost, bool, error) {
+			return GuestStreamHost{UserID: 8, ProfileID: "p-kid"}, true, nil
+		}, http.StatusGone},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f.guests = test.guests
+			rec, claims, profile := f.serve(t, path, http.Header{"X-Profile-Id": {"p-other"}})
+			if rec.Code != test.status || (claims != nil) != (test.status == http.StatusOK) {
+				t.Fatalf("status %d, want %d; claims %+v", rec.Code, test.status, claims)
+			}
+			if claims != nil && (claims.UserID != 7 || claims.Role != models.RoleUser || profile != guest) {
+				t.Fatalf("claims %+v profile %q, want the guest under the host's account", claims, profile)
+			}
+		})
+	}
 }

@@ -199,5 +199,5 @@ func requireProblemResponse(t *testing.T, rec *httptest.ResponseRecorder, want P
 type fakeSubtitleFontService func(context.Context, handlers.SubtitleFontRequest) ([]playback.SubtitleFontBundleItem, error)
 
 func (f fakeSubtitleFontService) SubtitleFonts(ctx context.Context, in handlers.SubtitleFontRequest) ([]playback.SubtitleFontBundleItem, error) {
-	panic("unused")
+	return f(ctx, in)
 }
