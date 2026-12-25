@@ -47,6 +47,9 @@
 # of before, or finds a hidden book by them.
 ./internal/catalog TestSearchDocumentsFollowBooksAndEditionsDB
 ./internal/catalog TestSearchOfAStaleIndexDB
+# A Jellyfin app reading a library page by page misses or repeats titles, or
+# reads on from another viewer's or an earlier reading's place.
+./internal/catalog TestPageBookmarksReadTheListDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # A title's cast, ratings and episode edits stop saving because a credit names

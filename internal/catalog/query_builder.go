@@ -49,6 +49,11 @@ type QueryBuilder struct {
 	books *bookEditions
 	// shown is set by WithShownBooks.
 	shown *shownBooks
+	// listedTitles is set by WithListedTitles.
+	listedTitles bool
+	// readsFilesOnce is set while building a group whose file rules
+	// WithListedTitles changes.
+	readsFilesOnce bool
 }
 
 type QuerySortPlan struct {
@@ -93,6 +98,15 @@ func (qb *QueryBuilder) WithInlineRulePredicates() *QueryBuilder {
 	return qb
 }
 
+// WithListedTitles is for a query that reads only listed titles
+// (listingMatches). It renders the file rules the list was made from so that
+// PostgreSQL reads each rule's files once. In their correlated form it can read
+// every file in a language again for each title.
+func (qb *QueryBuilder) WithListedTitles() *QueryBuilder {
+	qb.listedTitles = true
+	return qb
+}
+
 func (qb *QueryBuilder) WithMediaScope(scope string) *QueryBuilder {
 	qb.mediaScope = strings.TrimSpace(scope)
 	return qb
@@ -131,8 +145,11 @@ func (qb *QueryBuilder) Build(input any) (string, []any, error) {
 	perRow := qb.perRowCompletion
 	defer func() { qb.perRowCompletion = perRow }()
 	anyGroup := normalized.Match == "any" && len(normalized.Groups) > 1
+	listed := slices.IndexFunc(normalized.Groups, QueryGroup.isSplit)
+	defer func() { qb.readsFilesOnce = false }()
 	var groupClauses []string
-	for _, group := range normalized.Groups {
+	for i, group := range normalized.Groups {
+		qb.readsFilesOnce = qb.listedTitles && (normalized.Match == "any" || i == listed)
 		qb.perRowCompletion = perRow || anyGroup || (group.Match == "any" && len(group.Rules) > 1)
 		clause, err := qb.buildGroup(group)
 		if err != nil {
@@ -726,7 +743,24 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 
-	return qb.fileClause(scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
+	return qb.hasFile(rule.Op, scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
+}
+
+// hasFile tests whether the title has a present file that passes scopeClause
+// and predicate, for a rule with op. A negated rule keeps the correlated form:
+// NOT IN is not true where a file has no episode. So does a book, whose files are
+// those of its editions.
+func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
+	if qb.readsFilesOnce && op != "is_not" && qb.books == nil {
+		return fmt.Sprintf(`%s.content_id IN (
+		SELECT %s
+		FROM media_files mf
+		WHERE mf.missing_since IS NULL
+		  AND %s
+		  AND %s
+	)`, qb.alias, qb.mediaFileGroupExpr("mf"), scopeClause, predicate)
+	}
+	return qb.fileClause(scopeClause, predicate)
 }
 
 // Keep the predicates in sync with their expression and partial indexes.
@@ -803,7 +837,7 @@ func (qb *QueryBuilder) buildAudioLanguageClause(rule QueryRule) (string, error)
 	// ARRAY[...] uses the GIN index and avoids per-row JSONB unnest
 	// (audit 2026-05-01 §2.5b).
 	qb.args = append(qb.args, strings.ToLower(value))
-	clause := qb.fileClause(scopeClause, fmt.Sprintf("mf.audio_language_codes @> ARRAY[$%d]::text[]", qb.argIdx))
+	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("mf.audio_language_codes @> ARRAY[$%d]::text[]", qb.argIdx))
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -817,7 +851,7 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 		return "", fmt.Errorf("subtitle_language requires a string value")
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
-	clause := qb.fileClause(scopeClause, qb.subtitleLanguagePredicate("mf", value))
+	clause := qb.hasFile(rule.Op, scopeClause, qb.subtitleLanguagePredicate("mf", value))
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
 	}
@@ -854,10 +888,7 @@ func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, 
 		return "", nil, nil
 	}
 
-	if len(qb.libraryIDs) > 0 {
-		predicates = append([]string{qb.mediaFileLibraryScopeClause("mf")}, predicates...)
-	}
-	return qb.fileClause(predicates...), consumed, nil
+	return qb.hasFile("is", qb.mediaFileLibraryScopeClause("mf"), strings.Join(predicates, "\n\t\t  AND ")), consumed, nil
 }
 
 func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias string) (string, error) {

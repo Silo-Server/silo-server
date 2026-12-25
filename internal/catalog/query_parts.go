@@ -39,7 +39,7 @@ const (
 // read. shownText says that the text of books is tested as the viewer is shown it.
 func queryParts(def QueryDefinition, scope string, viewer *AccessFilter, shownText bool) []queryPart {
 	types := MediaScopeItemTypes(scope)
-	if viewer == nil || rowsJudgedAmong(types, viewer.withoutAbsentBooks(types)) == everyRow {
+	if !booksAmong(types, viewer) {
 		return []queryPart{partEverything}
 	}
 	books := []queryPart{partBooks}
@@ -66,6 +66,16 @@ func queryParts(def QueryDefinition, scope string, viewer *AccessFilter, shownTe
 		}
 	}
 	return parts
+}
+
+// booksAmong reports whether books can be among the rows of types that viewer reads.
+func booksAmong(types []string, viewer *AccessFilter) bool {
+	return viewer != nil && rowsJudgedAmong(types, viewer.withoutAbsentBooks(types)) != everyRow
+}
+
+// mayReadBooks is booksAmong for the rows of e in scope.
+func (e *QueryExecutor) mayReadBooks(scope string, access AccessFilter) bool {
+	return booksAmong(MediaScopeItemTypes(scope), e.editionViewer(scope, access))
 }
 
 // isBooks reports whether every row of the part is a book.

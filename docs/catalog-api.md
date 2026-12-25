@@ -1077,7 +1077,7 @@ The server inserts that Next Up row (`system-next-up`, type `next_up`) after
 Continue Watching; it is the only one. The recipe gallery does not list
 `next_up`, and creating an admin row of that type, changing a row to it, or
 adding it to a profile's page fails validation. A profile can still save a
-`next_up` row it already has, such as one brought in by a SQLite bridge import.
+`next_up` row it already has.
 
 ## Personal-list pagination
 

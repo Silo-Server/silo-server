@@ -19,8 +19,8 @@ Capability state is `available` only for the selected account's PostgreSQL store
 on the central authority database with the production policy service configured.
 SQLite reports `unsupported`, with `allowed=false` and no installation/generation
 identity. Missing configuration or schema reports `not_configured`; dependency
-outages return a safe 503 Problem. Capability availability does not enable the
-SQLite importer, switch a provider, or claim native clients have adopted bootstrap.
+outages return a safe 503 Problem. Capability availability does not switch a
+provider or claim native clients have adopted bootstrap.
 The document includes `mode="full_replace"`, `incremental=false`, installation
 and generation identifiers when available, and the admission limits below.
 

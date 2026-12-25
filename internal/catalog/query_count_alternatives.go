@@ -50,6 +50,12 @@ func (g QueryGroup) readsMediaFiles() bool {
 	return slices.ContainsFunc(g.Rules, QueryRule.readsMediaFiles)
 }
 
+// isSplit reports whether countAlternatives may split the group: it is an OR
+// with a file rule.
+func (g QueryGroup) isSplit() bool {
+	return g.Match == "any" && len(g.Rules) > 1 && g.readsMediaFiles()
+}
+
 // startsFromIndex reports whether PostgreSQL can find the files that decide a
 // match-all group by index: one rule names files that must exist, which its
 // other rules only narrow, or every file rule has an index.
@@ -109,9 +115,7 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 			alternatives = append(alternatives, group.alternatives()...)
 		}
 	} else {
-		split := slices.IndexFunc(groups, func(group QueryGroup) bool {
-			return group.Match == "any" && len(group.Rules) > 1 && group.readsMediaFiles()
-		})
+		split := slices.IndexFunc(groups, QueryGroup.isSplit)
 		if split < 0 {
 			return nil
 		}
@@ -160,13 +164,12 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 	return defs
 }
 
-// countAlternativePlans builds a plan per countAlternatives definition, for
-// countSQL to count the titles any of them matches. It returns nil where the
-// OR should stay whole: when the rows are already limited to candidates, which
-// are cheaper to probe one by one than to look for among every match, and when
-// they come from a relation that may repeat a content ID. A source that admits
-// every row limits nothing.
-func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access AccessFilter) ([]previewPagePlan, error) {
+// alternativeDefinitions returns def's countAlternatives in e's scope. It
+// returns nil where the OR should stay whole: when the rows are already limited
+// to candidates, which are cheaper to probe one by one than to look for among
+// every match, and when they come from a relation that may repeat a content ID.
+// A source that admits every row limits nothing.
+func (e *QueryExecutor) alternativeDefinitions(def QueryDefinition, access AccessFilter) []QueryDefinition {
 	def = def.Normalize()
 	scope := e.Scope
 	if scope == "" {
@@ -177,11 +180,17 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 		source.SourceWhere = ""
 	}
 	if (e.BaseRelationSQL != "" && e.BaseRelationSQL != catalogBaseRelationForScope(scope)) || source.limitsCandidates(access) {
-		return nil, nil
+		return nil
 	}
+	return countAlternatives(def, scope)
+}
+
+// countAlternativePlans builds a plan per alternativeDefinitions definition,
+// for countSQL to count the titles any of them matches.
+func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access AccessFilter) ([]previewPagePlan, error) {
 	args := 0
 	var plans []previewPagePlan
-	for _, alternative := range countAlternatives(def, scope) {
+	for _, alternative := range e.alternativeDefinitions(def, access) {
 		plan, err := e.buildPreviewPagePlan(alternative, access, 1, 0)
 		if err != nil {
 			return nil, err
@@ -201,6 +210,13 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 	return plans, nil
 }
 
+// matchedIDsSQL selects the content ID of every title the plan matches, in no
+// order.
+func (p previewPagePlan) matchedIDsSQL() (string, []any) {
+	return fmt.Sprintf("%sSELECT mi.content_id %s %s", p.withClause(), p.fromClauseCount, p.whereClause),
+		slices.Concat(p.cteArgs, p.args)
+}
+
 // alternativesCountSQL is countSQL for a plan with countAlternatives. A limit
 // applies to each of them too: once one reaches it, so has the total.
 //
@@ -215,9 +231,9 @@ func (p previewPagePlan) alternativesCountSQL() (string, []any) {
 		limit = " LIMIT $1"
 	}
 	for i, alternative := range p.countAlternatives {
-		arm := fmt.Sprintf("%sSELECT mi.content_id %s %s", alternative.withClause(), alternative.fromClauseCount, alternative.whereClause)
+		arm, armArgs := alternative.matchedIDsSQL()
 		arms[i] = "(" + rebindSQLPlaceholders(arm, len(args)) + limit + ")"
-		args = append(append(args, alternative.cteArgs...), alternative.args...)
+		args = append(args, armArgs...)
 	}
 	if p.maxResults <= 0 || p.maxResults >= DefaultSmartCollectionItemLimit {
 		return fmt.Sprintf("SELECT COUNT(*) FROM (%s%s) %s", strings.Join(arms, " UNION "), limit, countAlternativesAlias), args

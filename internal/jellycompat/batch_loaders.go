@@ -151,7 +151,9 @@ func narrowAccessToLibrary(access *catalog.AccessFilter, libraryID int) bool {
 }
 
 // applyCompatAccess limits the media_items row alias to what the viewer may see,
-// in libraryID when it is set. It reports false when that is nothing.
+// in libraryID when it is set. It reports false when that is nothing. An episode
+// is seen through its series' row. The batch loaders and visiblePlayedIDs share
+// it, so the watched list pages over exactly the rows hydration keeps.
 func applyCompatAccess(
 	alias string,
 	read catalog.ItemRead,
