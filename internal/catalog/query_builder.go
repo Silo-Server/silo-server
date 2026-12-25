@@ -302,6 +302,16 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		plan.OrderBy = fmt.Sprintf("ORDER BY %s %s, %s.content_id ASC", titleExpr, dir, qb.alias)
 		return plan, nil
 	case "release_date":
+		if qb.titleNotNull && qb.mediaScope == playableTypeMovie {
+			// A movie sorts by its release_date alone, as in Home rows and
+			// BrowseRepository. first_air_date is a series' date, and a stray
+			// one on a movie does not count. The + 0 is there for the reason it
+			// is on runtime (see querySortDefs). The cursor keeps its text kind,
+			// so a server from before this sort still accepts it.
+			plan.OrderBy = qb.orderByExpr("("+qb.alias+".release_date + 0)", dir, true, titleExpr)
+			qb.cursorTerms[0].sqlType = cursorKindDate
+			return plan, nil
+		}
 		plan.OrderBy = qb.orderByExpr(qb.releaseDateSortExpr(), dir, true, titleExpr)
 		return plan, nil
 	case "added_at":

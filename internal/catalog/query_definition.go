@@ -216,7 +216,6 @@ var querySortDefs = map[string]querySortDef{
 	"latest_episode_added": {columnSQL: "latest_episode_added_at", defaultOrder: "desc", nullsLast: true},
 	"year":                 {columnSQL: "year", defaultOrder: "desc"},
 	"content_rating":       {defaultOrder: "asc"},
-	"runtime":              {columnSQL: "runtime", defaultOrder: "desc", nullsLast: true},
 	"rating_imdb":          {columnSQL: "rating_imdb", defaultOrder: "desc", nullsLast: true},
 	"rating_tmdb":          {columnSQL: "rating_tmdb", defaultOrder: "desc", nullsLast: true},
 	"rating_rt_critic":     {columnSQL: "rating_rt_critic", defaultOrder: "desc", nullsLast: true},
@@ -226,6 +225,10 @@ var querySortDefs = map[string]querySortDef{
 	"progress":             {defaultOrder: "desc", nullsLast: true, personalized: true},
 	"date_viewed":          {defaultOrder: "desc", nullsLast: true, personalized: true},
 	"plays":                {defaultOrder: "desc", nullsLast: true, personalized: true},
+	// The + 0 keeps idx_media_items_type_runtime from ordering a whole list,
+	// which walks past every title before a list's first match. The pages that
+	// index is good for use it through a sort window (see sort_window.go).
+	"runtime": {columnSQL: "(%s.runtime + 0)", defaultOrder: "desc", nullsLast: true},
 	// Audiobook-native sorts. nullsLast so items without an author /
 	// narrator / series association still appear (sorted to the end).
 	"author":   {defaultOrder: "asc", nullsLast: true},
