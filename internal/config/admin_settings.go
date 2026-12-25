@@ -357,8 +357,8 @@ const ServerLocalURLSettingKey = "server.local_url"
 // over HTTP/1.1 only, for a deployment whose main address speaks HTTP/2. The
 // web player stripes direct-play range reads across it (parallel_range_url in
 // the playback plan) when the API serves the file; the URL's st authorizes each
-// range. Empty names no media origin: the player then stripes on the page's own
-// origin when the page loaded over HTTP/1.1, and on a proxy node's own URL.
+// range. Empty names no media origin: the player then reads ranges from the
+// page's own origin, or from a proxy node's own URL.
 // Read per request, so a change applies without restart.
 const WebMediaURLSettingKey = "server.web_media_url"
 

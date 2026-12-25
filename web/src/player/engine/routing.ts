@@ -73,29 +73,21 @@ function isAbsoluteUrl(url: string): boolean {
 }
 
 /**
- * The URL the engine stripes range reads on, or undefined for the stock
- * source. The server names it in `parallel_range_url`; a plan without one is
- * never striped. The URL authorizes itself, so it is used exactly as given and
- * no token is added to it. The server names one of three:
+ * The URL the engine's range reader reads several ranges from, or undefined for
+ * the stock source. The server names it in `parallel_range_url`; a plan without
+ * one is read with the stock source. The URL authorizes itself, so it is used
+ * exactly as given and no token is added to it. The server names one of three:
  *
  * 1. The plan's own stream on the page's origin, as a reference relative to
- *    the API root. The engine stripes on `streamUrl`, and only when the page's
- *    origin answers over HTTP/1.1, where the browser opens several
- *    connections. Over HTTP/2 or HTTP/3 the ranges would share one.
- * 2. The proxy node's URL the plan already uses. The engine stripes on it.
+ *    the API root. The reader reads `streamUrl`, whatever the protocol.
+ * 2. The proxy node's URL the plan already uses. The reader reads it.
  * 3. The same stream on the administrator's media origin. A URL that does not
  *    parse gives no stripe URL.
  */
-function parallelRangeUrlFor(
-  plan: PlanV3,
-  streamUrl: string,
-  navigationProtocol: string,
-): string | undefined {
+function parallelRangeUrlFor(plan: PlanV3, streamUrl: string): string | undefined {
   const named = plan.stream.parallel_range_url;
   if (!named) return undefined;
-  if (!isAbsoluteUrl(named)) {
-    return !isAbsoluteUrl(streamUrl) && navigationProtocol === "http/1.1" ? streamUrl : undefined;
-  }
+  if (!isAbsoluteUrl(named)) return isAbsoluteUrl(streamUrl) ? undefined : streamUrl;
   if (named === plan.stream.url) return streamUrl;
   try {
     new URL(named);
@@ -104,40 +96,6 @@ function parallelRangeUrlFor(
     return undefined;
   }
   return named;
-}
-
-/**
- * The protocol the page's origin answers on: the navigation entry's when it has one, else the
- * `nextHopProtocol` of the newest same-origin resource that has one. A repeat load can leave the
- * navigation entry's protocol empty while the page's resources still report it. A resource entry
- * names the requested URL but reports the protocol of the host it ended on, so an entry that
- * followed a redirect (`redirectStart > 0`) can carry another host's protocol under a same-origin
- * name, as a stored poster does when it redirects to its storage URL; those entries are skipped.
- * Entries whose name is not a URL are skipped too.
- */
-export function pageOriginProtocol(
-  navigationProtocol: string,
-  resources: readonly {
-    name: string;
-    nextHopProtocol: string;
-    startTime: number;
-    redirectStart: number;
-  }[],
-  origin: string,
-): string {
-  if (navigationProtocol !== "") return navigationProtocol;
-  let newest: { nextHopProtocol: string; startTime: number } | undefined;
-  for (const resource of resources) {
-    if (resource.nextHopProtocol === "" || resource.redirectStart > 0) continue;
-    if (newest && resource.startTime <= newest.startTime) continue;
-    try {
-      if (new URL(resource.name).origin !== origin) continue;
-    } catch {
-      continue;
-    }
-    newest = resource;
-  }
-  return newest?.nextHopProtocol ?? "";
 }
 
 function unsupported(message: string): OriginalPlaybackRoute {
@@ -160,11 +118,9 @@ export function resolveOriginalPlaybackRoute(input: {
   native: NativeOriginalSupport;
   engine: EngineCapabilities | null;
   audioTracks: readonly PlayerAudioTrack[];
-  /** The protocol the page's origin answers on (see `pageOriginProtocol`); empty when unknown. */
-  navigationProtocol?: string;
 }): OriginalPlaybackRoute {
   const { plan, streamUrl, native, engine, audioTracks } = input;
-  const parallelRangeUrl = parallelRangeUrlFor(plan, streamUrl, input.navigationProtocol ?? "");
+  const parallelRangeUrl = parallelRangeUrlFor(plan, streamUrl);
   const container = lower(plan.source.container || plan.stream.container);
   const videoCodec = lower(plan.effective_recipe.video_codec || plan.source.video_codec);
   const audioCodec = lower(plan.effective_recipe.audio_codec || plan.source.audio_codec);

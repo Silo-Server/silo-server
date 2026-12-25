@@ -1184,26 +1184,26 @@ request's own list cannot add or drop it, while `parallel_range_origin_v1`
 follows each start or replan request.
 
 Parallel ranges help only over separate connections, which a browser opens to an
-HTTP/1.1 origin and not to an HTTP/2 or HTTP/3 one. The web player stripes on
-the page's own origin only when the page loaded over HTTP/1.1; it stripes on a
-node's URL and on a media origin as named. The stream answers of the API and of
-a node carry `Timing-Allow-Origin: *`, so the player can read which protocol a
-response came over. When `parallel_range_url` is another URL than `stream.url`,
-it asks `parallel_range_url` for byte 1, the file's second byte, while it reads
-the first bytes of `stream.url`, because a range from byte 0 starts a play in
-the activity log. It starts striping on
-`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
-exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
+HTTP/1.1 origin and not to an HTTP/2 or HTTP/3 one. The web player reads ranges
+from whichever URL the server names, the page's own origin included regardless
+of protocol, and keeps up to 4 in flight, or 2 where one HTTP/2 or HTTP/3
+connection carries them all. The stream answers of the API and of a node carry
+`Timing-Allow-Origin: *`, so the player can read which protocol a response came
+over. When `parallel_range_url` is another URL than `stream.url`, it asks
+`parallel_range_url` for byte 1, the file's second byte, while it reads the
+first bytes of `stream.url`, because a range from byte 0 starts a play in the
+activity log. It starts striping on `parallel_range_url` only once that answer
+is a `206` for byte 1 with a body of exactly that byte and did not come over
+HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
 comes, it reads every range from `stream.url` and starts playback without
-waiting for the answer. It holds read-ahead back until playback can start,
-the viewer seeks, or more than 8 reads in one stretch of the file each need a
-range, which ends the hold for that stretch. After the opening range, it sends
-only ranges a waiting read needs. Once the hold ends, it reads ahead, striping
-when the answer qualifies. Later responses
-are not checked, and a browser that
-does not say leaves it striping. When both fields name the same URL there is
-nothing to stripe on, so it sends no such request and reads every range from
-that URL. A plan without
+waiting for the answer. It holds read-ahead back at the start and after each
+seek until playback can run, or until more than 8 reads in one stretch of the
+file each need a range, which ends the hold for that stretch. During that hold
+(after the opening range), it sends only ranges a waiting read needs. Once the
+hold ends, it reads ahead, striping when the answer qualifies. Later responses
+on `parallel_range_url` are not checked, and a browser that does not say leaves
+it striping. When both fields name the same URL there is nothing to stripe on,
+so it sends no such request and reads every range from that URL. A plan without
 `parallel_range_url` is read from `stream.url`. `stream.url` stays valid; a
 client may also read the warm head, overflow ranges, or a natively played file
 from it.

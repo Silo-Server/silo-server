@@ -857,27 +857,30 @@ one of three:
   serves the file.
 
 The URL authorizes itself (`st`, or the token in a node URL's path). A client
-uses it exactly as given and adds no account token, header or cookie to it. A
-client reads parallel ranges only over connections that are separate: on the
-page's own origin, the web player does so only when the page loaded over
-HTTP/1.1. When `parallel_range_url` is another URL than `stream.url`, the web
-player, while it reads the first bytes of `stream.url`, also asks
-`parallel_range_url` for byte 1, the file's second byte, because a range from
-byte 0 starts a play in the activity log. It starts reading ranges from
-`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
-exactly that byte, which the browser does not report as HTTP/2 or HTTP/3 (the
-stream answers carry `Timing-Allow-Origin: *` for that). Until then, and when the answer is anything else or never comes, it
-reads every range from `stream.url` and starts playback without waiting for
-the answer; later responses are not checked. The player holds read-ahead back
-until playback can start, the viewer seeks, or more than 8 reads in one stretch
-of the file each need a range, which ends the hold for that stretch. After the
-opening range, it sends only ranges a waiting read needs. Once the hold ends, it
-reads ahead over `parallel_range_url` when the answer qualifies. When
-`parallel_range_url` is the same URL as `stream.url`, the player sends no such
-request and reads every range from that URL.
-A plan without `parallel_range_url` is read from `stream.url`.
-`stream.url` stays valid; a client may also read the warm head, overflow ranges,
-or a natively played file from it.
+uses it exactly as given and adds no account token, header or cookie to it.
+Several ranges at once are faster only over separate connections, which a
+browser opens to an HTTP/1.1 origin. The web player still uses its range reader
+whenever `parallel_range_url` is present, regardless of protocol, keeping up to
+4 ranges in flight over separate connections and 2 where every range uses one
+HTTP/2 or HTTP/3 connection. When `parallel_range_url` is another URL than
+`stream.url`, the web player, while it reads the first bytes of `stream.url`,
+also asks `parallel_range_url` for byte 1, the file's second byte, because a
+range from byte 0 starts a play in the activity log. It starts reading ranges
+from `parallel_range_url` only once that answer is a `206` for byte 1 with a
+body of exactly that byte, which the browser does not report as HTTP/2 or HTTP/3
+(the stream answers carry `Timing-Allow-Origin: *` for that). Until then, and
+when the answer is anything else or never comes, it reads every range from
+`stream.url` and starts playback without waiting for the answer; later responses
+on `parallel_range_url` are not checked. The player holds read-ahead back at the
+start and after each seek until playback can run, or until more than 8 reads in
+one stretch of the file each need a range, which ends the hold for that stretch.
+During that hold (after the opening range), it sends only ranges a waiting read
+needs. Once the hold ends, it reads ahead over `parallel_range_url` when the
+answer qualifies. When `parallel_range_url` is the same URL as `stream.url`, the
+player sends no such request and reads every range from that URL. A plan without
+`parallel_range_url` is read from `stream.url`. `stream.url` stays valid; a
+client may also read the warm head, overflow ranges, or a natively played file
+from it.
 
 Every playback answer is readable from another origin, as every native answer
 is ([api-contract](architecture/api-contract.md#browser-origins)): it carries

@@ -393,10 +393,9 @@ func (h *PlaybackHandler) setPlanStreamURLsV3(ctx context.Context, plan *playbac
 //     client's access path. A node's header-authorized route is not published.
 //   - The API serves the file: the same stream on the admin's media origin
 //     (server.web_media_url) when one is set and the client came by the default
-//     access path, else the stream URL itself, which the client stripes on only
-//     when its page loaded over HTTP/1.1. Either carries st, which authorizes
-//     each range of an attempt a login session started (loginBound) and no
-//     other, so any other attempt gets no URL. A client that reached the
+//     access path, else the stream URL itself. Either carries st, which
+//     authorizes each range of an attempt a login session started (loginBound)
+//     and no other, so any other attempt gets no URL. A client that reached the
 //     server through a network access provider cannot be assumed to reach the
 //     media origin.
 //

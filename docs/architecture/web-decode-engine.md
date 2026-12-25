@@ -93,8 +93,8 @@ VideoPlayer (page)
     │                     the ranges through Mediabunny's public CustomSource,
     │                     starting its stripes once a probe of a second URL
     │                     gets a 206 not reported as HTTP/2 or HTTP/3, and
-    │                     reading ahead only once playback can start, a seek
-    │                     comes, or over 8 reads of one stretch need a range,
+    │                     reading ahead only once playback can run, or once
+    │                     over 8 reads of one stretch each need a range,
     │                     unless the server ignores Range: then the stock
     │                     UrlSource reads the whole file in order. Without a
     │                     stripe URL, the stock UrlSource reads ranges of at
@@ -130,46 +130,53 @@ VideoPlayer (page)
   they arrive; otherwise fast playback would outrun the credits. A seek starts
   a new generation; every message carries one, and stale ones are dropped
   wherever they land.
-- **Ranges before playback can start.** To start playback, the engine reads the
+- **Ranges before playback can run.** To start playback, the engine reads the
   file's header, index and first cluster, then the clusters at the start
   position. Each read waits for the one before, so on a slow link any other
-  bytes in flight delay playback. The range reader therefore opens with one
-  1 MiB range and holds read-ahead back. Until the page reports the position
-  playable (`playable`, when `readyState` reaches 4) or a seek comes, a range
-  starts only when a read waits for bytes no range covers. The first picture is
-  too early a signal because the audio at the position can sit in the cluster
-  before the picture's. During the hold, the first range at a new position is
-  4 MiB and later ranges are 2 MiB, so a short read can bring more than it asked
-  for. Before the first start, any later range of a stretch (including one
-  continuing the open's own range) stops at the read's end plus 128 KiB. A
-  waiting read always gets its ranges, so a start that never becomes playable
-  still reads on. The hold also ends for a stretch once more than 8 of its reads
-  each needed a range of their own. Without that limit, scanning a file with no
-  index or with clusters of unknown size would wait a round trip at each step.
-  On a fast link with a long round trip, playback starts later because fewer
-  connections are warm and the clusters of a long keyframe interval arrive one
-  after another.
-- **Ranges after a seek.** The range reader keeps at most 4 ranges in flight. A
-  seek aborts none: the ranges planned before it run to their end and their
-  bytes stay. A read made after the seek that waits on bytes no request covers,
-  while all 4 slots are held, aborts one of them and takes its slot. Each such
-  read aborts at most one range however many ranges it needs, a read that
-  overlaps one already charged adds none, and aborts come one at a time. The
-  range owes the most bytes among those no waiting read needs; when the stretch
-  that serves the read already holds 4 ranges of its own, it is one of that
-  stretch's. Until every byte the read waits on is requested, each slot that
-  frees goes first to the read's stretch, for a range that reaches the read. A
-  stretch counts only its ranges in flight and those landed past both its first
-  missing byte and its furthest read, so a range from before the seek that never
-  ends cannot hold it at that limit. A range from byte 0 that a current stretch
-  planned is never aborted: asking for byte 0 again starts a play in the
-  activity log. The abort is no failure: it causes no retry and no outage
+  bytes in flight delay playback. The range reader therefore opens with one 1
+  MiB range and holds read-ahead back. Until the page reports the position
+  playable (`playable`, when `readyState` reaches 4), a range starts only when a
+  read waits for bytes no range covers. Each seek starts the hold again. The
+  first picture is too early a signal because the audio at the position can sit
+  in the cluster before the picture's. Each later stretch starts with a 4 MiB
+  range and continues in 2 MiB ranges, so even during the hold a short read can
+  bring more than it asked for. Before the first start, any later range of a
+  stretch (including one continuing the open's own range) stops at the read's
+  end plus 128 KiB. A waiting read always gets its ranges, so a start that never
+  becomes playable still reads on. The hold also ends for a stretch once more
+  than 8 of its reads each needed a range of their own. Without that limit,
+  scanning a file with no index or with clusters of unknown size would wait a
+  round trip at each step. On a fast link with a long round trip, playback
+  starts later because fewer connections are warm and the clusters of a long
+  keyframe interval arrive one after another.
+- **Ranges on one connection.** When one HTTP/2 or HTTP/3 connection carries
+  every range (with no active stripe URL), extra ranges in flight gain nothing
+  and slow the bytes a seek waits for. The reader then keeps 2 in flight, one
+  arriving and one asked for, instead of 4. It checks the protocol each time a
+  range on the plan's URL ends, because resource timing may appear only after a
+  response finishes; a browser that reports none stays at 4. The stock
+  `UrlSource` cancels a request whenever it has read far enough, which can
+  freeze Firefox over HTTP/2; the reader's ranges run to their end except where
+  a seek takes a slot, as below, or playback stops.
+- **Ranges after a seek.** The range reader keeps at most 4 ranges in flight, or
+  2 on one connection. A seek aborts none: the ranges planned before it run to
+  their end and their bytes stay. A read made after the seek that waits on bytes
+  no request covers, while every slot is held, aborts one of them and takes its
+  slot. Each such read aborts at most one range however many ranges it needs, a
+  read that overlaps one already charged adds none, and aborts come one at a
+  time. The range owes the most bytes among those no waiting read needs. Until
+  every byte the read waits on is requested, each slot that frees goes first to
+  the read's stretch, for a range that reaches the read. A range from byte 0
+  that has sent nothing is never aborted: asking for byte 0 again starts a play
+  in the activity log. The abort is no failure: it causes no retry and no outage
   report, and no read fails. Old ranges that no waiting read needs keep running.
   The abort can close a warm HTTP/1.1 connection, so the next range on that slot
   starts cold. A range from before the seek that fails for good fails a waiting
-  read only when no current stretch will fetch the bytes again. The first start
-  treats the open's stretches and ranges the same way a seek does, without
-  ending the hold.
+  read only when no current stretch will fetch the bytes again. No stretch from
+  before the seek serves a read after it, though the bytes it fetched do.
+  Otherwise, after a short skip forward, the old stretch would fetch everything
+  in between first and stall playback behind it. The first start treats the
+  open's stretches and ranges the same way.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   PCM uses six or eight channels when `destination.maxChannelCount` allows it. Otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits
