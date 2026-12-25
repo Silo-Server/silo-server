@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -78,7 +79,9 @@ type StreamExtractOpts struct {
 	// copy the track, unconverted, into a file at KeepPath with the
 	// KeepFormat muxer ("matroska" or "mp4"), so the one demux both serves
 	// the track and keeps it (EmbeddedSubtitleSource.KeepDemuxed). The
-	// copy's timestamps get KeepOffset, the source's start time, back.
+	// copy's timestamps get KeepOffset, the source's start time, back. The
+	// file is removed when the demuxer gave up on a damaged source: the
+	// extract is still served, but the copy is not the complete track.
 	KeepPath   string
 	KeepFormat string
 	KeepOffset time.Duration
@@ -95,7 +98,8 @@ type StreamExtractOpts struct {
 // StreamExtractSubtitle runs ffmpeg to extract a single subtitle track,
 // seeked to SeekSeconds, and pipes its stdout to opts.Writer. The process
 // exits when ffmpeg finishes; the function returns nil on clean exit or
-// an error that includes truncated ffmpeg stderr on failure.
+// an error that includes truncated ffmpeg stderr on failure. A clean exit
+// after a failed read of the source is errSourceCutOff.
 //
 // Unlike ExtractSubtitle this does not buffer the full output — the
 // writer sees cues as ffmpeg emits them. The first cue typically lands
@@ -169,6 +173,13 @@ func StreamExtractSubtitle(ctx context.Context, opts StreamExtractOpts) error {
 	if feedErr != nil {
 		// ffmpeg converted what it got, but not the whole track.
 		return fmt.Errorf("write subtitle packets to ffmpeg: %w", feedErr)
+	}
+	stopped, err := sourceDemuxStopped(stderrBuf.String())
+	if err != nil {
+		return err
+	}
+	if stopped && opts.KeepPath != "" {
+		_ = os.Remove(opts.KeepPath)
 	}
 	return nil
 }

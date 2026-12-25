@@ -406,7 +406,8 @@ func (s *spillWriter) finish() error {
 // keep the track, FFmpeg also copies it into a file, which is kept once the
 // demux has served its viewers. A demux that fails with the copy runs again
 // without it, skipping what it already wrote: the copy must never cost a
-// viewer the track.
+// viewer the track. One that could not read the whole source does not: the
+// copy had no part in that, and another run reads the whole file again.
 func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts, extract SUPExtractFunc) error {
 	ref := *opts.Embedded
 	dir := c.dir()
@@ -436,7 +437,7 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	err = extract(ctx, keeping)
 	if err != nil {
 		_ = os.Remove(copyPath)
-		if ctx.Err() != nil || errors.Is(err, errSubtitleWriter) {
+		if ctx.Err() != nil || errors.Is(err, errSubtitleWriter) || errors.Is(err, errSourceCutOff) {
 			return err
 		}
 		slog.WarnContext(ctx, "subtitle demux with a kept copy failed; demuxing again without it", "component", "playback",
@@ -446,7 +447,8 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	}
 	// -fs stops only the kept output; the viewer still gets the whole
 	// conversion. Its muxer buffer or trailer can cross the cutoff, so
-	// a copy at or above it must never be recorded as a complete track.
+	// a copy at or above it must never be recorded as a complete track. A
+	// missing copy is one the extract removed as incomplete (KeepPath).
 	if info, err := os.Stat(copyPath); err != nil || info.Size() >= keeping.demuxCopyLimit() {
 		_ = os.Remove(copyPath)
 		slog.DebugContext(ctx, "demuxed subtitle copy not kept", "component", "playback",

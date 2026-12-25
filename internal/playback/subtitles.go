@@ -158,6 +158,9 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 	} else if feedErr != nil {
 		return nil, fmt.Errorf("write subtitle packets to ffmpeg: %w", feedErr)
 	}
+	if _, err := sourceDemuxStopped(stderr.String()); err != nil {
+		return nil, err
+	}
 
 	data := stdout.Bytes()
 	if len(data) == 0 {
@@ -165,6 +168,30 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 	}
 
 	return data, nil
+}
+
+// errSourceCutOff reports an FFmpeg run that exited 0 after a read of its
+// input failed, so its output ends early or has a gap. A later run may read
+// the whole file, so this output must not be stored as the track.
+var errSourceCutOff = errors.New("ffmpeg could not read the whole source")
+
+// sourceDemuxStopped looks in the stderr of an FFmpeg run that exited 0 for a
+// demux error (ffmpegDemuxErrorLine). err wraps errSourceCutOff unless the
+// demuxer gave up on damaged content. It does that at the same place on every
+// run, so the output is all FFmpeg can get from the file, and stopped alone
+// reports it.
+func sourceDemuxStopped(stderr string) (stopped bool, err error) {
+	const damaged = "Invalid data found when processing input"
+	_, rest, stopped := strings.Cut(stderr, ffmpegDemuxErrorLine)
+	if !stopped {
+		return false, nil
+	}
+	reason, _, _ := strings.Cut(rest, "\n")
+	reason = strings.TrimSpace(strings.TrimPrefix(reason, ":"))
+	if reason == damaged {
+		return true, nil
+	}
+	return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 }
 
 // LoadExternalSubtitleRaw reads an external subtitle file and returns its raw

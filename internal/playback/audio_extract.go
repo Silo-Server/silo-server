@@ -55,6 +55,9 @@ func ExtractAudioChunks(ctx context.Context, filePath string, audioTrackIndex in
 		return nil, fmt.Errorf("ffmpeg audio extraction failed: %w (stderr: %s)",
 			err, truncateStderr(stderr.String()))
 	}
+	if _, err := sourceDemuxStopped(stderr.String()); err != nil {
+		return nil, err
+	}
 
 	starts := parseSegmentList(listPath)
 
@@ -151,6 +154,9 @@ func ExtractAudioChunksFrom(
 				}
 				return fmt.Errorf("ffmpeg audio extraction failed: %w (stderr: %s)",
 					waitErr, truncateStderr(stderr.String()))
+			}
+			if _, err := sourceDemuxStopped(stderr.String()); err != nil {
+				return err
 			}
 			if len(seen) == 0 {
 				return fmt.Errorf("ffmpeg produced no audio chunks for track %d", audioTrackIndex)

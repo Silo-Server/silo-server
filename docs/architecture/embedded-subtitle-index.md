@@ -229,6 +229,13 @@ SubRip on-demand HLS windows, from the direct WebVTT writer
   seek in. A demux whose copy fails runs again without it, so the copy never
   costs a viewer the track.
 
+  FFmpeg exits 0 when a read of the source fails partway, and only its
+  `Error during demuxing` line says so. Such a demux counts as failed: nothing
+  it wrote is cached or kept, and it doesn't run again for the same request.
+  When the line's reason is `Invalid data found when processing input`, the
+  file is damaged and every run stops there, so the extract is served and
+  cached but its copy isn't kept.
+
   The copy output flushes packets and has a 128 MiB `-fs` cutoff; the converted
   response continues to completion. FFmpeg may flush buffered output or a
   trailer beyond that cutoff. Copies at or above it are discarded, so an
