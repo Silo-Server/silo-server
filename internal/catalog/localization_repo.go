@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -127,38 +128,184 @@ const itemLocalizationUpsertSQL = `
 			logo_source_path = EXCLUDED.logo_source_path,
 			updated_at = NOW()`
 
+// LocalizedTitle is an item's title in one language. Replace overwrites a
+// stored title; without it only an empty one is filled.
+type LocalizedTitle struct {
+	Language, Title, SortTitle string
+	Replace                    bool
+}
+
+// UpsertTitlesForIdentity stores an item's titles in several languages,
+// leaving each row's other fields alone. Like UpsertForIdentity it lands only
+// while the item still holds identity, and it also stays out while the item's
+// title is locked.
+//
+// A title equal to the item's own is not stored, and empties one that was: the
+// row falls back to the item's title, and most languages share it.
+func (r *MediaItemLocalizationRepository) UpsertTitlesForIdentity(ctx context.Context, contentID string, titles []LocalizedTitle, identity ItemIdentity) error {
+	if len(titles) == 0 {
+		return nil
+	}
+	languages := make([]string, len(titles))
+	names := make([]string, len(titles))
+	sortTitles := make([]string, len(titles))
+	replace := make([]bool, len(titles))
+	for i, title := range titles {
+		languages[i], names[i], sortTitles[i], replace[i] = title.Language, title.Title, title.SortTitle, title.Replace
+	}
+	_, err := r.pool.Exec(ctx, `
+		WITH item AS (
+			SELECT content_id, title
+			FROM media_items
+			WHERE content_id = $1 AND tmdb_id = $6 AND tvdb_id = $7 AND imdb_id = $8
+			  AND NOT `+itemFieldLockedSQL(fieldNameLocked)+`
+			FOR SHARE
+		), incoming AS (
+			SELECT item.content_id, n.language,
+			       CASE WHEN n.title = item.title THEN '' ELSE n.title END AS title,
+			       CASE WHEN n.title = item.title THEN '' ELSE n.sort_title END AS sort_title,
+			       n.replace
+			FROM item, unnest($2::text[], $3::text[], $4::text[], $5::bool[]) AS n(language, title, sort_title, replace)
+		)
+		INSERT INTO media_item_localizations AS loc (
+			content_id, language, title, sort_title, overview, tagline,
+			poster_path, poster_source_path, poster_thumbhash,
+			backdrop_path, backdrop_source_path, backdrop_thumbhash,
+			logo_path, logo_source_path
+		)
+		SELECT i.content_id, i.language, i.title, i.sort_title, '', '', '', '', '', '', '', '', '', ''
+		FROM incoming i
+		LEFT JOIN media_item_localizations stored USING (content_id, language)
+		-- Only rows that change, so an unchanged refresh writes nothing.
+		WHERE COALESCE(stored.title, '') <> i.title
+		  AND (i.replace OR COALESCE(stored.title, '') = '')
+		ORDER BY i.language
+		ON CONFLICT (content_id, language) DO UPDATE SET
+			title = EXCLUDED.title,
+			sort_title = EXCLUDED.sort_title,
+			updated_at = NOW()
+		WHERE COALESCE(loc.title, '') = ''
+		   OR (SELECT i.replace FROM incoming i WHERE i.language = EXCLUDED.language)
+	`, contentID, languages, names, sortTitles, replace, identity.Tmdb, identity.Tvdb, identity.Imdb)
+	if err != nil {
+		return fmt.Errorf("upserting media item localized titles: %w", err)
+	}
+	return nil
+}
+
+// LocalizedField is a provider's text for one field of a localization. Sent is
+// false when the providers have none, which leaves the stored text alone. An
+// empty text that was sent is one the item's own text covers. Replace
+// overwrites stored provider text; without it only an empty field is filled.
+type LocalizedField struct {
+	Text          string
+	Sent, Replace bool
+}
+
+// LocalizedDescription is an item's overview and tagline in one language.
+type LocalizedDescription struct {
+	Language          string
+	Overview, Tagline LocalizedField
+}
+
+// UpsertDescriptionsForIdentity stores the providers' descriptions of an item,
+// leaving each row's other fields alone. Provider text takes the place of an AI
+// translation and never of a manual one. Like UpsertTitlesForIdentity it lands
+// only while the item still holds identity, stays out while the item's
+// description is locked, and stores no text equal to the item's own: providers
+// often list the untranslated text under another language, and AI may still
+// translate that.
+func (r *MediaItemLocalizationRepository) UpsertDescriptionsForIdentity(ctx context.Context, contentID string, descriptions []LocalizedDescription, identity ItemIdentity) error {
+	// takes holds when the row accepts the incoming text of a field.
+	takes := func(field, sent, replace string) string {
+		return strings.NewReplacer("{f}", field, "{sent}", sent, "{replace}", replace).Replace(`(
+			{sent} AND CASE
+				WHEN loc.{f}_source = 'manual' THEN FALSE
+				WHEN EXCLUDED.{f} = '' THEN {replace} AND loc.{f}_source = 'provider' AND loc.{f} <> ''
+				-- Even the same text, which is the provider's from now on.
+				WHEN loc.{f}_source = 'ai' THEN TRUE
+				ELSE loc.{f} <> EXCLUDED.{f} AND ({replace} OR loc.{f} = '') END)`)
+	}
+	takesOverview, takesTagline := takes("overview", "$4::boolean", "$5::boolean"), takes("tagline", "$7::boolean", "$8::boolean")
+	sql := `
+		INSERT INTO media_item_localizations AS loc (
+			content_id, language, title, sort_title, overview, tagline,
+			poster_path, poster_source_path, poster_thumbhash,
+			backdrop_path, backdrop_source_path, backdrop_thumbhash,
+			logo_path, logo_source_path
+		)
+		SELECT own.content_id, $2, '', '', own.overview, own.tagline, '', '', '', '', '', '', '', ''
+		FROM (
+			SELECT content_id,
+			       COALESCE(NULLIF($3::text, media_items.overview), '') AS overview,
+			       COALESCE(NULLIF($6::text, media_items.tagline), '') AS tagline
+			FROM media_items
+			WHERE content_id = $1 AND tmdb_id = $9 AND tvdb_id = $10 AND imdb_id = $11
+			  AND NOT ` + itemFieldLockedSQL(fieldOverviewLocked) + `
+			FOR SHARE
+		) own
+		-- A row is only created to hold text.
+		WHERE own.overview <> '' OR own.tagline <> ''
+		   OR EXISTS (SELECT 1 FROM media_item_localizations stored WHERE stored.content_id = $1 AND stored.language = $2)
+		ON CONFLICT (content_id, language) DO UPDATE SET
+			overview = CASE WHEN ` + takesOverview + ` THEN EXCLUDED.overview ELSE loc.overview END,
+			overview_source = CASE WHEN ` + takesOverview + ` THEN 'provider' ELSE loc.overview_source END,
+			tagline = CASE WHEN ` + takesTagline + ` THEN EXCLUDED.tagline ELSE loc.tagline END,
+			tagline_source = CASE WHEN ` + takesTagline + ` THEN 'provider' ELSE loc.tagline_source END,
+			updated_at = NOW()
+		-- Only rows that change, so an unchanged refresh writes nothing.
+		WHERE ` + takesOverview + ` OR ` + takesTagline
+	if len(descriptions) == 0 {
+		return nil
+	}
+	// One round trip, as an item can have text in dozens of languages.
+	batch := &pgx.Batch{}
+	for _, d := range descriptions {
+		batch.Queue(sql, contentID, d.Language,
+			d.Overview.Text, d.Overview.Sent, d.Overview.Replace, d.Tagline.Text, d.Tagline.Sent, d.Tagline.Replace,
+			identity.Tmdb, identity.Tvdb, identity.Imdb)
+	}
+	if err := r.pool.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("upserting media item localized descriptions: %w", err)
+	}
+	return nil
+}
+
 // ClearMatchText empties an item's localized text and artwork in every
-// language, after a correction of its match: both describe the previous title.
+// language, and drops its search aliases, after a correction of its match: both describe the previous title.
 // Upsert can't, since an empty value never blanks stored text, and a write
-// rebuilds only the language it fetched. keepTitle and keepText hold the fields
-// an admin locked, and manual translations stay, as Upsert keeps them. Localized
-// artwork is always provider artwork, and a locked slot never serves it, so all
-// of it goes. ClearLocalizedMatchTx does the same inside the identity write.
-func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error {
-	return clearLocalizedMatch(ctx, r.pool, contentID, keepTitle, keepText)
+// rebuilds only the languages it fetched. keepText holds the overview and
+// tagline an admin locked, and manual translations stay, as Upsert keeps them.
+// Localized titles and artwork are always the provider's, and a locked title or
+// slot never serves them, so all of them go. ClearLocalizedMatchTx does the same
+// inside the identity write.
+func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepText bool) error {
+	return clearLocalizedMatch(ctx, r.pool, contentID, keepText)
 }
 
 // ClearLocalizedMatchTx is ClearMatchText in tx, so the clear commits or rolls
 // back with the corrected identity.
-func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, keepTitle, keepText bool) error {
-	return clearLocalizedMatch(ctx, tx, contentID, keepTitle, keepText)
+func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, keepText bool) error {
+	return clearLocalizedMatch(ctx, tx, contentID, keepText)
 }
 
-func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepTitle, keepText bool) error {
+func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepText bool) error {
 	_, err := db.Exec(ctx, `
+		-- The search aliases name the previous title too, in every language it
+		-- was fetched with. The write that corrects the match stores the new ones.
+		WITH aliases AS (DELETE FROM media_item_aliases WHERE content_id = $1)
 		UPDATE media_item_localizations SET
-			title = CASE WHEN $2 THEN title ELSE '' END,
-			sort_title = CASE WHEN $2 THEN sort_title ELSE '' END,
-			overview = CASE WHEN $3 OR overview_source = 'manual' THEN overview ELSE '' END,
-			overview_source = CASE WHEN $3 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
-			tagline = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline ELSE '' END,
-			tagline_source = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
+			title = '', sort_title = '',
+			overview = CASE WHEN $2 OR overview_source = 'manual' THEN overview ELSE '' END,
+			overview_source = CASE WHEN $2 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
+			tagline = CASE WHEN $2 OR tagline_source = 'manual' THEN tagline ELSE '' END,
+			tagline_source = CASE WHEN $2 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
 			poster_path = '', poster_source_path = '', poster_thumbhash = '',
 			backdrop_path = '', backdrop_source_path = '', backdrop_thumbhash = '',
 			logo_path = '', logo_source_path = '',
 			updated_at = NOW()
 		WHERE content_id = $1
-	`, contentID, keepTitle, keepText)
+	`, contentID, keepText)
 	if err != nil {
 		return fmt.Errorf("clearing media item localization text and artwork: %w", err)
 	}
@@ -185,6 +332,9 @@ func (r *MediaItemLocalizationRepository) UpsertAITranslation(ctx context.Contex
 		return nil
 	}
 
+	// A provider's text doesn't show over a locked one (overviewApplies), so the
+	// translation takes its place.
+	itemOverviewLocked := "EXISTS (SELECT 1 FROM media_items WHERE content_id = $1 AND " + itemFieldLockedSQL(fieldOverviewLocked) + ")"
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO media_item_localizations (
 			content_id, language, title, sort_title, overview, tagline,
@@ -210,24 +360,28 @@ func (r *MediaItemLocalizationRepository) UpsertAITranslation(ctx context.Contex
 				WHEN $3::text IS NULL OR media_item_localizations.overview_source = 'manual'
 					THEN media_item_localizations.overview
 				WHEN ($5 AND media_item_localizations.overview_source = 'ai') OR media_item_localizations.overview = ''
+					OR (media_item_localizations.overview_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN EXCLUDED.overview
 				ELSE media_item_localizations.overview END,
 			overview_source = CASE
 				WHEN $3::text IS NULL OR media_item_localizations.overview_source = 'manual'
 					THEN media_item_localizations.overview_source
 				WHEN ($5 AND media_item_localizations.overview_source = 'ai') OR media_item_localizations.overview = ''
+					OR (media_item_localizations.overview_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN 'ai'
 				ELSE media_item_localizations.overview_source END,
 			tagline = CASE
 				WHEN $4::text IS NULL OR media_item_localizations.tagline_source = 'manual'
 					THEN media_item_localizations.tagline
 				WHEN ($5 AND media_item_localizations.tagline_source = 'ai') OR media_item_localizations.tagline = ''
+					OR (media_item_localizations.tagline_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN EXCLUDED.tagline
 				ELSE media_item_localizations.tagline END,
 			tagline_source = CASE
 				WHEN $4::text IS NULL OR media_item_localizations.tagline_source = 'manual'
 					THEN media_item_localizations.tagline_source
 				WHEN ($5 AND media_item_localizations.tagline_source = 'ai') OR media_item_localizations.tagline = ''
+					OR (media_item_localizations.tagline_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN 'ai'
 				ELSE media_item_localizations.tagline_source END,
 			updated_at = NOW()

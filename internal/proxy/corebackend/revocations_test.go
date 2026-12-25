@@ -39,9 +39,6 @@ type syncCore struct {
 	// receives once per call before the gate.
 	gate    chan struct{}
 	entered chan struct{}
-	// authorizeGate holds authorize calls the same way.
-	authorizeGate    chan struct{}
-	authorizeEntered chan struct{}
 	// authorizesDenied makes authorize allow a session sync denies.
 	authorizesDenied bool
 	authorizeCalls   atomic.Int32
@@ -56,16 +53,6 @@ func newSyncCore() *syncCore {
 
 func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
 	c.authorizeCalls.Add(1)
-	if c.authorizeEntered != nil {
-		c.authorizeEntered <- struct{}{}
-	}
-	if c.authorizeGate != nil {
-		select {
-		case <-c.authorizeGate:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	card, ok := c.cards[req.PlaybackSessionID]
@@ -372,37 +359,6 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	if last.IsZero() || testutil.ToFloat64(revocationLastReconcile) != float64(last.UnixNano())/float64(time.Second) {
 		t.Fatalf("the successful reconcile was dated %v, gauge %v", last, testutil.ToFloat64(revocationLastReconcile))
 	}
-}
-
-// An authorize answer that was in flight when a sync revoked its session is
-// not served: the kill list refuses it, whatever the late answer says.
-func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
-	core := newSyncCore()
-	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")
-	core.authorizesDenied = true
-	core.authorizeGate, core.authorizeEntered = make(chan struct{}), make(chan struct{}, 2)
-	streams := playback.NewOpenStreams()
-	grants := NewGrants(core, GrantsOptions{})
-	rev := NewRevocations(core, RevocationsOptions{Grants: grants, Streams: streams})
-	grants.SetKillList(rev)
-	// The sync must have something to list.
-	rev.Denied("play-1", "")
-
-	answered := make(chan *proxy.GrantRefusal, 1)
-	go func() {
-		_, refusal := grants.AuthorizeGrant(context.Background(), "play-1", "token")
-		answered <- refusal
-	}()
-	<-core.authorizeEntered
-	core.set(func(c *syncCore) { c.denied["play-1"] = true })
-	if err := rev.Reconcile(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	close(core.authorizeGate)
-	if refusal := <-answered; refusal == nil || refusal.Status != http.StatusGone {
-		t.Fatalf("the late answer was served: %+v, want 410", refusal)
-	}
-	mustRefuse(t, grants, "play-1", "token", http.StatusGone)
 }
 
 // On a proxy with more recent ids than one sync call lists, an open

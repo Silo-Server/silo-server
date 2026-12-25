@@ -1,12 +1,16 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"reflect"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -91,6 +95,14 @@ func TestNativeSubtitleSwitchReplansTheSameMedia(t *testing.T) {
 			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
+			// A proxy URL carries its stream token in the path, so signing it
+			// again would look like a new stream.
+			handler.JWTSecret = "native-subtitle-switch-test"
+			handler.NodeKeys = nodeauthtest.SameKey("native-subtitle-switch-test")
+			proxies := nodepool.NewProxyPool()
+			proxies.SetNodes([]*nodepool.Node{{ID: 42, Enabled: true, Healthy: true, URL: "http://proxy-1.example"}})
+			handler.NodePlanner = nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
+			handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
 			start := v3HandlerStartRequest()
 			start.Capabilities.Containers = []string{"mkv"}
 			start.ClientFeatures = append(start.ClientFeatures, playback.FeatureEmbeddedSubtitlesV3)
@@ -108,8 +120,9 @@ func TestNativeSubtitleSwitchReplansTheSameMedia(t *testing.T) {
 				t.Fatalf("start: %+v, %v", started, err)
 			}
 			before := started.PlaybackPlan
-			if before.Delivery != playback.DeliveryOriginalHTTPV3 || before.Subtitle.Embedded == nil || before.Subtitle.Embedded.ContainerTrackID != "3" {
-				t.Fatalf("start plan = %+v subtitle = %+v, want native track 3", before, before.Subtitle)
+			if before.Delivery != playback.DeliveryOriginalHTTPV3 || before.Subtitle.Embedded == nil || before.Subtitle.Embedded.ContainerTrackID != "3" ||
+				urlOriginV3(before.Stream.URL) != "http://proxy-1.example" {
+				t.Fatalf("start plan = %+v subtitle = %+v, want native track 3 through the proxy", before, before.Subtitle)
 			}
 			for i, row := range before.Subtitle.Inventory {
 				if !row.NativeSelectable || row.StreamIndex == nil || *row.StreamIndex != file.SubtitleTracks[i].Index || row.ContainerTrackID != file.SubtitleTracks[i].ContainerTrackID || row.URL == "" {

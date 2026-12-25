@@ -96,7 +96,9 @@ VideoPlayer (page)
     │                     reading ahead only once that probe settles, the
     │                     warm head ends, or a seek comes,
     │                     unless the server ignores Range: then the stock
-    │                     UrlSource reads
+    │                     UrlSource reads the whole file in order. Without a
+    │                     stripe URL, the stock UrlSource reads ranges of at
+    │                     most 8 MiB, so that steady playback aborts none
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
     └─ renderers.ts     — SDR canvas, WebGPU tone mapping or extended HDR canvas
 ```
@@ -115,8 +117,13 @@ VideoPlayer (page)
   against it on every animation frame, and late frames are released undrawn.
   Each report carries the rate the worklet rendered at, and the page reads
   from the newest report at or before the audible time, so a speed change
-  takes effect when its audio reaches the speakers. Without audio, the clock
-  runs from `performance.now()` and holds while the decoder is starved.
+  takes effect when its audio reaches the speakers. A pause or an underrun
+  likewise stops the clock once the last audio before it has been heard. On an
+  underrun, the engine dispatches `waiting` when the clock stops there and
+  `playing` when it moves again, rather than when the audio thread runs dry or
+  refills, because the player treats a position that moves after `waiting` as
+  playback running again. Without audio, the clock runs from
+  `performance.now()` and holds while the decoder is starved.
 - **Credits.** The worker keeps at most 6 decoded frames outstanding and 1.5 s
   of audio ahead of what the worklet has played. While the tab is hidden,
   frames are presented on a 100 ms timer, so due frames are also released as

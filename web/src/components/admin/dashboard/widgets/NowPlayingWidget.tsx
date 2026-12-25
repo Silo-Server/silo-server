@@ -4,6 +4,7 @@ import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { Pause, Play } from "lucide-react";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -14,6 +15,7 @@ import {
   getPlaybackSessionSubtitle,
   getSessionClientLabel,
   isEpisodeSession,
+  isSiloDirectSession,
 } from "@/pages/adminActivityPresentation";
 import type { AdminSession } from "@/api/types";
 import { formatRelativeTime } from "@/lib/date";
@@ -314,6 +316,9 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             {methodMeta.label}
           </span>
           <JellyfinSessionPill session={session} />
+          {/* Ahead of the client, so a narrow card's one line keeps it; the
+              route badges below then leave the network out. */}
+          <SiloDirectBadge session={session} />
           {clientLabel ? (
             <span
               title={session.client_user_agent || clientLabel}
@@ -324,7 +329,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
               </span>
             </span>
           ) : null}
-          <PlaybackRouteBadges session={session} />
+          <PlaybackRouteBadges session={session} showNetwork={!isSiloDirectSession(session)} />
           {(session.profile_name || session.profile_id) && (
             <SessionProfilePill label={session.profile_name || session.profile_id} />
           )}

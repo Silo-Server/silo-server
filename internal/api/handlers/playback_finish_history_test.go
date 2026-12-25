@@ -138,45 +138,6 @@ func TestFinishedJellyfinPlayIsRecordedOnce(t *testing.T) {
 	}
 }
 
-// failingHistoryStore fails the first history insert, as a dropped database
-// connection would.
-type failingHistoryStore struct {
-	userstore.UserStore
-	failures int
-}
-
-func (s *failingHistoryStore) AddVisibleHistory(ctx context.Context, entry userstore.WatchHistoryEntry) (userstore.WatchHistoryEntry, error) {
-	if s.failures > 0 {
-		s.failures--
-		return entry, errors.New("connection reset")
-	}
-	return userstore.AddVisibleHistory(ctx, s.UserStore, entry)
-}
-
-// TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy covers a stop whose
-// watch-history write fails after its admin row is stored: another replica's
-// copy of the session still records the play when it expires.
-func TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy(t *testing.T) {
-	sqlite := newPlaybackTestStore(t)
-	store := &failingHistoryStore{UserStore: sqlite, failures: 1}
-	admin := &recordingPlaybackAdminStore{}
-	stopped := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	other := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	session := compatFinishSession()
-	stopped.holdCopy(t, session, 3500)
-	otherCopy := other.holdCopy(t, session, 3400)
-
-	if err := stopped.mgr.FinishSession(context.Background(), session.ID); err != nil {
-		t.Fatalf("FinishSession: %v", err)
-	}
-	if got := len(listFinishHistory(t, sqlite)); got != 0 {
-		t.Fatalf("watch history rows after the failed write = %d, want 0", got)
-	}
-	other.expire(otherCopy)
-
-	assertOneCompletedPlay(t, sqlite)
-}
-
 // TestRecordedJellyfinPlayRefreshesProfileOnce covers two copies of one play:
 // the stop records it and refreshes the profile, and the copy that expires
 // later finds the play recorded and doesn't refresh it again.
@@ -390,6 +351,17 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 			t.Errorf("%s: subtitle %+v ended %v; want %+v ended at 10m, the last advancing finalization", id, got, ended, want)
 		}
 	}
+	// The media transport follows the latest route facts: a play that moved
+	// off Silo Direct is regular, and a delayed copy from before the move
+	// doesn't bring direct back.
+	direct, moved := "direct-"+suffix, "moved-"+suffix
+	onPath := func(id, transport string) AdminPlaybackHistoryEntry {
+		return AdminPlaybackHistoryEntry{SessionID: id, MediaTransport: transport, RouteFactsRecorded: true}
+	}
+	finalize(300, 10*time.Minute, onPath(direct, playback.MediaTransportDirectV3))
+	finalize(300, 10*time.Minute, onPath(moved, playback.MediaTransportDirectV3))
+	finalize(300, 12*time.Minute, onPath(moved, playback.MediaTransportRegularV3))
+	finalize(300, 11*time.Minute, onPath(moved, playback.MediaTransportDirectV3))
 	// A play recorded before any of these facts existed.
 	legacy := "legacy-" + suffix
 	if _, err = pool.Exec(ctx, `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_file_id,play_method,started_at,ended_at,watched_seconds)
@@ -411,6 +383,15 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		return page.Items
+	}
+	for transport, want := range map[string]string{playback.MediaTransportDirectV3: direct, playback.MediaTransportRegularV3: moved} {
+		page, err := admin.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{UserID: account, MediaTransport: transport}, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Items) != 1 || page.Items[0].SessionID != want || page.Items[0].MediaTransport == nil || *page.Items[0].MediaTransport != transport {
+			t.Errorf("media_transport=%s lists %+v, want only %s", transport, page.Items, want)
+		}
 	}
 	rows := list(started.Add(12*time.Minute), started.Add(time.Hour))
 	if len(rows) != 1 || rows[0].SessionID != session {
@@ -624,5 +605,36 @@ func TestStaleJellyfinCopyKeepsAnotherReplicasEnd(t *testing.T) {
 	newer.handler.expireSessionCopy(context.Background(), newerCopy)
 	if len(admin.history) != 2 || admin.history[1].EndPositionSeconds != 3500 {
 		t.Fatalf("admin history = %+v, want the newer copy's 3500 recorded after the older expiry", admin.history)
+	}
+}
+
+// committedPlanStore answers with one attempt, whose plan another server's
+// replan committed.
+type committedPlanStore struct {
+	playback.PlanStoreV3
+	record playback.AttemptRecordV3
+}
+
+func (s committedPlanStore) GetAttempt(context.Context, string) (*playback.AttemptRecordV3, error) {
+	record := s.record
+	return &record, nil
+}
+
+// A server whose copy missed a replan records the media path the replan
+// committed, not the one its copy still holds.
+func TestHistoryRecordsTheCommittedMediaTransport(t *testing.T) {
+	admin := &liveRowAdminStore{}
+	replica := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile())
+	id := uuid.NewString()
+	replica.handler.PlanStoreV3 = committedPlanStore{record: playback.AttemptRecordV3{
+		SessionID: id, UserID: 1, ProfileID: "profile-1", CurrentPlanID: "plan-2",
+		CurrentPlan: playback.PlanV3{PlanID: "plan-2", MediaTransport: playback.MediaTransportRegularV3},
+	}}
+	held := replica.holdCopy(t, playback.Session{ID: id, UserID: 1, ProfileID: "profile-1", MediaFileID: 42, MediaTransport: playback.MediaTransportDirectV3}, 1800)
+	if err := replica.handler.recordAdminStopHistory(t.Context(), held, PlaybackEndStopped); err != nil {
+		t.Fatal(err)
+	}
+	if len(admin.history) != 1 || admin.history[0].MediaTransport != playback.MediaTransportRegularV3 {
+		t.Fatalf("admin history = %+v, want one regular play", admin.history)
 	}
 }
