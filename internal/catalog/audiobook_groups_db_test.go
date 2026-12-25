@@ -37,9 +37,9 @@ func (f audiobookGroupsFixture) access() AccessFilter {
 // library), Ann Leckie and Ben Aaronovitch (two books each, one of Leckie's
 // also in the other library), and Zed Author (one book). Five King books form
 // The Dark Tower series. Another person whose name is Leckie's in capitals has a
-// credit on one of hers. The viewer has one King book in progress and one
-// finished; the sibling profile has progress on three more King books and on
-// a Leckie book.
+// credit on one of hers. The viewer has one King book in progress and three
+// finished, two of them known only from the history, and removed a fourth from it;
+// the sibling profile has progress on three more King books and on a Leckie book.
 func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 	t.Helper()
 	pool := newBatchEquivTestPool(t)
@@ -120,6 +120,7 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 	}{
 		{f.viewer, "carrie", false},
 		{f.viewer, "misery", true},
+		{f.viewer, "tie-a", true},
 		{sibling, "it", true},
 		{sibling, "cujo", true},
 		{sibling, "thinner", true},
@@ -127,6 +128,10 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 	} {
 		batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed) VALUES ($1, $2, $3, 10, 100, $4)`, f.userID, p.profile, id(p.book), p.completed)
 	}
+	for _, played := range []string{"cujo", "it", "tie-a"} {
+		batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, id(played), f.userID, f.viewer)
+	}
+	batchEquivExec(t, pool, `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before) VALUES ($1, $2, $3, now() + interval '1 minute')`, f.userID, f.viewer, id("tie-a"))
 	return f
 }
 
@@ -304,8 +309,8 @@ func checkKingGroup(t *testing.T, king AudiobookGroup) {
 	if king.Name != "Stephen King" || king.ItemCount != 7 || king.TotalDurationSeconds != 111111 {
 		t.Fatalf("King group %q with %d books and %d s, want Stephen King with 7 and 111111", king.Name, king.ItemCount, king.TotalDurationSeconds)
 	}
-	if king.InProgressCount != 1 || king.FinishedCount != 1 {
-		t.Fatalf("King progress %d in progress, %d finished, want the viewer's 1 and 1", king.InProgressCount, king.FinishedCount)
+	if king.InProgressCount != 1 || king.FinishedCount != 3 {
+		t.Fatalf("King progress %d in progress, %d finished, want the viewer's 1 and 3", king.InProgressCount, king.FinishedCount)
 	}
 	if want := audiobookCovers("carrie", "christine-a", "christine-b", "misery"); !slices.Equal(king.PosterPaths, want) {
 		t.Fatalf("King covers %v, want %v", king.PosterPaths, want)
