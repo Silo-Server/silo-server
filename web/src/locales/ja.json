@@ -857,6 +857,12 @@
       "value": "途中まで聴いたオーディオブックを続きから再開。"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "電子書籍を前回の続きから読めます。"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "聴き終えたシリーズの次のオーディオブック。"
+      "value": "読み終えたシリーズの次の本。"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "最近追加されたオーディオブック"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "最近追加された本"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "最近リリースされたオーディオブック"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "最近リリースされた本"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2953,7 +2971,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "ナビゲーションにオーディオブックのライブラリを表示します。"
+      "value": "ナビゲーションにオーディオブックを表示します。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3818,6 +3836,12 @@
     {
       "type": 0,
       "value": "オーディオブック"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "本"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24825,6 +24849,12 @@
       "value": "保存中…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "このライブラリにはファイルがあるため、種類を「本」に変更したり「本」から変更したりできません。代わりに新しいライブラリを作成してください。"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24859,6 +24889,60 @@
     {
       "type": 0,
       "value": "保存中…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "オーディオブック"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "オーディオブックのみをスキャンします。電子書籍のファイルはスキップされます。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "両方"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "オーディオブックと電子書籍をスキャンします。オーディオブックのフォルダ内のPDFは、電子書籍ではなく特典として扱われます。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書籍"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "電子書籍のみをスキャンします。オーディオブックのファイルはスキップされます。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "形式をオフにすると、そのエディションが非表示になり、スキャンも停止します。何も削除されません。再びオンにすると、全員の進捗とともに復元されます。"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "形式"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "種類を「本」に変更したり「本」から変更したりできるのは、空のライブラリだけです。このライブラリにすでにファイルがある場合は、代わりに新しいライブラリを作成してください。"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -93967,6 +94051,12 @@
       "value": "ほかに聴いている本"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "ほかに読んでいる本"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -94025,6 +94115,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "読書中"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -97451,6 +97547,12 @@
     {
       "type": 0,
       "value": "オーディオブック"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "本"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -105141,6 +105243,12 @@
       "value": "オーディオブック"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "本"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -108261,6 +108369,12 @@
       "value": "オーディオブック"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "本"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -110763,6 +110877,22 @@
       "value": "続きを読む"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "のその他の操作"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "エディション"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 1,
@@ -110777,6 +110907,291 @@
     {
       "type": 0,
       "value": "このシリーズの作品"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべてのエディション（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件）"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "この本のメタデータとカバーに「"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "」を使用するようになりました。"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "本をリンク"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "それでもリンク"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "本のメタデータとカバーに使用"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "別の本をリンクすると、そのエディションがこの本の下に表示されます。ファイルと各エディションの進捗は変わりません。お気に入りと評価は1冊の本として共有されます。"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」をこの本にリンクしました。"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "独立した本に移動"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」を独立した本に移動しました。"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "（朗読："
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "）」を独立した本に移動しました。"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」（"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "）を独立した本に移動しました。"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "ほかの本が見つかりません。"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "この本は現在更新中です。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "その後エディションが変更されたため、元に戻せなくなりました。"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "この本またはエディションは利用できなくなりました。"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "これらのエディションを含むすべてのライブラリへのアクセス権が必要です。"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "サーバーが応答しなかったため、本が変更されていない可能性があります。接続を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "リンクできるのは、ほかの本、オーディオブック、電子書籍だけです。"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "このエディションはライブラリにないため、リンクできません。"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "これはこの本の唯一のエディションです。"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "開いた後にこの本のエディションが変更されました。確認して、もう一度お試しください。"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "これらは以前、別の本として分けられています。上書きするには、それでもリンクしてください。"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "これらは以前、別の本として分けられています。それでもリンクするには、エディションを選択してください。"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、2冊の本をリンクした後にお気に入りと評価を分けられません。代わりに、エディションを独立した本に移動してください。"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "この変更はすでに元に戻されているか、古すぎて元に戻せません。"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "見つかった本"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "リンクする本を検索"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "検索中…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "エディションをリンク"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "変更を元に戻しました。"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」からリンクする対象"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "聴く · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -110801,10 +111216,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "ページ数"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "読む"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "読む · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "選択中"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "このエディションに切り替え："
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -114952,6 +115417,12 @@
       "value": "オーディオブック"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "本"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -115516,6 +115987,12 @@
     {
       "type": 0,
       "value": "オーディオブック"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "本"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -117477,7 +117954,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "各視聴者が途中まで読んだ本"
+      "value": "各視聴者が途中まで読んだ電子書籍"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -117775,7 +118252,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "各視聴者が聴き終えたシリーズの次のオーディオブック"
+      "value": "各視聴者が読み終えたシリーズの次の本"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -117799,7 +118276,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "途中まで読んだ本"
+      "value": "途中まで読んだ電子書籍"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -117817,7 +118294,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "聴き終えたシリーズの次のオーディオブック"
+      "value": "読み終えたシリーズの次の本"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -117940,6 +118417,14 @@
           "value": [
             {
               "type": 0,
+              "value": "このライブラリの最新の電子書籍"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "このライブラリの最新の本"
             }
           ]
@@ -118056,6 +118541,14 @@
           "value": [
             {
               "type": 0,
+              "value": "電子書籍"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "本"
             }
           ]
@@ -118129,6 +118622,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "電子書籍"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -118250,6 +118751,14 @@
           "value": [
             {
               "type": 0,
+              "value": "電子書籍"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "本"
             }
           ]
@@ -118346,6 +118855,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "電子書籍"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -119229,7 +119746,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "オーディオブック（ベータ）：視聴者が読み終えたシリーズの次の本。"
+      "value": "本（ベータ）：各視聴者が読み終えたシリーズの次の本。"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -120747,6 +121264,12 @@
       "value": "オーディオブック"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "本"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -121259,6 +121782,12 @@
     {
       "type": 0,
       "value": "静かな日曜日"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "電子書籍"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -123003,6 +123532,12 @@
     {
       "type": 0,
       "value": "たった今追加"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "オーディオブックと電子書籍"
     }
   ],
   "web.item.card.deselect": [
@@ -125850,7 +126385,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "オーディオブックの表示方法"
+      "value": "本の表示方法"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -125957,6 +126492,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "形式で絞り込み"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -133798,13 +134339,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "サポートされていない書籍形式です"
+      "value": "サポートされていない電子書籍の形式です"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "サポートされていないか、破損した書籍ファイルです"
+      "value": "サポートされていないか、破損した電子書籍ファイルです"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -136811,6 +137352,12 @@
     {
       "type": 0,
       "value": "オーディオブック"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "本"
     }
   ],
   "web.search.typeEbook": [

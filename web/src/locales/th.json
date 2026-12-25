@@ -857,6 +857,12 @@
       "value": "ฟังหนังสือเสียงต่อจากที่ค้างไว้"
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "อ่านอีบุ๊กต่อจากที่ค้างไว้"
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในชุดที่คุณฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในชุดที่คุณอ่านหรือฟังจบแล้ว"
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "หนังสือเสียงที่เพิ่มล่าสุด"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือที่เพิ่มล่าสุด"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียงออกใหม่"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือที่ออกใหม่ล่าสุด"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2945,7 +2963,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "แสดงคลังหนังสือเสียงในการนำทาง"
+      "value": "แสดงหนังสือเสียงในการนำทาง"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3810,6 +3828,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -25117,6 +25141,12 @@
       "value": "กำลังบันทึก…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "คลังนี้มีไฟล์อยู่ จึงเปลี่ยนเป็นหรือเปลี่ยนจากประเภทหนังสือไม่ได้ โปรดสร้างคลังใหม่แทน"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -25151,6 +25181,60 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียง"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "สแกนหนังสือเสียงเท่านั้น ข้ามไฟล์อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "ทั้งสองแบบ"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "สแกนหนังสือเสียงและอีบุ๊ก ไฟล์ PDF ในโฟลเดอร์หนังสือเสียงจะนับเป็นส่วนเสริม ไม่ใช่อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "สแกนอีบุ๊กเท่านั้น ข้ามไฟล์หนังสือเสียง"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "การปิดรูปแบบจะซ่อนฉบับของรูปแบบนั้นและหยุดสแกน โดยไม่มีการลบสิ่งใด เปิดอีกครั้งเพื่อกู้คืนฉบับเหล่านั้นพร้อมความคืบหน้าของทุกคน"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "รูปแบบ"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นหรือเปลี่ยนจากประเภทหนังสือได้เฉพาะคลังที่ว่างเท่านั้น หากคลังนี้มีไฟล์อยู่แล้ว โปรดสร้างคลังใหม่แทน"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -95239,6 +95323,12 @@
       "value": "ที่กำลังฟังอยู่ด้วย"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "เล่มอื่นที่กำลังอ่าน"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -95297,6 +95387,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "กำลังอ่าน"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -98759,6 +98855,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -106629,6 +106731,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -109777,6 +109885,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -112323,6 +112437,22 @@
       "value": "อ่านต่อ"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "การทำงานเพิ่มเติมสำหรับฉบับ "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "ฉบับ"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -112337,6 +112467,291 @@
     {
       "type": 0,
       "value": "ในชุดนี้"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ทั้งหมด "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ฉบับ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "หนังสือเล่มนี้ใช้ข้อมูลเมตาและปกจาก “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” แล้ว"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "ลิงก์หนังสือ"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "ลิงก์ต่อไป"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "ใช้สำหรับข้อมูลเมตาและปกของหนังสือ"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "ลิงก์หนังสือที่แยกอยู่อีกเล่มเพื่อให้ฉบับต่าง ๆ ของเล่มนั้นแสดงภายใต้หนังสือเล่มนี้ ไฟล์และความคืบหน้าของแต่ละฉบับจะไม่เปลี่ยน รายการโปรดและคะแนนจะใช้ร่วมกันในหนังสือเล่มเดียว"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "ลิงก์ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” กับหนังสือเล่มนี้แล้ว"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "ย้ายไปเป็นหนังสือแยกเล่ม"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " บรรยายโดย "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "ย้าย “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") ไปเป็นหนังสือแยกเล่มแล้ว"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "ไม่พบหนังสือเล่มอื่น"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "หนังสือเล่มนี้กำลังอัปเดตอยู่ โปรดลองอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "มีฉบับที่เปลี่ยนแปลงไปตั้งแต่ตอนนั้น จึงเลิกทำการเปลี่ยนแปลงนี้ไม่ได้แล้ว"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "หนังสือหรือฉบับนี้ไม่มีให้ใช้งานแล้ว"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "คุณต้องมีสิทธิ์เข้าถึงคลังทั้งหมดที่มีฉบับเหล่านี้"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ไม่ตอบสนอง หนังสืออาจยังไม่เปลี่ยนแปลง โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "ลิงก์ได้เฉพาะหนังสือ หนังสือเสียง หรืออีบุ๊กเล่มอื่นเท่านั้น"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "ฉบับนี้ไม่อยู่ในคลังแล้ว จึงลิงก์ไม่ได้"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "นี่คือฉบับเดียวของหนังสือเล่มนี้"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "ฉบับของหนังสือเล่มนี้เปลี่ยนไปตั้งแต่คุณเปิด โปรดตรวจสอบแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "รายการเหล่านี้เคยแยกเป็นหนังสือคนละเล่ม เลือก “ลิงก์ต่อไป” เพื่อข้ามการแยกนี้"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "รายการเหล่านี้เคยแยกเป็นหนังสือคนละเล่ม โปรดเลือกฉบับที่จะลิงก์ต่อไป"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้แยกรายการโปรดและคะแนนหลังจากลิงก์หนังสือสองเล่มแล้วไม่ได้ โปรดย้ายฉบับไปเป็นหนังสือแยกเล่มแทน"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงนี้เลิกทำไปแล้ว หรือเก่าเกินกว่าจะเลิกทำได้"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "หนังสือที่พบ"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "ค้นหาหนังสือที่จะลิงก์"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "ลิงก์ฉบับ"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "เลิกทำ"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "เลิกทำการเปลี่ยนแปลงแล้ว"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "สิ่งที่จะลิงก์จาก “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "ฟัง · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -112365,10 +112780,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "จำนวนหน้า"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "อ่าน"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "อ่าน · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "เลือกแล้ว"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นฉบับนี้: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -116536,6 +117001,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -117120,6 +117591,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -119201,7 +119678,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "หนังสือที่ผู้ชมแต่ละคนอ่านค้างไว้"
+      "value": "อีบุ๊กที่ผู้ชมแต่ละคนอ่านค้างไว้"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -119499,7 +119976,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในแต่ละชุดที่ผู้ชมฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในแต่ละชุดที่ผู้ชมอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -119523,7 +120000,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "หนังสือที่คุณอ่านค้างไว้"
+      "value": "อีบุ๊กที่คุณอ่านค้างไว้"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -119541,7 +120018,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียงเล่มถัดไปในแต่ละชุดที่คุณฟังจบแล้ว"
+      "value": "หนังสือเล่มถัดไปในแต่ละชุดที่คุณอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -119668,6 +120145,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กใหม่ล่าสุดในคลังนี้"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือใหม่ล่าสุดในคลังนี้"
             }
           ]
@@ -119780,6 +120265,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กทั้งหมด"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือทั้งหมด"
             }
           ]
@@ -119852,6 +120345,14 @@
           "value": [
             {
               "type": 0,
+              "value": "อีบุ๊กทั้งหมด"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "หนังสือทั้งหมด"
             }
           ]
@@ -119902,7 +120403,7 @@
           "value": [
             {
               "type": 0,
-              "value": "เรียงที่ออกฉายใหม่สุดก่อน"
+              "value": "เรียงที่ออกใหม่สุดก่อน"
             }
           ]
         },
@@ -119963,6 +120464,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีบุ๊ก"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120039,6 +120548,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีบุ๊ก"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120973,7 +121490,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "หนังสือเสียง (เบต้า): เล่มถัดไปของแต่ละชุดที่ผู้ชมฟังจบ"
+      "value": "หนังสือ (เบต้า): หนังสือเล่มถัดไปในแต่ละชุดที่ผู้ชมอ่านหรือฟังจบแล้ว"
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -122523,6 +123040,12 @@
       "value": "หนังสือเสียง"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -123035,6 +123558,12 @@
     {
       "type": 0,
       "value": "วันอาทิตย์สบาย ๆ"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124803,6 +125332,12 @@
     {
       "type": 0,
       "value": "เพิ่มเมื่อสักครู่"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียงและอีบุ๊ก"
     }
   ],
   "web.item.card.deselect": [
@@ -127706,7 +128241,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "เรียกดูหนังสือเสียงตาม"
+      "value": "เรียกดูหนังสือตาม"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127825,6 +128360,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "กรองตามรูปแบบ"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -135738,13 +136279,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "ไม่รองรับรูปแบบหนังสือนี้"
+      "value": "ไม่รองรับรูปแบบอีบุ๊กนี้"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "ไฟล์หนังสือไม่รองรับหรือเสียหาย"
+      "value": "ไฟล์อีบุ๊กไม่รองรับหรือเสียหาย"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -138783,6 +139324,12 @@
     {
       "type": 0,
       "value": "หนังสือเสียง"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "หนังสือ"
     }
   ],
   "web.search.typeEbook": [

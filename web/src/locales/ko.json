@@ -857,6 +857,12 @@
       "value": "중단한 곳부터 오디오북 이어 듣기."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "읽던 곳부터 전자책을 이어서 읽어요."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "다 들은 시리즈의 다음 오디오북."
+      "value": "끝낸 시리즈의 다음 책이에요."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "최근 추가된 오디오북"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "최근 추가된 책"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "최근 공개된 오디오북"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "최근 출간된 책"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2953,7 +2971,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "탐색 메뉴에 오디오북 라이브러리를 표시해요."
+      "value": "탐색 메뉴에 오디오북을 표시해요."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3818,6 +3836,12 @@
     {
       "type": 0,
       "value": "오디오북"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "책"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24945,6 +24969,12 @@
       "value": "저장 중…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "이 라이브러리에는 파일이 있어서 책 유형으로 바꾸거나 책 유형에서 다른 유형으로 바꿀 수 없어요. 대신 새 라이브러리를 만드세요."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24979,6 +25009,60 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "오디오북"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "오디오북만 스캔해요. 전자책 파일은 건너뛰어요."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "모두"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "오디오북과 전자책을 스캔해요. 오디오북 폴더에 있는 PDF는 전자책이 아닌 부가 자료로 처리해요."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "전자책"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "전자책만 스캔해요. 오디오북 파일은 건너뛰어요."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "형식을 끄면 해당 형식의 에디션이 숨겨지고 더 이상 스캔하지 않아요. 아무것도 삭제되지 않아요. 다시 켜면 모든 사용자의 진행 상황과 함께 복원돼요."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "형식"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "빈 라이브러리만 책 유형으로 바꾸거나 책 유형에서 다른 유형으로 바꿀 수 있어요. 이 라이브러리에 이미 파일이 있다면 대신 새 라이브러리를 만드세요."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -94475,6 +94559,12 @@
       "value": "함께 듣는 중"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "함께 읽는 중"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -94533,6 +94623,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "지금 읽는 중"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -97959,6 +98055,12 @@
     {
       "type": 0,
       "value": "오디오북"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "책"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -105819,6 +105921,12 @@
       "value": "오디오북"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "책"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -108959,6 +109067,12 @@
       "value": "오디오북"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "책"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -111461,6 +111575,22 @@
       "value": "이어서 읽기"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " 에디션 작업 더 보기"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "에디션"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 1,
@@ -111475,6 +111605,291 @@
     {
       "type": 0,
       "value": "이 시리즈의 다른 책"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에디션 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 모두"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "이제 이 책은 “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” 에디션의 메타데이터와 표지를 사용해요."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "책 연결"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "그래도 연결"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "책 메타데이터 및 표지로 사용"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "별도의 책을 연결해 그 책의 에디션을 이 책 아래에 표시해요. 파일과 각 에디션의 진행 상황은 바뀌지 않아요. 즐겨찾기와 평점은 하나의 책으로 합쳐져 공유돼요."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” 책을 이 책에 연결했어요."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "별도의 책으로 이동"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” 에디션을 별도의 책으로 옮겼어요."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": " 낭독)” 에디션을 별도의 책으로 옮겼어요."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") 에디션을 별도의 책으로 옮겼어요."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "다른 책을 찾을 수 없어요."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "지금 이 책을 업데이트하는 중이에요. 잠시 후 다시 시도해 주세요."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "그사이 에디션이 바뀌어서 더 이상 실행 취소할 수 없어요."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "이 책 또는 에디션을 더 이상 사용할 수 없어요."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "이 에디션이 있는 모든 라이브러리에 접근 권한이 있어야 해요."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "서버가 응답하지 않아서 책이 바뀌지 않았을 수 있어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "다른 책, 오디오북 또는 전자책만 연결할 수 있어요."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "이 에디션은 더 이상 라이브러리에 없어서 연결할 수 없어요."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "이 책의 유일한 에디션이에요."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "책을 연 후에 이 책의 에디션이 바뀌었어요. 에디션을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "이전에 서로 다른 책으로 분리된 항목이에요. 이를 무시하고 연결하려면 그래도 연결을 선택하세요."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "이전에 서로 다른 책으로 분리된 항목이에요. 그래도 연결하려면 에디션을 선택하세요."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 두 책을 연결한 후 즐겨찾기와 평점을 다시 분리할 수 없어요. 대신 에디션을 별도의 책으로 이동하세요."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "이미 실행 취소했거나 너무 오래되어 실행 취소할 수 없는 변경이에요."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "찾은 책"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "연결할 책 검색"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "검색 중…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "에디션 연결"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "실행 취소"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "변경을 실행 취소했어요."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”에서 연결할 항목"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "듣기 · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -111503,10 +111918,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "페이지"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "읽기"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "읽기 · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "선택됨"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "이 에디션으로 전환: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -115710,6 +116175,12 @@
       "value": "오디오북"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "책"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -116328,6 +116799,12 @@
     {
       "type": 0,
       "value": "오디오북"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "책"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -118509,7 +118986,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "각 시청자가 읽는 중인 책"
+      "value": "각 시청자가 읽는 중인 전자책"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -118803,7 +119280,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "각 시청자가 다 들은 시리즈의 다음 오디오북"
+      "value": "각 시청자가 끝낸 시리즈의 다음 책"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -118827,7 +119304,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "읽는 중인 책"
+      "value": "읽는 중인 전자책"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -118845,7 +119322,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "다 들은 시리즈의 다음 오디오북"
+      "value": "끝낸 시리즈의 다음 책"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -118972,6 +119449,14 @@
           "value": [
             {
               "type": 0,
+              "value": "이 라이브러리의 최신 전자책"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "이 라이브러리의 최신 책"
             }
           ]
@@ -119088,6 +119573,14 @@
           "value": [
             {
               "type": 0,
+              "value": "전자책"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "책"
             }
           ]
@@ -119161,6 +119654,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "전자책"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -119282,6 +119783,14 @@
           "value": [
             {
               "type": 0,
+              "value": "전자책"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "책"
             }
           ]
@@ -119378,6 +119887,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "전자책"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -120273,7 +120790,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "오디오북(베타): 각 시청자가 끝낸 시리즈의 다음 책이에요."
+      "value": "책(베타): 각 시청자가 끝낸 시리즈의 다음 책이에요."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -121791,6 +122308,12 @@
       "value": "오디오북"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "책"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 1,
@@ -122303,6 +122826,12 @@
     {
       "type": 0,
       "value": "조용한 일요일"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "전자책"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -124071,6 +124600,12 @@
     {
       "type": 0,
       "value": "방금 추가됨"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "오디오북 및 전자책"
     }
   ],
   "web.item.card.deselect": [
@@ -126974,7 +127509,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "오디오북 탐색 기준"
+      "value": "책 탐색 기준"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -127093,6 +127628,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "형식별 필터"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -134950,13 +135491,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "지원하지 않는 책 형식"
+      "value": "지원하지 않는 전자책 형식"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "지원하지 않거나 손상된 책 파일"
+      "value": "지원하지 않거나 손상된 전자책 파일"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -137991,6 +138532,12 @@
     {
       "type": 0,
       "value": "오디오북"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "책"
     }
   ],
   "web.search.typeEbook": [

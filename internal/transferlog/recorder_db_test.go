@@ -2,6 +2,7 @@ package transferlog
 
 import (
 	"context"
+	"math"
 	"os"
 	"strconv"
 	"testing"
@@ -145,6 +146,57 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	if active, other := list(Query{UserID: user, Active: true, Limit: 5}), list(Query{UserID: 1 << 30, Limit: 5}); len(active) != 1 || len(other) != 0 {
 		t.Fatalf("list: %d active, %d of another account; want 1, 0", len(active), len(other))
 	}
+
+	// Watching a file sends it as fast as it plays; downloading it is over
+	// sooner. A converted copy has another size, so its pace is unknown, even
+	// after the copy is gone, unless the route only sends the library file.
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(name,type) VALUES($1,'movies') RETURNING id`, name).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder) })
+	var film int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,duration) VALUES($1,$2,7200000,7200) RETURNING id`, folder, "/"+name+".mkv").Scan(&film); err != nil {
+		t.Fatal(err)
+	}
+	year := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	sent := func(route string, minutes int, bytes int64) {
+		t.Helper()
+		v := transfer(user, bytes, viewer)
+		v.ID, v.MediaFileID, v.Pattern = uuid.NewString(), film, route
+		v.StartedAt, v.LastByteAccepted = year, year.Add(time.Duration(minutes)*time.Minute)
+		record(v)
+	}
+	paced := func(step string, pace float64, atPlaybackSpeed bool) {
+		t.Helper()
+		window := Query{UserID: user, From: year, To: year.AddDate(1, 0, 0), Limit: 5}
+		got := list(window)
+		if len(got) != 1 {
+			t.Fatalf("%s: the window holds %d transfers, want 1", step, len(got))
+		}
+		if (got[0].Pace == nil) != (pace == 0) || got[0].Pace != nil && math.Abs(*got[0].Pace-pace) > 0.01 || got[0].AtPlaybackSpeed != atPlaybackSpeed {
+			t.Fatalf("%s: got %+v, want pace %v and playback speed %v", step, got[0], pace, atPlaybackSpeed)
+		}
+		if window.AtPlaybackSpeed = true; len(list(window)) == 1 != atPlaybackSpeed {
+			t.Fatalf("%s: the playback-speed filter disagrees with the row", step)
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM media_transfers WHERE id = $1`, got[0].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const direct, managed = "/api/v2/direct-download", "/api/v2/downloads/{id}/file"
+	sent(direct, 60, 3_960_000)
+	paced("streamed", 1.1, true)
+	sent(managed, 6, 7_200_000)
+	paced("downloaded", 20, false)
+	if _, err := pool.Exec(ctx, `INSERT INTO downloads(id,user_id,media_file_id,content_id,format) VALUES($1,$2,$3,'','transcode')`, name, user, film); err != nil {
+		t.Fatal(err)
+	}
+	sent(managed, 60, 3_960_000)
+	if _, err := pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, name); err != nil {
+		t.Fatal(err)
+	}
+	paced("possibly a converted copy", 0, false)
 
 	// A server that shares no telemetry sees only its own transfers, and must
 	// save them however recently another server saved.

@@ -14969,6 +14969,10 @@
             "description": "Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version",
             "type": "boolean"
           },
+          "downloads": {
+            "description": "True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters",
+            "type": "boolean"
+          },
           "library": {
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
@@ -20923,6 +20927,10 @@
             "description": "The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume",
             "type": "boolean"
           },
+          "at_playback_speed": {
+            "description": "The transfer ran for at least five minutes with a playback_pace from 0.5 to 2, as streaming the file does. A download over a connection about as fast as the file's bitrate looks the same",
+            "type": "boolean"
+          },
           "bytes_sent": {
             "description": "Bytes the server measured itself sending. It exceeds the file's size when a client asks for parts of it again",
             "format": "int64",
@@ -20952,7 +20960,7 @@
             ]
           },
           "file_size": {
-            "description": "Size of the library file in bytes when the transfer started; null when unknown. A prepared download has its own size, so bytes_sent need not reach it",
+            "description": "Size of the library file in bytes when the transfer started; null when unknown or when the transfer may have been a converted copy, which has a size of its own",
             "format": "int64",
             "minimum": 1,
             "type": [
@@ -21015,6 +21023,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "playback_pace": {
+            "description": "How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a minute",
+            "format": "double",
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "profile_id": {
             "type": "string"
           },
@@ -21064,7 +21081,9 @@
           "open_requests",
           "started_at",
           "last_byte_at",
-          "ended_at"
+          "ended_at",
+          "playback_pace",
+          "at_playback_speed"
         ],
         "type": "object"
       },
@@ -128823,6 +128842,69 @@
             "schema": {
               "description": "Only transfers that have not ended",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only transfers with at_playback_speed set",
+            "explode": false,
+            "in": "query",
+            "name": "at_playback_speed",
+            "schema": {
+              "description": "Only transfers with at_playback_speed set",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only transfers that started in this preset window, or custom. A preset starts at midnight in tz",
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "all",
+              "description": "Only transfers that started in this preset window, or custom. A preset starts at midnight in tz",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "1y",
+                "all",
+                "custom"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "from_date",
+            "schema": {
+              "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "to_date",
+            "schema": {
+              "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone identifier",
+            "explode": false,
+            "in": "query",
+            "name": "tz",
+            "schema": {
+              "default": "UTC",
+              "description": "IANA timezone identifier",
+              "maxLength": 128,
+              "type": "string"
             }
           }
         ],

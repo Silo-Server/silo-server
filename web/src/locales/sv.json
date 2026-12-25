@@ -857,6 +857,12 @@
       "value": "Fortsätt lyssna på ljudböcker där du slutade."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Fortsätt läsa e-böcker där du slutade."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Nästa ljudbok i serier du har lyssnat klart på."
+      "value": "Nästa bok i serier du har avslutat."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Nyligen tillagda ljudböcker"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Nyligen tillagda böcker"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Nyligen släppta ljudböcker"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Nyligen släppta böcker"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Visa ljudboksbibliotek i navigeringen."
+      "value": "Visa ljudböcker i navigeringen."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Ljudböcker"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Böcker"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27096,6 +27120,12 @@
       "value": "Sparar…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Det här biblioteket innehåller filer, så det kan inte ändras till eller från Böcker. Skapa ett nytt bibliotek i stället."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27130,6 +27160,60 @@
     {
       "type": 0,
       "value": "Sparar…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Ljudböcker"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannar endast ljudböcker. E-boksfiler hoppas över."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Båda"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Skannar ljudböcker och e-böcker. PDF-filer i en ljudboksmapp räknas som extramaterial, inte som e-böcker."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "E-böcker"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Skannar endast e-böcker. Ljudboksfiler hoppas över."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Om du stänger av ett format döljs dess utgåvor och de skannas inte längre. Inget raderas. Slå på det igen för att återställa dem med allas förlopp kvar."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Format"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Endast ett tomt bibliotek kan ändras till eller från Böcker. Om biblioteket redan innehåller filer skapar du ett nytt i stället."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -102372,6 +102456,12 @@
       "value": "Lyssnar även på"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Läser också"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102430,6 +102520,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Läser nu"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106131,6 +106227,12 @@
     {
       "type": 0,
       "value": "Ljudböcker"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Böcker"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115213,6 +115315,12 @@
       "value": "Ljudböcker"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Böcker"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -118683,6 +118791,12 @@
       "value": "Ljudböcker"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Böcker"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121491,6 +121605,22 @@
       "value": "Fortsätt"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Fler åtgärder för "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Utgåvor"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121505,6 +121635,306 @@
     {
       "type": 0,
       "value": "I den här serien"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alla "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " utgåvor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Alla "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " utgåvor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Den här boken använder nu ”"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” för sin metadata och sitt omslag."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Länka bok"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Länka ändå"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Använd för bokens metadata och omslag"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Länka en separat bok så att dess utgåvor visas under den här boken. Filerna och förloppet för varje utgåva ändras inte. Favoriter och betyg delas av den gemensamma boken."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” har länkats till den här boken."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Flytta till en egen bok"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” har flyttats till en egen bok."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " uppläst av "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” har flyttats till en egen bok."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") har flyttats till en egen bok."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Inga andra böcker hittades."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Boken uppdateras just nu. Försök igen om en stund."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "En utgåva har ändrats sedan dess, så det här kan inte längre ångras."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Boken eller utgåvan är inte längre tillgänglig."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Du behöver åtkomst till alla bibliotek som innehåller de här utgåvorna."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Servern svarade inte, så boken kanske inte har ändrats. Kontrollera anslutningen och försök igen."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Endast en annan bok, ljudbok eller e-bok kan länkas."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Utgåvan finns inte längre i något bibliotek, så den kan inte länkas."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Det här är bokens enda utgåva."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Bokens utgåvor har ändrats sedan du öppnade den. Kontrollera dem och försök igen."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "De här har tidigare separerats som olika böcker. Länka dem ändå för att åsidosätta detta."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "De här har tidigare separerats som olika böcker. Välj en utgåva för att länka den ändå."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Den här servern kan inte separera favoriter och betyg efter att två böcker har länkats. Flytta utgåvan till en egen bok i stället."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Ändringen har redan ångrats eller är för gammal för att ångras."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Hittade böcker"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Sök efter en bok att länka"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Söker…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Länka utgåva"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Ångra"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Ändringen ångrades."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Vad som ska länkas från ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Lyssna · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121533,10 +121963,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Sidor"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Läs"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Läs · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Vald"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Byt till den här utgåvan: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -125983,6 +126463,12 @@
       "value": "Ljudböcker"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Böcker"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -126598,6 +127084,12 @@
     {
       "type": 0,
       "value": "ljudböcker"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "böcker"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -128793,7 +129285,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Böcker som varje användare har påbörjat"
+      "value": "E-böcker som varje användare har påbörjat"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129135,7 +129627,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Nästa ljudbok i varje serie som en användare har avslutat"
+      "value": "Nästa bok i varje serie som en användare har avslutat"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129159,7 +129651,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Böcker du har påbörjat"
+      "value": "E-böcker du har påbörjat"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129177,7 +129669,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Nästa ljudbok i varje serie du har avslutat"
+      "value": "Nästa bok i varje serie du har avslutat"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129315,6 +129807,14 @@
           "value": [
             {
               "type": 0,
+              "value": "De senaste e-böckerna i det här biblioteket"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "De senaste böckerna i det här biblioteket"
             }
           ]
@@ -129431,6 +129931,14 @@
           "value": [
             {
               "type": 0,
+              "value": "e-böcker"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "böcker"
             }
           ]
@@ -129504,6 +130012,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e-böcker"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -129621,6 +130137,14 @@
           "value": [
             {
               "type": 0,
+              "value": "E-böcker"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Böcker"
             }
           ]
@@ -129694,6 +130218,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "E-böcker"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130663,7 +131195,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Ljudböcker (beta): nästa bok i varje serie som en lyssnare har avslutat."
+      "value": "Böcker (beta): nästa bok i varje serie som en användare har avslutat."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132280,6 +132812,12 @@
       "value": "Ljudböcker"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Böcker"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -132812,6 +133350,12 @@
     {
       "type": 0,
       "value": "Lugn söndag"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "E-böcker"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -134719,6 +135263,12 @@
     {
       "type": 0,
       "value": "Tillagd nyss"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Ljudbok och e-bok"
     }
   ],
   "web.item.card.deselect": [
@@ -137782,7 +138332,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Bläddra bland ljudböcker efter"
+      "value": "Bläddra bland böcker efter"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -137937,6 +138487,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtrera efter format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -146361,13 +146917,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Bokformatet stöds inte"
+      "value": "E-boksformatet stöds inte"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Bokfilen stöds inte eller är skadad"
+      "value": "E-boksfilen stöds inte eller är skadad"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -149544,6 +150100,12 @@
     {
       "type": 0,
       "value": "Ljudbok"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Bok"
     }
   ],
   "web.search.typeEbook": [

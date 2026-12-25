@@ -192,10 +192,16 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, s
 	if !t.LastByteAccepted.IsZero() {
 		lastByte = &t.LastByteAccepted
 	}
+	// A converted copy has a size of its own, which telemetry does not report.
+	// Only the routes that always send the library file are certain of its size
+	// when the account has a converted copy too.
 	batch.Queue(`INSERT INTO media_transfers (publisher_id, transfer_key, started_at, user_id, profile_id, media_file_id,
 			content_id, episode_id, file_size, route, node_id, client_ip, client_name, client_version, user_agent,
 			device_id, bytes_sent, request_count, open_requests, last_byte_at, sequence)
-		SELECT $1, $2, $17, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''), COALESCE(f.file_size, 0),
+		SELECT $1, $2, $17, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''),
+			CASE WHEN $6 LIKE '/api/v2/direct-download%' OR $6 = '/Items/{id}/Download' OR NOT EXISTS (
+				SELECT 1 FROM downloads d WHERE d.media_file_id = $5 AND d.user_id = $3 AND d.format <> 'original')
+			THEN COALESCE(f.file_size, 0) ELSE 0 END,
 			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18
 		FROM users u LEFT JOIN media_files f ON f.id = $5
 		WHERE u.id = $3

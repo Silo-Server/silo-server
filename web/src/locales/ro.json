@@ -857,6 +857,12 @@
       "value": "Reluați cărțile audio de unde ați rămas."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Reluați cărțile electronice de unde ați rămas."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Următoarea carte audio din seriile pe care le-ați terminat."
+      "value": "Următoarea carte din seriile pe care le-ați terminat."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Cărți audio adăugate recent"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Cărți adăugate recent"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Cărți audio lansate recent"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Cărți lansate recent"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -3011,7 +3029,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Afișează bibliotecile de cărți audio în navigare."
+      "value": "Afișați cărțile audio în navigare."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3876,6 +3894,12 @@
     {
       "type": 0,
       "value": "Cărți audio"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Cărți"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -29575,6 +29599,12 @@
       "value": "Se salvează…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Această bibliotecă are fișiere, așa că tipul ei nu poate fi schimbat în sau din Cărți. Creați în schimb o bibliotecă nouă."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29609,6 +29639,60 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Cărți audio"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Se scanează doar cărțile audio. Fișierele de cărți electronice sunt omise."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Ambele"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Se scanează cărțile audio și cărțile electronice. Fișierele PDF dintr-un dosar de carte audio sunt considerate materiale suplimentare, nu cărți electronice."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Cărți electronice"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Se scanează doar cărțile electronice. Fișierele de cărți audio sunt omise."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Dezactivarea unui format ascunde edițiile sale și oprește scanarea lor. Nu se șterge nimic. Activați-l din nou pentru a le restaura, cu progresul tuturor utilizatorilor."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formate"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Doar tipul unei biblioteci goale poate fi schimbat în sau din Cărți. Dacă această bibliotecă are deja fișiere, creați în schimb una nouă."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -111478,6 +111562,12 @@
       "value": "Alte cărți în curs"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Alte lecturi în curs"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -111536,6 +111626,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Lectură în curs"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -115355,6 +115451,12 @@
     {
       "type": 0,
       "value": "Cărți audio"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Cărți"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -125659,6 +125761,12 @@
       "value": "Cărți audio"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Cărți"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -129435,6 +129543,12 @@
       "value": "Cărți audio"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Cărți"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -132589,6 +132703,22 @@
       "value": "Continuați"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Mai multe acțiuni pentru ediția "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Ediții"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -132603,6 +132733,317 @@
     {
       "type": 0,
       "value": "Din această serie"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ediție"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Toate cele "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ediții"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Toate cele "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de ediții"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Această carte folosește acum ediția „"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” pentru metadate și copertă."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Legați cartea"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Legați oricum"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Folosiți pentru metadatele și coperta cărții"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Legați o carte separată, astfel încât edițiile ei să apară sub această carte. Fișierele și progresul fiecărei ediții nu se schimbă. Favoritele și evaluările devin comune pentru cartea unică."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "S-a legat „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” de această carte."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Mutați într-o carte separată"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "S-a mutat „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” într-o carte separată."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "S-a mutat „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", narator: "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” într-o carte separată."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "S-a mutat „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") într-o carte separată."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Nu s-au găsit alte cărți."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Această carte se actualizează chiar acum. Încercați din nou peste câteva momente."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "O ediție s-a modificat între timp, așa că modificarea nu mai poate fi anulată."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Această carte sau ediție nu mai este disponibilă."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Aveți nevoie de acces la toate bibliotecile care conțin aceste ediții."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Serverul nu a răspuns, așa că este posibil ca această carte să nu se fi modificat. Verificați conexiunea și încercați din nou."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Se poate lega doar o altă carte, carte audio sau carte electronică."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Această ediție nu mai este într-o bibliotecă, așa că nu poate fi legată."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Aceasta este singura ediție a cărții."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Edițiile acestei cărți s-au modificat de când ați deschis-o. Verificați-le și încercați din nou."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Acestea au fost separate anterior ca fiind cărți diferite. Legați-le oricum pentru a ignora această separare."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Acestea au fost separate anterior ca fiind cărți diferite. Alegeți o ediție pentru a o lega oricum."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Acest server nu poate separa favoritele și evaluările după legarea a două cărți. Mutați în schimb ediția într-o carte separată."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Această modificare a fost deja anulată sau este prea veche pentru a fi anulată."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Cărți găsite"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Căutați o carte de legat"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Se caută…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Legați o ediție"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Anulați"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Modificarea a fost anulată."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Ce legați din cartea „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Ascultați · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -132631,10 +133072,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Pagini"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Citiți"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Citiți · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Selectată"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Comutați la această ediție: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -133169,7 +133660,7 @@
   "web.detail.ebook.noFiles": [
     {
       "type": 0,
-      "value": "Nu s-au găsit fișiere ebook."
+      "value": "Nu s-au găsit fișiere de cărți electronice."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -137484,6 +137975,12 @@
       "value": "Cărți audio"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Cărți"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -138130,6 +138627,12 @@
     {
       "type": 0,
       "value": "cărți audio"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "cărți"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -140469,7 +140972,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Cărțile începute de fiecare persoană"
+      "value": "Cărțile electronice începute de fiecare persoană"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -140859,7 +141362,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Următoarea carte audio din fiecare serie pe care o persoană a terminat-o"
+      "value": "Următoarea carte din fiecare serie pe care o persoană a terminat-o"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -140883,7 +141386,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Cărțile pe care le-ați început"
+      "value": "Cărțile electronice pe care le-ați început"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -140901,7 +141404,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Următoarea carte audio din fiecare serie pe care ați terminat-o"
+      "value": "Următoarea carte din fiecare serie pe care ați terminat-o"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -141050,6 +141553,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Cele mai noi cărți electronice din această bibliotecă"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Cele mai noi cărți din această bibliotecă"
             }
           ]
@@ -141166,6 +141677,14 @@
           "value": [
             {
               "type": 0,
+              "value": "cărțile electronice"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "cărțile"
             }
           ]
@@ -141239,6 +141758,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "cărțile electronice"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -141356,6 +141883,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Cărți electronice"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Cărți"
             }
           ]
@@ -141429,6 +141964,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cărți electronice"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -142469,7 +143012,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Cărți audio (beta): următoarea carte din fiecare serie terminată de un spectator."
+      "value": "Cărți (beta): următoarea carte din fiecare serie terminată de o persoană."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -144137,6 +144680,12 @@
       "value": "Cărți audio"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Cărți"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -144689,6 +145238,12 @@
     {
       "type": 0,
       "value": "Duminică liniștită"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Cărți electronice"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -146766,6 +147321,12 @@
     {
       "type": 0,
       "value": "S-a adăugat chiar acum"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Carte audio și carte electronică"
     }
   ],
   "web.item.card.deselect": [
@@ -150025,7 +150586,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Răsfoiți cărțile audio după"
+      "value": "Răsfoiți cărțile după"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -150228,6 +150789,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filtrați după format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -159220,13 +159787,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Format de carte neacceptat"
+      "value": "Format de carte electronică neacceptat"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Fișier de carte neacceptat sau deteriorat"
+      "value": "Fișier de carte electronică neacceptat sau deteriorat"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -162571,6 +163138,12 @@
     {
       "type": 0,
       "value": "Carte audio"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Carte"
     }
   ],
   "web.search.typeEbook": [

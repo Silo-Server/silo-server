@@ -16,6 +16,7 @@ export const INSIGHTS_TABS = [
   "people",
   "devices",
   "bandwidth",
+  "downloads",
   "ai",
 ] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];

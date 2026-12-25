@@ -857,6 +857,12 @@
       "value": "Lanjutkan buku audio dari bagian terakhir yang Anda dengarkan."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Lanjutkan membaca ebook dari posisi terakhir."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Buku audio berikutnya dalam seri yang sudah Anda selesaikan."
+      "value": "Buku berikutnya dalam seri yang sudah Anda selesaikan."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Buku audio baru ditambahkan"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Buku yang baru ditambahkan"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Buku audio baru dirilis"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Buku yang baru dirilis"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2945,7 +2963,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Tampilkan perpustakaan buku audio di navigasi."
+      "value": "Tampilkan buku audio di navigasi."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3810,6 +3828,12 @@
     {
       "type": 0,
       "value": "Buku audio"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Buku"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -24689,6 +24713,12 @@
       "value": "Menyimpan…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Perpustakaan ini berisi file, jadi jenisnya tidak dapat diubah menjadi atau dari Buku. Sebagai gantinya, buat perpustakaan baru."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -24723,6 +24753,60 @@
     {
       "type": 0,
       "value": "Menyimpan…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Buku audio"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Hanya memindai buku audio. File ebook dilewati."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Keduanya"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Memindai buku audio dan ebook. PDF di folder buku audio dihitung sebagai ekstra, bukan ebook."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Ebook"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Hanya memindai ebook. File buku audio dilewati."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Menonaktifkan format akan menyembunyikan edisinya dan menghentikan pemindaiannya. Tidak ada yang dihapus. Aktifkan lagi untuk memulihkannya beserta progres semua orang."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Format"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Hanya perpustakaan kosong yang dapat diubah menjadi atau dari Buku. Jika perpustakaan ini sudah berisi file, buat perpustakaan baru sebagai gantinya."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -93903,6 +93987,12 @@
       "value": "Juga didengarkan"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Juga sedang dibaca"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -93961,6 +94051,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Sedang dibaca"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -97493,6 +97589,12 @@
     {
       "type": 0,
       "value": "Buku audio"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Buku"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -105349,6 +105451,12 @@
       "value": "Buku audio"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Buku"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -108477,6 +108585,12 @@
       "value": "Buku audio"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Buku"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -111011,6 +111125,22 @@
       "value": "Lanjutkan"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Tindakan lain untuk "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Edisi"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -111025,6 +111155,291 @@
     {
       "type": 0,
       "value": "Dalam seri ini"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Semua "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edisi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Buku ini sekarang menggunakan “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "” untuk metadata dan sampulnya."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Tautkan buku"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Tetap tautkan"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Gunakan untuk metadata dan sampul buku"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Tautkan buku lain agar edisinya muncul di bawah buku ini. File dan progres setiap edisi tidak berubah. Favorit dan rating menjadi milik bersama satu buku ini."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ditautkan ke buku ini."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Pindahkan ke buku tersendiri"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” dipindahkan ke buku tersendiri."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " dibacakan oleh "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” dipindahkan ke buku tersendiri."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") dipindahkan ke buku tersendiri."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Tidak ditemukan buku lain."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Buku ini sedang diperbarui. Coba lagi sebentar lagi."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Sebuah edisi telah berubah sejak saat itu, jadi perubahan ini tidak dapat diurungkan lagi."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Buku atau edisi ini tidak lagi tersedia."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Anda memerlukan akses ke semua perpustakaan yang berisi edisi ini."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Server tidak merespons, jadi buku mungkin belum berubah. Periksa koneksi Anda dan coba lagi."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Hanya buku, buku audio, atau ebook lain yang dapat ditautkan."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Edisi ini tidak lagi berada di perpustakaan, jadi tidak dapat ditautkan."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Ini satu-satunya edisi buku ini."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Edisi buku ini berubah sejak Anda membukanya. Periksa edisinya dan coba lagi."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Keduanya sebelumnya dipisahkan sebagai buku yang berbeda. Tetap tautkan untuk mengabaikan pemisahan ini."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Keduanya sebelumnya dipisahkan sebagai buku yang berbeda. Pilih edisi untuk tetap menautkannya."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Server ini tidak dapat memisahkan favorit dan rating setelah dua buku ditautkan. Sebagai gantinya, pindahkan edisi ke buku tersendiri."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Perubahan ini sudah diurungkan, atau sudah terlalu lama untuk diurungkan."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Buku yang ditemukan"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Cari buku untuk ditautkan"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Mencari…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Tautkan edisi"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Urungkan"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Perubahan diurungkan."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Yang akan ditautkan dari “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Dengarkan · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -111053,10 +111468,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Halaman"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Baca"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Baca · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Dipilih"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Beralih ke edisi ini: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -115164,6 +115629,12 @@
       "value": "Buku audio"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Buku"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -115744,6 +116215,12 @@
     {
       "type": 0,
       "value": "buku audio"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "buku"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -117801,7 +118278,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Buku yang belum selesai dibaca setiap penonton"
+      "value": "Ebook yang belum selesai dibaca setiap penonton"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -118099,7 +118576,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Buku audio berikutnya dalam setiap seri yang diselesaikan penonton"
+      "value": "Buku berikutnya dalam setiap seri yang diselesaikan penonton"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -118123,7 +118600,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Buku yang belum selesai Anda baca"
+      "value": "Ebook yang belum selesai Anda baca"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -118141,7 +118618,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Buku audio berikutnya dalam setiap seri yang Anda selesaikan"
+      "value": "Buku berikutnya dalam setiap seri yang Anda selesaikan"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -118268,6 +118745,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Ebook terbaru di perpustakaan ini"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Buku terbaru di perpustakaan ini"
             }
           ]
@@ -118384,6 +118869,14 @@
           "value": [
             {
               "type": 0,
+              "value": "ebook"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "buku"
             }
           ]
@@ -118457,6 +118950,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ebook"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -118574,6 +119075,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Ebook"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Buku"
             }
           ]
@@ -118647,6 +119156,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ebook"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -119565,7 +120082,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Buku audio (beta): buku berikutnya dari setiap seri yang diselesaikan penonton."
+      "value": "Buku (beta): buku berikutnya dari setiap seri yang diselesaikan penonton."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -121127,6 +121644,12 @@
       "value": "Buku audio"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Buku"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -121639,6 +122162,12 @@
     {
       "type": 0,
       "value": "Minggu yang tenang"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Ebook"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -123379,6 +123908,12 @@
     {
       "type": 0,
       "value": "Baru saja ditambahkan"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Buku audio dan ebook"
     }
   ],
   "web.item.card.deselect": [
@@ -126234,7 +126769,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Telusuri buku audio menurut"
+      "value": "Telusuri buku menurut"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -126341,6 +126876,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Filter menurut format"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -134194,13 +134735,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Format buku tidak didukung"
+      "value": "Format ebook tidak didukung"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "File buku tidak didukung atau rusak"
+      "value": "File ebook tidak didukung atau rusak"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -137223,6 +137764,12 @@
     {
       "type": 0,
       "value": "Buku audio"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Buku"
     }
   ],
   "web.search.typeEbook": [

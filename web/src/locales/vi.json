@@ -857,6 +857,12 @@
       "value": "Nghe tiếp sách nói từ chỗ bạn đã dừng."
     }
   ],
+  "home.recipe.continueReadingDefault.description": [
+    {
+      "type": 0,
+      "value": "Đọc tiếp sách điện tử từ chỗ bạn dừng lại."
+    }
+  ],
   "home.recipe.continueWatchingDefault.description": [
     {
       "type": 0,
@@ -1136,7 +1142,7 @@
   "home.recipe.nextInSeriesDefault.description": [
     {
       "type": 0,
-      "value": "Cuốn sách nói tiếp theo trong bộ sách bạn đã nghe xong."
+      "value": "Cuốn sách tiếp theo trong bộ sách bạn đã hoàn thành."
     }
   ],
   "home.recipe.nextInSeriesDefault.name": [
@@ -1525,6 +1531,12 @@
       "value": "Sách nói mới thêm"
     }
   ],
+  "home.section.recentlyAddedBooks": [
+    {
+      "type": 0,
+      "value": "Sách mới thêm gần đây"
+    }
+  ],
   "home.section.recentlyAddedEbooks": [
     {
       "type": 0,
@@ -1569,6 +1581,12 @@
     {
       "type": 0,
       "value": "Sách nói mới phát hành"
+    }
+  ],
+  "home.section.recentlyReleasedBooks": [
+    {
+      "type": 0,
+      "value": "Sách mới phát hành gần đây"
     }
   ],
   "home.section.recentlyReleasedEbooks": [
@@ -2978,7 +2996,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Hiển thị thư viện sách nói trong thanh điều hướng."
+      "value": "Hiển thị sách nói trong thanh điều hướng."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3843,6 +3861,12 @@
     {
       "type": 0,
       "value": "Sách nói"
+    }
+  ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "Sách"
     }
   ],
   "settingsManifest.search.media_scope.option.video": [
@@ -27212,6 +27236,12 @@
       "value": "Đang lưu…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "Thư viện này đã có tệp nên không thể chuyển sang hoặc từ loại Sách. Thay vào đó, tạo một thư viện mới."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27246,6 +27276,60 @@
     {
       "type": 0,
       "value": "Đang lưu…"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Sách nói"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Chỉ quét sách nói. Bỏ qua tệp sách điện tử."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Cả hai"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Quét sách nói và sách điện tử. Tệp PDF trong thư mục sách nói được tính là nội dung bổ sung, không phải sách điện tử."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Sách điện tử"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Chỉ quét sách điện tử. Bỏ qua tệp sách nói."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Tắt một định dạng sẽ ẩn các ấn bản của định dạng đó và ngừng quét chúng. Không có gì bị xóa. Bật lại để khôi phục các ấn bản cùng tiến độ của mọi người."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Định dạng"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Chỉ thư viện trống mới có thể chuyển sang hoặc từ loại Sách. Nếu thư viện này đã có tệp, tạo một thư viện mới."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -102844,6 +102928,12 @@
       "value": "Cũng đang nghe"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "Cũng đang đọc"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -102902,6 +102992,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "Đang đọc"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -106537,6 +106633,12 @@
     {
       "type": 0,
       "value": "Sách nói"
+    }
+  ],
+  "web.catalog.mediaType.books": [
+    {
+      "type": 0,
+      "value": "Sách"
     }
   ],
   "web.catalog.mediaType.ebooks": [
@@ -115639,6 +115741,12 @@
       "value": "Sách nói"
     }
   ],
+  "web.collections.rules.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Sách"
+    }
+  ],
   "web.collections.rules.mediaEbooks": [
     {
       "type": 0,
@@ -119089,6 +119197,12 @@
       "value": "Sách nói"
     }
   ],
+  "web.common.libraryType.books": [
+    {
+      "type": 0,
+      "value": "Sách"
+    }
+  ],
   "web.common.libraryType.ebooks": [
     {
       "type": 0,
@@ -121921,6 +122035,22 @@
       "value": "Tiếp tục"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "Thao tác khác cho "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "Ấn bản"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -121935,6 +122065,306 @@
     {
       "type": 0,
       "value": "Cùng bộ sách"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tất cả "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ấn bản"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tất cả "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ấn bản"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "Sách này giờ dùng siêu dữ liệu và ảnh bìa của “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "Liên kết sách"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "Vẫn liên kết"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "Dùng cho siêu dữ liệu và ảnh bìa của sách"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "Liên kết một cuốn sách riêng để các ấn bản của sách đó hiển thị dưới sách này. Tệp và tiến độ của từng ấn bản không thay đổi. Mục yêu thích và đánh giá sẽ dùng chung cho một cuốn sách."
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "Đã liên kết “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” với sách này."
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "Chuyển thành sách riêng"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "Đã chuyển “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” thành sách riêng."
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "Đã chuyển “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": " đọc” thành sách riêng."
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "Đã chuyển “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") thành sách riêng."
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "Không tìm thấy sách nào khác."
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "Sách này đang được cập nhật. Vui lòng thử lại sau giây lát."
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "Một ấn bản đã thay đổi kể từ lúc đó, nên không thể hoàn tác nữa."
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "Sách hoặc ấn bản này không còn khả dụng."
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "Bạn cần có quyền truy cập vào tất cả thư viện chứa các ấn bản này."
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "Máy chủ không phản hồi, nên sách có thể chưa thay đổi. Kiểm tra kết nối của bạn và thử lại."
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "Chỉ có thể liên kết một cuốn sách, sách nói hoặc sách điện tử khác."
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "Ấn bản này không còn trong thư viện nào, nên không thể liên kết."
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "Đây là ấn bản duy nhất của sách."
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "Các ấn bản của sách này đã thay đổi kể từ khi bạn mở. Kiểm tra các ấn bản rồi thử lại."
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "Các mục này trước đây đã được tách thành những cuốn sách khác nhau. Vẫn liên kết để bỏ qua việc tách này."
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "Các mục này trước đây đã được tách thành những cuốn sách khác nhau. Chọn một ấn bản để vẫn liên kết."
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "Máy chủ này không thể tách mục yêu thích và đánh giá sau khi liên kết hai cuốn sách. Thay vào đó, chuyển ấn bản thành sách riêng."
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "Thay đổi này đã được hoàn tác, hoặc đã quá cũ để hoàn tác."
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "Sách tìm thấy"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "Tìm sách để liên kết"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "Đang tìm kiếm…"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "Liên kết ấn bản"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "Hoàn tác"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "Đã hoàn tác thay đổi."
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "Nội dung cần liên kết từ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "Nghe · "
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121963,10 +122393,60 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "Số trang"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "Đọc"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "Đọc · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "Đã chọn"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "Chuyển sang ấn bản này: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -126457,6 +126937,12 @@
       "value": "Sách nói"
     }
   ],
+  "web.home.addRow.params.mediaBooks": [
+    {
+      "type": 0,
+      "value": "Sách"
+    }
+  ],
   "web.home.addRow.params.mediaEverything": [
     {
       "type": 0,
@@ -127068,6 +127554,12 @@
     {
       "type": 0,
       "value": "sách nói"
+    }
+  ],
+  "web.home.addRow.rules.scopeBook": [
+    {
+      "type": 0,
+      "value": "sách"
     }
   ],
   "web.home.addRow.rules.scopeEbook": [
@@ -129279,7 +129771,7 @@
   "web.home.rows.describe.cwReading": [
     {
       "type": 0,
-      "value": "Sách mà mỗi người xem đang đọc dở"
+      "value": "Sách điện tử mà mỗi người xem đang đọc dở"
     }
   ],
   "web.home.rows.describe.cwWatching": [
@@ -129617,7 +130109,7 @@
   "web.home.rows.describe.nextInSeries": [
     {
       "type": 0,
-      "value": "Cuốn sách nói tiếp theo trong mỗi bộ sách mà người xem đã nghe xong"
+      "value": "Cuốn sách tiếp theo trong mỗi bộ sách mà người xem đã hoàn thành"
     }
   ],
   "web.home.rows.describe.nextUp": [
@@ -129641,7 +130133,7 @@
   "web.home.rows.describe.ownCwReading": [
     {
       "type": 0,
-      "value": "Sách bạn đang đọc dở"
+      "value": "Sách điện tử bạn đang đọc dở"
     }
   ],
   "web.home.rows.describe.ownCwWatching": [
@@ -129659,7 +130151,7 @@
   "web.home.rows.describe.ownNextInSeries": [
     {
       "type": 0,
-      "value": "Cuốn sách nói tiếp theo trong mỗi bộ sách bạn đã nghe xong"
+      "value": "Cuốn sách tiếp theo trong mỗi bộ sách bạn đã hoàn thành"
     }
   ],
   "web.home.rows.describe.ownNextUp": [
@@ -129797,6 +130289,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Sách điện tử mới nhất trong thư viện này"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Sách mới nhất trong thư viện này"
             }
           ]
@@ -129913,6 +130413,14 @@
           "value": [
             {
               "type": 0,
+              "value": "sách điện tử"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "sách"
             }
           ]
@@ -129986,6 +130494,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "sách điện tử"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -130103,6 +130619,14 @@
           "value": [
             {
               "type": 0,
+              "value": "Sách điện tử"
+            }
+          ]
+        },
+        "book": {
+          "value": [
+            {
+              "type": 0,
               "value": "Sách"
             }
           ]
@@ -130176,6 +130700,14 @@
           ]
         },
         "ebook": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sách điện tử"
+            }
+          ]
+        },
+        "book": {
           "value": [
             {
               "type": 0,
@@ -131173,7 +131705,7 @@
   "web.home.rows.kindSentences.nextInSeries": [
     {
       "type": 0,
-      "value": "Sách nói (beta): cuốn tiếp theo trong mỗi bộ sách mà người xem đã nghe xong."
+      "value": "Sách (beta): cuốn tiếp theo trong mỗi bộ sách mà người xem đã hoàn thành."
     }
   ],
   "web.home.rows.kindSentences.nextUp": [
@@ -132778,6 +133310,12 @@
       "value": "Sách nói"
     }
   ],
+  "web.home.rows.sections.books": [
+    {
+      "type": 0,
+      "value": "Sách"
+    }
+  ],
   "web.home.rows.sections.delete": [
     {
       "type": 0,
@@ -133310,6 +133848,12 @@
     {
       "type": 0,
       "value": "Chủ nhật yên bình"
+    }
+  ],
+  "web.home.rows.variants.options.readingHint": [
+    {
+      "type": 0,
+      "value": "Sách điện tử"
     }
   ],
   "web.home.rows.variants.options.steadierWeekly": [
@@ -135213,6 +135757,12 @@
     {
       "type": 0,
       "value": "Vừa thêm"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Sách nói và sách điện tử"
     }
   ],
   "web.item.card.deselect": [
@@ -138280,7 +138830,7 @@
   "web.library.browse.axisLabel": [
     {
       "type": 0,
-      "value": "Duyệt sách nói theo"
+      "value": "Duyệt sách theo"
     }
   ],
   "web.library.browse.axisNarrators": [
@@ -138435,6 +138985,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.library.browse.formatLabel": [
+    {
+      "type": 0,
+      "value": "Lọc theo định dạng"
     }
   ],
   "web.library.browse.lettersRefreshFailed": [
@@ -146855,13 +147411,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "Định dạng sách không được hỗ trợ"
+      "value": "Định dạng sách điện tử không được hỗ trợ"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "Tệp sách bị hỏng hoặc không được hỗ trợ"
+      "value": "Tệp sách điện tử bị hỏng hoặc không được hỗ trợ"
     }
   ],
   "web.reader.fileOption.unnamed": [
@@ -150046,6 +150602,12 @@
     {
       "type": 0,
       "value": "Sách nói"
+    }
+  ],
+  "web.search.typeBook": [
+    {
+      "type": 0,
+      "value": "Sách"
     }
   ],
   "web.search.typeEbook": [

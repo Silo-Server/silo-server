@@ -23270,6 +23270,8 @@ export interface components {
       breakdowns: boolean;
       /** @description Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version */
       client_build?: boolean;
+      /** @description True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters */
+      downloads?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
@@ -25615,6 +25617,8 @@ export interface components {
     AdminMediaTransfer: {
       /** @description The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume */
       active: boolean;
+      /** @description The transfer ran for at least five minutes with a playback_pace from 0.5 to 2, as streaming the file does. A download over a connection about as fast as the file's bitrate looks the same */
+      at_playback_speed: boolean;
       /**
        * Format: int64
        * @description Bytes the server measured itself sending. It exceeds the file's size when a client asks for parts of it again
@@ -25631,7 +25635,7 @@ export interface components {
       ended_at: string | null;
       /**
        * Format: int64
-       * @description Size of the library file in bytes when the transfer started; null when unknown. A prepared download has its own size, so bytes_sent need not reach it
+       * @description Size of the library file in bytes when the transfer started; null when unknown or when the transfer may have been a converted copy, which has a size of its own
        */
       file_size: number | null;
       /**
@@ -25670,6 +25674,11 @@ export interface components {
        * @description Requests being answered when the transfer was last saved
        */
       open_requests: number;
+      /**
+       * Format: double
+       * @description How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a minute
+       */
+      playback_pace: number | null;
       profile_id?: string;
       /**
        * Format: int64
@@ -83737,9 +83746,19 @@ export interface operations {
       query?: {
         /** @description Only transfers that have not ended */
         active?: boolean;
+        /** @description Only transfers with at_playback_speed set */
+        at_playback_speed?: boolean;
         cursor?: string;
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
+        /** @description Only transfers that started in this preset window, or custom. A preset starts at midnight in tz */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
         /** @description Only transfers of this login account */
         user_id?: string;
       };
