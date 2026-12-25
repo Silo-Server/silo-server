@@ -134,7 +134,11 @@ ratings, favorites, watchlist, Not interested marks and video progress call
 `Worker.NotifySignalsChanged`, which marks
 the profile stale and queues a refresh on that server: native and Jellyfin
 handlers, history imports (once per run), watch-provider syncs (once per run
-that changed local state) and media-server webhooks. Catalog merges and splits
+that changed local state) and media-server webhooks. Players call
+`POST /api/v2/sync/progress` every few seconds, so that handler notifies only
+when a write changes a signal (`ProgressChangesSignals`): the item's weight,
+its completed state, or, for an item that carries a weight, its date by more
+than a day. Catalog merges and splits
 only mark the affected profiles stale, for the stale sweep. Changes to a
 profile's access scope also notify (see Access). Ebook and Audiobookshelf
 progress (beta) do not notify; those profiles refresh at the next nightly taste
