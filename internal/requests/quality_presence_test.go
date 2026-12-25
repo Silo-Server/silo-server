@@ -399,7 +399,8 @@ func TestSeasonRetryRequiresSeasonSupportAfterForced4KDelivery(t *testing.T) {
 func TestSeasonRetryDropsUnwanted4KWithoutSubmitting(t *testing.T) {
 	store := newFakeStore()
 	store.integrations = []Integration{routerInst("replacement")}
-	svc, router := newRoutedService(store)
+	svc, router := seasonService(store, severanceInLibrary()), &fakeRouterProvider{}
+	svc.SetRouterProvider(router)
 	svc.SetEntitlementResolver(fixedCeiling{q: "1080p"})
 	store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1}, Status: StatusQueued, Outcome: OutcomeFailed}
 	store.targets = map[string][]Target{"r1": {

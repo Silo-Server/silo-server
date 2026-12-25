@@ -1120,6 +1120,7 @@ func (s *Service) libraryStates(ctx context.Context, reqs []*Request, countEvery
 		quality   string
 	}
 	ctx = withPolicyCache(ctx)
+	s.preloadRequesterQualities(ctx, reqs)
 	byGroup := map[group][]*Request{}
 	for _, req := range reqs {
 		if req == nil || req.TMDBID <= 0 {

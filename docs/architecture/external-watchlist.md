@@ -360,7 +360,8 @@ kept. Promotion on library reads does not depend on that gate.
 
 Both mutations are `non_retryable`: an add can create or follow a request and a removal can
 cancel a watchlist-made request. The library watchlist mutations they reuse are
-`natural_idempotent`, because they notify only for a changed row.
+`natural_idempotent`: they notify only for a changed row, and a removal withdraws a
+request only with the entry it found, so a repeat for an absent entry does nothing.
 Discovery results and the title detail carry `in_watchlist`. The server checks
 title entries by TMDB ID and the library watchlist by `library_content_id`.
 For viewers with a quality limit, a card without a library link can also

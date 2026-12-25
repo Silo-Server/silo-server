@@ -66,10 +66,6 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 		last := page[len(page)-1]
 		filter.Before = &RequestPageKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
-	if userID == 0 {
-		ctx = withPolicyCache(ctx)
-		s.preloadRequesterQualities(ctx, reqs)
-	}
 	if err := s.attachLibraryContent(withoutPresenceBackfill(ctx), reqs...); err != nil {
 		return nil, err
 	}
@@ -88,8 +84,10 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 	return ids, nil
 }
 
-// Recently Requested can cover a different profile for every title. Resolve
-// their ceilings together when the viewer store supports batching.
+// preloadRequesterQualities reads the ceilings of the requesters of reqs
+// together into the policy cache of ctx when the viewer store supports
+// batching: Recently Requested, a page of the admin list and a reconcile pass
+// can name a different profile for every title.
 func (s *Service) preloadRequesterQualities(ctx context.Context, reqs []*Request) {
 	resolver, ok := s.entitlements.(interface {
 		MaxPlaybackQualities(context.Context, []Viewer) map[Viewer]string

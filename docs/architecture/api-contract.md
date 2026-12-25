@@ -1521,7 +1521,8 @@ the entry existed. A rating, and an item's `user_rating`, run from 1 to 10, whic
 five stars with half stars (7 is three and a half). The four favorites and watchlist mutations are `natural_idempotent`: each
 store add and remove reports whether it inserted or deleted the row, and the shared seam
 sends the provider list event, the recommendation refresh, and the user-state event only for a
-change, so a repeated add or remove answers `204` and notifies nobody. The notices run detached
+change, so a repeated add or remove answers `204` and notifies nobody. A watchlist remove also
+withdraws the unsent request the watchlist made, only while the entry stands. The notices run detached
 from the request, so a client that disconnects after the write does not cancel them, but they
 are not durable: a crash between the write and the notices loses them, and a retry, which
 changes no row, does not resend them. The scheduled provider export resends an add the provider
