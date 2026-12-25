@@ -91,8 +91,9 @@ unavailable.
 - [ ] If `userdb.backend=sqlite` is configured, back up the local SQLite user store at
   `/var/lib/silo/userdb` with the same care and verify it can be restored. The final pre-1.0
   release's one-way SQLite-to-Postgres import reads this data; losing the directory loses profiles and per-user
-  state. Confirm the path is persisted by the deployment — the default Compose file does not
-  persist it (see the deployment guide).
+  state. Confirm the path is persisted by the deployment: `docker-compose.yml` keeps it in
+  `config/silo/userdb` under `SILO_DATA_ROOT`, and `docker-compose.advanced.yml` does not mount it,
+  so copy it out before you remove the container.
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to
