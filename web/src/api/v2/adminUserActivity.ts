@@ -66,8 +66,12 @@ export interface AdminRequestUsage {
 }
 export interface AdminUserPlay {
   session_id: string;
+  user_id: number;
+  username: string;
   profile_id: string;
   profile_name: string;
+  /** Set for someone without an account in a Watch Party this account hosted. */
+  watch_party_guest: boolean;
   media_item_id: string;
   media_title: string;
   media_type: string;
@@ -262,8 +266,11 @@ function playOf(value: unknown): AdminUserPlay {
   if (!sessionID) invalid(what);
   return {
     session_id: sessionID,
+    user_id: sessionNumericID(row.user_id),
+    username: optionalText(row, "username", what),
     profile_id: optionalText(row, "profile_id", what),
     profile_name: optionalText(row, "profile_name", what),
+    watch_party_guest: row.watch_party_guest === true,
     media_item_id: optionalText(row, "media_item_id", what),
     media_title: optionalText(row, "media_title", what),
     media_type: optionalText(row, "media_type", what),

@@ -28,6 +28,7 @@ import {
   useAdminUserWatchSummary,
 } from "@/hooks/queries/admin/userActivity";
 import { useT, type MessageKey, type Translate } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { cn } from "@/lib/utils";
 
 import {
@@ -74,7 +75,7 @@ function playRow(t: Translate, play: AdminUserPlay): HistoryRow {
       play.media_item_id ||
       t("web.admin.users.detail.common.unknownTitle"),
     code: play.series_title ? episode : "",
-    profile: play.profile_name || play.profile_id,
+    profile: sessionProfileLabel(t, play),
     method: play.play_method,
     watched: watchedFraction(play.end_position_seconds, play.duration_seconds, play.completed),
     endedAt: play.ended_at,
@@ -91,7 +92,7 @@ function liveRow(t: Translate, session: AdminSession): HistoryRow {
       session.media_title ||
       t("web.admin.users.detail.common.unknownTitle"),
     code: session.series_title ? episodeCode(session.season_number, session.episode_number) : "",
-    profile: session.profile_name || session.profile_id,
+    profile: sessionProfileLabel(t, session),
     method: session.effective_play_method || session.play_method,
     watched: watchedFraction(session.position_seconds, session.file_duration, false),
     endedAt: "",
@@ -133,7 +134,8 @@ export function WatchHistoryCard({
 
   const period = PERIODS.find((p) => p.days === days) ?? PERIODS[1]!;
   const plays = summaryAvailable ? summary.data?.plays : undefined;
-  const shown = history.data?.length ?? 0;
+  // The total counts the account's own plays, so its guests' rows don't count here either.
+  const shown = history.data?.filter((play) => !play.watch_party_guest).length ?? 0;
   const historyLink =
     `/admin/history?user_id=${userId}` +
     (profileFilter ? `&profile_id=${encodeURIComponent(profileFilter)}` : "");
@@ -275,7 +277,9 @@ export function WatchHistoryCard({
                       <span className="text-muted-foreground ms-1.5 text-xs">{row.code}</span>
                     ) : null}
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">{row.profile}</TableCell>
+                  <TableCell dir="auto" className="hidden sm:table-cell">
+                    {row.profile}
+                  </TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"
