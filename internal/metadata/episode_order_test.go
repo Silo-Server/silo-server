@@ -175,28 +175,6 @@ func TestApplyCustomLayout(t *testing.T) {
 	}
 }
 
-// Watch sync and marker lookups address episodes by their provider's default
-// numbers: an episode keeps them through an alternate order and a layout.
-func TestAssignProviderNumbers(t *testing.T) {
-	episodes := []EpisodeResult{
-		{SeasonNumber: 1, EpisodeNumber: 1},
-		{SeasonNumber: 1, EpisodeNumber: 2, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(8)},
-		{SeasonNumber: 2, EpisodeNumber: 1},
-	}
-	assignProviderNumbers(episodes)
-	_, laidOut := applyAbsoluteLayout(nil, episodes)
-	var got []slotOf
-	for _, ep := range laidOut {
-		got = append(got, slotOf{ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber})
-	}
-	if want := []slotOf{{1, 1}, {1, 8}, {2, 1}}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("provider numbers = %v, want %v", got, want)
-	}
-	if laidOut[2].SeasonNumber != 1 || laidOut[2].EpisodeNumber != 3 {
-		t.Fatalf("absolute numbering = S%dE%d, want S1E3", laidOut[2].SeasonNumber, laidOut[2].EpisodeNumber)
-	}
-}
-
 // A bare number (Show - 045.mkv) is the 45th episode counted through the
 // provider's default order once an admin chose the show's order; without one
 // it is read only where per-season and absolute numbering agree, season 1.
@@ -223,8 +201,11 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	if _, ok := counted.resolve(5, ""); ok {
 		t.Fatal("absolute 5 resolved past the last episode")
 	}
-	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 1)}, false)
-	if _, ok := perSeason.resolve(3, ""); ok {
-		t.Fatal("without a chosen order, a number past season 1 must not resolve")
+	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 2)}, false)
+	if got, ok := perSeason.resolve(1, ""); !ok || got.ContentID != "x" {
+		t.Fatalf("season 1 number = %v, %v; want x", got, ok)
+	}
+	if got, ok := perSeason.resolve(2, ""); ok {
+		t.Fatalf("a number only season 2 has resolved to %s", got.ContentID)
 	}
 }

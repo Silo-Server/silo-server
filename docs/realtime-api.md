@@ -449,11 +449,11 @@ that the playback session exists in the session manager and belongs to the
 caller's account and profile (`403 permission_denied` when it belongs to someone
 else); and that a presented `installation_id` matches the server's
 (`409 conflict`). A session the manager does not hold is read from its durable
-playback attempt, because a restart empties the manager and a live session is
-rebuilt under the same id by the player's next media request, on the replica
-that serves it (see
-[restart-resilient playback](architecture/restart-resilient-playback.md)). For
-the session's owner the answer separates three cases:
+playback attempt, because a restart empties the manager. If the caller's attempt
+is still live, this replica tries to restore the session for control under the
+same id from its stored recipe and mint the ticket (see
+[restart-resilient playback](architecture/restart-resilient-playback.md#control-requests-after-a-restart)).
+Otherwise, for the session's owner, the error response covers three cases:
 
 - the attempt was stopped (by the player, an administrator, expiry, an abort
   or the paused timeout): `410 playback_session_ended`, or
@@ -461,10 +461,11 @@ the session's owner the answer separates three cases:
   attempt that listed client feature `paused_timeout_v1`
   ([protocol v3 §6.3](architecture/playback-protocol-v3.md)). The session is
   gone for good, so the client stops minting and does not retry;
-- the attempt is still live and this replica has not rebuilt the session:
-  `503 dependency_unavailable` with `Retry-After`. Retry the mint later. The
-  control socket still needs the session affinity the other session routes
-  need, so a replica that never serves the player's media keeps answering this;
+- the attempt is still live and this replica cannot restore the session (no
+  recipe is stored for its current plan, for example without Redis):
+  `503 dependency_unavailable` with
+  `Retry-After`. Retry the mint later; the player's next media request may
+  rebuild the session;
 - no attempt exists, or it has expired: `404 not_found`.
 
 A caller that is not the attempt's account and profile gets `404 not_found`,
@@ -486,7 +487,9 @@ credential is consumed atomically (Redis `GETDEL`; process-local without
 Redis), login authority is re-validated, and ownership and installation are
 re-admitted against the credential's captured binding: a binding that moved
 since minting is `409` and the credential is spent. A credential presented for
-another session is `403`; a session this replica no longer holds is `404`.
+another session is `403`. If this replica does not hold the session, it tries to
+restore it the same way as during minting; an ended or unknown session is `404`,
+and one it cannot restore is `503`.
 
 The connection is the session's single realtime lane. A reconnect resumes the
 lane only for the same account, profile and installation: it takes the lane

@@ -970,7 +970,7 @@ The server inserts that Next Up row (`system-next-up`, type `next_up`) after
 Continue Watching; it is the only one. The recipe gallery does not list
 `next_up`, and creating an admin row of that type, changing a row to it, or
 adding it to a profile's page fails validation. A profile can still save a
-`next_up` row it already has, such as one brought in by a SQLite bridge import.
+`next_up` row it already has.
 
 ## Personal-list pagination
 
@@ -2205,30 +2205,39 @@ support before enabling it. Provider downloads, theme videos, uploads, remote
 URLs, and HLS theme transcoding are outside this local-file capability. No V1
 route or V1 item-detail shape changes.
 
-## Localized titles
+## Localized titles and descriptions
 
-When `metadata.localized_titles` (default `false`) is on, a refresh of a movie
-or series stores the title its providers supply for every language, so a
-profile whose metadata language differs from the library's gets the title in
-its own language. When it is off, libraries store titles only in their own
-language, and any titles already stored stay visible and searchable. Titles
-are never translated by AI. The localized title arrives in the ordinary
-`title` field wherever that field is localized.
+A movie or series refresh stores the title, overview and tagline supplied by
+metadata providers in the languages listed in `metadata.saved_languages`
+(default empty, for none). A profile whose metadata language differs from the
+library's then gets the item in its own language. These values are returned in
+the standard `title`, `overview` and `tagline` fields wherever those fields are
+localized. Text already stored stays visible, and stored titles stay searchable,
+after a language is removed from the setting.
 
 - A regional language a profile can pick, such as `pt-BR` or `fr-CA`, uses its
-  own title, or falls back to the base language's when it has none. Traditional
-  Chinese (`zh-Hant`) never falls back to the Simplified title.
-- The original title is used for its own language when no provider has a
-  localized one.
-- If there is no title for the profile's language, or an administrator locked
-  the item's title, `title` is the item's own title.
-- An item refreshed before the setting is turned on gains its titles on its
-  next refresh. A scheduled refresh fills missing titles. A manual refresh also
-  replaces existing titles, except in a language used by another library
-  holding the item: that library's own refresh sets the title there. A title
-  the providers no longer send is kept.
+  own text and falls back to the base language when none is stored. Traditional
+  Chinese (`zh-Hant`) never falls back to Simplified. In
+  `metadata.saved_languages`, each region is listed separately: `pt` does not
+  include `pt-BR`.
+- Titles are never translated by AI. The original title is used for the item's
+  original language when no provider supplies a localized one.
+- Provider descriptions come before AI translation. They replace a stored AI
+  translation on the next refresh, and AI translates only what providers do not
+  supply. Manually entered text is never replaced.
+- A title or description locked by an administrator shows in every language,
+  except where an AI or manual translation of the description exists.
+- An item gets text for a newly listed language on its next refresh. A scheduled
+  refresh fills in missing text and replaces stored AI translations. A manual
+  refresh also replaces stored provider text, except in a language used by
+  another library holding the item: that library's own refresh sets it there.
+  Text the providers no longer send is kept.
+- When no provider text is stored for a profile's language (for example, because
+  the language is not listed in the setting), the profile gets the item's own
+  text, or an AI translation of its description.
 
-Seasons and episodes have titles only in the languages of their libraries.
+Seasons and episodes have provider text only in the languages of their
+libraries.
 
 ## Description translation
 

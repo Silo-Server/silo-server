@@ -159,6 +159,18 @@ func (c *queryCache[V]) fill(ctx context.Context, key string, load func(context.
 	return v, nil
 }
 
+// update stores what change makes of key's value, or of the zero value when key
+// has no fresh one.
+func (c *queryCache[V]) update(key string, change func(V) V) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var v V
+	if item, ok := c.entries[key]; ok && c.now().Before(item.expires) {
+		v = item.value
+	}
+	c.storeLocked(key, change(v))
+}
+
 func (c *queryCache[V]) storeLocked(key string, v V) {
 	weight := max(c.weigh(v), 1)
 	if weight > c.budget {
