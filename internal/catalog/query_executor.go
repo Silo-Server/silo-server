@@ -215,7 +215,7 @@ func (e *QueryExecutor) PreviewPage(
 	}
 
 	pageLimit, pageOffset, _ := normalizePreviewPageBounds(def, limit, offset)
-	reader, err := e.listingMatches(ctx, def, access, pageOffset+pageLimit+1)
+	reader, err := e.listingMatches(ctx, def, access, pageLimit+1, pageOffset)
 	if err != nil {
 		return nil, 0, false, err
 	}

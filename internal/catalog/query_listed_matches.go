@@ -21,6 +21,11 @@ const listedMatchesName = "listed_matches"
 // common language is slower than that.
 const maxListingRows = 2000
 
+// maxSkippedRows bounds the rows before a page that listingMatches weighs.
+// Weighing all of them lists up to 22,000 titles for a jump deep into a list,
+// which took up to five times as long as walking there.
+const maxSkippedRows = 250
+
 // maxListingFiles bounds the files listingReadsLess weighs, so a page of 60
 // lists about 4,000 titles at most. A list costs up to 35 microseconds a title,
 // so a needless one costs 0.1 s, where a needless walk takes seconds.
@@ -39,9 +44,10 @@ const analyzedFilesSQL = `SELECT files.reltuples * stats.no_episode, files.reltu
 	) stats
 	WHERE files.oid = 'media_files'::regclass AND stats.analyzed = 5`
 
-// listingMatches returns the executor to read rows titles of def with: a copy
-// of e that first lists the titles def can match from the media file indexes
-// and pages only those, or e itself when that would not read less.
+// listingMatches returns the executor to read the rows titles of def that follow
+// the first skipped ones with: a copy of e that first lists the titles def can
+// match from the media file indexes and pages only those, or e itself when that
+// would not read less.
 //
 // PostgreSQL cannot estimate an OR of file rules (countAlternatives). It
 // expects most titles to match, so it walks the catalog in the page's order and
@@ -50,12 +56,12 @@ const analyzedFilesSQL = `SELECT files.reltuples * stats.no_episode, files.reltu
 //
 // The list may hold titles def does not match. The page keeps every rule and
 // access condition, so the list decides only what it reads.
-func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition, access AccessFilter, rows int) (*QueryExecutor, error) {
+func (e *QueryExecutor) listingMatches(ctx context.Context, def QueryDefinition, access AccessFilter, rows, skipped int) (*QueryExecutor, error) {
 	list, args, err := e.listMatchesSQL(def, access, false)
 	if err != nil || list == "" {
 		return e, err
 	}
-	readsLess, err := e.listingReadsLess(ctx, def, access, rows)
+	readsLess, err := e.listingReadsLess(ctx, def, access, rows+min(skipped, maxSkippedRows))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, err

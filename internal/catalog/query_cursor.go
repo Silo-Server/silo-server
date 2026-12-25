@@ -219,7 +219,7 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 		}
 		limit = min(limit, *def.Limit-consumed)
 	}
-	e, err := e.listingMatches(ctx, def, access, limit+1)
+	e, err := e.listingMatches(ctx, def, access, limit+1, 0)
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
 	}
@@ -513,7 +513,7 @@ func (e *QueryExecutor) SeekCursor(ctx context.Context, def QueryDefinition, acc
 	if def.Limit != nil && *def.Limit > 0 && index >= *def.Limit {
 		return nil, pgx.ErrNoRows
 	}
-	e, err := e.listingMatches(ctx, def, access, index)
+	e, err := e.listingMatches(ctx, def, access, 1, index)
 	if err != nil {
 		return nil, err
 	}

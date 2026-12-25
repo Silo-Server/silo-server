@@ -236,8 +236,9 @@ func TestOnlyRareMatchesAreListedDB(t *testing.T) {
 		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
 	})
 	// 200 films, a library of 250 more that holds the only 200 in French, all
-	// comedies, and 1,550 episodes of one show, each with a file. Three films
-	// are in a small library as well, and five files are in Volapük.
+	// comedies, and 1,550 episodes of one show, 1,200 of them in German, each
+	// with a file. Three films are in a small library as well, and five files are
+	// in Volapük.
 	batchEquivExec(t, pool, `
 		INSERT INTO media_items (content_id, type, title, original_language, genres, status)
 		SELECT $1 || '-' || i, CASE WHEN i <= 450 THEN 'movie' ELSE 'series' END, 'Title ' || i,
@@ -253,7 +254,7 @@ func TestOnlyRareMatchesAreListedDB(t *testing.T) {
 	batchEquivExec(t, pool, `
 		INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, audio_tracks)
 		SELECT f.content_id, f.episode_id, f.folder, '/' || f.folder || '/' || COALESCE(f.episode_id, f.content_id) || '.mkv',
-			jsonb_build_array(jsonb_build_object('language', CASE WHEN f.n % 400 = 0 THEN 'vo' WHEN f.n BETWEEN 201 AND 400 THEN 'fr' ELSE 'en' END))
+			jsonb_build_array(jsonb_build_object('language', CASE WHEN f.n % 400 = 0 THEN 'vo' WHEN f.n BETWEEN 201 AND 400 THEN 'fr' WHEN f.n BETWEEN 501 AND 1700 THEN 'de' ELSE 'en' END))
 		FROM (
 			SELECT content_id, NULL AS episode_id, media_folder_id AS folder, substring(content_id, '[0-9]+$')::int AS n
 			FROM media_item_libraries WHERE content_id LIKE $1 || '-%' AND media_folder_id <> $2
@@ -266,21 +267,25 @@ func TestOnlyRareMatchesAreListedDB(t *testing.T) {
 
 	rule := func(field, value string) QueryRule { return QueryRule{Field: field, Op: "is", Value: value} }
 	for name, tc := range map[string]struct {
+		scope     string
 		rules     []QueryRule
 		libraries []int
+		skipped   int
 		want      bool
 	}{
-		"rare language":                     {[]QueryRule{rule("audio_language", "tlh")}, films, true},
-		"rare language, small library":      {[]QueryRule{rule("audio_language", "tlh")}, fewFilms, false},
-		"common language":                   {[]QueryRule{rule("audio_language", "en")}, films, false},
-		"language of most of one library":   {[]QueryRule{rule("audio_language", "fr")}, french, false},
-		"language of many films, few files": {[]QueryRule{rule("audio_language", "fr")}, nil, false},
-		"rules that match the same films":   {[]QueryRule{rule("original_language", "fr"), rule("genre", "Comedy")}, french, false},
+		"rare language":                     {"movie", []QueryRule{rule("audio_language", "tlh")}, films, 0, true},
+		"rare language, small library":      {"movie", []QueryRule{rule("audio_language", "tlh")}, fewFilms, 0, false},
+		"common language":                   {"movie", []QueryRule{rule("audio_language", "en")}, films, 0, false},
+		"language of most of one library":   {"movie", []QueryRule{rule("audio_language", "fr")}, french, 0, false},
+		"language of many films, few files": {"movie", []QueryRule{rule("audio_language", "fr")}, nil, 0, false},
+		"rules that match the same films":   {"movie", []QueryRule{rule("original_language", "fr"), rule("genre", "Comedy")}, french, 0, false},
+		"rare language, deep jump":          {"episode", []QueryRule{rule("audio_language", "tlh")}, nil, 1500, true},
+		"common language, deep jump":        {"episode", []QueryRule{rule("audio_language", "de")}, nil, 1500, false},
 	} {
-		def := QueryDefinition{MediaScope: "movie", Match: "any", LibraryIDs: tc.libraries, Groups: []QueryGroup{
+		def := QueryDefinition{MediaScope: tc.scope, Match: "any", LibraryIDs: tc.libraries, Groups: []QueryGroup{
 			{Match: "all", Rules: []QueryRule{rule("audio_language", "vo")}}, {Match: "all", Rules: tc.rules},
 		}}
-		executor, err := (&QueryExecutor{Pool: pool}).listingMatches(t.Context(), def, AccessFilter{}, 21)
+		executor, err := (&QueryExecutor{Pool: pool}).listingMatches(t.Context(), def, AccessFilter{}, 21, tc.skipped)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

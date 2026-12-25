@@ -299,7 +299,7 @@ func listedDefinitionPredicate(ctx context.Context, executor *QueryExecutor, def
 	if def.Limit != nil {
 		rows = *def.Limit
 	}
-	executor, err := executor.listingMatches(ctx, def, access, rows)
+	executor, err := executor.listingMatches(ctx, def, access, rows, 0)
 	if err != nil {
 		return "", nil, err
 	}

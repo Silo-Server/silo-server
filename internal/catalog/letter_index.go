@@ -127,7 +127,7 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 	}
 	sql, args := plan.letterIndexSQL()
 	load := func(ctx context.Context) (LetterIndex, error) {
-		listed, err := e.listingMatches(ctx, def, access, maxListingRows)
+		listed, err := e.listingMatches(ctx, def, access, maxListingRows, 0)
 		if err != nil {
 			return LetterIndex{}, err
 		}
