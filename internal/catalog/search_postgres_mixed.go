@@ -23,15 +23,15 @@ func buildSearchItemsByIDsWithAccessSQL(
 	filter AccessFilter,
 	mediaSelect string,
 	episodeSelect string,
-	reader *AccessFilter, // joins book for this viewer, see bookSearch.joinBookTexts
+	joinTexts func(args *[]any, argIdx *int) string, // may join more to hydrated_mi
 ) (string, []any) {
 	args := []any{contentIDs}
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
 	ApplyItemAccess("hydrated_mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true}, filter, &mediaConditions, &args, &argIdx)
-	bookTexts := ""
-	if reader != nil {
-		bookTexts = newBookSearch(nil, *reader, &args, &argIdx).joinBookTexts()
+	texts := ""
+	if joinTexts != nil {
+		texts = joinTexts(&args, &argIdx)
 	}
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
@@ -56,7 +56,7 @@ func buildSearchItemsByIDsWithAccessSQL(
 		SELECT %s
 		FROM %s
 		WHERE %s`,
-		mediaSelect, bookTexts, strings.Join(mediaConditions, " AND "),
+		mediaSelect, texts, strings.Join(mediaConditions, " AND "),
 		episodeSelect, episodeCatalogBaseRelation, strings.Join(episodeConditions, " AND "))
 	return query, args
 }
@@ -128,25 +128,27 @@ func (r *ItemRepository) FilterAccessibleSearchIDs(
 
 // FilterFoundSearchIDs is FilterAccessibleSearchIDs for the hits of a search engine,
 // which matched the text of every edition of a book. It also returns what the viewer
-// may read of each book. For other items that is empty. viewer is their access without
-// what the search asked for: a search for ebooks finds a book by its audiobook too.
-func (r *ItemRepository) FilterFoundSearchIDs(ctx context.Context, contentIDs []string, filter, viewer AccessFilter) (map[string]bookText, error) {
+// may read of each hit, see joinHitTexts. viewer is their access without what the
+// search asked for: a search for ebooks finds a book by its audiobook too.
+func (r *ItemRepository) FilterFoundSearchIDs(ctx context.Context, contentIDs []string, filter, viewer AccessFilter, everyText bool) (map[string]hitText, error) {
 	if len(contentIDs) == 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
 		return nil, nil
 	}
-	mediaSelect := "hydrated_mi.content_id, book.source_shown, book.shown, book.hidden"
-	query, args := buildSearchItemsByIDsWithAccessSQL(contentIDs, filter, mediaSelect, "mi.content_id, NULL::boolean, NULL::text[], NULL::text[]", &viewer)
+	query, args := buildSearchItemsByIDsWithAccessSQL(contentIDs, filter, "hydrated_mi.content_id, seen.partly, book.source_shown, book.shown", "mi.content_id, FALSE, NULL, ARRAY[mi.title]",
+		func(args *[]any, argIdx *int) string {
+			return newBookSearch(nil, viewer, args, argIdx).joinHitTexts(everyText)
+		})
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("filtering found search ids: %w", err)
 	}
 	defer rows.Close()
 
-	found := make(map[string]bookText, len(contentIDs))
+	found := make(map[string]hitText, len(contentIDs))
 	for rows.Next() {
 		var id string
-		var text bookText
-		if err := rows.Scan(&id, &text.SourceShown, &text.Shown, &text.Hidden); err != nil {
+		var text hitText
+		if err := rows.Scan(&id, &text.Partly, &text.SourceShown, &text.Shown); err != nil {
 			return nil, fmt.Errorf("scanning found search id: %w", err)
 		}
 		found[id] = text

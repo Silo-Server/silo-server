@@ -631,8 +631,12 @@ func (p *MeilisearchSearchProvider) buildMeilisearchSearchRequest(ctx context.Co
 }
 
 func (p *MeilisearchSearchProvider) buildMeilisearchKeywordSearchRequest(req CatalogSearchRequest) meilisearchSearchRequest {
+	query := strings.TrimSpace(req.Query)
+	if req.Access.NarrowsCatalog() {
+		query, _ = splitExclusions(query) // dropHiddenHits applies them.
+	}
 	return meilisearchSearchRequest{
-		Query:                strings.TrimSpace(req.Query),
+		Query:                query,
 		Filter:               meilisearchSearchFilter(req.ItemTypes, req.Access),
 		AttributesToRetrieve: []string{"content_id"},
 		AttributesToSearchOn: p.attributesToSearchOnForRequest(req),
@@ -1672,8 +1676,9 @@ func (p *MeilisearchSearchProvider) visibleMultiSearch(ctx context.Context, req 
 // knows no rating or advisory age except those of a book's editions, no tag, and
 // not whether a single edition passes every limit, and it may lag behind the
 // catalog. It also finds a book by the text of any edition, so a book stays only when
-// the text that the viewer may read finds it too. byMeaning tells the responses to
-// searches by meaning, which match no words.
+// the text that the viewer may read finds it too, and what a limited viewer excludes
+// is tested on that text. byMeaning tells the responses to searches by meaning, which
+// match no words.
 //
 // It must run before anything else reads the hits. The first hit sets how well
 // the others must match, and the number of hits sets the total and the next
@@ -1688,15 +1693,19 @@ func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req Cata
 	if len(hits) == 0 || !hitAccess.NarrowsCatalog() {
 		return nil
 	}
-	visible, err := p.itemRepo.FilterFoundSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess, req.Access)
+	query, excluded := splitExclusions(req.Query)
+	if !req.Access.NarrowsCatalog() {
+		excluded = nil // Meilisearch applied them.
+	}
+	visible, err := p.itemRepo.FilterFoundSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess, req.Access, len(excluded) > 0)
 	if err != nil {
 		return err
 	}
-	terms := searchTerms(normalizeCatalogSearchQueryForVector(req.Query))
+	terms := searchTerms(query)
 	for i := range responses {
 		responses[i].Hits = slices.DeleteFunc(responses[i].Hits, func(hit meilisearchSearchHit) bool {
 			text, ok := visible[strings.TrimSpace(hit.ContentID)]
-			return !ok || !text.finds(terms) && !(byMeaning(i) && text.findsByMeaning())
+			return !ok || text.says(excluded) || !text.finds(terms) && !(byMeaning(i) && text.findsByMeaning())
 		})
 	}
 	return nil

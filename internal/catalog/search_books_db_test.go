@@ -185,6 +185,16 @@ func TestSearchFindsABookByWhatTheViewerSeesDB(t *testing.T) {
 				// PostgreSQL finds it by the first word alone, which says nothing of the
 				// second.
 				finds(name, viewer, "harbour thistledown", name == "PostgreSQL")
+				if name == "Meilisearch" {
+					// A word tells the viewer nothing, whether only a hidden text has it or
+					// none, and also when they leave it out.
+					for _, word := range []string{"thistledown", "quarrington", "zebra"} {
+						finds(name, viewer, "vellichor harbour "+word, false)
+						finds(name, viewer, "vellichor harbour -"+word, true)
+					}
+					finds(name, viewer, "vellichor -windjammer", false)
+					finds(name, viewer, `vellichor -"percival underhill"`, false)
+				}
 			})
 		}
 		// PostgreSQL reads the aliases of editions only for limited viewers.

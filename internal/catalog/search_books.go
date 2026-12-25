@@ -118,81 +118,99 @@ func (b bookSearch) overviews(conditions []string) []overviewSource {
 	})
 }
 
-// bookText is what a search engine's document of a book says, by whether the viewer
-// may read it. The document has the text of every edition.
-type bookText struct {
-	// SourceShown says that the viewer may see the edition the book's text is from.
+// hitText is what the viewer may read of a hit of a search engine, which knows the text
+// of every edition of a book. Whether the hit stays depends on this text alone. If a
+// word in a hidden text made a difference, a viewer could try out words to learn it.
+type hitText struct {
+	// Partly is set for a book with an edition that the viewer may not see.
+	Partly bool
+	// SourceShown says that they may see the edition the text of such a book is from.
 	SourceShown *bool
-	// Shown and Hidden are the texts of the editions the viewer may see, and of the
-	// others. Both are empty when they may see all of them.
-	Shown, Hidden []string
+	// Shown are the texts they may read. It is empty unless Partly is set, or the texts
+	// of all hits were asked for.
+	Shown []string
 }
 
-// joinBookTexts joins the bookText of the item hydrated_mi, as book. It reads the texts
-// only for a book with an edition that the viewer may not see.
-func (b bookSearch) joinBookTexts() string {
-	if !b.limited {
-		return ` CROSS JOIN (SELECT NULL::boolean AS source_shown, NULL::text[] AS shown, NULL::text[] AS hidden) book`
-	}
-	text := func(alias string, more ...string) string {
+// joinHitTexts joins seen and book, which have the hitText of the item hydrated_mi. With
+// every, that has the text of each item, and not just of a book that is shown in part.
+func (b bookSearch) joinHitTexts(every bool) string {
+	text := func(alias string) string {
 		return fmt.Sprintf(`concat_ws(' ', %[1]s.title, %[1]s.original_title, %[1]s.sort_title, %[1]s.year,
 					array_to_string(%[1]s.genres, ' '), array_to_string(%[1]s.studios, ' '), array_to_string(%[1]s.networks, ' '), array_to_string(%[1]s.keywords, ' '),
-					(SELECT string_agg(mia.title, ' ') FROM media_item_aliases mia WHERE mia.content_id = %[1]s.content_id)%[2]s)`, alias, strings.Join(more, ""))
+					(SELECT string_agg(mia.title, ' ') FROM media_item_aliases mia WHERE mia.content_id = %[1]s.content_id))`, alias)
 	}
 	people := func(alias string) string {
 		return `(SELECT string_agg(p.name, ' ') FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = ` + alias + `.content_id)`
 	}
+	wanted, editions, partly := "seen.partly", b.editions, "FALSE"
+	if every {
+		wanted = "TRUE"
+	}
+	if editions == "" {
+		editions = "TRUE" // The search returns no books.
+	}
 	const editionsOf = `FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id
 				WHERE be.work_content_id = hydrated_mi.content_id`
-	source := b.showsSource("hydrated_mi.content_id")
+	if b.limited {
+		partly = "hydrated_mi.type = '" + bookItemType + "' AND EXISTS (SELECT 1 " + editionsOf + " AND (" + editions + ") IS NOT TRUE)"
+	}
 	return `
-		LEFT JOIN LATERAL (
-			SELECT bool_or(said.source_shown) AS source_shown,
-				array_agg(said.text) FILTER (WHERE said.shown) AS shown,
-				array_agg(said.text) FILTER (WHERE NOT said.shown) AS hidden
+		CROSS JOIN LATERAL (SELECT ` + partly + ` AS partly OFFSET 0) seen
+		CROSS JOIN LATERAL (
+			SELECT bool_or(said.of_source) AS source_shown, array_agg(said.text) AS shown
 			FROM (
-				SELECT (` + b.editions + `) IS TRUE AS shown, FALSE AS source_shown, ` + text("edition", ", ", people("edition")) + ` AS text
-				` + editionsOf + `
+				SELECT FALSE AS of_source, concat_ws(' ', ` + text("edition") + `, ` + people("edition") + `) AS text
+				` + editionsOf + ` AND ` + editions + `
 				UNION ALL
-				SELECT source.shown, source.shown, ` + text("hydrated_mi") + `
-				FROM (SELECT ` + source + ` AS shown) source
+				SELECT TRUE, ` + text("hydrated_mi") + ` WHERE NOT seen.partly OR ` + bookSearch{editions: editions}.showsSource("hydrated_mi.content_id") + `
 				UNION ALL
-				SELECT TRUE, FALSE, concat_ws(' ', hydrated_mi.title, hydrated_mi.original_title) WHERE ` + fmt.Sprintf("%d = ANY(hydrated_mi.locked_fields)", fieldNameLocked) + `
+				SELECT FALSE, concat_ws(' ', hydrated_mi.title, hydrated_mi.original_title) WHERE ` + fmt.Sprintf("%d = ANY(hydrated_mi.locked_fields)", fieldNameLocked) + `
 				UNION ALL
-				SELECT TRUE, FALSE, ` + people("hydrated_mi") + ` WHERE ` + fmt.Sprintf("hydrated_mi.locked_fields && ARRAY[%d, %d]", fieldCastLocked, fieldCrewLocked) + `
+				SELECT FALSE, ` + people("hydrated_mi") + ` WHERE NOT seen.partly OR ` + fmt.Sprintf("hydrated_mi.locked_fields && ARRAY[%d, %d]", fieldCastLocked, fieldCrewLocked) + `
 			) said
-			WHERE hydrated_mi.type = '` + bookItemType + `'
-			  AND EXISTS (SELECT 1 ` + editionsOf + ` AND (` + b.editions + `) IS NOT TRUE)
-		) book ON TRUE`
+			WHERE ` + wanted + ` AND said.text IS NOT NULL
+		) book`
 }
 
-// findsByMeaning reports whether a search by meaning may find the book. A book's
+// findsByMeaning reports whether a search by meaning may find the hit. A book's
 // embedding is made of the text on its row.
-func (t bookText) findsByMeaning() bool {
-	return len(t.Hidden) == 0 || t.SourceShown != nil && *t.SourceShown
+func (t hitText) findsByMeaning() bool {
+	return !t.Partly || t.SourceShown != nil && *t.SourceShown
 }
 
-// finds reports whether a search for terms finds the book by what the viewer may read
-// of it. A term that is in no text did not find it, since a search engine can leave out
-// words, so it says nothing. One that only a hidden text has means that the viewer
-// would not have found the book, or not as well.
-func (t bookText) finds(terms [][]rune) bool {
-	if len(t.Hidden) == 0 {
+// finds reports whether a search for terms may find the hit. A book that is shown in part
+// needs every term, save words like "the", in a text the viewer may read. A search engine
+// can leave out words of a long search. Here it would then have to say which.
+func (t hitText) finds(terms [][]rune) bool {
+	if !t.Partly {
 		return true
 	}
-	shown, hidden := textTokens(t.Shown), textTokens(t.Hidden)
-	required := fuzzyRequiredWords(terms)
-	found := false
-	for i, term := range terms {
-		switch {
-		case !required[i]:
-		case shown.have(term):
-			found = true
-		case hidden.have(term):
+	shown := textTokens(t.Shown)
+	for i, required := range fuzzyRequiredWords(terms) {
+		if required && !shown.have(terms[i]) {
 			return false
 		}
 	}
-	return found
+	return len(terms) > 0
+}
+
+// says reports whether a text the viewer may read has one of phrases, word for word.
+func (t hitText) says(phrases []string) bool {
+	return slices.ContainsFunc(t.Shown, func(text string) bool {
+		text = " " + normalizeTitleForComparison(text) + " "
+		return slices.ContainsFunc(phrases, func(phrase string) bool { return strings.Contains(text, " "+phrase+" ") })
+	})
+}
+
+// splitExclusions returns a search without its exclusions (-word, -"some words"), and the
+// words that those leave out.
+func splitExclusions(query string) (rest string, excluded []string) {
+	for _, token := range splitCatalogSearchQuery(query) {
+		if phrase := normalizeTitleForComparison(token.text); token.excluded && phrase != "" {
+			excluded = append(excluded, phrase)
+		}
+	}
+	return normalizeCatalogSearchQueryForVector(query), excluded
 }
 
 // searchTokens are the words of a text, and its adjacent words joined.
