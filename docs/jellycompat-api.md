@@ -752,12 +752,16 @@ the viewer cannot open under its catalog and file access (library, rating, and
 the profile's playback quality limit) answers `404`.
 The server and per-user download bandwidth limits pace the transfer. Like
 native downloads, each API server process applies them on its own, to its
-native and Jellyfin downloads together. As with the native
-direct download, these requests create no download record and do not count
-toward the concurrent or per-period download limits: a Jellyfin client
-registers nothing with the server, so there is no download to list, count, or
-revoke. Stream bitrate limits apply to playback, not downloads, as on the
-native API. The response carries the same `ETag` as a `Static=true` stream of
+native and Jellyfin downloads together. As with the native direct download,
+these requests create no download record to list or revoke, because a Jellyfin
+client registers nothing with the server. Each `GET` still counts toward the
+account's concurrent download limit and per-period quota: one concurrent slot
+covers one sign-in's download of one file across any number of connections or
+ranges, and the account pays for a file once per period. Over either limit the
+route answers `429` with `Retry-After` (`30` seconds for the concurrent limit,
+`3600` seconds for the period quota) and sends none of the file; `HEAD` takes no
+slot and is not refused. Stream bitrate limits apply to playback, not downloads,
+as on the native API. The response carries the same `ETag` as a `Static=true` stream of
 the file, for clients that resume with `If-Range`.
 
 Playable movies and episodes report `CanDownload: true` wherever the item is
