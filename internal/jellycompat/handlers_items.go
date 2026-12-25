@@ -424,6 +424,19 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Jellyfin Web's genre and studio pages request the genre or studio itself
+	// before listing its titles. This does not check the viewer's access: a
+	// caller who builds the ID of a guessed name can learn that this server has
+	// listed that name. The title list is filtered by access.
+	if genre, err := h.codec.DecodeStringID(EncodedIDGenre, rawID); err == nil {
+		writeJSONWithETag(w, r, baseItemDTO{ID: rawID, Type: "Genre", Name: genre, ServerID: h.mapper.serverID})
+		return
+	}
+	if studio, err := h.codec.DecodeStringID(EncodedIDStudio, rawID); err == nil {
+		writeJSONWithETag(w, r, baseItemDTO{ID: rawID, Type: "Studio", Name: studio, ServerID: h.mapper.serverID})
+		return
+	}
+
 	contentID, err := decodeContentID(h.codec, rawID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
