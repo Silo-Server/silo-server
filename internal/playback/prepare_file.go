@@ -426,6 +426,8 @@ func strictDownloadDecoders(caps ClientCapabilities, codec string, frameRate flo
 // -movflags +faststart, enabling clean seek/resume) from opts.InputPath. It
 // writes to outputPath+".part" and atomically renames on success so a partial
 // file is never observable at outputPath. The call blocks until ffmpeg exits.
+// A source that stops being readable partway fails the call, even though
+// ffmpeg then exits 0 with a shorter file (see ffmpegDemuxErrorLine).
 func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) error {
 	if outputPath == "" {
 		return fmt.Errorf("prepare-file: empty output path")
@@ -491,10 +493,11 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 
 		cmd := fspath.CommandContext(ctx, bin, args...)
 		stderr := newBoundedTailBuffer(stderrTailMaxBytes)
-		cmd.Stderr = stderr
+		demux := &remuxStderr{}
+		cmd.Stderr = io.MultiWriter(stderr, demux)
 		if logs != nil {
 			logs.setHWAccel(runOpts.HWAccel)
-			cmd.Stderr = io.MultiWriter(stderr, logs)
+			cmd.Stderr = io.MultiWriter(cmd.Stderr, logs)
 		}
 		if slices.Contains(args, "-hwaccel") {
 			// Stops a GPU decode FFmpeg's AV1 decoder can't run, as a
@@ -527,6 +530,18 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		}
 		release()
 		logs.flush()
+		if _, demuxError := demux.snapshot(); demuxError {
+			damaged := demuxStoppedOnDamage(stderr.String(), fspath.IsRelayed(runOpts.InputPath))
+			switch {
+			case damaged && err == nil:
+				slog.WarnContext(ctx, "prepared file ends at damaged data in its source",
+					"component", "playback", "output", outputPath)
+			case !damaged && err == nil:
+				err = errRemuxSourceEndedEarly
+			case !damaged:
+				err = fmt.Errorf("%w: %w", errRemuxSourceEndedEarly, err)
+			}
+		}
 		if err != nil {
 			info, statErr := os.Stat(partPath)
 			wroteOutput = statErr == nil && info.Size() > 0
@@ -549,8 +564,13 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	// drop its conversion graph while still tagging the unconverted output as
 	// SDR (StartupRetryHWAccel keeps its backend). A failed overlay_cuda
 	// composite is the one retry such a recipe takes: it keeps the executor
-	// and moves only the subtitle to the CPU.
+	// and moves only the subtitle to the CPU. A source that could not be read
+	// takes no retry here: another encoder would read the same source, and the
+	// download job makes its own later attempt.
 	retry := func(err error) error {
+		if errors.Is(err, errRemuxSourceEndedEarly) {
+			return err
+		}
 		if retryAccel := StartupRetryHWAccel(opts); retryAccel != opts.HWAccel {
 			slog.WarnContext(ctx, "prepared encode failed; retrying with software encoding",
 				"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
@@ -575,7 +595,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			// path is unusable. One that had written output got past
 			// encoder startup, and its failure (a full disk, say) would
 			// fail a software encode too.
-			if err == nil || ctx.Err() != nil || wroteOutput || !decodeRetry.AdvanceAfterFailure("") {
+			if err == nil || ctx.Err() != nil || wroteOutput || errors.Is(err, errRemuxSourceEndedEarly) || !decodeRetry.AdvanceAfterFailure("") {
 				return err
 			}
 			if decodeRetry.Current().HWAccel == transcodeHWNone {
@@ -607,6 +627,34 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		return fmt.Errorf("prepare-file: sync artifact directory: %w", err)
 	}
 	return nil
+}
+
+// ffmpegInvalidData is FFmpeg's text for AVERROR_INVALIDDATA.
+const ffmpegInvalidData = "Invalid data found when processing input"
+
+// demuxStoppedOnDamage reports whether the demux error in stderr (see
+// ffmpegDemuxErrorLine) came from the source's content rather than from a
+// failed read. Damaged data stops the demuxer at the same place every time,
+// so what comes before it is all a prepared file can ever hold.
+//
+// A relayed input has a failed read that looks the same: when reopening the
+// source for a seek fails, FFmpeg's MP4 demuxer logs "partial file" and then
+// reports invalid data. On a relayed input the pair counts as a failed read,
+// because a seek past the end of a truncated file usually succeeds there and
+// ends as plain end of file. In a local file the pair counts as damage: a seek
+// there usually reads nothing, so it usually means a bad offset.
+//
+// Not covered: over a short gap FFmpeg reads forward instead of seeking, and
+// at the next fragment of a fragmented MP4 it reports the same pair whether
+// that read failed or the file ended. A failed read there in a local file
+// counts as damage, and a relayed file truncated there as a failed read.
+func demuxStoppedOnDamage(stderr string, relayed bool) bool {
+	before, after, _ := strings.Cut(stderr, ffmpegDemuxErrorLine)
+	reason, _, _ := strings.Cut(after, "\n")
+	if !strings.Contains(reason, ffmpegInvalidData) {
+		return false
+	}
+	return !relayed || !strings.Contains(before, ": partial file")
 }
 
 func syncPreparedFile(path string) error {
