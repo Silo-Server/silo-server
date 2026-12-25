@@ -137,8 +137,17 @@ Before you let people back in, check who has access:
   apply until you review and turn them on. The command names them.
 - **External sign-in providers and account links are removed.** Someone who
   signed in only that way cannot sign in until you help them. The command lists
-  accounts with no way to sign in. If no administrator can sign in, see
-  [the recovery commands](../admin-users-api.md#server-owner).
+  accounts with no way to sign in. If no administrator can sign in, give one a
+  temporary password, which they must change at the next sign-in. The first
+  command turns password sign-in on for the server, and the second turns it on
+  for that account and prints the password once:
+
+  ```sh
+  docker compose exec silo /command/s6-envdir /run/s6/container_environment \
+    /command/s6-setuidgid silo silo auth local-login enable
+  docker compose exec silo /command/s6-envdir /run/s6/container_environment \
+    /command/s6-setuidgid silo silo auth local-login enable -user <name> -temporary-password
+  ```
 
 The rest needs work:
 
