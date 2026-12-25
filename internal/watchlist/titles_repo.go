@@ -867,7 +867,8 @@ func (r *titlesRepo) repoint(ctx context.Context, titleID int64, oldTMDBID, newT
 // tryRepoint is one attempt of repoint. It reports false when the title's
 // aliases changed under it, and the caller looks at them again.
 func (r *titlesRepo) tryRepoint(ctx context.Context, titleID int64, mediaType string, oldTMDBID, newTMDBID int, now time.Time) (bool, error) {
-	tx, err := r.pool.Begin(ctx)
+	// The alias check must read a fresh snapshot after taking the locks.
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return false, fmt.Errorf("beginning watchlist title repoint: %w", err)
 	}
@@ -914,7 +915,8 @@ func (r *titlesRepo) tryRepoint(ctx context.Context, titleID int64, mediaType st
 // is true when the alias that justified the merge no longer belongs to the
 // survivor, or a title gained a TMDB ID before the rows were locked.
 func (r *titlesRepo) merge(ctx context.Context, loser, survivor int64, mediaType, sharedTMDBAlias string) (int64, bool, error) {
-	tx, err := r.pool.Begin(ctx)
+	// The alias checks must read a fresh snapshot after taking the locks.
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return 0, false, fmt.Errorf("beginning watchlist title merge: %w", err)
 	}
