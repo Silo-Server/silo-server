@@ -271,10 +271,10 @@ see a book at a position that does not match its shown title, and a letter jump
 lands on the first book shown under that letter even if it sorts among other
 letters. Sorting by the shown edition would prevent using the sort-key index for
 restricted viewers, forcing each page to sort the whole library first. Reading
-only the books with a hidden source edition separately keeps the index for the
-rest, but on 100,000 books a page took about 180 ms instead of 7 with two
-editions for every tenth book, and 700 ms with two for every second. Because
-page cursors can hold these sort values, cursors are encrypted.
+books with a hidden source edition separately keeps the index for the rest, but
+on 100,000 books a page took about 180 ms instead of 7 ms when one in ten books
+had two editions, and 700 ms when half did. Because page cursors can hold these
+sort values, cursors are encrypted.
 
 ## The page of a book
 
@@ -394,9 +394,9 @@ must not match a search, or results would leak text the viewer may not see.
 - **PostgreSQL** matches a book for a restricted viewer by the titles,
   overviews, and aliases of the editions they may see, plus any title or
   overview an admin wrote on the book. The work row itself is skipped because
-  its text may come from a hidden edition. Matches are ranked by the title and
-  year the viewer is shown, and an exact match on that title is what turns off
-  the search for misspelled titles. For viewers without limits,
+  its text may come from a hidden edition. Matches are ranked by the shown title
+  and year, and an exact match on that title skips the search for misspelled
+  titles. For viewers without limits,
   PostgreSQL searches the work row and edition titles (omitting edition aliases,
   because that join slowed every search). As with other item types, PostgreSQL
   returns people only in people results.
@@ -434,9 +434,9 @@ For a restricted viewer, Meilisearch search differs in three ways:
   This applies to every search by a restricted viewer on a server with books,
   including searches for movies (`mayTellHiddenWords`).
 
-Everyone else keeps dropping the most common words first. The documents of single
-editions count toward that frequency, as each edition's own document did before
-books, so which word is dropped can change when editions are linked.
+For everyone else, Meilisearch still drops the most common words first.
+Per-edition documents count toward that frequency, as each edition's own
+document did before, so linking editions can change which word is dropped.
 
 Two traces remain:
 
@@ -444,9 +444,9 @@ Two traces remain:
   parts appear next to each other most often in the index. A hidden title can
   change where that split falls, but only when a visible title contains the same
   letters split at a different point.
-- Hits that match equally well stay in the order in which their documents
-  entered the index. A book with a hidden edition is found by the document of a
-  visible edition instead of its own, so it can trade places with such a hit.
+- Equally ranked hits stay in the order their documents entered the index. A
+  book with a hidden edition is found through a visible edition's document
+  instead of its own, so it can trade places with another equally ranked hit.
 
 Any change to an edition, its link, the edition order, or a book's locks queues
 a search event, and the sync task then writes the documents for the book and all
