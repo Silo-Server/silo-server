@@ -35,7 +35,10 @@ the stored timestamp; equal and older events keep the current file, location,
 and progress. The response contains the current saved position, which may be
 newer than the submitted event. A position saved by a device whose clock runs
 fast can therefore outrank saves from a device with a correct clock for up to
-two minutes.
+two minutes. An equal or older save still gets a success response with the
+stored position, and the server never applies it later. If the device with a
+correct clock stops reading within those two minutes, the other device's
+position stays until a save with a timestamp after the stored one replaces it.
 
 The existing finished-book rule remains: after a book reaches the finished
 threshold, ordinary autosaves can change its location but cannot mark it unread.
