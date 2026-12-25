@@ -50982,7 +50982,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Lejátszási munkameneten kívül elküldött médiafájlok. A szerver minden átvitelt megmér, és 90 napig őrzi meg az előzményeket."
+      "value": "Lejátszási munkameneten kívül elküldött médiafájlok. A szerver minden átvitelt megmér, és legfeljebb 90 napig őrzi meg az előzményeket."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118011,6 +118011,12 @@
     {
       "type": 0,
       "value": "Szerkesztés előtt töltse újra a gyűjteményt, mert a verziója nem érhető el."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Ez a fiók elérte a letöltési korlátot. Várja meg, amíg egy másik letöltés befejeződik, vagy próbálja újra később."
     }
   ],
   "web.common.errors.downloadUnavailable": [

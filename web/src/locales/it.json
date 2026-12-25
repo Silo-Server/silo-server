@@ -56876,7 +56876,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "File multimediali inviati al di fuori di una sessione di riproduzione. Il server misura ogni trasferimento e conserva la cronologia per 90 giorni."
+      "value": "File multimediali inviati al di fuori di una sessione di riproduzione. Il server misura ogni trasferimento e conserva la cronologia fino a 90 giorni."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128551,6 +128551,12 @@
     {
       "type": 0,
       "value": "Ricarica questa raccolta prima di modificarla: la sua versione non è disponibile."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Questo account ha raggiunto il limite di download. Attendi il completamento di un altro download o riprova più tardi."
     }
   ],
   "web.common.errors.downloadUnavailable": [

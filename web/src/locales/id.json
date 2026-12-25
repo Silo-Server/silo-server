@@ -45391,7 +45391,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "File media yang dikirim di luar sesi pemutaran. Server mengukur setiap transfer dan menyimpan riwayat selama 90 hari."
+      "value": "File media yang dikirim di luar sesi pemutaran. Server mengukur setiap transfer dan menyimpan riwayat hingga 90 hari."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -108125,6 +108125,12 @@
     {
       "type": 0,
       "value": "Muat ulang koleksi ini sebelum mengedit; versi koleksi tidak tersedia."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Akun ini telah mencapai batas unduhan. Tunggu hingga unduhan lain selesai atau coba lagi nanti."
     }
   ],
   "web.common.errors.downloadUnavailable": [

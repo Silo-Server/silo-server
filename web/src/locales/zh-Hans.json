@@ -45739,7 +45739,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "在播放会话之外发送的媒体文件。服务器会测量每次传输，并保留90天的历史记录。"
+      "value": "在播放会话之外发送的媒体文件。服务器会测量每次传输，并保留最多90天的历史记录。"
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -108905,6 +108905,12 @@
     {
       "type": 0,
       "value": "请先重新加载此合集再编辑：其版本不可用。"
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "此账户已达到下载上限。请等待其他下载完成，或稍后重试。"
     }
   ],
   "web.common.errors.downloadUnavailable": [

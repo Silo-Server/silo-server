@@ -63130,7 +63130,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediální soubory odeslané mimo relaci přehrávání. Server měří každý přenos a uchovává historii 90 dní."
+      "value": "Mediální soubory odeslané mimo relaci přehrávání. Server měří každý přenos a uchovává historii až 90 dní."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -139619,6 +139619,12 @@
     {
       "type": 0,
       "value": "Před úpravou tuto kolekci znovu načtěte; její verze není k dispozici."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Tento účet dosáhl limitu stahování. Počkejte, až se dokončí jiné stahování, nebo to zkuste znovu později."
     }
   ],
   "web.common.errors.downloadUnavailable": [

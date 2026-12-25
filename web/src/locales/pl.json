@@ -63596,7 +63596,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Pliki multimedialne wysłane poza sesją odtwarzania. Serwer mierzy każdy transfer i przechowuje historię przez 90 dni."
+      "value": "Pliki multimedialne wysłane poza sesją odtwarzania. Serwer mierzy każdy transfer i przechowuje historię przez maksymalnie 90 dni."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -140049,6 +140049,12 @@
     {
       "type": 0,
       "value": "Odśwież tę kolekcję przed edycją – jej wersja jest niedostępna."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "To konto osiągnęło limit pobrań. Poczekaj na zakończenie innego pobierania lub spróbuj ponownie później."
     }
   ],
   "web.common.errors.downloadUnavailable": [

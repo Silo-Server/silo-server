@@ -51602,7 +51602,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Väljaspool esitusseanssi saadetud meediafailid. Server mõõdab iga edastust ja säilitab ajalugu 90 päeva."
+      "value": "Väljaspool esitusseanssi saadetud meediafailid. Server mõõdab iga edastust ja säilitab ajalugu kuni 90 päeva."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -119135,6 +119135,12 @@
     {
       "type": 0,
       "value": "Laadige see kollektsioon enne muutmist uuesti, sest selle versioon pole saadaval."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Selle konto allalaadimiste limiit on täis. Oodake, kuni mõni teine allalaadimine lõpeb, või proovige hiljem uuesti."
     }
   ],
   "web.common.errors.downloadUnavailable": [

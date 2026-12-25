@@ -45483,7 +45483,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "再生セッション以外で送信されたメディアファイルです。サーバーが各転送を計測し、履歴を90日間保持します。"
+      "value": "再生セッション以外で送信されたメディアファイルです。サーバーが各転送を計測し、履歴を最大90日間保持します。"
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -107909,6 +107909,12 @@
     {
       "type": 0,
       "value": "このコレクションのバージョンを取得できません。編集する前に再読み込みしてください。"
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "このアカウントはダウンロードの上限に達しました。他のダウンロードが完了するまで待つか、しばらくしてからもう一度お試しください。"
     }
   ],
   "web.common.errors.downloadUnavailable": [

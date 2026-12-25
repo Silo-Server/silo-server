@@ -51286,7 +51286,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Các tệp nội dung được gửi ngoài phiên phát. Máy chủ đo từng lượt truyền và lưu lịch sử trong 90 ngày."
+      "value": "Các tệp nội dung được gửi ngoài phiên phát. Máy chủ đo từng lượt truyền và lưu lịch sử tối đa 90 ngày."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118725,6 +118725,12 @@
     {
       "type": 0,
       "value": "Tải lại bộ sưu tập này trước khi chỉnh sửa; không có phiên bản của bộ sưu tập."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Tài khoản này đã đạt giới hạn tải xuống. Chờ một lượt tải xuống khác hoàn tất hoặc thử lại sau."
     }
   ],
   "web.common.errors.downloadUnavailable": [

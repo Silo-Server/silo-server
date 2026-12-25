@@ -62837,7 +62837,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Predstavnostne datoteke, poslane zunaj seje predvajanja. Strežnik izmeri vsak prenos in hrani zgodovino 90 dni."
+      "value": "Predstavnostne datoteke, poslane zunaj seje predvajanja. Strežnik izmeri vsak prenos in hrani zgodovino do 90 dni."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -139362,6 +139362,12 @@
     {
       "type": 0,
       "value": "Pred urejanjem znova naložite to zbirko; njena različica ni na voljo."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Ta račun je dosegel omejitev prenosov. Počakajte, da se konča drug prenos, ali poskusite znova pozneje."
     }
   ],
   "web.common.errors.downloadUnavailable": [

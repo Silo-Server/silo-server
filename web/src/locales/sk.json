@@ -63098,7 +63098,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediálne súbory odoslané mimo relácie prehrávania. Server meria každý prenos a históriu uchováva 90 dní."
+      "value": "Mediálne súbory odoslané mimo relácie prehrávania. Server meria každý prenos a históriu uchováva najviac 90 dní."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -139769,6 +139769,12 @@
     {
       "type": 0,
       "value": "Pred úpravou znova načítajte túto kolekciu; jej verzia nie je dostupná."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Tento účet dosiahol limit sťahovania. Počkajte, kým sa dokončí iné sťahovanie, alebo to skúste znova neskôr."
     }
   ],
   "web.common.errors.downloadUnavailable": [

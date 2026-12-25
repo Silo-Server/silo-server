@@ -51094,7 +51094,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediefiler som skickats utanför en uppspelningssession. Servern mäter varje överföring och sparar historiken i 90 dagar."
+      "value": "Mediefiler som skickats utanför en uppspelningssession. Servern mäter varje överföring och sparar historiken i upp till 90 dagar."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118319,6 +118319,12 @@
     {
       "type": 0,
       "value": "Läs in samlingen igen innan du redigerar; dess version är inte tillgänglig."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Det här kontot har nått sin nedladdningsgräns. Vänta tills en annan nedladdning är klar eller försök igen senare."
     }
   ],
   "web.common.errors.downloadUnavailable": [

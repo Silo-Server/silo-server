@@ -57260,7 +57260,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Ficheiros multimédia enviados fora de uma sessão de reprodução. O servidor mede cada transferência e guarda o histórico durante 90 dias."
+      "value": "Ficheiros multimédia enviados fora de uma sessão de reprodução. O servidor mede cada transferência e guarda o histórico durante até 90 dias."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128973,6 +128973,12 @@
     {
       "type": 0,
       "value": "Recarregue esta coleção antes de a editar; a versão não está disponível."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Esta conta atingiu o limite de transferências. Aguarde que outra transferência termine ou tente novamente mais tarde."
     }
   ],
   "web.common.errors.downloadUnavailable": [

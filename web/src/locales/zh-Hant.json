@@ -45865,7 +45865,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "在播放工作階段以外傳送的媒體檔案。伺服器會測量每次傳輸，並保留 90 天的記錄。"
+      "value": "在播放工作階段以外傳送的媒體檔案。伺服器會測量每次傳輸，並最多保留 90 天的記錄。"
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -109189,6 +109189,12 @@
     {
       "type": 0,
       "value": "編輯前請重新載入此合輯；無法取得其版本。"
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "此帳號已達下載上限。請等待其他下載完成，或稍後再試一次。"
     }
   ],
   "web.common.errors.downloadUnavailable": [

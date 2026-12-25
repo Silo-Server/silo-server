@@ -50614,7 +50614,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Oynatma oturumu dışında gönderilen medya dosyaları. Sunucu her aktarımı ölçer ve geçmişi 90 gün saklar."
+      "value": "Oynatma oturumu dışında gönderilen medya dosyaları. Sunucu her aktarımı ölçer ve geçmişi en fazla 90 gün saklar."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -117169,6 +117169,12 @@
     {
       "type": 0,
       "value": "Düzenlemeden önce bu koleksiyonu yeniden yükleyin; sürümü kullanılamıyor."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Bu hesap indirme sınırına ulaştı. Başka bir indirmenin bitmesini bekleyin veya daha sonra tekrar deneyin."
     }
   ],
   "web.common.errors.downloadUnavailable": [

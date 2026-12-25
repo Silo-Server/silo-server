@@ -57112,7 +57112,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Medijske datoteke poslane izvan sesije reprodukcije. Poslužitelj mjeri svaki prijenos i čuva povijest 90 dana."
+      "value": "Medijske datoteke poslane izvan sesije reprodukcije. Poslužitelj mjeri svaki prijenos i čuva povijest do 90 dana."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -129008,6 +129008,12 @@
     {
       "type": 0,
       "value": "Ponovno učitajte ovu kolekciju prije uređivanja; njezina verzija nije dostupna."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Ovaj račun dosegnuo je ograničenje preuzimanja. Pričekajte da se dovrši neko drugo preuzimanje ili pokušajte ponovno kasnije."
     }
   ],
   "web.common.errors.downloadUnavailable": [
