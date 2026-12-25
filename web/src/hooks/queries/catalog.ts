@@ -603,6 +603,20 @@ export function useCatalogWindow(
   };
 }
 
+/** The first `limit` items `state` lists and how many there are, for a row that links to the rest. */
+export function useCatalogFirstPage(
+  state: CatalogSearchState,
+  options: { limit: number; enabled?: boolean },
+) {
+  const { limit, enabled = true } = options;
+  return useQuery({
+    queryKey: catalogKeys.list({ ...catalogParamsForKey(state, limit, true), offset: 0 }),
+    queryFn: ({ signal }) => fetchCatalogPage(state, limit, 0, { signal }),
+    enabled,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
 /**
  * Whether a library holds any item at all, independent of the viewer's
  * filters, search, and browse type. Reads one unfiltered item without a total

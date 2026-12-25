@@ -14,7 +14,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Button } from "@/components/ui/button";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import SearchScopeChips from "@/components/catalog/SearchScopeChips";
-import { useCatalogWindow } from "@/hooks/queries/catalog";
+import { useCatalogFirstPage, useCatalogWindow } from "@/hooks/queries/catalog";
 import { useSetCollectionSortPreference } from "@/hooks/queries/collections";
 import { querySortToSelectValue } from "@/lib/collectionSortConfig";
 import { useSearchScopeChips } from "@/hooks/useSearchMediaScope";
@@ -22,6 +22,7 @@ import { useRemoveHistory } from "@/hooks/queries/history";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useWatchlistTitles } from "@/hooks/queries/watchlistTitles";
+import WatchlistEpisodesRow from "@/components/watchlist/WatchlistEpisodesRow";
 import WatchlistTabs, { WatchlistTabPanel } from "@/components/watchlist/WatchlistTabs";
 import WatchlistTitlesTab from "@/components/watchlist/WatchlistTitlesTab";
 import {
@@ -52,12 +53,17 @@ import {
 
 import {
   buildCatalogFilterSearchParams,
+  buildCatalogHref,
   buildCatalogQueryUpdateHref,
+  catalogEpisodesState,
   catalogSourceAllowsOverlay,
   isCatalogSearchLanding,
   parseCatalogSearchParams,
 } from "./catalogSearchParams";
 import type { CatalogSearchState } from "./catalogSearchParams";
+
+/** Saved episodes the watchlist shows under All Media before "Explore all". */
+const WATCHLIST_EPISODES_ROW_LIMIT = 24;
 
 function defaultCatalogTitle(t: Translate, source: string, searchQuery?: string) {
   if (source === "favorites") return t("web.catalog.page.favorites");
@@ -177,6 +183,33 @@ function CatalogResults({
     visibleRange,
     includeTotal: requestTotal,
   });
+  // A catalog query without a media type lists titles only, so All Media on the
+  // watchlist reads the saved episodes beside them, under the same filters.
+  const showWatchlistEpisodes = isWatchlistSource && !mediaScope && !showingWatchlistTitles;
+  const episodesState = useMemo(() => catalogEpisodesState(state), [state]);
+  const watchlistEpisodes = useCatalogFirstPage(episodesState, {
+    limit: WATCHLIST_EPISODES_ROW_LIMIT,
+    enabled: showWatchlistEpisodes,
+  });
+  const episodeTotal = showWatchlistEpisodes ? (watchlistEpisodes.data?.total ?? 0) : 0;
+  const episodesHaveMore =
+    watchlistEpisodes.data !== undefined &&
+    (watchlistEpisodes.data.has_more || episodeTotal > watchlistEpisodes.data.items.length);
+  // Offline, a first read is paused rather than failed, and nothing is known
+  // about the saved episodes until it runs.
+  const episodesFailed =
+    watchlistEpisodes.isError ||
+    (watchlistEpisodes.isPaused && watchlistEpisodes.data === undefined);
+  // Only a read that succeeded and found nothing lets the page say it is empty.
+  const noEpisodes =
+    watchlistEpisodes.isSuccess && watchlistEpisodes.data.items.length === 0 && !episodesHaveMore;
+  // The count adds two reads up, so it needs the current answer of both.
+  const combinedCountKnown =
+    catalogQuery.data?.totalExact === true &&
+    !catalogQuery.isError &&
+    !catalogQuery.isPlaceholderData &&
+    watchlistEpisodes.isSuccess &&
+    watchlistEpisodes.data.total_exact === true;
   // The server resolves a collection or personal list's effective order when
   // the URL carries no sort.
   // Reflect that back into the filter bar so the menu shows what is actually
@@ -302,8 +335,12 @@ function CatalogResults({
 
   // The grid reserves space for more pages when the total is unknown.
   const showExactResultCount =
-    requestTotal && !catalogQuery.isPaused && catalogQuery.data?.totalExact !== false;
-  const totalItems = catalogQuery.data?.totalItems ?? 0;
+    requestTotal &&
+    !catalogQuery.isPaused &&
+    catalogQuery.data?.totalExact !== false &&
+    (!showWatchlistEpisodes || combinedCountKnown);
+  const titleTotal = catalogQuery.data?.totalItems ?? 0;
+  const totalItems = titleTotal + episodeTotal;
   const shuffleCollectionId = isCollectionSource ? state.collection_id?.trim() : undefined;
   const shuffleKind = state.source === "user_collection" ? "user_collection" : "library_collection";
   const collectionShuffle =
@@ -492,6 +529,18 @@ function CatalogResults({
             </section>
           )}
 
+          {showWatchlistEpisodes ? (
+            <WatchlistEpisodesRow
+              items={watchlistEpisodes.data?.items ?? []}
+              hasMore={episodesHaveMore}
+              viewAllHref={buildCatalogHref(episodesState)}
+              failed={episodesFailed}
+              error={watchlistEpisodes.error}
+              retrying={watchlistEpisodes.isFetching}
+              onRetry={() => void watchlistEpisodes.refetch()}
+            />
+          ) : null}
+
           {catalogQuery.isError || catalogQuery.isPaused ? (
             <div
               className="search-paint-surface flex flex-col items-center justify-center gap-3 rounded-2xl border px-4 py-16 text-center"
@@ -517,7 +566,12 @@ function CatalogResults({
                 stale={catalogQuery.isPlaceholderData}
                 pages={catalogQuery.data?.pages ?? new Map()}
                 pageSize={limit}
-                loading={catalogQuery.isLoading}
+                loading={
+                  catalogQuery.isLoading || (titleTotal === 0 && watchlistEpisodes.isLoading)
+                }
+                // Saved episodes above are results too, and a failed read of them
+                // leaves the result unknown, so an empty grid then says nothing.
+                emptyState={showWatchlistEpisodes && !noEpisodes ? <></> : undefined}
                 onVisibleRangeChange={handleVisibleRangeChange}
                 narrowPosterActions={state.source === "favorites" || state.source === "watchlist"}
                 selectionMode={isHistorySource && selectionMode}
