@@ -627,10 +627,11 @@ its row says; its group, name and URL are placement and identity on the main
 server's side and hold only through the row. See
 [what the node enforces](architecture/transcode-nodes.md#what-the-node-enforces).
 
-The main server's migration adds the column, but a transcode node can be updated
-first: against an older main server a node that declares something logs a warning,
-starts on its row as it is, and offers the declaration again every 30 seconds
-until the main server takes it.
+The main server's migration adds the column, but where the release notes allow a
+[rolling update](architecture/worker-http-protocol.md#upgrade-order), a transcode
+node can be updated first: against an older main server a node that declares
+something logs a warning, starts on its row as it is, and offers the declaration
+again every 30 seconds until the main server takes it.
 
 ### `last_stats`
 
