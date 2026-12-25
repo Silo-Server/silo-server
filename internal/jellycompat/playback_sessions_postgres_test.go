@@ -478,12 +478,12 @@ func TestStreamGrantsSurviveBusyAddressDB(t *testing.T) {
 		t.Cleanup(func() { store.Delete(id) })
 	}
 	wanted := t.Name()
-	put(wanted, strings.ToUpper(item))
+	put(wanted, strings.ToUpper(strings.ReplaceAll(item, "-", "")))
 	clock = clock.Add(time.Second)
 	for i := range 32 {
 		put(fmt.Sprintf("%s-%d", wanted, i), uuid.NewString())
 	}
-	grants := store.FindStreamGrants(strings.ReplaceAll(item, "-", ""), "source", client, client, staticStreamGrantIdle)
+	grants := store.FindStreamGrants("urn:uuid:"+item, "source", client, client, staticStreamGrantIdle)
 	if len(grants) != 1 || grants[0].ID != wanted {
 		t.Fatalf("grants = %+v, want only the play of the requested item", grants)
 	}

@@ -1345,7 +1345,7 @@ func (d *DurableCompatPlaybackStore) FindFinalizableByClientPlaySessionID(
 // replicas, then validates each through Get so cached and pending state stay
 // authoritative. The item is part of the query so that other plays behind a
 // shared address can't use up the limit; like mediaSourceIDsEqual, it ignores
-// an id's case and dashes.
+// an id's case and dashes, and takes any UUID form in the request.
 func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer string, maxIdle time.Duration) []*PlaybackSession {
 	if d.pool == nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
@@ -1366,7 +1366,7 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 			AND (data->>'UpdatedAt')::timestamptz >= $3
 		ORDER BY (data->>'UpdatedAt')::timestamptz DESC
 		LIMIT 32
-	`, d.now(), clientIP, activeSince, routeItemID)
+	`, d.now(), clientIP, activeSince, canonicalCompatID(routeItemID))
 	if err != nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
 	}
