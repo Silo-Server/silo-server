@@ -374,7 +374,7 @@ a higher-priority notice holds the slot.
 
 | Event | Outcome |
 | --- | --- |
-| Trigger fires on Auto | Send a `quality_change` replan with `quality_preference: "auto"` and `bandwidth_estimate_kbps` set to the step-down estimate. Add `bandwidth_estimate_source: "observed_rebuffer"` and `observed_throughput_kbps`, the throughput the plan has received so far, timed the way *Slow-link evidence* describes (the same reading as `plan_summary` `throughput_kbps` where the client sends that sample; see *Playback samples*), only when the client has slow-link evidence, or under the web exception there (see *Slow-link evidence*). Otherwise send the estimate with no source: the server plans under it but does not learn it. Nothing shows yet. |
+| Trigger fires on Auto | Send a `quality_change` replan with `quality_preference: "auto"` and `bandwidth_estimate_kbps` set to the step-down estimate. When the client has slow-link evidence, add `bandwidth_estimate_source: "observed_rebuffer"` and `observed_throughput_kbps`, the throughput the plan has received so far, timed the way *Slow-link evidence* describes (the same reading as `plan_summary` `throughput_kbps` where the client sends that sample; see *Playback samples*). Under the web exception in *Slow-link evidence*, add `bandwidth_estimate_source: "observed_rebuffer"` without `observed_throughput_kbps`. Otherwise send the estimate with no source: the server plans under it but does not learn it. Nothing shows yet. |
 | A plan fails before its first frame because the client's own start deadline passed while the player waited for media, whether it is the attempt's first plan or an adopted replacement still loading | On Auto in `always` mode, when the plan's media measurably arrived more slowly than its delivered bitrate, send the replan of the row above instead of a `failure_recovery` replan at the same quality. Otherwise, and in the cases listed under this table, the plan keeps the platform's failure path. |
 | The adopted plan is lower | Show the undo pill: the caption **"Quality lowered to stop buffering"** over the action **"Restore quality"**, with its timer running. Focus-driven platforms move focus to **Restore quality**, unless the viewer is mid-scrub or has a menu open (the intro-skip rule). A plan is lower when its delivered bitrate is below the delivered bitrate of the plan the lowering left. A plan with no delivered bitrate counts as lower unless it carries `quality_reduction_unavailable`. |
 | **Restore quality** | Send a `quality_change` replan with `quality_preference: "auto"`, no estimate, and `learned_limit: "clear"`. The title is answered at the restored quality. |
@@ -546,13 +546,14 @@ silent and then sends it quickly; that is server work, not a slow link.
 - A lowering without evidence still lowers: a smaller output also eases a
   server that cannot keep up. It carries the estimate with no source, so the
   server plans under it and records nothing.
-- On the web, a plan the media element loads itself (an original file or a
-  remux it plays directly, and HLS in Safari) can never be measured. Once the
-  attempt has played, a lowering there still carries `observed_rebuffer`,
-  without `observed_throughput_kbps`, unless the network changed while the
-  plan played. The link is the likelier cause, and with no limit every later
-  title on a slow one would start too high and stall. Before the first play it
-  gives no evidence, as for any other plan.
+- On the web, the player cannot measure a plan the media element loads itself
+  (an original file, a remux it plays directly, or HLS in Safari). Once the
+  attempt has played, a lowering on that plan still carries
+  `observed_rebuffer` without `observed_throughput_kbps`, unless the network
+  changed while the plan played. The link is the likelier cause, and with no
+  learned limit every later title on a slow link would start too high and
+  stall. Before the attempt has played, there is no exception: the plan gives
+  no evidence.
 - The server does not rely on this alone: it also declines to learn from an
   `observed_rebuffer` replan when it can see that its own transcode output
   paced playback (the learned-limit recording rules in
