@@ -131,7 +131,7 @@ type ProgressCapabilitiesOutput struct {
 const locationPathMediaItemID = "path.media_item_id"
 
 // detailBookNotEdition refuses the ID of a book where that of one edition is needed.
-const detailBookNotEdition = "This ID is a book's. Send the ID of the audiobook or ebook that was opened."
+const detailBookNotEdition = "This ID belongs to a book. Send the ID of the audiobook or ebook that was opened."
 
 // opListProgress is the operation id; the cursor scope is bound to it.
 const opListProgress = "listProgress"

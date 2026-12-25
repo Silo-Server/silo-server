@@ -372,9 +372,9 @@ of the same change returns `404`.
 
 | Refused | Status |
 | --- | --- |
-| `{id}` that is not a book, such as an edition | `404` |
-| Linking an unknown item, or moving out or choosing one that is not an edition of the book | `404` |
-| Linking a manga chapter, an item that is not a book, audiobook or ebook, or the book itself | `422` |
+| An `{id}` that is not a book, such as an edition | `404` |
+| Linking an unknown item, or moving out or choosing an item that is not an edition of the book | `404` |
+| Linking the book itself, a manga chapter, or an item that is not a book, audiobook, or ebook | `422` |
 | Linking another book by ID when an administrator recorded that an edition of each are different books (`separated`); linking that edition directly is allowed and replaces the record | `409` |
 | Linking an audiobook or ebook that has no book yet and is in no library (`not_in_library`) | `409` |
 | Moving out the only edition (`only_edition`) | `409` |

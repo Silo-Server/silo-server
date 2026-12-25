@@ -78,22 +78,24 @@ off after a restart. Media files on disk are not changed. Progress and history s
 each audiobook or ebook, while favorites, Watchlist, ratings, and collections move to the
 book.
 
-There is no tool to merge two existing libraries, and a folder can be in one library only.
-To hold both formats in one library, keep the audiobook library and give it the ebooks:
+There is no tool to merge two existing libraries, and each folder can belong to only one
+library. To hold both formats in one library, keep the audiobook library and reassign the
+ebook folder to it:
 
-1. In the ebook library, replace the folder with an empty one and switch the library off.
-   Save both changes together.
-2. In the audiobook library, switch on both formats and add the ebook folder.
-3. Wait until the scan has finished. Ebooks that were not scanned by then are deleted in
-   the next step, with their reading progress.
-4. Delete the ebook library, and rename the other one if you like.
+1. In the ebook library, replace all its folders with one empty folder and disable the
+   library. Save both changes together.
+2. In the audiobook library, enable both formats and add the ebook folder.
+3. Wait for the scan to finish. Any ebook not yet scanned into the combined library loses
+   its catalog entry and reading progress in the next step.
+4. Delete the old ebook library, and rename the combined library if you like.
 
-Progress, notes, favorites, ratings and collections are kept this way. Do not delete a
-library to free its folder first: that deletes the reading progress too. A server
-collection that belongs only to the ebook library is deleted with it, so add the other
-library to it before step 4. Check who may use the library afterwards: people who were
-limited to the audiobook library now see the ebooks, and people who were limited to the
-ebook library see neither until you allow them the other one.
+Progress, notes, favorites, ratings, and collections are kept this way. Do not delete a
+library to free its folder first: that deletes its reading progress too. A server
+collection scoped only to the ebook library is deleted along with that library, so add the
+combined library to the collection before step 4. Check library access afterward: users
+who were limited to the audiobook library will now see the ebooks, and users who were
+limited to the ebook library will see neither until you grant them access to the combined
+library.
 
 You cannot return to the old audiobook and ebook library types without restoring a backup
 made before the update, so back up the database first.

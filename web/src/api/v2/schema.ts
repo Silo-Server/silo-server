@@ -16827,7 +16827,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion, the ebooks of books included. Exceeding either limit, overlapping targets, a book in one list with one of its editions in the other, and ebooks are rejected with 422 before any write. When the server keeps user data in SQLite files, the reading state of ebooks is stored just before that transaction commits, so a commit that fails can leave it changed. Read the current state before trying again. */
+    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Together, both lists may target at most 5,000 items after expansion, including a book's ebook editions. Direct ebook targets, exceeding either limit, overlapping targets, or putting a book in one list and one of its editions in the other are rejected with 422 before any write. When the server stores user data in SQLite files, ebook reading state is written just before the SQLite transaction commits, so a failed commit can leave ebooks changed. Read the current state before trying again. */
     patch: operations["patchWatched"];
     trace?: never;
   };
@@ -16840,9 +16840,9 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Mark an item watched for the acting profile; a season or series marks every episode, and a book the edition that its play button opens. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone. */
+    /** Mark an item watched for the acting profile; a season or series marks every episode, and a book marks the edition its play button opens. Marking an already watched item is a no-op, except for a movie, episode, or audiobook with a resume position from a rewatch, which records another play and clears that position. Marking a season or series leaves such episodes alone. */
     post: operations["markWatched"];
-    /** Mark an item unwatched for the acting profile; a season or series clears every episode, and a book every edition that the profile finished. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched. */
+    /** Mark an item unwatched for the acting profile; a season or series clears every episode, and a book clears every edition the profile has finished. Clears the watched state and resume position while keeping watch history. Plays at or before the cutoff chosen by the server when this request runs no longer count as watched. */
     delete: operations["unmarkWatched"];
     options?: never;
     head?: never;
@@ -40810,9 +40810,9 @@ export interface components {
        * @example 1
        */
       library_id?: string;
-      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected; pass their book ID instead. */
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit across watched and unwatched is 5,000 items after expansion. Ebooks are rejected; pass their book ID instead */
       unwatched?: string[];
-      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead. */
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 items after expansion across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead */
       watched?: string[];
     };
     PatchWatchlistInputBody: {
@@ -195608,7 +195608,7 @@ export interface operations {
   markWatched: {
     parameters: {
       query?: {
-        /** @description For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it */
+        /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
         library_id?: string;
       };
       header: {
@@ -195718,7 +195718,7 @@ export interface operations {
   unmarkWatched: {
     parameters: {
       query?: {
-        /** @description For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it */
+        /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
         library_id?: string;
       };
       header: {

@@ -173,24 +173,26 @@ one list and one of its editions in the other is an overlap too, whichever editi
 the book would change.
 
 In `watched`, a book marks the edition its play button opens; in `unwatched`, it
-clears every finished edition. The ebooks of a book count toward the 5,000 items.
-An ebook that is finished already keeps the time it was finished.
+clears every finished edition. A book's ebook editions count toward the
+5,000-item limit. An ebook that is already finished keeps the time it was
+finished.
 
 `library_id` is the library the books were opened from. It matters only when
-`catalog.scope_versions_to_library` is on: a book in `watched` then marks the edition
-that its page opens in that library. If the book has no edition there that the viewer
-may see, it marks the one it would mark without `library_id`. Other items ignore it.
-`markWatched` and `unmarkWatched` take the same value as a query parameter. Servers
-whose [search capabilities](catalog-api.md#books) report `books` accept it.
+`catalog.scope_versions_to_library` is on: a book in `watched` then marks the
+edition its page opens in that library. If the book has no visible edition in
+that library, it falls back to the edition chosen without `library_id`. Non-book
+items ignore `library_id`. `markWatched` and `unmarkWatched` accept the same
+value as a query parameter. Servers whose
+[search capabilities](catalog-api.md#books) report `books` accept `library_id`.
 
-Everything is written in one transaction, so a request that fails changes nothing.
-One case differs: when the server keeps user data in SQLite files
-(`userdb.backend=sqlite`), reading progress is still in PostgreSQL. The server then
-writes the ebooks last, just before it commits the file. If that commit fails, the
-ebooks stay changed.
+Everything is written in one transaction, so a failed request changes nothing.
+One case differs: when the server stores user data in SQLite files
+(`userdb.backend=sqlite`), ebook reading progress still lives in PostgreSQL. The
+server then writes ebook changes last, just before committing the SQLite
+transaction; if that commit fails, those ebook changes remain.
 
-The operation is `non_retryable`: after a failure, read the current state before you
-send a new request. It is admitted by the `watch:write` API key scope.
+The operation is `non_retryable`: after a failure, read the current state before
+sending a new request. It is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 
@@ -201,9 +203,9 @@ watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
 
 A book has no progress of its own. Name the audiobook that was played, one of the
-book's [editions](catalog-api.md#books), in `media_item_id`. An item with a book's ID
-fails with `status` 422 in its `failure`; the other items are saved. Correct the ID
-before you send it again.
+book's [editions](catalog-api.md#books), in `media_item_id`. An entry with a
+book's ID fails with `status` 422 in its `failure`; other entries are still
+saved. Correct the ID before sending it again.
 
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the

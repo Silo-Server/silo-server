@@ -914,33 +914,33 @@ Which ID a client sends depends on the operation:
 | --- | --- |
 | favorites, watchlist, ratings, collections, watched and unwatched marks, history removal | playback, reading, downloads, progress, bookmarks and annotations |
 
-An edition's ID also works for favorites, watchlist, ratings and collections: they
-belong to its book, and `listCatalogItemCollections` answers the same for both. A
-book's ID is refused with `422` where one edition is needed, such as for progress.
-Not Interested is for movies and series only, so a book is refused there too.
+An edition's ID also works for favorites, watchlist, ratings, and collections:
+they belong to its book, and `listCatalogItemCollections` returns the same
+result for both. Operations that require one edition (such as progress) reject
+a book's ID with `422`. So does Not Interested, which applies to movies and
+series only.
 
-Removing a book from the history removes the profile's plays of all its editions,
-also of one that the viewer may not see now.
+Removing a book from history removes the profile's plays across all its
+editions, including editions the viewer cannot currently see.
 
 Access limits apply to each edition. Everything returned for a book covers only
 the editions the viewer may see, and a book with no visible edition is hidden.
 When the edition supplying the book's title, text, and cover is hidden, they
 come from the next visible edition (see
 [Who may see a book](architecture/book-works.md#who-may-see-a-book)). Rules,
-filters, facets, and letters read the book by that edition too, and a text search
-by every edition the viewer may see. Durations and page counts include only files
-the viewer may access.
+filters, facets, and letters read the book from that edition too. Durations and
+page counts include only files the viewer may access.
 
 Cards, batch card fetches, and the detail page all name the same edition in
 `play_content_id`. When `catalog.scope_versions_to_library` is on, a book opened
 from a library (and its cards in that library's lists and rows) includes only
-the editions and files of that library. Send that library as `library_id` when you
-mark the book finished (see
+the editions and files of that library. Send that library as `library_id` when
+marking the book finished (see
 [Batch watched and unwatched updates](progress-api.md#batch-watched-and-unwatched-updates)),
-or the mark can go to an edition of another library.
+or the mark may go to an edition in another library.
 
-Search finds a book by what the viewer may see: the titles, aliases and people of the
-editions they may see, and the overview in PostgreSQL search.
+Search matches a book by the titles, aliases, and people of the editions the
+viewer may see (and their overviews in PostgreSQL search).
 
 ### Cards
 
@@ -1557,8 +1557,8 @@ same ordering the pager uses, so they hold under any database collation; when
 the collation interleaves a letter's titles with another's (an accented or
 punctuated title sorted among plain ones), `count` still covers every title
 under the letter and `position` is the first one. The same goes for a book whose
-sorting title is from an edition the viewer may not see: it files under the title
-they are shown, and keeps its place in the list. `total` is the exact count of
+sort title comes from a hidden edition: it files under its shown title and keeps
+its place in the list. `total` is the exact count of
 the result at that moment, so a client can size a virtualized list without
 `skip_total=false`.
 
