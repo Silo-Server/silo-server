@@ -620,7 +620,10 @@ format, minting, renewal and the open route, and
 ### Upgrade order
 
 Release notes certify which component versions may run together
-([release versioning](../release-versioning.md)).
+([release versioning](../release-versioning.md)). Where they allow a rolling
+update, update transcode nodes before the API servers: an API server can refuse
+the start receipt of a node that predates a field it checks
+([transcode node API](../transcode-node-api.md)).
 
 Transcode nodes and proxies have no rolling upgrade across the change to
 node keys: a current API server signs for a worker with its node key, which
@@ -724,7 +727,7 @@ asks the node for `gzip` or `identity` and forwards the answer unchanged, so a
 viewer that refuses both identity and gzip (`br, identity;q=0`, say) gets
 identity through it, whichever node answers. A relay old enough to set no
 `Accept-Encoding` lets Go's transport add `gzip` and decode the answer, so its
-viewers get playlists without a length. Upgrade relays before nodes.
+viewers get playlists without a length.
 
 A node sends every segment, WebVTT ones included, identity-encoded, so the
 relay gets the length to forward. The API and the proxy encode a WebVTT
