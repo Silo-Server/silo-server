@@ -85,8 +85,9 @@ func TestValidateSeriesMatchByEpisodesChecksProviderOnlyCandidates(t *testing.T)
 // numberingProvider. Like a real plugin it has no metadata without its own ID.
 type episodeSearchProvider struct {
 	*numberingProvider
-	results map[string]SearchResult
-	err     error
+	results     map[string]SearchResult
+	err         error
+	episodesErr error
 }
 
 func (p episodeSearchProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
@@ -103,9 +104,34 @@ func (p episodeSearchProvider) GetMetadata(ctx context.Context, req MetadataRequ
 	return p.numberingProvider.GetMetadata(ctx, req)
 }
 
+func (p episodeSearchProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	if p.episodesErr != nil {
+		return nil, p.episodesErr
+	}
+	return p.numberingProvider.GetEpisodes(ctx, req)
+}
+
+// An unchecked result must not hide another one's failed episode lookup, which
+// is what keeps a match known only to another provider waiting.
+func TestValidateSeriesMatchByEpisodesReportsEveryFailure(t *testing.T) {
+	t.Parallel()
+
+	hints := &MatchHints{Title: "AEW", Type: "series", AllGroupFilePaths: []string{"/sports/AEW/Season 2026/AEW - S2026E090.mkv"}}
+	candidates := []MatchCandidate{
+		matchCand("AEW", 2019, "series", map[string]string{"imdb": "tt8740790"}, "other"),
+		matchCand("AEW", 2020, "series", map[string]string{"tvdb": "363456"}, "tvdb"),
+	}
+	provider := episodeSearchProvider{numberingProvider: &numberingProvider{slug: "tvdb"}, episodesErr: errors.New("tvdb: server error 503 after 3 retries")}
+	winner, errs := validateSeriesMatchByEpisodes(context.Background(), hints, candidates, []Provider{provider}, "en")
+	if winner != nil || len(errs) != 1 {
+		t.Fatalf("winner = %+v, errors = %v, want no winner and the TVDB error", winner, errs)
+	}
+}
+
 // A league known only to Sportarr is matched last: not when another parsed
-// title finds a TVDB series, and not while a failed TVDB search may hide one,
-// which must leave the root retrying rather than parked. A 404 is an answer.
+// title finds a TVDB series, and not while a failed TVDB search may hide one. A
+// 404 is an answer. A failed search or episode lookup must leave the root
+// retrying rather than parked.
 func TestInitialMatchPrefersOtherProvidersOverProviderOnlySeries(t *testing.T) {
 	t.Parallel()
 
@@ -115,12 +141,15 @@ func TestInitialMatchPrefersOtherProvidersOverProviderOnlySeries(t *testing.T) {
 		name        string
 		tvdb        map[string]SearchResult
 		tvdbErr     error
+		episodesErr error
 		wantOutcome MatchOutcome
 		wantIDs     map[string]string
 	}{
 		{name: "TVDB has nothing", tvdbErr: errors.New("tvdb: HTTP 404: not found"),
 			wantOutcome: MatchOutcomeMatched, wantIDs: map[string]string{"sportarr": "lg-000195"}},
 		{name: "TVDB fails", tvdbErr: errors.New("tvdb: server error 503 after 3 retries"),
+			wantOutcome: MatchOutcomeProviderTransient},
+		{name: "Sportarr's episodes fail", episodesErr: errors.New("sportarr: server error 503 after 3 retries"),
 			wantOutcome: MatchOutcomeProviderTransient},
 		{name: "TVDB knows the alternate title", tvdb: map[string]SearchResult{alternateTitle: {
 			Name: alternateTitle, Provider: "tvdb", ProviderIDs: map[string]string{"tvdb": "363456"},
@@ -145,7 +174,7 @@ func TestInitialMatchPrefersOtherProvidersOverProviderOnlySeries(t *testing.T) {
 			Mode:     ModeInitialMatch,
 		}, []Provider{
 			episodeSearchProvider{numberingProvider: &numberingProvider{slug: "tvdb", title: alternateTitle, episodes: episodes}, results: tc.tvdb, err: tc.tvdbErr},
-			episodeSearchProvider{numberingProvider: sportarr, results: map[string]SearchResult{"AEW": {
+			episodeSearchProvider{numberingProvider: sportarr, episodesErr: tc.episodesErr, results: map[string]SearchResult{"AEW": {
 				Name: "AEW", Provider: "sportarr", ProviderIDs: map[string]string{"sportarr": "lg-000195"},
 			}}},
 		})

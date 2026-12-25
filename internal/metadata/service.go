@@ -1993,6 +1993,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			candidates []MatchCandidate
 		}
 		var providerOnly providerOnlyMatch
+		providerOnlyCheckFailed := false
 		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
@@ -2007,6 +2008,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
+			if len(validationErrors) > 0 {
+				contenders, _ := episodeValidationContenders(hints, selectionCandidates)
+				providerOnlyCheckFailed = providerOnlyCheckFailed || providerIDRichness(contenders[0].ProviderIDs) == 0
+			}
 			if episodeWinner != nil && providerIDRichness(episodeWinner.ProviderIDs) == 0 {
 				if providerOnly.winner == nil {
 					providerOnly = providerOnlyMatch{episodeWinner, hints, selectionCandidates}
@@ -2095,10 +2100,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
-		// A provider that failed may have the preferred match, so retry then. Any
-		// error but a 404 counts: plugins report an exhausted 5xx in words
-		// hasTransientMatchError misses.
-		retryProviderOnly := false
+		// Retry when the episodes of such a result could not be checked, or when a
+		// provider that failed may have the preferred match. Any error but a 404
+		// counts: plugins report an exhausted 5xx in words hasTransientMatchError
+		// misses.
+		retryProviderOnly := !matched && providerOnlyCheckFailed
 		if !matched && providerOnly.winner != nil {
 			retryProviderOnly = slices.ContainsFunc(providerMatchErrors, func(err error) bool { return !isProvider404(err) })
 			if !retryProviderOnly {

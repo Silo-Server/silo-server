@@ -119,6 +119,8 @@ func validateSeriesMatchByEpisodes(
 		if validation.err != nil {
 			errs = append(errs, validation.err)
 		}
+	}
+	for _, validation := range validations {
 		// Every contender must have been checked successfully. Otherwise a
 		// temporarily unavailable rival could be incorrectly treated as a zero.
 		if !validation.evaluated || validation.err != nil {
