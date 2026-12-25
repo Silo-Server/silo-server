@@ -171,15 +171,6 @@ func (c *queryCache[V]) update(key string, change func(V) V) {
 	c.storeLocked(key, change(v))
 }
 
-// forget drops key's value.
-func (c *queryCache[V]) forget(key string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if item, ok := c.entries[key]; ok {
-		c.removeLocked(item)
-	}
-}
-
 func (c *queryCache[V]) storeLocked(key string, v V) {
 	weight := max(c.weigh(v), 1)
 	if weight > c.budget {

@@ -184,8 +184,8 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 	hasExtraRow := len(items) > plan.limit
 	if hasExtraRow {
 		items = items[:plan.limit]
-		list.remember()
 	}
+	list.remember(hasExtraRow)
 	if includeTotal {
 		switch {
 		case plan.offset == 0 && len(items) == 0:

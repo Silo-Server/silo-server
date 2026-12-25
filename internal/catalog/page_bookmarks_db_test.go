@@ -15,17 +15,30 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 )
 
-// pageSkipTracer keeps how many rows the last page statement skipped.
-type pageSkipTracer struct{ skipped int }
-
-func (t *pageSkipTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, " OFFSET $") {
-		t.skipped, _ = data.Args[len(data.Args)-1].(int)
-	}
-	return ctx
+// pageTracer keeps how many rows the last page statement skipped, and runs
+// afterRead once, when the next page's rows are read and its request goes on.
+type pageTracer struct {
+	skipped   int
+	afterRead func()
 }
 
-func (*pageSkipTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+type pageTracerKey struct{}
+
+func (t *pageTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if !strings.Contains(data.SQL, " OFFSET $") {
+		return ctx
+	}
+	t.skipped, _ = data.Args[len(data.Args)-1].(int)
+	afterRead := t.afterRead
+	t.afterRead = nil
+	return context.WithValue(ctx, pageTracerKey{}, afterRead)
+}
+
+func (*pageTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if afterRead, _ := ctx.Value(pageTracerKey{}).(func()); afterRead != nil {
+		afterRead()
+	}
+}
 
 // TestPageBookmarksReadTheListDB reads movie and episode lists two rows at a
 // time with bookmarks. Every sort has ties, and NULLs where its column allows
@@ -69,7 +82,7 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 		FROM generate_series(0,11) i`, prefix)
 	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) SELECT content_id,$2,created_at FROM episodes WHERE content_id LIKE $1`, prefix+"%", library)
 
-	tracer := &pageSkipTracer{}
+	tracer := &pageTracer{}
 	cfg := pool.Config()
 	cfg.ConnConfig.Tracer = tracer
 	traced, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -214,6 +227,16 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 			after = after[1:]
 			expect("the third page again", at(filters, 4), after[4:6])
 
+			// Nor may a request of the last pass that ends after the new one began.
+			tracer.afterRead = func() {
+				remove(after[0])
+				at(filters, 0)
+				at(filters, 2)
+			}
+			at(filters, 2)
+			expect("the page after a late request", at(filters, 4), after[5:7])
+			after = after[1:]
+
 			// A total remembered from before the end moved would keep a client
 			// asking for rows that are gone.
 			at(filters, 0)
@@ -225,6 +248,11 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 				if want := after[min(offset, 5):5]; !slices.Equal(got, want) || total != 5 {
 					t.Fatalf("shortened list at %d = %v (%d), want %v (5)", offset, got, total, want)
 				}
+			}
+			remove(after[0])
+			filters.Offset = 4
+			if got, total := page(movies, episodes, filters); len(got) != 0 || total != 4 {
+				t.Fatalf("the last page again = %v (%d), want none (4)", got, total)
 			}
 		})
 	}

@@ -1836,8 +1836,8 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	more := len(episodes) > limit
 	if more {
 		episodes = episodes[:limit]
-		list.remember()
 	}
+	list.remember(more)
 	count, err := total(more)
 	if err != nil {
 		return nil, 0, err

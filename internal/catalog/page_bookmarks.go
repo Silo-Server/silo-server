@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,8 +25,8 @@ import (
 // OFFSET counts rows as they are now, so a row added or removed ahead of the
 // reader makes its next page repeat or skip one. A resumed page continues after
 // the last row that was read instead. A new pass must not use an older one's
-// positions, so reading a list's first page forgets its bookmarks, and a page
-// that was read before runs the OFFSET query.
+// positions, so reading a list's first page drops its bookmarks and those of
+// requests still running, and a page that was read before runs the OFFSET query.
 const (
 	// pageBookmarkTTL is how long a list is remembered after its last page was
 	// read, and the most a total inside the list may lag. A client that waits
@@ -44,17 +45,20 @@ const (
 // PageBookmarks holds the bookmarks of recently paged lists in this process. A
 // nil value holds none.
 type PageBookmarks struct {
-	lists *queryCache[pagedList]
+	lists  *queryCache[pagedList]
+	passes atomic.Uint64
 }
 
 // pagedList is what is remembered of one list. It is replaced, never modified.
 type pagedList struct {
+	pass      uint64         // changes when the first page is read
 	bookmarks []pageBookmark // oldest first
 	total     int
 	counted   time.Time // when total was counted
 }
 
-// pageBookmark is the sort key of the row before position offset.
+// pageBookmark records that a page ending before position offset was read. keys
+// is the sort key of its last row, or nil when no page can follow it.
 type pageBookmark struct {
 	offset int
 	keys   []QueryCursorValue
@@ -106,7 +110,8 @@ func (b *PageBookmarks) open(filters BrowseFilters, query, orderBy string, args 
 	}
 	list := &bookmarkedList{lists: b.lists, key: key, terms: terms, offset: offset, limit: limit}
 	if offset == 0 {
-		b.lists.forget(key)
+		list.known.pass = b.passes.Add(1)
+		b.lists.update(key, func(pagedList) pagedList { return list.known })
 		return list
 	}
 	list.known, _ = b.lists.lookup(key)
@@ -118,22 +123,35 @@ func (b *PageBookmarks) open(filters BrowseFilters, query, orderBy string, args 
 		return list
 	}
 	list.known.bookmarks = slices.DeleteFunc(slices.Clone(list.known.bookmarks), func(b pageBookmark) bool {
-		return b.offset > offset || offset-b.offset > pageBookmarkReach*limit
+		return b.keys == nil || b.offset > offset || offset-b.offset > pageBookmarkReach*limit
 	})
 	return list
 }
 
-// remember bookmarks the end of the page. More rows must follow it.
-func (l *bookmarkedList) remember() {
+// update changes what is remembered of the list, unless a new pass began after
+// this request came in.
+func (l *bookmarkedList) update(change func(*pagedList)) {
+	l.lists.update(l.key, func(list pagedList) pagedList {
+		if list.pass == l.known.pass {
+			change(&list)
+		}
+		return list
+	})
+}
+
+// remember bookmarks the end of the page. more says that rows follow it.
+func (l *bookmarkedList) remember(more bool) {
 	if l == nil {
 		return
 	}
-	end := l.offset + l.limit
-	l.lists.update(l.key, func(list pagedList) pagedList {
-		kept := slices.DeleteFunc(slices.Clone(list.bookmarks), func(b pageBookmark) bool { return b.offset == end })
+	read := pageBookmark{offset: l.offset + l.limit}
+	if more {
+		read.keys = l.lastKeys
+	}
+	l.update(func(list *pagedList) {
+		kept := slices.DeleteFunc(slices.Clone(list.bookmarks), func(b pageBookmark) bool { return b.offset == read.offset })
 		kept = kept[max(len(kept)-pageBookmarkReach+1, 0):]
-		list.bookmarks = append(kept, pageBookmark{offset: end, keys: l.lastKeys})
-		return list
+		list.bookmarks = append(kept, read)
 	})
 }
 
@@ -153,9 +171,8 @@ func (l *bookmarkedList) total(ctx context.Context, pool *pgxpool.Pool, more boo
 	}
 	// Rows removed behind the reader can leave the count short of its place.
 	total = max(total, l.offset+l.limit+1)
-	l.lists.update(l.key, func(list pagedList) pagedList {
+	l.update(func(list *pagedList) {
 		list.total, list.counted = total, l.lists.now()
-		return list
 	})
 	return total, nil
 }
