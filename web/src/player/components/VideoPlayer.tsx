@@ -6488,7 +6488,9 @@ export function VideoPlayer({
             <span
               key={i}
               className="inline-block rounded px-3 py-1 text-center leading-snug"
-              style={{ ...scaledCueStyle, whiteSpace: "pre-line" }}
+              // Each line takes its direction from its own text, so a Hebrew or
+              // Arabic line keeps its full stop at its left end.
+              style={{ ...scaledCueStyle, whiteSpace: "pre-line", unicodeBidi: "plaintext" }}
             >
               {text}
             </span>
