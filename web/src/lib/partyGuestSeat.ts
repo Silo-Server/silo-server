@@ -1,6 +1,6 @@
 /**
  * The Watch Party seat this browser holds as a guest without an account. It
- * outlives a refresh or a closed tab, because an invitation works only once.
+ * outlives a refresh or a closed tab, because an invitation for one person works only once.
  */
 export interface PartyGuestSeat {
   /** The guest's only credential, made here. Send it in a header, never in a URL. */

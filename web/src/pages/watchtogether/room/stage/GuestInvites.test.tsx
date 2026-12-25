@@ -19,9 +19,10 @@ vi.mock("react-qr-code", async () =>
 );
 
 const created = "2026-01-01T00:00:00Z";
-const invite = (id: string): WatchTogetherGuest => ({
+const invite = (id: string, reusable = false): WatchTogetherGuest => ({
   id,
   state: "invited",
+  reusable,
   connected: false,
   watching: false,
   created_at: created,
@@ -30,6 +31,7 @@ const invite = (id: string): WatchTogetherGuest => ({
 const alex: WatchTogetherGuest = {
   id: "alex",
   state: "joined",
+  reusable: false,
   display_name: "Alex",
   connected: true,
   watching: true,
@@ -56,9 +58,9 @@ const createLink = () => fireEvent.click(screen.getByRole("button", { name: "Cre
 beforeEach(() => {
   guests = [];
   vi.mocked(listGuests).mockImplementation(async () => ({ items: [...guests], limit: 2 }));
-  vi.mocked(createGuestInvite).mockImplementation(async () => {
-    guests.push(invite("new"));
-    return { guest: invite("new"), invite_path: LINK };
+  vi.mocked(createGuestInvite).mockImplementation(async (_room, reusable) => {
+    guests.push(invite("new", reusable));
+    return { guest: invite("new", reusable), invite_path: LINK };
   });
   vi.mocked(endGuest).mockImplementation(async (_room, id) => {
     guests = guests.filter((guest) => guest.id !== id);
@@ -113,7 +115,11 @@ it("stops offering links at the limit and removes a guest only after asking", as
   renderDialog();
   await screen.findByText("Watching");
   expect(screen.getByRole("button", { name: "Create guest link" })).toBeDisabled();
-  expect(screen.getByText("This party already has 2 guests and unused links.")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "This party is full. It can have 2 guests, counting unused links for one person.",
+    ),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Remove Alex" }));
   expect(endGuest).not.toHaveBeenCalled();
   const question = await screen.findByRole("alertdialog");
@@ -121,6 +127,26 @@ it("stops offering links at the limit and removes a guest only after asking", as
   await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
   expect(endGuest).toHaveBeenCalledWith("room", "alex");
   expect(screen.getByRole("button", { name: "Create guest link" })).toBeEnabled();
+});
+
+it("makes a link for anyone, which takes no place and stays while people join", async () => {
+  guests = [alex];
+  const client = renderDialog().client;
+  await screen.findByText("Alex");
+  expect(screen.getByRole("radio", { name: /^One person/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("radio", { name: /^Anyone with the link/ }));
+  expect(screen.queryByText(/^This replaces/)).toBeNull();
+  createLink();
+  await screen.findByText(/^Link for anyone/);
+  expect(createGuestInvite).toHaveBeenCalledWith("room", true);
+  expect(screen.getByRole("button", { name: "Create guest link" })).toBeEnabled();
+  expect(screen.getByText(/^This replaces/)).toBeInTheDocument();
+
+  guests.push({ ...alex, id: "kim", display_name: "Kim" });
+  await act(() => client.refetchQueries());
+  await screen.findByText("Kim");
+  expect(screen.getByLabelText("Guest link")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create guest link" })).toBeDisabled();
 });
 
 it("makes one link for a double click", async () => {

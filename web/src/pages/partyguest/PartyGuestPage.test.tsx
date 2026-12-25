@@ -288,6 +288,21 @@ it("sends nothing of the signed-in account, and keeps the pass out of every addr
   expect(sockets.every((socket) => new URL(socket.url).pathname === `${GUEST_API}/ws`)).toBe(true);
 });
 
+it("says when the party is full and joins once there is room", async () => {
+  answers["POST /claim"] = () => problem(409, "watch_party_guest_limit");
+  open(`/party-guest#${INVITE}`);
+  await join();
+  expect(await screen.findByRole("alert")).toHaveTextContent("This party is full");
+  delete answers["POST /claim"];
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await screen.findByText("Waiting for Sam to start");
+  const claims = sent.filter((entry) => entry.operation === "POST /claim");
+  expect(claims.map((entry) => entry.body?.guest_pass)).toEqual([
+    claims[0]!.body?.guest_pass,
+    claims[0]!.body?.guest_pass,
+  ]);
+});
+
 it("offers tracks but no way to control playback", async () => {
   holdSeat();
   room = { ...room, phase: "playing", playback_state: "playing", can_start: true };

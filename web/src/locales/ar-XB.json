@@ -64826,7 +64826,7 @@
   "web.admin.playback.partyGuests.maxHelp": [
     {
       "type": 0,
-      "value": "\u200F\u202EUnused links count.\u202C"
+      "value": "\u200F\u202EUnused links for one person count.\u202C"
     }
   ],
   "web.admin.playback.partyGuests.title": [
@@ -147571,6 +147571,12 @@
       "value": "\u200F\u202ECouldn't join. Check your connection and try again.\u202C"
     }
   ],
+  "web.partyGuest.join.full": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis party is full. Ask the host to make room, then try again.\u202C"
+    }
+  ],
   "web.partyGuest.join.name": [
     {
       "type": 0,
@@ -175530,6 +175536,18 @@
       "value": "\u200F\u202EEnd watch party?\u202C"
     }
   ],
+  "web.watchTogether.guests.anyone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnyone with the link\u202C"
+    }
+  ],
+  "web.watchTogether.guests.anyoneHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can join until the party is full.\u202C"
+    }
+  ],
   "web.watchTogether.guests.away": [
     {
       "type": 0,
@@ -175587,7 +175605,7 @@
   "web.watchTogether.guests.help": [
     {
       "type": 0,
-      "value": "\u200F\u202EEach link lets one person watch this party in a browser. It works once and expires after 24 hours.\u202C"
+      "value": "\u200F\u202EGuests watch this party in a browser. A link expires after 24 hours.\u202C"
     }
   ],
   "web.watchTogether.guests.invite": [
@@ -175605,14 +175623,14 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EThis party already has \u202C"
+              "value": "\u200F\u202EThis party is full. It can have \u202C"
             },
             {
               "type": 7
             },
             {
               "type": 0,
-              "value": "\u202E guest or unused link.\u202C"
+              "value": "\u202E guest, counting unused links for one person.\u202C"
             }
           ]
         },
@@ -175620,14 +175638,14 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EThis party already has \u202C"
+              "value": "\u200F\u202EThis party is full. It can have \u202C"
             },
             {
               "type": 7
             },
             {
               "type": 0,
-              "value": "\u202E guests and unused links.\u202C"
+              "value": "\u202E guests, counting unused links for one person.\u202C"
             }
           ]
         }
@@ -175645,13 +175663,35 @@
   "web.watchTogether.guests.list": [
     {
       "type": 0,
-      "value": "\u200F\u202EGuests and unused links\u202C"
+      "value": "\u200F\u202EGuests and links\u202C"
     }
   ],
   "web.watchTogether.guests.loadFailed": [
     {
       "type": 0,
       "value": "\u200F\u202ECouldn't load the guests\u202C"
+    }
+  ],
+  "web.watchTogether.guests.onePerson": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOne person\u202C"
+    }
+  ],
+  "web.watchTogether.guests.onePersonHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe link works once.\u202C"
+    }
+  ],
+  "web.watchTogether.guests.openLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink for anyone · expires \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.watchTogether.guests.qr": [
@@ -175669,7 +175709,7 @@
   "web.watchTogether.guests.removeBody": [
     {
       "type": 0,
-      "value": "\u200F\u202ETheir video stops and their link won't work again.\u202C"
+      "value": "\u200F\u202ETheir video stops, and the link they used stops working for everyone.\u202C"
     }
   ],
   "web.watchTogether.guests.removeLabel": [
@@ -175696,6 +175736,12 @@
       "value": "\u202E?\u202C"
     }
   ],
+  "web.watchTogether.guests.replaces": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis replaces the link for anyone you made earlier. Guests who already joined stay.\u202C"
+    }
+  ],
   "web.watchTogether.guests.revoke": [
     {
       "type": 0,
@@ -175717,7 +175763,7 @@
   "web.watchTogether.guests.unused": [
     {
       "type": 0,
-      "value": "\u200F\u202EUnused link · expires \u202C"
+      "value": "\u200F\u202EUnused link for one person · expires \u202C"
     },
     {
       "type": 1,
@@ -175728,6 +175774,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EWatching\u202C"
+    }
+  ],
+  "web.watchTogether.guests.who": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWho can use the link\u202C"
     }
   ],
   "web.watchTogether.hero.episode": [

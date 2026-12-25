@@ -42,7 +42,7 @@ func newPartyGuestSocketFixture(t *testing.T) *partyGuestSocketFixture {
 	service := watchtogether.NewService(repo, nil, nil, nil, nil, nil)
 	service.SetGuestStore(watchtogether.NewGuestStore(pool))
 	t.Cleanup(service.Close)
-	invite, err := service.CreateGuestInvite(t.Context(), id, host, "host")
+	invite, err := service.CreateGuestInvite(t.Context(), id, host, "host", false)
 	if err != nil {
 		t.Fatal(err)
 	}

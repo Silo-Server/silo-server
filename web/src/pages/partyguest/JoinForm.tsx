@@ -12,7 +12,7 @@ import { RouteLoading } from "@/components/RouteLoading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import {
   clearClaim,
   loadClaim,
@@ -32,7 +32,13 @@ type Stage =
   | { kind: "invalid"; seat: PartyGuestSeat | null }
   | { kind: "unreachable" };
 
-type FormError = "name" | "failed" | "busy";
+type FormError = "name" | "failed" | "busy" | "full";
+
+const JOIN_ERRORS: Record<Exclude<FormError, "name">, MessageKey> = {
+  failed: "web.partyGuest.join.failed",
+  busy: "web.partyGuest.join.busy",
+  full: "web.partyGuest.join.full",
+};
 
 /** What the server would store of this name: trimmed, without control characters. */
 function cleanName(name: string): string {
@@ -144,6 +150,7 @@ export function JoinForm({
     } catch (joinError) {
       const status = joinError instanceof PartyGuestError ? joinError.status : 0;
       if (status === 404) setStage({ kind: "invalid", seat: replace ? seat : null });
+      else if (status === 409) setError("full");
       else if (status === 422) setError("name");
       else if (status === 429) setError("busy");
       else setError("failed");
@@ -218,9 +225,9 @@ export function JoinForm({
             </p>
           )}
         </div>
-        {error === "failed" || error === "busy" ? (
+        {error && error !== "name" ? (
           <p role="alert" className="text-destructive text-sm">
-            {t(error === "busy" ? "web.partyGuest.join.busy" : "web.partyGuest.join.failed")}
+            {t(JOIN_ERRORS[error])}
           </p>
         ) : null}
         <Button type="submit" className="w-full" disabled={submitting}>

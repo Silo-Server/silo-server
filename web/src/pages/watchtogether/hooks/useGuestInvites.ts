@@ -5,7 +5,7 @@ import { memberKey } from "../room/members";
 
 const REFRESH_MS = 30_000;
 
-/** The guests and unused links of a party this profile hosts, current while `open`. */
+/** The guests and links of a party this profile hosts, current while `open`. */
 export function useGuestInvites(room: WatchTogetherRoomSnapshot, open: boolean) {
   const roomId = room.room_id;
   // Someone who comes or goes changes the key, which reads the list again.
@@ -28,8 +28,8 @@ export function useGuestInvites(room: WatchTogetherRoomSnapshot, open: boolean) 
   // A refusal is news too: the limit was reached or someone left meanwhile.
   const onSettled = () => void list.refetch();
   const create = useMutation({
-    mutationFn: async () => ({
-      ...(await createGuestInvite(roomId)),
+    mutationFn: async (reusable: boolean) => ({
+      ...(await createGuestInvite(roomId, reusable)),
       madeAt: performance.now(),
     }),
     onSettled,

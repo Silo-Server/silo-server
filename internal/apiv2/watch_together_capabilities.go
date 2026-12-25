@@ -26,7 +26,7 @@ type WatchTogetherCapabilities struct {
 	MaxMemberStateIDs   int    `json:"max_member_state_ids"`
 	SocketProtocol      string `json:"socket_protocol"`
 	GuestInvites        bool   `json:"guest_invites" doc:"This account may invite people without an account to parties it hosts; false for a session another app's key opened, which may not host a room"`
-	MaxGuests           int    `json:"max_guests" doc:"How many guests and unused guest links one party may have; 0 when guest_invites is false"`
+	MaxGuests           int    `json:"max_guests" doc:"How many guests and unused guest links for one person a party may have; 0 when guest_invites is false"`
 }
 type WatchTogetherCapabilitiesOutput struct {
 	Status       int

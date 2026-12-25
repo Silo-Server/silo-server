@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -44,6 +45,7 @@ export function GuestInvites({
   useDateTimeFormat();
   const { list, create, end } = useGuestInvites(room, open);
   const [link, setLink] = useState<NewLink | null>(null);
+  const [reusable, setReusable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A second click can come before the button is drawn as disabled.
   const creating = useRef(false);
@@ -53,14 +55,18 @@ export function GuestInvites({
 
   const guests = list.data?.items ?? [];
   const limit = list.data?.limit;
-  const full = limit !== undefined && guests.length >= limit;
-  // Used, cancelled or expired: a list asked for since the link was made no longer has it unused.
+  const links = guests.filter((guest) => guest.state === "invited");
+  // A link for anyone holds no place in the party.
+  const places = guests.length - links.filter((item) => item.reusable).length;
+  const full = limit !== undefined && places >= limit;
+  const replaces = reusable && links.some((item) => item.reusable);
+  // Used, cancelled or expired: a list asked for since the link was made no longer has it.
   // An older list says nothing, because it can predate the link.
   if (
     link &&
     list.data &&
     list.data.askedAt > link.madeAt &&
-    !guests.some((guest) => guest.id === link.guestId && guest.state === "invited")
+    !links.some((item) => item.id === link.guestId)
   ) {
     setLink(null);
   }
@@ -78,7 +84,7 @@ export function GuestInvites({
     creating.current = true;
     setError(null);
     const opened = closings.current;
-    create.mutate(undefined, {
+    create.mutate(reusable, {
       onSuccess: ({ guest, invite_path, madeAt }) => {
         if (closings.current !== opened) return;
         const url = buildWatchTogetherInviteUrl(invite_path);
@@ -160,6 +166,29 @@ export function GuestInvites({
         ) : null}
 
         <div className="space-y-2">
+          <RadioGroup
+            aria-label={t("web.watchTogether.guests.who")}
+            className="gap-2"
+            value={reusable ? "anyone" : "one"}
+            disabled={full}
+            onValueChange={(value) => setReusable(value === "anyone")}
+          >
+            <RadioCardItem
+              value="one"
+              label={t("web.watchTogether.guests.onePerson")}
+              hint={t("web.watchTogether.guests.onePersonHint")}
+            />
+            <RadioCardItem
+              value="anyone"
+              label={t("web.watchTogether.guests.anyone")}
+              hint={t("web.watchTogether.guests.anyoneHint")}
+            />
+          </RadioGroup>
+          {replaces ? (
+            <p className="text-muted-foreground text-xs">
+              {t("web.watchTogether.guests.replaces")}
+            </p>
+          ) : null}
           <Button
             type="button"
             className="w-full"
@@ -202,11 +231,16 @@ export function GuestInvites({
               <li key={guest.id} className="flex items-center gap-3 py-2.5">
                 {guest.state === "invited" ? (
                   <span className="text-muted-foreground min-w-0 flex-1 text-sm">
-                    {t("web.watchTogether.guests.unused", {
-                      time: guest.expires_at
-                        ? formatDateTime(guest.expires_at, { seconds: false })
-                        : "",
-                    })}
+                    {t(
+                      guest.reusable
+                        ? "web.watchTogether.guests.openLink"
+                        : "web.watchTogether.guests.unused",
+                      {
+                        time: guest.expires_at
+                          ? formatDateTime(guest.expires_at, { seconds: false })
+                          : "",
+                      },
+                    )}
                   </span>
                 ) : (
                   <div className="min-w-0 flex-1">

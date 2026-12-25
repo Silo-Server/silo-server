@@ -36,8 +36,8 @@ var (
 	ErrGuestsDisabled = errors.New("watch party guests are turned off on this server")
 	// ErrGuestsNotAllowed: the host's account may not invite guests.
 	ErrGuestsNotAllowed = errors.New("this account may not invite watch party guests")
-	// ErrGuestLimit: the party has as many guests and unused invites as the
-	// server allows.
+	// ErrGuestLimit: the party has as many guests and unused invites for one
+	// person as the server allows.
 	ErrGuestLimit = errors.New("watch party guest limit reached")
 	// ErrGuestInviteInvalid is the one answer for an invite that is unknown,
 	// used, expired or ended.
@@ -87,12 +87,13 @@ type GuestInvite struct {
 // GuestView is one invite or seat as the host sees it.
 type GuestView struct {
 	ID, State, DisplayName string
+	Reusable               bool // an invite for anyone with the link
 	Connected, Watching    bool
 	CreatedAt, ExpiresAt   time.Time
 	JoinedAt               time.Time
 }
 
-// GuestInviteInfo is what an unused invite shows before it is claimed.
+// GuestInviteInfo is what an invite shows before it is claimed.
 type GuestInviteInfo struct {
 	HostName  string
 	ExpiresAt time.Time

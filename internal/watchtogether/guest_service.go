@@ -56,15 +56,16 @@ func asGuestHost[T any](ctx context.Context, s *Service, roomID string, userID i
 	})
 }
 
-// CreateGuestInvite makes an invite one person can claim within a day.
-func (s *Service) CreateGuestInvite(ctx context.Context, roomID string, userID int, profileID string) (GuestInvite, error) {
+// CreateGuestInvite makes an invite that works for a day: for one person, or
+// for anyone with the link when it is reusable.
+func (s *Service) CreateGuestInvite(ctx context.Context, roomID string, userID int, profileID string, reusable bool) (GuestInvite, error) {
 	token, hash, err := newGuestInviteToken()
 	if err != nil {
 		return GuestInvite{}, err
 	}
 	for attempt := 1; ; attempt++ {
 		view, err := asGuestHost(ctx, s, roomID, userID, profileID, func(ctx context.Context, store *GuestStore, _ *liveRoom, room Room) (GuestView, error) {
-			return store.createInvite(ctx, room, hash)
+			return store.createInvite(ctx, room, hash, reusable)
 		})
 		if errors.Is(err, errGuestHostMoved) && attempt < 3 {
 			continue
@@ -76,7 +77,7 @@ func (s *Service) CreateGuestInvite(ctx context.Context, roomID string, userID i
 	}
 }
 
-// ListGuests returns the party's unused invites and guests, and how many it
+// ListGuests returns the party's usable invites and guests, and how many it
 // may have.
 func (s *Service) ListGuests(ctx context.Context, roomID string, userID int, profileID string) ([]GuestView, int, error) {
 	limit := 0
@@ -98,7 +99,7 @@ func (s *Service) ListGuests(ctx context.Context, roomID string, userID int, pro
 	return views, limit, err
 }
 
-// EndGuestAsHost revokes an unused invite or removes a guest. Ending one that
+// EndGuestAsHost revokes an invite or removes a guest. Ending one that
 // has already ended succeeds.
 func (s *Service) EndGuestAsHost(ctx context.Context, roomID string, userID int, profileID, guestID string) error {
 	if _, err := uuid.Parse(guestID); err != nil {
@@ -147,7 +148,35 @@ func (s *Service) ClaimGuestInvite(ctx context.Context, token, pass, displayName
 	if !validGuestSecret(token, guestInvitePrefix) {
 		return GuestPrincipal{}, ErrGuestInviteInvalid
 	}
-	return store.claim(ctx, guestSecretHash(token), guestSecretHash(pass), displayName)
+	invite, passHash := guestSecretHash(token), guestSecretHash(pass)
+	seat, err := store.claim(ctx, invite, passHash, displayName)
+	if !errors.Is(err, ErrGuestInviteInvalid) {
+		return seat, err
+	}
+	return s.claimReusableInvite(ctx, store, invite, passHash, displayName)
+}
+
+func (s *Service) claimReusableInvite(ctx context.Context, store *GuestStore, invite, pass []byte, name string) (GuestPrincipal, error) {
+	roomID, err := store.reusableInviteRoom(ctx, invite)
+	if err != nil {
+		return GuestPrincipal{}, err
+	}
+	for attempt := 1; ; attempt++ {
+		seat, err := withRoomOperation(ctx, s, roomID, func(ctx context.Context) (GuestPrincipal, error) {
+			room, _, err := s.getOrLoadLiveRoom(ctx, roomID)
+			if err != nil {
+				return GuestPrincipal{}, err
+			}
+			return store.claimReusable(ctx, *room, invite, pass, name)
+		})
+		switch {
+		case errors.Is(err, errGuestHostMoved) && attempt < 3:
+			continue
+		case errors.Is(err, ErrRoomClosed), errors.Is(err, ErrRoomNotFound), errors.Is(err, ErrGuestsDisabled), errors.Is(err, ErrGuestsNotAllowed):
+			err = ErrGuestInviteInvalid
+		}
+		return seat, err
+	}
 }
 
 // ValidGuestPass reports whether pass has the form a guest's client makes.

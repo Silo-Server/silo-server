@@ -1,12 +1,15 @@
 -- +goose Up
 -- A row is an invite for one person without an account until it is claimed, then
--- that person's seat in the party. Only hashes of the invite and pass are kept.
+-- that person's seat in the party. A reusable invite is never claimed: each person
+-- it lets in gets a seat of their own with the same invite_hash. Only hashes of
+-- the invite and pass are kept.
 CREATE TABLE watch_together_guests (
     id                  uuid PRIMARY KEY,
     room_id             text NOT NULL REFERENCES watch_together_rooms(id) ON DELETE CASCADE,
     host_user_id        integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     host_profile_id     text NOT NULL,
     invite_hash         bytea NOT NULL,
+    reusable            boolean NOT NULL DEFAULT false,
     created_at          timestamptz NOT NULL DEFAULT now(),
     expires_at          timestamptz NOT NULL,
     claimed_at          timestamptz,
@@ -16,10 +19,12 @@ CREATE TABLE watch_together_guests (
     end_reason          text NOT NULL DEFAULT '',
     CONSTRAINT watch_together_guests_claim_check
         CHECK ((claimed_at IS NULL) = (pass_hash IS NULL)),
+    CONSTRAINT watch_together_guests_reusable_check
+        CHECK (NOT reusable OR claimed_at IS NULL),
     CONSTRAINT watch_together_guests_end_check
         CHECK ((ended_at IS NULL) = (end_reason = ''))
 );
-CREATE UNIQUE INDEX watch_together_guests_invite_hash_key ON watch_together_guests (invite_hash);
+CREATE UNIQUE INDEX watch_together_guests_invite_hash_key ON watch_together_guests (invite_hash) WHERE claimed_at IS NULL;
 CREATE UNIQUE INDEX watch_together_guests_pass_hash_key ON watch_together_guests (pass_hash) WHERE pass_hash IS NOT NULL;
 CREATE INDEX idx_watch_together_guests_room_id ON watch_together_guests (room_id);
 CREATE INDEX idx_watch_together_guests_host_user_id ON watch_together_guests (host_user_id);

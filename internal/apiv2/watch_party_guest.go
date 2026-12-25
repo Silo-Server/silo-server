@@ -130,7 +130,7 @@ func registerWatchPartyGuest(reg *Registry) {
 		op := Operation{Operation: humaOp(http.MethodPost, root+path, id, "realtime", summary), Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketWatchPartyGuestClaim, RetrySafety: retry}
 		op.MaxBodyBytes = 1024
 		op.Description = description
-		op.Errors = []int{http.StatusNotFound}
+		op.Errors = []int{http.StatusNotFound, http.StatusConflict}
 		return op
 	}
 	Register(reg, entry("/lookup", "lookupWatchPartyGuestInvite", "Show who invites a guest to a Watch Party, without using the invitation.",
@@ -149,7 +149,7 @@ func registerWatchPartyGuest(reg *Registry) {
 			return out, nil
 		})
 	Register(reg, entry("/claim", "claimWatchPartyGuestInvite", "Join a Watch Party as a guest, with the invitation and a pass the client made.",
-		"An invitation works once. Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. "+
+		"Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 409 watch_party_guest_limit: the party is full. "+
 			"404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.", RetrySafetyDomainIdentity),
 		func(ctx context.Context, in *WatchPartyGuestClaimInput) (*WatchPartyGuestClaimOutput, error) {
 			svc := reg.deps.WatchPartyGuest
@@ -189,7 +189,7 @@ func registerWatchPartyGuest(reg *Registry) {
 			out.Body.Guest, out.Body.Room, out.Body.Title = watchPartyGuestIdentityOf(guest), view.Room, watchPartyGuestTitleOf(view.Title)
 			return out, nil
 		})
-	leave := seated(http.MethodDelete, "/session", leaveWatchPartyGuestOperation, "Leave the party as a guest. The invitation does not work again; a seat that has already ended answers 204.", RetrySafetyNaturalIdempotent)
+	leave := seated(http.MethodDelete, "/session", leaveWatchPartyGuestOperation, "Leave the party as a guest. A seat that has already ended answers 204.", RetrySafetyNaturalIdempotent)
 	leave.DefaultStatus = http.StatusNoContent
 	Register(reg, leave, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
 		svc, guest, p := reg.partyGuest(ctx)
@@ -250,6 +250,8 @@ func watchPartyGuestProblem(err error) error {
 	switch {
 	case errors.Is(err, watchtogether.ErrGuestInviteInvalid):
 		return NewProblem(TypeWatchPartyInviteInvalid, "This invitation is no longer valid.")
+	case errors.Is(err, watchtogether.ErrGuestLimit):
+		return NewProblem(TypeWatchPartyGuestLimit, "This party has reached its guest limit.")
 	case errors.Is(err, watchtogether.ErrGuestPassReused):
 		return invalidGuestPass()
 	case errors.As(err, &ended):

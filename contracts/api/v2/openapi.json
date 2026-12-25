@@ -74539,7 +74539,7 @@
             "type": "boolean"
           },
           "max_guests": {
-            "description": "How many guests and unused guest links one party may have; 0 when guest_invites is false",
+            "description": "How many guests and unused guest links for one person a party may have; 0 when guest_invites is false",
             "format": "int64",
             "type": "integer"
           },
@@ -74651,7 +74651,7 @@
             "type": "string"
           },
           "expires_at": {
-            "description": "When an unused link stops working",
+            "description": "When the link stops working",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
@@ -74672,8 +74672,12 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "reusable": {
+            "description": "Whether the link works for anyone who has it, and not only for one person. false for a guest",
+            "type": "boolean"
+          },
           "state": {
-            "description": "invited: a link nobody has used yet. joined: a guest",
+            "description": "invited: a link that still works. joined: a guest",
             "enum": [
               "invited",
               "joined"
@@ -74688,6 +74692,7 @@
         "required": [
           "id",
           "state",
+          "reusable",
           "connected",
           "watching",
           "created_at"
@@ -74711,6 +74716,16 @@
         ],
         "type": "object"
       },
+      "WatchTogetherGuestInviteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reusable": {
+            "description": "true: anyone with the link can join until the party is full. false: the link works once",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "WatchTogetherGuestListOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -74721,7 +74736,7 @@
             "type": "array"
           },
           "limit": {
-            "description": "How many guests and unused links the party may have",
+            "description": "How many guests and unused links for one person the party may have. A reusable link does not count, the guests who join with it do",
             "format": "int64",
             "type": "integer"
           }
@@ -297118,7 +297133,7 @@
     },
     "/api/v2/watch-party-guest/claim": {
       "post": {
-        "description": "An invitation works once. Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.",
+        "description": "Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 409 watch_party_guest_limit: the party is full. 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.",
         "operationId": "claimWatchPartyGuestInvite",
         "requestBody": {
           "content": {
@@ -297187,6 +297202,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -297329,6 +297354,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -299187,7 +299222,7 @@
             "watchPartyGuestPass": []
           }
         ],
-        "summary": "Leave the party as a guest. The invitation does not work again; a seat that has already ended answers 204.",
+        "summary": "Leave the party as a guest. A seat that has already ended answers 204.",
         "tags": [
           "realtime"
         ],
@@ -302324,7 +302359,7 @@
     },
     "/api/v2/watch-together/rooms/{room_id}/guest-invites": {
       "post": {
-        "description": "The link works once and expires after 24 hours. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. 409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. 409 watch_party_guest_limit: the party has its most guests and unused links. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
+        "description": "The link works once, or for anyone who has it when reusable, and expires after 24 hours. A party has one reusable link: a new one cancels the earlier one, whose guests stay. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. 409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. 409 watch_party_guest_limit: the party has its most guests and unused links for one person. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
         "operationId": "createWatchTogetherGuestInvite",
         "parameters": [
           {
@@ -302359,6 +302394,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchTogetherGuestInviteRequest",
+                "description": "Absent makes a link that works once"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -302427,6 +302472,16 @@
             },
             "description": "Not Acceptable"
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
           "409": {
             "content": {
               "application/problem+json": {
@@ -302436,6 +302491,26 @@
               }
             },
             "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
           },
           "422": {
             "content": {
@@ -302483,7 +302558,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a link that lets one person without an account watch this party.",
+        "summary": "Create a link that lets people without an account watch this party.",
         "tags": [
           "realtime"
         ],
@@ -302660,7 +302735,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the party's guests and unused guest links as its host, oldest first.",
+        "summary": "List the party's guests and working guest links as its host, oldest first.",
         "tags": [
           "realtime"
         ],
@@ -302676,7 +302751,7 @@
     },
     "/api/v2/watch-together/rooms/{room_id}/guests/{guest_id}": {
       "delete": {
-        "description": "A removed guest's stream ends and their link does not work again. One that has already ended answers 204. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
+        "description": "Guests who joined with a cancelled link stay. A removed guest's stream ends and their link stops working, for everyone if it is reusable. One that has already ended answers 204. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
         "operationId": "endWatchTogetherGuest",
         "parameters": [
           {
@@ -302829,7 +302904,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Cancel an unused guest link or remove a guest from the party.",
+        "summary": "Cancel a guest link or remove a guest from the party.",
         "tags": [
           "realtime"
         ],

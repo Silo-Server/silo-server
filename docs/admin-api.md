@@ -3596,8 +3596,8 @@ otherwise identical configuration.
 their Watch Parties. Turn it on only once every server runs a release that has the setting: an
 older server that takes over a party makes everyone wait for its guests. Turning it off, or
 removing the row, ends every guest and unused invitation on the server.
-`watch_party.max_guests` (1 to 20, default 4) limits the guests and unused invitations of one
-party. A lower limit keeps the guests a party already has. Which accounts may invite is a
+`watch_party.max_guests` (1 to 20, default 4) limits the guests of one party. An
+unused invitation for one person counts as a guest, one for anyone with the link does not. A lower limit keeps the guests a party already has. Which accounts may invite is a
 policy of the [account or its access group](admin-users-api.md). A guest's stream belongs to
 the host's account, so it counts toward the host's stream and transcode limits.
 

@@ -11,7 +11,7 @@ import (
 // WatchTogetherGuestService lets a party's host invite and remove guests
 // without an account.
 type WatchTogetherGuestService interface {
-	CreateWatchPartyGuestInvite(ctx context.Context, roomID string, userID int, profileID string) (watchtogether.GuestInvite, error)
+	CreateWatchPartyGuestInvite(ctx context.Context, roomID string, userID int, profileID string, reusable bool) (watchtogether.GuestInvite, error)
 	ListWatchPartyGuests(ctx context.Context, roomID string, userID int, profileID string) (guests []watchtogether.GuestView, limit int, err error)
 	EndWatchPartyGuest(ctx context.Context, roomID string, userID int, profileID, guestID string) error
 	WatchPartyGuestInvitesAvailable(ctx context.Context, userID int) (allowed bool, maxGuests int, err error)
@@ -26,17 +26,18 @@ const partyGuestInvitePath = "/party-guest#"
 
 type WatchTogetherGuest struct {
 	ID          ID       `json:"id"`
-	State       string   `json:"state" enum:"invited,joined" doc:"invited: a link nobody has used yet. joined: a guest"`
+	State       string   `json:"state" enum:"invited,joined" doc:"invited: a link that still works. joined: a guest"`
+	Reusable    bool     `json:"reusable" doc:"Whether the link works for anyone who has it, and not only for one person. false for a guest"`
 	DisplayName string   `json:"display_name,omitempty" doc:"The name the guest gave themselves"`
 	Connected   bool     `json:"connected" doc:"Whether the guest is in the party now"`
 	Watching    bool     `json:"watching" doc:"Whether the guest has a running stream, which counts toward the host's limits"`
 	CreatedAt   Instant  `json:"created_at"`
-	ExpiresAt   *Instant `json:"expires_at,omitempty" doc:"When an unused link stops working"`
+	ExpiresAt   *Instant `json:"expires_at,omitempty" doc:"When the link stops working"`
 	JoinedAt    *Instant `json:"joined_at,omitempty"`
 }
 
 func watchTogetherGuestOf(v watchtogether.GuestView) WatchTogetherGuest {
-	out := WatchTogetherGuest{ID: ID(v.ID), State: v.State, DisplayName: v.DisplayName, Connected: v.Connected, Watching: v.Watching, CreatedAt: NewInstant(v.CreatedAt)}
+	out := WatchTogetherGuest{ID: ID(v.ID), State: v.State, Reusable: v.Reusable, DisplayName: v.DisplayName, Connected: v.Connected, Watching: v.Watching, CreatedAt: NewInstant(v.CreatedAt)}
 	if v.State == watchtogether.GuestStateInvited {
 		out.ExpiresAt = new(NewInstant(v.ExpiresAt))
 	} else {
@@ -47,6 +48,13 @@ func watchTogetherGuestOf(v watchtogether.GuestView) WatchTogetherGuest {
 
 type WatchTogetherGuestRoomInput struct {
 	RoomID string `path:"room_id"`
+}
+type WatchTogetherGuestInviteRequest struct {
+	Reusable bool `json:"reusable,omitempty" doc:"true: anyone with the link can join until the party is full. false: the link works once"`
+}
+type WatchTogetherGuestInviteInput struct {
+	WatchTogetherGuestRoomInput
+	Body *WatchTogetherGuestInviteRequest `required:"false" doc:"Absent makes a link that works once"`
 }
 type WatchTogetherGuestInput struct {
 	RoomID  string `path:"room_id"`
@@ -63,7 +71,7 @@ type WatchTogetherGuestListOutput struct {
 	CacheControl string `header:"Cache-Control"`
 	Body         struct {
 		Items []WatchTogetherGuest `json:"items"`
-		Limit int                  `json:"limit" doc:"How many guests and unused links the party may have"`
+		Limit int                  `json:"limit" doc:"How many guests and unused links for one person the party may have. A reusable link does not count, the guests who join with it do"`
 	}
 }
 
@@ -78,17 +86,17 @@ func registerWatchTogetherGuests(reg *Registry) {
 	}
 
 	Register(reg, operation(http.MethodPost, "/guest-invites", "createWatchTogetherGuestInvite",
-		"Create a link that lets one person without an account watch this party.",
-		"The link works once and expires after 24 hours. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. "+
+		"Create a link that lets people without an account watch this party.",
+		"The link works once, or for anyone who has it when reusable, and expires after 24 hours. A party has one reusable link: a new one cancels the earlier one, whose guests stay. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. "+
 			"409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. "+
-			"409 watch_party_guest_limit: the party has its most guests and unused links. ",
+			"409 watch_party_guest_limit: the party has its most guests and unused links for one person. ",
 		http.StatusCreated, RetrySafetyNonRetryable),
-		func(ctx context.Context, in *WatchTogetherGuestRoomInput) (*WatchTogetherGuestInviteOutput, error) {
+		func(ctx context.Context, in *WatchTogetherGuestInviteInput) (*WatchTogetherGuestInviteOutput, error) {
 			svc, user, profile, p := reg.guestHost(ctx)
 			if p != nil {
 				return nil, p
 			}
-			invite, err := svc.CreateWatchPartyGuestInvite(ctx, in.RoomID, user, profile)
+			invite, err := svc.CreateWatchPartyGuestInvite(ctx, in.RoomID, user, profile, in.Body != nil && in.Body.Reusable)
 			if err != nil {
 				return nil, watchTogetherGuestProblem(err)
 			}
@@ -99,7 +107,7 @@ func registerWatchTogetherGuests(reg *Registry) {
 		})
 
 	list := operation(http.MethodGet, "/guests", "listWatchTogetherGuests",
-		"List the party's guests and unused guest links as its host, oldest first.", "", http.StatusOK, "")
+		"List the party's guests and working guest links as its host, oldest first.", "", http.StatusOK, "")
 	list.DemoRestricted = false
 	Register(reg, list, func(ctx context.Context, in *WatchTogetherGuestRoomInput) (*WatchTogetherGuestListOutput, error) {
 		svc, user, profile, p := reg.guestHost(ctx)
@@ -120,8 +128,8 @@ func registerWatchTogetherGuests(reg *Registry) {
 	})
 
 	Register(reg, operation(http.MethodDelete, "/guests/{guest_id}", "endWatchTogetherGuest",
-		"Cancel an unused guest link or remove a guest from the party.",
-		"A removed guest's stream ends and their link does not work again. One that has already ended answers 204. ",
+		"Cancel a guest link or remove a guest from the party.",
+		"Guests who joined with a cancelled link stay. A removed guest's stream ends and their link stops working, for everyone if it is reusable. One that has already ended answers 204. ",
 		http.StatusNoContent, RetrySafetyNaturalIdempotent),
 		func(ctx context.Context, in *WatchTogetherGuestInput) (*struct{}, error) {
 			svc, user, profile, p := reg.guestHost(ctx)

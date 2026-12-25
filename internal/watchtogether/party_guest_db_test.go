@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -104,9 +105,11 @@ func (f *partyGuestFixture) saveAttempt(attemptID, sessionID, profileID string) 
 		VALUES ($1, $2, $3, $4, $5, $5, 'plan', '{}', '{}', now() + interval '1 day')`, attemptID, sessionID, f.hostID, profileID, f.fileID)
 }
 
-func (f *partyGuestFixture) invite() GuestInvite {
+func (f *partyGuestFixture) invite() GuestInvite { return f.newInvite(false) }
+
+func (f *partyGuestFixture) newInvite(reusable bool) GuestInvite {
 	f.t.Helper()
-	invite, err := f.s.CreateGuestInvite(f.t.Context(), f.roomID, f.hostID, "host")
+	invite, err := f.s.CreateGuestInvite(f.t.Context(), f.roomID, f.hostID, "host", reusable)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -220,7 +223,7 @@ func TestGuestAccessEndsForGoodDB(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newPartyGuestFixture(t, pool)
 			guest, pass := f.seat()
-			unused := f.invite()
+			unused, reusable := f.invite(), f.newInvite(true)
 			stream, err := f.s.ReserveGuestStart(t.Context(), guest, "guest-attempt-"+f.roomID, 1)
 			if err != nil {
 				t.Fatal(err)
@@ -235,8 +238,10 @@ func TestGuestAccessEndsForGoodDB(t *testing.T) {
 				if _, err := f.s.AuthenticateGuest(t.Context(), pass); !errors.As(err, &ended) || ended.Reason != test.reason {
 					t.Fatalf("seat: %v", err)
 				}
-				if _, err := f.s.ClaimGuestInvite(t.Context(), unused.Token, newTestGuestPass(), "Kim"); !errors.Is(err, ErrGuestInviteInvalid) {
-					t.Fatalf("invite: %v", err)
+				for _, invite := range []GuestInvite{unused, reusable} {
+					if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Kim"); !errors.Is(err, ErrGuestInviteInvalid) {
+						t.Fatalf("invite, reusable %v: %v", invite.Guest.Reusable, err)
+					}
 				}
 				if allowed, err := f.s.GuestStreamAllowed(t.Context(), stream.AttemptID); err != nil || allowed {
 					t.Fatalf("stream: %v %v", allowed, err)
@@ -264,14 +269,16 @@ func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
 			}
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			f := newPartyGuestFixture(t, pool)
-			invite := f.invite()
-			end(f, invite)
-			if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); !errors.Is(err, ErrGuestInviteInvalid) {
-				t.Fatalf("claim: %v", err)
-			}
-		})
+		for _, reusable := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reusable_%v", name, reusable), func(t *testing.T) {
+				f := newPartyGuestFixture(t, pool)
+				invite := f.newInvite(reusable)
+				end(f, invite)
+				if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); !errors.Is(err, ErrGuestInviteInvalid) {
+					t.Fatalf("claim: %v", err)
+				}
+			})
+		}
 	}
 }
 
@@ -359,7 +366,7 @@ func TestGuestLimitHoldsForConcurrentInvitesDB(t *testing.T) {
 		var wg sync.WaitGroup
 		for i := range 8 {
 			wg.Go(func() {
-				_, err := servers[i%2].CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+				_, err := servers[i%2].CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host", false)
 				if err == nil {
 					made.Add(1)
 				} else if !errors.Is(err, ErrGuestLimit) {
@@ -376,6 +383,212 @@ func TestGuestLimitHoldsForConcurrentInvitesDB(t *testing.T) {
 	f.exec(`UPDATE watch_together_guests SET expires_at = now() WHERE id = $1`, first.Guest.ID)
 	if made := create(); made != 1 {
 		t.Fatalf("%d invites for the place of an expired one", made)
+	}
+}
+
+// A reusable invite lets people in until the party is full, on whichever server
+// they ask, and again once a guest has left. It holds no place itself.
+func TestReusableGuestInviteFillsThePartyDB(t *testing.T) {
+	f := newPartyGuestFixture(t, databasetest.New(t))
+	f.exec(`INSERT INTO server_settings (key, value) VALUES ('watch_party.max_guests', '3')`)
+	invite := f.newInvite(true)
+	servers := []*Service{f.s, f.newService()}
+	passes := make([]string, 12)
+	guests := make([]GuestPrincipal, len(passes))
+	errs := make([]error, len(passes))
+	var wg sync.WaitGroup
+	for i := range passes {
+		passes[i] = newTestGuestPass()
+		wg.Go(func() {
+			guests[i], errs[i] = servers[i%2].ClaimGuestInvite(t.Context(), invite.Token, passes[i], "Alex")
+		})
+	}
+	wg.Wait()
+	seats := map[string]int{}
+	refused := -1
+	for i, err := range errs {
+		if err == nil {
+			seats[guests[i].GuestID] = i
+		} else if refused = i; !errors.Is(err, ErrGuestLimit) {
+			t.Errorf("claim: %v", err)
+		}
+	}
+	if len(seats) != 3 {
+		t.Fatalf("%d seats in a party for 3", len(seats))
+	}
+	views, _, err := f.s.ListGuests(t.Context(), f.roomID, f.hostID, "host")
+	if err != nil || len(views) != 4 || views[0].ID != invite.Guest.ID || !views[0].Reusable || views[1].Reusable {
+		t.Fatalf("list: %+v %v", views, err)
+	}
+	if _, err := f.s.LookupGuestInvite(t.Context(), invite.Token); err != nil {
+		t.Fatalf("lookup while full: %v", err)
+	}
+	for id, i := range seats {
+		again, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, passes[i], "Alex")
+		if err != nil || again.GuestID != id {
+			t.Fatalf("repeated claim in a full party: %+v %v", again, err)
+		}
+		if err := f.s.EndGuest(t.Context(), id, GuestEndLeft); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, passes[refused], "Kim"); err != nil {
+		t.Fatalf("claim of the place someone left: %v", err)
+	}
+}
+
+// A second try with one pass, sent before the first is answered, waits for it
+// and gets the same place.
+func TestReusableGuestInviteRepeatedClaimDB(t *testing.T) {
+	f := newPartyGuestFixture(t, databasetest.New(t))
+	invite, pass := f.newInvite(true), newTestGuestPass()
+	tx, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM watch_together_rooms WHERE id = $1 FOR UPDATE`, f.roomID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(t.Context(), roomOperationKey{}, &roomOperation{tx: tx})
+	first, err := f.s.guests.claimReusable(ctx, Room{ID: f.roomID, HostUserID: f.hostID, HostProfileID: "host"}, guestSecretHash(invite.Token), guestSecretHash(pass), "Alex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var second GuestPrincipal
+	done := make(chan error, 1)
+	go func() {
+		var err error
+		second, err = f.s.ClaimGuestInvite(t.Context(), invite.Token, pass, "Alex")
+		done <- err
+	}()
+	f.waitBlocked(tx.Conn().PgConn().PID())
+	if err := errors.Join(tx.Commit(t.Context()), <-done); err != nil || second != first {
+		t.Fatalf("second try: %+v %v, first %+v", second, err, first)
+	}
+	other := newPartyGuestFixture(t, f.pool)
+	if _, err := other.s.ClaimGuestInvite(t.Context(), other.newInvite(true).Token, pass, "Alex"); !errors.Is(err, ErrGuestPassReused) {
+		t.Fatalf("one pass in two parties: %v", err)
+	}
+}
+
+// Whoever is thrown out still has the link, so it goes with them. Cancelling
+// the link, or replacing it with a new one, leaves the guests it let in.
+func TestReusableGuestInviteEndsWithARemovedGuestDB(t *testing.T) {
+	pool := databasetest.New(t)
+	for name, test := range map[string]struct {
+		end       func(*partyGuestFixture, GuestInvite, GuestPrincipal) error
+		alexStays bool
+		linkWorks bool
+	}{
+		"removed": {end: func(f *partyGuestFixture, _ GuestInvite, alex GuestPrincipal) error {
+			return f.s.EndGuestAsHost(f.t.Context(), f.roomID, f.hostID, "host", alex.GuestID)
+		}},
+		"ended_by_admin": {end: func(f *partyGuestFixture, _ GuestInvite, alex GuestPrincipal) error {
+			_, err := f.s.EndGuestBySession(f.t.Context(), f.startStream(alex, "guest-attempt-"+f.roomID), GuestEndAdmin)
+			return err
+		}},
+		"left": {linkWorks: true, end: func(f *partyGuestFixture, _ GuestInvite, alex GuestPrincipal) error {
+			return f.s.EndGuest(f.t.Context(), alex.GuestID, GuestEndLeft)
+		}},
+		"cancelled": {alexStays: true, end: func(f *partyGuestFixture, invite GuestInvite, _ GuestPrincipal) error {
+			return f.s.EndGuestAsHost(f.t.Context(), f.roomID, f.hostID, "host", invite.Guest.ID)
+		}},
+		"replaced": {alexStays: true, end: func(f *partyGuestFixture, _ GuestInvite, _ GuestPrincipal) error {
+			f.newInvite(true)
+			return nil
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPartyGuestFixture(t, pool)
+			invite, single := f.newInvite(true), f.invite()
+			passes := []string{newTestGuestPass(), newTestGuestPass()}
+			var guests [2]GuestPrincipal
+			for i, pass := range passes {
+				var err error
+				if guests[i], err = f.s.ClaimGuestInvite(t.Context(), invite.Token, pass, "Alex"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := test.end(f, invite, guests[0]); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.AuthenticateGuest(t.Context(), passes[0]); (err == nil) != test.alexStays {
+				t.Errorf("Alex: %v", err)
+			}
+			if _, err := f.s.AuthenticateGuest(t.Context(), passes[1]); err != nil {
+				t.Errorf("the other guest: %v", err)
+			}
+			if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); (err == nil) != test.linkWorks || err != nil && !errors.Is(err, ErrGuestInviteInvalid) {
+				t.Errorf("the link: %v", err)
+			}
+			if _, err := f.s.LookupGuestInvite(t.Context(), single.Token); err != nil {
+				t.Errorf("another link: %v", err)
+			}
+		})
+	}
+}
+
+// Someone joining with a reusable invite while guests are being turned off is
+// refused or ended by that change, and stays out when it is undone.
+func TestReusableGuestClaimDuringSwitchOffDB(t *testing.T) {
+	f := newPartyGuestFixture(t, databasetest.New(t))
+	for name, change := range map[string][2]string{
+		"switch":  {guestsOffSQL, guestsOnSQL},
+		"account": {`UPDATE users SET watch_party_guests_allowed = false`, `UPDATE users SET watch_party_guests_allowed = NULL`},
+		"group":   {`UPDATE access_groups SET watch_party_guests_allowed = false`, `UPDATE access_groups SET watch_party_guests_allowed = true`},
+	} {
+		t.Run(name+"/claim_first", func(t *testing.T) {
+			invite, pass := f.newInvite(true), newTestGuestPass()
+			tx, err := f.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			ctx := context.WithValue(t.Context(), roomOperationKey{}, &roomOperation{tx: tx})
+			if _, err := f.s.guests.claimReusable(ctx, Room{ID: f.roomID, HostUserID: f.hostID, HostProfileID: "host"}, guestSecretHash(invite.Token), guestSecretHash(pass), "Alex"); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := f.pool.Exec(t.Context(), change[0])
+				done <- err
+			}()
+			f.waitBlocked(tx.Conn().PgConn().PID())
+			if err := errors.Join(tx.Commit(t.Context()), <-done); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(change[1])
+			var ended *GuestEndedError
+			if _, err := f.s.AuthenticateGuest(t.Context(), pass); !errors.As(err, &ended) {
+				t.Fatalf("seat outlived the change: %v", err)
+			}
+		})
+		t.Run(name+"/change_first", func(t *testing.T) {
+			invite, pass := f.newInvite(true), newTestGuestPass()
+			tx, err := f.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(t.Context(), change[0]); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, pass, "Alex")
+				done <- err
+			}()
+			f.waitBlocked(tx.Conn().PgConn().PID())
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; !errors.Is(err, ErrGuestInviteInvalid) {
+				t.Fatalf("claim after the change: %v", err)
+			}
+			f.exec(change[1])
+		})
 	}
 }
 
@@ -400,7 +613,7 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := context.WithValue(t.Context(), roomOperationKey{}, &roomOperation{tx: tx})
-			if _, err := f.s.guests.createInvite(ctx, Room{ID: f.roomID, HostUserID: f.hostID, HostProfileID: "host"}, hash); err != nil {
+			if _, err := f.s.guests.createInvite(ctx, Room{ID: f.roomID, HostUserID: f.hostID, HostProfileID: "host"}, hash, false); err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
@@ -432,7 +645,7 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				_, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+				_, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host", false)
 				done <- err
 			}()
 			f.waitBlocked(tx.Conn().PgConn().PID())
@@ -475,7 +688,7 @@ func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
 		if err != nil || offered != test.want {
 			t.Errorf("%+v: offered %v, %v", test, offered, err)
 		}
-		invite, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+		invite, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host", false)
 		if test.want != (err == nil) || err != nil && !errors.Is(err, ErrGuestsNotAllowed) {
 			t.Errorf("%+v: invite %v", test, err)
 		}
@@ -492,7 +705,7 @@ func TestGuestsAreManagedByTheirHostDB(t *testing.T) {
 	pool := databasetest.New(t)
 	f, other := newPartyGuestFixture(t, pool), newPartyGuestFixture(t, pool)
 	guest, _ := f.seat()
-	if _, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "second-profile"); !errors.Is(err, ErrRoomForbidden) {
+	if _, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "second-profile", false); !errors.Is(err, ErrRoomForbidden) {
 		t.Errorf("another profile invited: %v", err)
 	}
 	if _, _, err := f.s.ListGuests(t.Context(), f.roomID, other.hostID, "host"); !errors.Is(err, ErrRoomForbidden) {
@@ -504,7 +717,7 @@ func TestGuestsAreManagedByTheirHostDB(t *testing.T) {
 	if err := f.s.EndGuestAsHost(t.Context(), f.roomID, f.hostID, "host", "guest\x00"); !errors.Is(err, ErrGuestNotFound) {
 		t.Errorf("malformed guest ID: %v", err)
 	}
-	if _, err := f.s.CreateGuestInvite(t.Context(), "room\x00", f.hostID, "host"); !errors.Is(err, ErrRoomNotFound) {
+	if _, err := f.s.CreateGuestInvite(t.Context(), "room\x00", f.hostID, "host", false); !errors.Is(err, ErrRoomNotFound) {
 		t.Errorf("malformed room ID: %v", err)
 	}
 	if _, err := f.s.SeatByID(t.Context(), guest.GuestID); err != nil {

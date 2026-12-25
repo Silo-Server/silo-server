@@ -22,9 +22,10 @@ const (
 // fakePartyGuests has one live and one ended guest. hostErr answers every host
 // operation.
 type fakePartyGuests struct {
-	entered int
-	hostErr error
-	allowed bool
+	entered  int
+	hostErr  error
+	claimErr error
+	allowed  bool
 }
 
 func (f *fakePartyGuests) AuthenticateGuest(_ context.Context, pass string) (watchtogether.GuestPrincipal, error) {
@@ -45,7 +46,7 @@ func (f *fakePartyGuests) LookupWatchPartyGuestInvite(context.Context, string) (
 
 func (f *fakePartyGuests) ClaimWatchPartyGuestInvite(_ context.Context, _, _, name string) (watchtogether.GuestPrincipal, error) {
 	f.entered++
-	return watchtogether.GuestPrincipal{GuestID: "guest", RoomID: "room", DisplayName: name}, nil
+	return watchtogether.GuestPrincipal{GuestID: "guest", RoomID: "room", DisplayName: name}, f.claimErr
 }
 
 func (f *fakePartyGuests) WatchPartyGuestSession(context.Context, watchtogether.GuestPrincipal) (handlers.PartyGuestSessionView, error) {
@@ -62,9 +63,9 @@ func (f *fakePartyGuests) MintWatchPartyGuestSocket(context.Context, watchtogeth
 
 func (f *fakePartyGuests) ServeHTTP(http.ResponseWriter, *http.Request) { panic("unused") }
 
-func (f *fakePartyGuests) CreateWatchPartyGuestInvite(context.Context, string, int, string) (watchtogether.GuestInvite, error) {
+func (f *fakePartyGuests) CreateWatchPartyGuestInvite(_ context.Context, _ string, _ int, _ string, reusable bool) (watchtogether.GuestInvite, error) {
 	now := time.Now()
-	return watchtogether.GuestInvite{Guest: watchtogether.GuestView{ID: "guest", State: watchtogether.GuestStateInvited, CreatedAt: now, ExpiresAt: now}, Token: "wpi_token"}, f.hostErr
+	return watchtogether.GuestInvite{Guest: watchtogether.GuestView{ID: "guest", State: watchtogether.GuestStateInvited, Reusable: reusable, CreatedAt: now, ExpiresAt: now}, Token: "wpi_token"}, f.hostErr
 }
 
 func (f *fakePartyGuests) ListWatchPartyGuests(context.Context, string, int, string) ([]watchtogether.GuestView, int, error) {
@@ -167,6 +168,8 @@ func TestWatchPartyGuestEntryInput(t *testing.T) {
 		t.Fatalf("40 characters: %d %s", rec.Code, rec.Body)
 	}
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/watch-party-guest/lookup", `{"invite_token":"wpi_x"}`, nil), TypeWatchPartyInviteInvalid)
+	f.claimErr = watchtogether.ErrGuestLimit
+	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/watch-party-guest/claim", claim(pass, "Alex"), nil), TypeWatchPartyGuestLimit)
 }
 
 func TestWatchTogetherGuestHostRefusals(t *testing.T) {
@@ -190,9 +193,16 @@ func TestWatchTogetherGuestHostRefusals(t *testing.T) {
 		requireProblem(t, do(t, h, http.MethodPost, root+"/guest-invites", "", host), test.want)
 	}
 	f.hostErr = nil
-	rec := do(t, h, http.MethodPost, root+"/guest-invites", "", host)
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"invite_path":"/party-guest#wpi_token"`) {
-		t.Fatalf("invite: %d %s", rec.Code, rec.Body)
+	for body, reusable := range map[string]string{"": "false", `{}`: "false", `{"reusable":false}`: "false", `{"reusable":true}`: "true"} {
+		rec := do(t, h, http.MethodPost, root+"/guest-invites", body, host)
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"invite_path":"/party-guest#wpi_token"`) || !strings.Contains(rec.Body.String(), `"reusable":`+reusable) {
+			t.Fatalf("invite %s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	for _, body := range []string{`{"reusable":"yes"}`, `{"reusable":[true]}`, `[]`, `{"reusable":`} {
+		if rec := do(t, h, http.MethodPost, root+"/guest-invites", body, host); rec.Code < 400 || rec.Code >= 500 {
+			t.Errorf("invite %s: %d %s", body, rec.Code, rec.Body)
+		}
 	}
 	for _, op := range []struct{ method, path string }{
 		{http.MethodPost, "/guest-invites"}, {http.MethodGet, "/guests"}, {http.MethodDelete, "/guests/guest"},

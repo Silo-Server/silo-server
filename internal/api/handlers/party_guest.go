@@ -78,8 +78,8 @@ func PartyGuestDisplayName(name string) (string, bool) {
 }
 
 // CreateWatchPartyGuestInvite makes an invite as the room's host.
-func (h *WatchPartyGuestHandler) CreateWatchPartyGuestInvite(ctx context.Context, roomID string, userID int, profileID string) (watchtogether.GuestInvite, error) {
-	return h.Room.Service.CreateGuestInvite(ctx, roomID, userID, profileID)
+func (h *WatchPartyGuestHandler) CreateWatchPartyGuestInvite(ctx context.Context, roomID string, userID int, profileID string, reusable bool) (watchtogether.GuestInvite, error) {
+	return h.Room.Service.CreateGuestInvite(ctx, roomID, userID, profileID, reusable)
 }
 
 // ListWatchPartyGuests lists the room's unused invites and guests for its host,

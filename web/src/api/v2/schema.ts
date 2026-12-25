@@ -16236,7 +16236,7 @@ export interface paths {
     put?: never;
     /**
      * Join a Watch Party as a guest, with the invitation and a pass the client made.
-     * @description An invitation works once. Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.
+     * @description Repeating the request with the same invitation and pass returns the same seat, so a lost answer costs nothing. 409 watch_party_guest_limit: the party is full. 404 watch_party_invite_invalid is the one answer for an invitation that is unknown, used, expired or cancelled.
      */
     post: operations["claimWatchPartyGuestInvite"];
     delete?: never;
@@ -16378,7 +16378,7 @@ export interface paths {
     get: operations["getWatchPartyGuestSession"];
     put?: never;
     post?: never;
-    /** Leave the party as a guest. The invitation does not work again; a seat that has already ended answers 204. */
+    /** Leave the party as a guest. A seat that has already ended answers 204. */
     delete: operations["leaveWatchPartyGuestSession"];
     options?: never;
     head?: never;
@@ -16645,8 +16645,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Create a link that lets one person without an account watch this party.
-     * @description The link works once and expires after 24 hours. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. 409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. 409 watch_party_guest_limit: the party has its most guests and unused links. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     * Create a link that lets people without an account watch this party.
+     * @description The link works once, or for anyone who has it when reusable, and expires after 24 hours. A party has one reusable link: a new one cancels the earlier one, whose guests stay. Repeating the request makes another link; list the guests to find and cancel one whose answer was lost. 409 capability_disabled: the server does not allow guests. 403 not_permitted: this account may not invite them. 409 watch_party_guest_limit: the party has its most guests and unused links for one person. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
      */
     post: operations["createWatchTogetherGuestInvite"];
     delete?: never;
@@ -16663,7 +16663,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List the party's guests and unused guest links as its host, oldest first.
+     * List the party's guests and working guest links as its host, oldest first.
      * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
      */
     get: operations["listWatchTogetherGuests"];
@@ -16686,8 +16686,8 @@ export interface paths {
     put?: never;
     post?: never;
     /**
-     * Cancel an unused guest link or remove a guest from the party.
-     * @description A removed guest's stream ends and their link does not work again. One that has already ended answers 204. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     * Cancel a guest link or remove a guest from the party.
+     * @description Guests who joined with a cancelled link stay. A removed guest's stream ends and their link stops working, for everyone if it is reusable. One that has already ended answers 204. A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
      */
     delete: operations["endWatchTogetherGuest"];
     options?: never;
@@ -48234,7 +48234,7 @@ export interface components {
       lobby_ready: boolean;
       /**
        * Format: int64
-       * @description How many guests and unused guest links one party may have; 0 when guest_invites is false
+       * @description How many guests and unused guest links for one person a party may have; 0 when guest_invites is false
        */
       max_guests: number;
       /** Format: int64 */
@@ -48278,7 +48278,7 @@ export interface components {
       display_name?: string;
       /**
        * Format: date-time
-       * @description When an unused link stops working
+       * @description When the link stops working
        */
       expires_at?: string;
       /**
@@ -48291,8 +48291,10 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       joined_at?: string;
+      /** @description Whether the link works for anyone who has it, and not only for one person. false for a guest */
+      reusable: boolean;
       /**
-       * @description invited: a link nobody has used yet. joined: a guest
+       * @description invited: a link that still works. joined: a guest
        * @enum {string}
        */
       state: "invited" | "joined";
@@ -48304,11 +48306,15 @@ export interface components {
       /** @description The invitation, as a path on this server. Shown only here */
       invite_path: string;
     };
+    WatchTogetherGuestInviteRequest: {
+      /** @description true: anyone with the link can join until the party is full. false: the link works once */
+      reusable?: boolean;
+    };
     WatchTogetherGuestListOutputBody: {
       items: components["schemas"]["WatchTogetherGuest"][];
       /**
        * Format: int64
-       * @description How many guests and unused links the party may have
+       * @description How many guests and unused links for one person the party may have. A reusable link does not count, the guests who join with it do
        */
       limit: number;
     };
@@ -190802,6 +190808,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Request Entity Too Large */
       413: {
         headers: {
@@ -190910,6 +190925,15 @@ export interface operations {
       };
       /** @description Request Timeout */
       408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -194187,7 +194211,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WatchTogetherGuestInviteRequest"];
+      };
+    };
     responses: {
       /** @description Created */
       201: {
@@ -194244,8 +194272,35 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

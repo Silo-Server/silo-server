@@ -127,7 +127,7 @@ func lockGuestFeature(ctx context.Context, tx guestQuerier, hostUserID int) erro
 	return nil
 }
 
-// maxGuests is how many guests and unused invites one party may have.
+// maxGuests is how many guests and unused invites for one person a party may have.
 func (g *GuestStore) maxGuests(ctx context.Context) (int, error) {
 	var value string
 	err := g.db(ctx).QueryRow(ctx, `SELECT value FROM server_settings WHERE key = $1`, config.WatchPartyMaxGuestsSettingKey).Scan(&value)
@@ -154,44 +154,63 @@ func (g *GuestStore) featureAllowed(ctx context.Context, userID int) (bool, erro
 }
 
 // guestOccupiesSQL holds for the rows of watch_together_guests g that count
-// against the party's limit.
-const guestOccupiesSQL = `(g.ended_at IS NULL AND (g.claimed_at IS NOT NULL OR g.expires_at > now()))`
+// against the party's limit. A reusable invite holds no place: whoever joins
+// with it takes one.
+const guestOccupiesSQL = `(g.ended_at IS NULL AND (g.claimed_at IS NOT NULL OR NOT g.reusable AND g.expires_at > now()))`
 
-// createInvite adds an invite to a room whose row the caller's room operation
-// has locked, which is what keeps two creates from passing the limit.
-func (g *GuestStore) createInvite(ctx context.Context, room Room, hash []byte) (GuestView, error) {
+// lockGuestPlace makes sure the room has a place for one more guest, and that
+// the host may still have guests until the transaction ends. The caller's room
+// operation has locked the room's row, which is what keeps two callers from
+// taking the same place.
+func (g *GuestStore) lockGuestPlace(ctx context.Context, room Room) error {
 	db := g.db(ctx)
 	if err := lockGuestFeature(ctx, db, room.HostUserID); err != nil {
-		return GuestView{}, err
+		return err
 	}
 	limit, err := g.maxGuests(ctx)
 	if err != nil {
-		return GuestView{}, err
+		return err
 	}
 	var occupied int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM watch_together_guests g WHERE g.room_id = $1 AND `+guestOccupiesSQL, room.ID).Scan(&occupied); err != nil {
-		return GuestView{}, err
+		return err
 	}
 	if occupied >= limit {
-		return GuestView{}, ErrGuestLimit
+		return ErrGuestLimit
 	}
-	view := GuestView{ID: uuid.NewString(), State: GuestStateInvited}
-	err = db.QueryRow(ctx, `INSERT INTO watch_together_guests (id, room_id, host_user_id, host_profile_id, invite_hash, expires_at)
-		VALUES ($1, $2, $3, $4, $5, now() + $6) RETURNING created_at, expires_at`,
-		view.ID, room.ID, room.HostUserID, room.HostProfileID, hash, guestInviteTTL).Scan(&view.CreatedAt, &view.ExpiresAt)
+	return nil
+}
+
+// createInvite adds an invite to a room the caller's room operation has locked.
+// A new reusable invite replaces the room's earlier one, whose link nobody can
+// read again.
+func (g *GuestStore) createInvite(ctx context.Context, room Room, hash []byte, reusable bool) (GuestView, error) {
+	if err := g.lockGuestPlace(ctx, room); err != nil {
+		return GuestView{}, err
+	}
+	if reusable {
+		if _, err := g.endSeats(ctx, `UPDATE watch_together_guests g SET ended_at = now(), end_reason = 'revoked'
+			WHERE g.room_id = $1 AND g.reusable AND g.ended_at IS NULL`, room.ID); err != nil {
+			return GuestView{}, err
+		}
+	}
+	view := GuestView{ID: uuid.NewString(), State: GuestStateInvited, Reusable: reusable}
+	err := g.db(ctx).QueryRow(ctx, `INSERT INTO watch_together_guests (id, room_id, host_user_id, host_profile_id, invite_hash, reusable, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, now() + $7) RETURNING created_at, expires_at`,
+		view.ID, room.ID, room.HostUserID, room.HostProfileID, hash, reusable, guestInviteTTL).Scan(&view.CreatedAt, &view.ExpiresAt)
 	return view, err
 }
 
-// list returns the room's unused invites and seats, oldest first.
+// list returns the room's usable invites and seats, oldest first.
 func (g *GuestStore) list(ctx context.Context, roomID string) ([]GuestView, error) {
 	rows, err := g.db(ctx).Query(ctx, `
-		SELECT g.id::text, g.display_name, g.created_at, g.expires_at, g.claimed_at,
+		SELECT g.id::text, g.reusable, g.display_name, g.created_at, g.expires_at, g.claimed_at,
 			EXISTS (SELECT 1 FROM watch_together_guest_streams s
 				JOIN playback_v3_attempts a ON a.session_id = s.session_id
 				WHERE s.guest_id = g.id AND s.revoked_at IS NULL AND s.ended_at IS NULL
 					AND a.stopped_at IS NULL AND a.expires_at > now())
 		FROM watch_together_guests g
-		WHERE g.room_id = $1 AND `+guestOccupiesSQL+`
+		WHERE g.room_id = $1 AND g.ended_at IS NULL AND (g.claimed_at IS NOT NULL OR g.expires_at > now())
 		ORDER BY g.created_at, g.id`, roomID)
 	if err != nil {
 		return nil, err
@@ -199,7 +218,7 @@ func (g *GuestStore) list(ctx context.Context, roomID string) ([]GuestView, erro
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (GuestView, error) {
 		view := GuestView{State: GuestStateInvited}
 		var claimed *time.Time
-		if err := row.Scan(&view.ID, &view.DisplayName, &view.CreatedAt, &view.ExpiresAt, &claimed, &view.Watching); err != nil {
+		if err := row.Scan(&view.ID, &view.Reusable, &view.DisplayName, &view.CreatedAt, &view.ExpiresAt, &claimed, &view.Watching); err != nil {
 			return GuestView{}, err
 		}
 		if claimed != nil {
@@ -220,36 +239,91 @@ func (g *GuestStore) usableInvite(ctx context.Context, hash []byte) (hostUserID 
 	return hostUserID, hostProfileID, expires, err
 }
 
-// claim turns an invite into the seat of whoever holds the pass. Repeating a
-// claim with the same pass returns the same seat, so a lost answer does not
-// cost the guest their place.
+// claim turns an invite for one person into the seat of whoever holds the pass.
+// Repeating a claim with the same pass returns the same seat, so a lost answer
+// does not cost the guest their place. For a reusable invite it only repeats.
 func (g *GuestStore) claim(ctx context.Context, invite, pass []byte, name string) (GuestPrincipal, error) {
 	var guestID string
 	err := g.pool.QueryRow(ctx, `
 		UPDATE watch_together_guests g
 		SET claimed_at = now(), display_name = $2, pass_hash = $3
 		FROM watch_together_rooms r, users u `+guestHostSQL+`
-		WHERE g.invite_hash = $1 AND g.claimed_at IS NULL AND g.ended_at IS NULL AND g.expires_at > now()
+		WHERE g.invite_hash = $1 AND NOT g.reusable AND g.claimed_at IS NULL AND g.ended_at IS NULL AND g.expires_at > now()
 			AND r.id = g.room_id AND r.phase IN ('lobby', 'playing')
 			AND u.id = g.host_user_id AND `+GuestFeatureSQL+`
 		RETURNING g.id::text`, invite, name, pass).Scan(&guestID)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if passTaken(err) {
 		return GuestPrincipal{}, ErrGuestPassReused
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return GuestPrincipal{}, err
 	}
 	claimed := err == nil
-	seat, err := g.seat(ctx, `g.invite_hash = $1 AND g.pass_hash = $2`, invite, pass)
+	seat, err := g.claimedSeat(ctx, invite, pass)
 	if claimed && err == nil {
 		slog.InfoContext(ctx, "watch party guest joined", guestLogAttrs(seat)...)
 	}
+	return seat, err
+}
+
+// claimedSeat returns the seat the pass has claimed with the invite, or
+// ErrGuestInviteInvalid when it has none or that seat has ended.
+func (g *GuestStore) claimedSeat(ctx context.Context, invite, pass []byte) (GuestPrincipal, error) {
+	seat, err := g.seat(ctx, `g.invite_hash = $1 AND g.pass_hash = $2`, invite, pass)
 	var ended *GuestEndedError
 	if errors.Is(err, ErrGuestUnknown) || errors.As(err, &ended) {
 		return GuestPrincipal{}, ErrGuestInviteInvalid
 	}
 	return seat, err
+}
+
+// passTaken reports whether a claim failed because its pass opens another seat.
+func passTaken(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// reusableInviteRoom returns the room of a reusable invite that can be claimed.
+func (g *GuestStore) reusableInviteRoom(ctx context.Context, invite []byte) (string, error) {
+	var roomID string
+	err := g.pool.QueryRow(ctx, `SELECT g.room_id FROM watch_together_guests g
+		WHERE g.invite_hash = $1 AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()`, invite).Scan(&roomID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrGuestInviteInvalid
+	}
+	return roomID, err
+}
+
+// claimReusable is claim for a reusable invite: it adds a seat to a room the
+// caller's room operation has locked. That lock also orders two tries with one
+// pass, so the second finds the seat of the first.
+func (g *GuestStore) claimReusable(ctx context.Context, room Room, invite, pass []byte, name string) (GuestPrincipal, error) {
+	if seat, err := g.claimedSeat(ctx, invite, pass); !errors.Is(err, ErrGuestInviteInvalid) {
+		return seat, err
+	}
+	if err := g.lockGuestPlace(ctx, room); err != nil {
+		return GuestPrincipal{}, err
+	}
+	seat := GuestPrincipal{GuestID: uuid.NewString(), RoomID: room.ID, DisplayName: name, HostUserID: room.HostUserID, HostProfileID: room.HostProfileID}
+	// The invite's lock makes whatever ends it meanwhile come before or after
+	// this seat.
+	tag, err := g.db(ctx).Exec(ctx, `INSERT INTO watch_together_guests
+			(id, room_id, host_user_id, host_profile_id, invite_hash, expires_at, claimed_at, display_name, pass_hash)
+		SELECT $2, g.room_id, g.host_user_id, g.host_profile_id, g.invite_hash, g.expires_at, now(), $3, $4
+		FROM watch_together_guests g
+		WHERE g.invite_hash = $1 AND g.room_id = $5 AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()
+		FOR UPDATE`, invite, seat.GuestID, name, pass, room.ID)
+	if passTaken(err) {
+		return GuestPrincipal{}, ErrGuestPassReused
+	}
+	if err != nil {
+		return GuestPrincipal{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return GuestPrincipal{}, ErrGuestInviteInvalid
+	}
+	afterRoomCommit(ctx, func() { slog.InfoContext(ctx, "watch party guest joined", guestLogAttrs(seat)...) })
+	return seat, nil
 }
 
 // seat returns the claimed, live seat the condition selects, a
@@ -329,12 +403,14 @@ func (g *GuestStore) end(ctx context.Context, guestID, reason string) error {
 	return err
 }
 
-// endAsHost is end for the room's host: an unused invite is revoked and a
-// guest removed.
+// endAsHost is end for the room's host: an invite is revoked and a guest
+// removed. A reusable invite is revoked with the guest it let in, who still has
+// the link and could otherwise come straight back.
 func (g *GuestStore) endAsHost(ctx context.Context, roomID, guestID string) error {
 	ended, err := g.endSeats(ctx, `UPDATE watch_together_guests g SET ended_at = now(),
 			end_reason = CASE WHEN g.claimed_at IS NULL THEN 'revoked' ELSE 'removed' END
-		WHERE g.id = $1 AND g.room_id = $2 AND g.ended_at IS NULL`, guestID, roomID)
+		WHERE g.room_id = $2 AND g.ended_at IS NULL AND (g.id = $1 OR g.reusable AND g.invite_hash =
+			(SELECT o.invite_hash FROM watch_together_guests o WHERE o.id = $1 AND o.room_id = $2))`, guestID, roomID)
 	if err != nil || ended {
 		return err
 	}
@@ -529,8 +605,8 @@ func (g *GuestStore) finishStream(ctx context.Context, attemptID string, revoke 
 	return err
 }
 
-// endBySession ends the seat behind a guest's stream and revokes the stream in
-// one statement. It returns the seat's ID, or "" when the session is not a
+// endBySession ends the seat behind a guest's stream and revokes the stream,
+// and the reusable invite that let the guest in, in one statement. It returns the seat's ID, or "" when the session is not a
 // guest's.
 func (g *GuestStore) endBySession(ctx context.Context, sessionID, reason string) (string, error) {
 	if !validSessionID(sessionID) {
@@ -542,6 +618,9 @@ func (g *GuestStore) endBySession(ctx context.Context, sessionID, reason string)
 		WITH stream AS (SELECT * FROM watch_together_guest_streams WHERE session_id = $1::text::uuid),
 		seat AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = $2
 			WHERE id = (SELECT guest_id FROM stream) AND ended_at IS NULL RETURNING id),
+		invite AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = 'revoked'
+			WHERE reusable AND ended_at IS NULL
+				AND invite_hash = (SELECT invite_hash FROM watch_together_guests WHERE id = (SELECT guest_id FROM stream))),
 		revoked AS (UPDATE watch_together_guest_streams SET revoked_at = now()
 			WHERE attempt_id = (SELECT attempt_id FROM stream) AND revoked_at IS NULL)
 		SELECT guest_id::text, room_id, display_name, host_user_id, EXISTS (SELECT 1 FROM seat) FROM stream`, sessionID, reason).

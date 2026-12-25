@@ -61366,7 +61366,7 @@
   "web.admin.playback.partyGuests.maxHelp": [
     {
       "type": 0,
-      "value": "Unused links count."
+      "value": "Unused links for one person count."
     }
   ],
   "web.admin.playback.partyGuests.title": [
@@ -140551,6 +140551,12 @@
       "value": "Couldn't join. Check your connection and try again."
     }
   ],
+  "web.partyGuest.join.full": [
+    {
+      "type": 0,
+      "value": "This party is full. Ask the host to make room, then try again."
+    }
+  ],
   "web.partyGuest.join.name": [
     {
       "type": 0,
@@ -167518,6 +167524,18 @@
       "value": "End watch party?"
     }
   ],
+  "web.watchTogether.guests.anyone": [
+    {
+      "type": 0,
+      "value": "Anyone with the link"
+    }
+  ],
+  "web.watchTogether.guests.anyoneHint": [
+    {
+      "type": 0,
+      "value": "People can join until the party is full."
+    }
+  ],
   "web.watchTogether.guests.away": [
     {
       "type": 0,
@@ -167575,7 +167593,7 @@
   "web.watchTogether.guests.help": [
     {
       "type": 0,
-      "value": "Each link lets one person watch this party in a browser. It works once and expires after 24 hours."
+      "value": "Guests watch this party in a browser. A link expires after 24 hours."
     }
   ],
   "web.watchTogether.guests.invite": [
@@ -167593,14 +167611,14 @@
           "value": [
             {
               "type": 0,
-              "value": "This party already has "
+              "value": "This party is full. It can have "
             },
             {
               "type": 7
             },
             {
               "type": 0,
-              "value": " guest or unused link."
+              "value": " guest, counting unused links for one person."
             }
           ]
         },
@@ -167608,14 +167626,14 @@
           "value": [
             {
               "type": 0,
-              "value": "This party already has "
+              "value": "This party is full. It can have "
             },
             {
               "type": 7
             },
             {
               "type": 0,
-              "value": " guests and unused links."
+              "value": " guests, counting unused links for one person."
             }
           ]
         }
@@ -167633,13 +167651,35 @@
   "web.watchTogether.guests.list": [
     {
       "type": 0,
-      "value": "Guests and unused links"
+      "value": "Guests and links"
     }
   ],
   "web.watchTogether.guests.loadFailed": [
     {
       "type": 0,
       "value": "Couldn't load the guests"
+    }
+  ],
+  "web.watchTogether.guests.onePerson": [
+    {
+      "type": 0,
+      "value": "One person"
+    }
+  ],
+  "web.watchTogether.guests.onePersonHint": [
+    {
+      "type": 0,
+      "value": "The link works once."
+    }
+  ],
+  "web.watchTogether.guests.openLink": [
+    {
+      "type": 0,
+      "value": "Link for anyone · expires "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.watchTogether.guests.qr": [
@@ -167657,7 +167697,7 @@
   "web.watchTogether.guests.removeBody": [
     {
       "type": 0,
-      "value": "Their video stops and their link won't work again."
+      "value": "Their video stops, and the link they used stops working for everyone."
     }
   ],
   "web.watchTogether.guests.removeLabel": [
@@ -167684,6 +167724,12 @@
       "value": "?"
     }
   ],
+  "web.watchTogether.guests.replaces": [
+    {
+      "type": 0,
+      "value": "This replaces the link for anyone you made earlier. Guests who already joined stay."
+    }
+  ],
   "web.watchTogether.guests.revoke": [
     {
       "type": 0,
@@ -167705,7 +167751,7 @@
   "web.watchTogether.guests.unused": [
     {
       "type": 0,
-      "value": "Unused link · expires "
+      "value": "Unused link for one person · expires "
     },
     {
       "type": 1,
@@ -167716,6 +167762,12 @@
     {
       "type": 0,
       "value": "Watching"
+    }
+  ],
+  "web.watchTogether.guests.who": [
+    {
+      "type": 0,
+      "value": "Who can use the link"
     }
   ],
   "web.watchTogether.hero.episode": [
