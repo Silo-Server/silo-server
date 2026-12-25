@@ -488,3 +488,28 @@ func inferTestRoots(paths []string, libraryType string, libraryRoots ...string) 
 	}
 	return assignments
 }
+
+// Only a code that ends a dated name's title gives way to the date (#6411).
+func TestDatedNameEpisodeCode(t *testing.T) {
+	for _, tt := range []struct {
+		path            string
+		season, episode int
+	}{
+		{"/tv/Sample Channel/2024-03-15 - Sample Series S2 - E1 [Part 1 - 3] [abc123def].mkv", 0, 0},
+		{"/tv/Sample Channel/Season 2024/2024-03-15 - Sample Series S2 - E1.mkv", 2024, 0},
+		{"/tv/Sample Series (US)/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show - Season 2/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 - NBC S02 - E01 (HD) - Pilot.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 1080p S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show/Season 02/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show/Season 02/Disc 1/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 - Pilot S02E01.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 - NBC - S02 - E01.mkv", 2, 1},
+		{"/tv/Sample Show/Host Name - 2024-03-15 - Pilot S2 - E1.mkv", 2, 1},
+	} {
+		got := ParseFilename(tt.path, "series", "/tv")
+		if got.SeasonNum != tt.season || got.EpisodeNum != tt.episode || got.AirDate != "2024-03-15" {
+			t.Errorf("%s: season %d episode %d date %q, want season %d episode %d", tt.path, got.SeasonNum, got.EpisodeNum, got.AirDate, tt.season, tt.episode)
+		}
+	}
+}

@@ -87,6 +87,13 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
+- A season and episode code normally beats a file's air date. In series libraries only, when a
+  name starts with that date, `endsDatedEpisodeTitle` treats a spaced-dash code joined to the
+  title by a space, with nothing but bracketed tags after it
+  (`2024-03-15 - Sample Series S2 - E1`), as title text so the file links by date. The code still
+  counts without a show folder, or when a folder's season matches or either its title or the title
+  before the code begins with the other (`TestDatedNameEpisodeCode`). A compact code
+  (`Title S02E01`) always counts.
 
 ## Linking files that have no season
 

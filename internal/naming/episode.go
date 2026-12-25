@@ -29,6 +29,7 @@ var (
 	episodeFieldEndRe        = regexp.MustCompile(`^(?:-\d+)?(?:\s*$|\s*[\[(]|\s+-\s)`)
 	leadingEpisodeSuffixRe   = regexp.MustCompile(`^\s*(?:$|[\[(]|-\s|-\d+(?:$|[\s\[(]))`)
 	dayFirstDateRe           = regexp.MustCompile(`(?:^|[^0-9])\d{1,2}[-._ ]\d{1,2}[-._ ]\d{4}(?:$|[^0-9])`)
+	bracketedTagsRe          = regexp.MustCompile(`^(?: *(?:\[[^\]]*\]|\([^)]*\)))* *$`)
 	unhandledEpisodePrefixRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:s?\d+x\d+|s(?:eason)?[ ._-]*\d+)[ ._-]*$`)
 	episodeTechnicalRe       = regexp.MustCompile(`(?i)(?:^|[ ._[(\-])(?:\d{3,4}[pi]|web[ ._-]?dl|webrip|bluray|blu[ ._-]?ray|bdrip|dvdrip|hdtv|pdtv|x26[45]|h[ .]?26[45]|hevc|av1|aac|eac3|ac3|ddp|dts|truehd|flac|opus|nvenc)(?:$|[ ._\])\-]|[0-9])`)
 	leadingGroupRe           = regexp.MustCompile(`^\[[^\]]+\]\s*`)
@@ -143,6 +144,7 @@ type episodeToken struct {
 // rootRelative reports that directories start directly in a configured library
 // folder, so the first one may be the show itself.
 func parseEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
+	unseasoned := len(allowUnseasoned) > 0 && allowUnseasoned[0]
 	bracketWeighed := false
 	// Every episode form below reads digits.
 	if !hasASCIIDigit(name) {
@@ -155,6 +157,9 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		for _, match := range pattern.FindAllStringSubmatchIndex(name, -1) {
 			season, _ := strconv.Atoi(name[match[2]:match[3]])
 			if (pattern == xEpisodeRe && (!validXEpisodeCoordinate(name, match) || inDatedEpisodeTitle(name, match[2]))) || !episodePartBoundary(name, match[5]) {
+				continue
+			}
+			if pattern == labeledEpisodeRe && unseasoned && endsDatedEpisodeTitle(name, match, season, directories, rootRelative, allowNumericSeason) {
 				continue
 			}
 			// A bare aspect ratio (Movie.Name.16x9) is a coordinate only in a
@@ -210,7 +215,6 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		}
 		season, hasSeason, showDirectory = folderSeason(name, directories, rootRelative, allowNumericSeason)
 	}
-	unseasoned := len(allowUnseasoned) > 0 && allowUnseasoned[0]
 	if !hasSeason && !unseasoned {
 		return episodeToken{}, false
 	}
@@ -346,6 +350,47 @@ func inDatedEpisodeTitle(name string, index int) bool {
 	}
 	date := airDateRe.FindStringSubmatchIndex(name)
 	return date != nil && index > date[7] && strings.Trim(name[date[7]:index], " ._-") != ""
+}
+
+// endsDatedEpisodeTitle reports a labeled code that belongs to the title of a
+// name starting with its air date: "2024-03-15 - Sample Series S2 - E1". Only
+// a code split by a spaced dash qualifies, joined by a space to title words
+// and followed by nothing but bracketed tags. Release details or a bracketed
+// tag before the code are not title words. The code still counts without a
+// show folder, and when a folder has its season or a title that begins, or is
+// begun by, those words.
+func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
+	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
+		return false
+	}
+	if _, dated := parseAirDate(name); !dated {
+		return false
+	}
+	date := airDateRe.FindStringSubmatchIndex(name)
+	if strings.Trim(name[:date[2]], " [(") != "" || match[0] <= date[7] {
+		return false
+	}
+	words := name[date[7]:match[0]]
+	if strings.ContainsAny(words[len(words)-1:], " ._-)]") || findEpisodeTechnical(words) != nil {
+		return false
+	}
+	if !bracketedTagsRe.MatchString(name[match[5]:]) {
+		return false
+	}
+	if folder, ok := firstSeasonNumber(directories, name, allowNumericSeason, rootRelative); ok && folder == season {
+		return false
+	}
+	words = normalizeInferComparable(words) + " "
+	for _, directory := range directories {
+		show, _, folder, ok := parseSeriesFolderIdentity(directory)
+		show = normalizeInferComparable(show) + " "
+		if (ok && folder == season) || strings.HasPrefix(show, words) || strings.HasPrefix(words, show) {
+			return false
+		}
+	}
+	// A bare name has no folder, or "." for one.
+	_, _, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
+	return showDirectory != "" && showDirectory != "."
 }
 
 // delimitedEpisodeToken reads "Show - 05 - Part 2" and "05 - Title", where a
