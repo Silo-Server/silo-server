@@ -248,9 +248,8 @@ func (r *Resolver) ResolveVanishedPath(ctx context.Context, path, trigger string
 // ResolveVanishedFile is ResolveVanishedPath for a path the caller knows was
 // a file. A file that is neither media nor a sidecar of the library's videos
 // (a tool's temp or backup copy, such as Tdarr's *.partial.old) is rejected
-// with ReasonUnsupportedExtension: no scan catalogs it, and a subtree scan of
-// a file that is gone only fails to read its own root and warns that the
-// scan was partial.
+// with ReasonUnsupportedExtension: no scan catalogs it, so there is nothing to
+// reconcile.
 func (r *Resolver) ResolveVanishedFile(ctx context.Context, path, trigger string) (*Target, error) {
 	return r.resolveVanished(ctx, path, trigger, true)
 }
@@ -445,9 +444,10 @@ func requireFileNotIgnored(ctx context.Context, path string, libraryRoots []stri
 // replacement pattern does not apply to them.
 //
 // The directory may already be gone (a removed movie folder reported through
-// its file). A subtree scan of a missing directory cannot see anything and
-// protects its rows instead of marking them missing, so the exact-file scan,
-// which reconciles a vanished file by path, stays the target in that case.
+// its file). A subtree scan of a missing directory marks its rows missing only
+// while its parent is still a directory, and otherwise protects them, so the
+// exact-file scan, which reconciles a vanished file by path, stays the target
+// in that case.
 // Any other failure to inspect the directory is reported rather than quietly
 // narrowed to the file: a permission error would otherwise skip the directory
 // scan and leave the replaced version and sidecars unreconciled.

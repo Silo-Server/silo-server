@@ -183,6 +183,9 @@ Legend: ✓ meets · ✓\* minor asterisk · ~ partial · ✗ fails · ✓✓ be
 | G13 small signing-key blast radius | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
 | G14 cleanup correctness | ✓ | ✓✓ | ~ | ~ | ~ | ~ |
 
+The table records the comparison as it was made. G13 has since been fixed for
+nodes (§9).
+
 The TTL/revocation strategies head-to-head. The session-deny row is the shipped
 behavior — see §7.
 
@@ -616,14 +619,18 @@ evolution:
   age-past-max-TTL; a dir is reaped only when absent from both and older than any
   surviving token. No cross-process enumeration-failure mode for the supported
   topology.
-- **Signing-key blast radius (E / tr-7, G13).** A single `JWTSecret` signs native
-  auth and the stream token, and every node holds it, so a compromised node can
-  forge native logins. **Accepted risk** on the trusted-node precondition.
-  Watching a node link is not the same as compromising a node: calls to nodes
-  carry an HMAC under a key derived from the secret, never the secret itself
-  (see [worker authentication](worker-http-protocol.md#authentication)).
-  **Deferred hardening:** split the stream-token secret from the native-auth
-  secret, then asymmetric stream-token signing before any untrusted/edge node.
+- **Signing-key blast radius (E / tr-7, G13). Fixed for nodes.** No node holds
+  `JWTSecret`, so a compromised node cannot forge a native login. The tokens
+  clients present to a proxy are signed with an Ed25519 key only the API servers
+  hold: a proxy can check one but not mint it
+  ([stream tokens](proxy-nodes.md#stream-tokens)). A transcode node verifies no
+  token and passes the one it receives to the API's resolve. The API signs its
+  calls to a node with that node's own key
+  ([worker authentication](worker-http-protocol.md#authentication)). What a stolen
+  node key still allows is listed for [proxies](proxy-nodes.md#what-a-proxy-key-allows)
+  and [transcode nodes](transcode-nodes.md#security-properties). On the API servers
+  `JWTSecret` still signs both native logins and the HS256 stream tokens for media
+  they serve themselves.
 
 ---
 
@@ -699,8 +706,9 @@ evolution:
     native audio switch re-mints the manifest + token, so the native client's
     token is never stale, which is exactly why native needs no such store. The
     store is **load-bearing, not redundant**.
-- **Key split / asymmetric signing (E).** Closes the account-takeover path; a
-  precondition for untrusted edge nodes.
+- **Key split (E).** Asymmetric signing and per-node keys closed the
+  account-takeover path through a node (§9). Native logins and the stream tokens
+  the API serves itself still share `JWTSecret`.
 
 ---
 

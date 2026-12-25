@@ -318,15 +318,18 @@ Every 2 seconds the monitor flushes reported changes:
    vanished files, `ResolveMissingSubtree` for vanished folders. A vanished
    file that is neither media nor a sidecar of the library's videos (a tool's
    temp or backup copy, such as Tdarr's `*.partial.old`) starts no scan:
-   nothing cataloged it, and a scan of a path that is gone would only warn
-   that the scan was partial. The vanished
-   resolvers refuse to queue cleanup while the library's root is missing, so a
-   lost mount never turns into removals. The scanner still treats a folder
-   that no longer exists as unreadable, so the files of a renamed or deleted
-   folder stay cataloged, and the library shows a partial-scan warning, until
-   the next full library scan marks them missing. Deleted files are
-   reconciled at once, because their folder still exists, unless the library
-   root is now empty: that looks like a lost mount, so they stay listed
+   nothing cataloged it, so there is nothing to reconcile.
+   `ResolveVanishedFile` queues nothing while the library's root is missing.
+   The scan of a vanished folder counts the folder as empty only while its
+   parent is still a directory, and then marks its files missing in a movie,
+   series, mixed or audiobook library. In an ebook or manga library the
+   folder's files stay cataloged, and the library shows a partial-scan
+   warning, until the next full library scan. After a rename, the scan of the
+   new folder moves the ebooks it recognizes to their new paths, but no manga.
+   A deleted podcast show also stays until the next full scan, without the
+   warning. Deleted files whose folder still exists are reconciled at once.
+   These scans never mark files missing under a library root that is
+   unreachable or now empty: that looks like a lost mount, so they stay listed
    ([Missing files](missing-files.md)).
 2. A `scantrigger.RequestError` (a non-media file, a path that vanished again,
    an offline root) is an expected skip. Other resolve errors are retried once
