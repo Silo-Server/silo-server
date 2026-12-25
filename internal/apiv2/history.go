@@ -48,7 +48,7 @@ type HistoryCollectionOutput struct {
 
 // HistoryRemovalTarget is one thing to remove from history.
 type HistoryRemovalTarget struct {
-	ContentID string `json:"content_id" minLength:"1" doc:"A movie, ebook, series, season or episode" example:"episode:heat-s01e01"`
+	ContentID string `json:"content_id" minLength:"1" doc:"A movie, ebook, audiobook, series, podcast, season or episode" example:"episode:heat-s01e01"`
 	Scope     string `json:"scope,omitempty" enum:"item,show" doc:"item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series" example:"item"`
 }
 
@@ -85,7 +85,7 @@ func registerHistory(reg *Registry) {
 	})
 
 	remove := humaOp(http.MethodPost, Prefix+"/history/remove", "removeHistoryEntries", "history",
-		"Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs.")
+		"Hide the targets' watches from the acting profile's history and clear watched state and progress. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed.")
 	remove.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: remove, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.removeHistoryEntries)
 }

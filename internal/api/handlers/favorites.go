@@ -935,13 +935,13 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				return nil, nil, err
 			}
 			switch item.Type {
-			case "movie", "ebook":
+			case "movie", "ebook", "audiobook":
 				// Hiding an ebook gates ebook_reader_progress reads via
 				// user_history_hidden_items (updated_at <= hidden_before)
 				// without deleting the progress row, so the reader position
 				// survives: hidden is not the same as unread.
 				return []string{item.ContentID}, nil, nil
-			case "series":
+			case "series", "podcast":
 				return h.seriesEpisodeIDs(ctx, item.ContentID)
 			}
 		case err != nil && !errors.Is(err, catalog.ErrItemNotFound):

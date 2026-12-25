@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -75,10 +76,9 @@ func (f *fakeHistory) RemoveHistory(_ context.Context, _ int, _ string, _ catalo
 	if f.err != nil {
 		return f.err
 	}
-	for _, t := range targets {
-		if t.ContentID == "missing" {
-			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "History target not found"}
-		}
+	found := slices.ContainsFunc(targets, func(t handlers.HistoryRemovalTarget) bool { return t.ContentID != "missing" })
+	if !found {
+		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "History target not found"}
 	}
 	f.removed = append(f.removed, targets)
 	return nil

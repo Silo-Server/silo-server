@@ -11807,7 +11807,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs. */
+    /** Hide the targets' watches from the acting profile's history and clear watched state and progress. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed. */
     post: operations["removeHistoryEntries"];
     delete?: never;
     options?: never;
@@ -37191,7 +37191,7 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, series, season or episode
+       * @description A movie, ebook, audiobook, series, podcast, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;

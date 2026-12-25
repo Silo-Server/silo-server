@@ -12,20 +12,21 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// movieOnlyRepo is a library that holds one movie.
-type movieOnlyRepo struct {
+// typedItemRepo is a library of titles, each content ID with its type.
+type typedItemRepo struct {
 	personalDataItemRepository
-	id string
+	types map[string]string
 }
 
-func (r movieOnlyRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
-	if contentID != r.id {
+func (r typedItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
+	itemType, ok := r.types[contentID]
+	if !ok {
 		return nil, catalog.ErrItemNotFound
 	}
-	return &models.MediaItem{ContentID: r.id, Type: "movie"}, nil
+	return &models.MediaItem{ContentID: contentID, Type: itemType}, nil
 }
 
-func (r movieOnlyRepo) EnsureAccessible(context.Context, string, catalog.AccessFilter) error {
+func (r typedItemRepo) EnsureAccessible(context.Context, string, catalog.AccessFilter) error {
 	return nil
 }
 
@@ -40,10 +41,13 @@ func (s *removalRecorder) RemoveHistoryWithBookmarks(_ context.Context, _ string
 }
 
 // A title deleted from the library after it was selected must not keep the
-// rest of the selection in history. Alone, it is still not found.
+// rest of the selection in history, and a title still in the library must not
+// be skipped with it. Alone, a deleted title is still not found.
 func TestRemoveHistorySkipsMissingTargets(t *testing.T) {
 	store := &removalRecorder{}
-	h := NewPersonalDataHandler(testUserStoreProvider{store: store}, movieOnlyRepo{id: "movie"})
+	h := NewPersonalDataHandler(testUserStoreProvider{store: store}, typedItemRepo{types: map[string]string{
+		"movie": "movie", "audiobook": "audiobook",
+	}})
 	remove := func(ids ...string) error {
 		targets := make([]HistoryRemovalTarget, 0, len(ids))
 		for _, id := range ids {
@@ -52,11 +56,11 @@ func TestRemoveHistorySkipsMissingTargets(t *testing.T) {
 		return h.RemoveHistory(t.Context(), 1, "profile", catalog.AccessFilter{}, targets)
 	}
 
-	if err := remove("deleted", "movie"); err != nil {
-		t.Fatalf("removing a movie with a deleted title: %v", err)
+	if err := remove("deleted", "movie", "audiobook"); err != nil {
+		t.Fatalf("removing two titles with a deleted one: %v", err)
 	}
-	if len(store.removed) != 1 || !slices.Equal(store.removed[0], []string{"movie"}) {
-		t.Fatalf("removed %v, want only the movie", store.removed)
+	if len(store.removed) != 1 || !slices.Equal(store.removed[0], []string{"movie", "audiobook"}) {
+		t.Fatalf("removed %v, want the movie and the audiobook", store.removed)
 	}
 	if err := remove("deleted"); !isNotFoundError(err) {
 		t.Fatalf("removing only a deleted title: %v, want status %d", err, http.StatusNotFound)

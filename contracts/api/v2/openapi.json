@@ -49385,7 +49385,7 @@
         "additionalProperties": false,
         "properties": {
           "content_id": {
-            "description": "A movie, ebook, series, season or episode",
+            "description": "A movie, ebook, audiobook, series, podcast, season or episode",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -236466,7 +236466,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs.",
+        "summary": "Hide the targets' watches from the acting profile's history and clear watched state and progress. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed.",
         "tags": [
           "history"
         ],
