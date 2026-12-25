@@ -472,12 +472,15 @@ func tellsApart(r rule, a, b *edition) bool {
 // one recording carry the same series position but are not two editions of the
 // book.
 func differentBooks(a, b *edition) bool {
-	return differentPositions(a.seriesIndex, b.seriesIndex) || a.title != b.title && (differentKinds(a, b) || differentVolumes(a, b))
+	return differentPositions(a.seriesIndex, b.seriesIndex) || differentKinds(a, b) || a.title != b.title && differentVolumes(a, b)
 }
 
 // differentKinds reports whether one title is that of a set, a part of a book or
 // a text about one, and the other is not, or covers other books or parts.
 func differentKinds(a, b *edition) bool {
+	if a.title == b.title {
+		return false
+	}
 	x, y := a.titleParts(), b.titleParts()
 	return x.kind != y.kind || x.extent != "" && y.extent != "" && x.extent != y.extent
 }

@@ -23,6 +23,8 @@ type titleParts struct {
 	// such word, and then all. core holds those that are no number and do not
 	// announce one, and numbers the numbers.
 	telling, core, numbers []string
+	// own is ownTitle for the edition's own series, once that was asked for.
+	own *ownTitle
 }
 
 var (
@@ -195,25 +197,42 @@ func differentVolumes(a, b *edition) bool {
 // with a subtitle; or one has all words of the other. A title that is only the name
 // of a series agrees with no other.
 func titlesAgree(a, b *edition) bool {
-	x, y := a.ownWords(b.series), b.ownWords(a.series)
-	if sameWords(x, y) {
+	x, y := a.ownTitle(b.series), b.ownTitle(a.series)
+	if sameWords(x.words, y.words) {
 		return true
 	}
-	series := slices.Concat(nameWords(a.series), nameWords(b.series))
-	if subset(x, series) || subset(y, series) {
+	if x.onlySeries || y.onlySeries {
 		return false
 	}
-	n := min(len(x), len(y))
-	return slices.Equal(x[:n], y[:n]) || !unrelatedTitles(a, b)
+	n := min(len(x.words), len(y.words))
+	return slices.Equal(x.words[:n], y.words[:n]) || !unrelatedTitles(a, b)
 }
 
-// ownWords returns the telling words of the title without the names of its
-// series and of another one, and without the numbers of volumes. A title that has
-// nothing else keeps the name.
-func (e *edition) ownWords(otherSeries string) []string {
-	words := e.titleParts().telling
-	for _, series := range []string{e.series, otherSeries} {
-		name := withoutVolumes(tellingWords(nameWords(series)))
+// ownTitle holds the telling words of a title without the names of its series and
+// without the numbers of volumes. A title that has nothing else keeps the name, and
+// onlySeries says so.
+type ownTitle struct {
+	words      []string
+	onlySeries bool
+}
+
+// ownTitle leaves out the name of the edition's series, and of another one.
+func (e *edition) ownTitle(otherSeries string) ownTitle {
+	parts := e.titleParts()
+	if otherSeries == e.series || otherSeries == "" {
+		if parts.own == nil {
+			parts.own = new(withoutSeries(parts.telling, e.series))
+		}
+		return *parts.own
+	}
+	return withoutSeries(parts.telling, e.series, otherSeries)
+}
+
+func withoutSeries(words []string, series ...string) ownTitle {
+	var names []string
+	for _, s := range series {
+		name := withoutVolumes(tellingWords(nameWords(s)))
+		names = append(names, nameWords(s)...)
 		for i := 0; len(name) > 0 && i+len(name) <= len(words); i++ {
 			if rest := slices.Concat(words[:i], words[i+len(name):]); slices.Equal(words[i:i+len(name)], name) && len(withoutVolumes(rest)) > 0 {
 				words = rest
@@ -222,9 +241,9 @@ func (e *edition) ownWords(otherSeries string) []string {
 		}
 	}
 	if own := withoutVolumes(words); len(own) > 0 {
-		return own
+		words = own
 	}
-	return words
+	return ownTitle{words: words, onlySeries: subset(words, names)}
 }
 
 // withoutVolumes leaves out what places a title in its series: "Book 1" and the
