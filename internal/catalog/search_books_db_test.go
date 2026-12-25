@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -71,9 +72,7 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 				{"", viewer, []string{book}}, {"audiobook", viewer, []string{book}}, {"ebook", viewer, []string{book}}, {"book", viewer, []string{book}},
 				{"video", viewer, []string{}}, {"audiobook", noAudiobooks, []string{}}, {"ebook", noAudiobooks, []string{book}},
 			} {
-				// The title of an edition the viewer may not see does not find its
-				// book. An index has one document for the book, whoever searches.
-				if name == "PostgreSQL" && len(tc.view.ExcludedMediaTypes) > 0 && slices.Contains(ofTheRecording, query) {
+				if len(tc.view.ExcludedMediaTypes) > 0 && (slices.Contains(ofTheRecording, query) || query == "ottoline quarrington") {
 					tc.want = []string{}
 				}
 				result, err := search.Search(ctx, CatalogSearchRequest{Query: query, ItemTypes: MediaScopeItemTypes(tc.scope), Access: tc.view, CursorPaging: true, Limit: 10})
@@ -102,6 +101,152 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 	}
 	if !slices.Equal(docs[0].EditionFormats, []string{"audiobook", "ebook"}) || !slices.Equal(docs[0].EditionRatingAges, []int32{noEditionAge}) || !slices.Equal(docs[0].EditionAdvisoryAges, []int32{noEditionAge}) {
 		t.Errorf("the book's document lacks what its editions have: %+v", docs[0])
+	}
+}
+
+// What a viewer may not see does not find a book, and what they may see does. The text
+// on the row of this book, and in its search document, is that of the recording.
+func TestSearchFindsABookByWhatTheViewerSeesDB(t *testing.T) {
+	pool := collectionSortTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("seen%d", time.Now().UnixNano())
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, sql := range []string{
+			`DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, `DELETE FROM media_folders WHERE name = $1`, `DELETE FROM people WHERE sort_name = $1`,
+		} {
+			_, _ = pool.Exec(context.Background(), sql, prefix)
+		}
+	})
+	var open, closed int
+	for _, library := range []*int{&open, &closed} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, prefix).Scan(library); err != nil {
+			t.Fatal(err)
+		}
+	}
+	book, recording, ebook := prefix+"-book", prefix+"-recording", prefix+"-ebook"
+	exec(`INSERT INTO media_items (content_id, type, title, original_title, overview, genres, content_rating_age) VALUES
+		($1, 'book', 'Thistledown Meridian', 'Distelwolle', 'Lighthouses, a cartographer and more lighthouses.', '{Nautical}', NULL),
+		($2, 'audiobook', 'Thistledown Meridian', 'Distelwolle', 'Lighthouses, a cartographer and more lighthouses.', '{Nautical}', 17),
+		($3, 'ebook', 'Vellichor Harbour', 'Windjammer', 'Umbrellas, an apothecary and more umbrellas.', '{Whimsical}', 8)`, book, recording, ebook)
+	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $4), ($2, $4), ($1, $5), ($3, $5)`, book, recording, ebook, closed, open)
+	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($2, $1, 'manual'), ($3, $1, 'manual')`, book, recording, ebook)
+	exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, book, recording)
+	exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
+		VALUES ($1, 'Flocon Errant', 'fr', 'localized', 'test', ''), ($2, 'Silberdistel', 'de', 'alternate', 'test', ''), ($3, 'Boekenhaven', 'nl', 'alternate', 'test', '')`, book, recording, ebook)
+	personID := time.Now().UnixNano()
+	exec(`INSERT INTO people (id, name, sort_name) VALUES ($1, 'Ottoline Quarrington', $2), ($1 + 1, 'Percival Underhill', $2)`, personID, prefix)
+	exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $5), ($1 + 1, $3, $1, $5), ($1 + 2, $2, $1 + 1, $6), ($1 + 3, $4, $1 + 1, $6)`,
+		personID, book, recording, ebook, int(models.PersonKindNarrator), int(models.PersonKindAuthor))
+
+	index := newSearchIndexOf(t, pool, prefix, []string{book})
+	index.everything = true
+	searches := map[string]CatalogSearchProvider{"PostgreSQL": NewPostgresSearchProvider(NewItemRepository(pool)), "Meilisearch": index.search(t, index.ids)}
+	finds := func(name string, viewer AccessFilter, query string, want bool) {
+		t.Helper()
+		result, err := searches[name].Search(ctx, CatalogSearchRequest{Query: query, Access: viewer, CursorPaging: true, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(strings.ToLower(name), result.Provider) {
+			t.Fatalf("%s answered for %s: %s", result.Provider, name, result.FallbackReason)
+		}
+		if got := slices.Contains(contentIDsFromMediaItems(result.Items), book); got != want || result.Total != len(result.Items) {
+			t.Errorf("%s: %q found the book = %v, total %d, want %v", name, query, got, result.Total, want)
+		}
+	}
+	// Overviews are not in the index, and PostgreSQL finds people in their own results.
+	inBoth := func(both []string, more map[string]string) map[string][]string {
+		return map[string][]string{"PostgreSQL": append(slices.Clone(both), more["PostgreSQL"]), "Meilisearch": append(slices.Clone(both), more["Meilisearch"])}
+	}
+	ofTheEbook := inBoth([]string{"vellichor harbour", "vellichor", "velichor harbor", "windjammer", "boekenhaven"},
+		map[string]string{"PostgreSQL": "umbrellas", "Meilisearch": "percival underhill"})
+	ofTheRecording := inBoth([]string{"thistledown meridian", "thistledown", "thistledwn meridan", "distelwolle", "silberdistel", "flocon errant"},
+		map[string]string{"PostgreSQL": "lighthouses", "Meilisearch": "ottoline quarrington"})
+	limited := map[string]AccessFilter{
+		"a library":     {AllowedLibraryIDs: []int{open}},
+		"a rating":      {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}},
+		"no recordings": {ExcludedMediaTypes: []string{"audiobook"}},
+	}
+	for name := range searches {
+		for limit, viewer := range limited {
+			t.Run(name+" with "+limit, func(t *testing.T) {
+				for _, query := range ofTheEbook[name] {
+					finds(name, viewer, query, true)
+				}
+				for _, query := range ofTheRecording[name] {
+					finds(name, viewer, query, false)
+				}
+				// PostgreSQL finds it by the first word alone, which says nothing of the
+				// second.
+				finds(name, viewer, "harbour thistledown", name == "PostgreSQL")
+			})
+		}
+		// PostgreSQL reads the aliases of editions only for limited viewers.
+		for _, query := range append(slices.DeleteFunc(ofTheRecording[name], func(query string) bool { return name == "PostgreSQL" && query == "silberdistel" }), "vellichor harbour", "windjammer") {
+			finds(name, AccessFilter{}, query, true)
+			finds(name, AccessFilter{AllowedLibraryIDs: []int{open, closed}}, query, true)
+		}
+	}
+
+	// What an admin wrote on the book is shown to all of its viewers.
+	exec(`UPDATE media_items SET title = 'Cinnabar Lagoon', overview = 'Sextants and more sextants.', locked_fields = ARRAY[$2::int, $3::int] WHERE content_id = $1`, book, fieldNameLocked, fieldOverviewLocked)
+	index = newSearchIndexOf(t, pool, prefix+"-locked", []string{book})
+	index.everything = true
+	searches["Meilisearch"] = index.search(t, index.ids)
+	for name := range searches {
+		finds(name, limited["a library"], "cinnabar lagoon", true)
+	}
+	finds("PostgreSQL", limited["a library"], "sextants", true)
+	finds("PostgreSQL", limited["a library"], "umbrellas", false)
+}
+
+// The books that only a hidden title finds leave no gap in the pages of a search, and the
+// total does not count them.
+func TestSearchPagesLeaveOutBooksOfHiddenTitlesDB(t *testing.T) {
+	shelf := newBookshelf(t)
+	var books, want []string
+	for i := range 9 {
+		book := fmt.Sprintf("%s-%d", shelf.id("paged"), i)
+		books = append(books, book)
+		shown, hidden := "Marzipan Almanac", "Quillfeather"
+		if i%3 != 0 {
+			shown, hidden = hidden, shown
+		} else {
+			want = append(want, book)
+		}
+		for _, item := range []struct {
+			id, kind, title string
+			age             int
+		}{{book, "book", hidden, 0}, {book + "/ebook", "ebook", shown, 8}, {book + "/recording", "audiobook", hidden, 17}} {
+			if _, err := shelf.pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, content_rating_age) VALUES ($1, $2, $3, NULLIF($4, 0))`, item.id, item.kind, item.title, item.age); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := shelf.pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item.id, shelf.folders["a"]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := shelf.pool.Exec(t.Context(), `INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1 || '/ebook', $1, 'manual'), ($1 || '/recording', $1, 'manual')`, book); err != nil {
+			t.Fatal(err)
+		}
+	}
+	index := newSearchIndexOf(t, shelf.pool, shelf.prefix+"paged", books)
+	index.everything = true
+	filter := AccessFilter{UserID: shelf.userID, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}
+	for _, query := range []string{"marzipan", "marzip", "marzipna"} {
+		for _, told := range searchShelfIndex(t, index.search(t, books), shelf.userID, query, filter) {
+			if told.how == "whole" && (!slices.Equal(slices.Sorted(slices.Values(told.ids)), want) || told.total != len(want) || told.hasMore) {
+				t.Errorf("%q found %+v, want %v", query, told, want)
+			}
+			if told.total > len(want) || told.how == "first page" && len(told.ids) != len(want) {
+				t.Errorf("%q tells of books that a hidden title found: %+v", query, told)
+			}
+		}
 	}
 }
 

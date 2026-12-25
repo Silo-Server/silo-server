@@ -360,6 +360,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
+	fuzzy = r.ShowBooksTo(ctx, fuzzy, filter) // The titles that rank them are those the viewer reads.
 	ranks, required, err := rankFuzzyItems(ctx, searchTextFromParsed(parsed), fuzzy, aliases)
 	if err != nil {
 		return nil, false, err

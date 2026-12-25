@@ -101,6 +101,8 @@ type testSearchIndex struct {
 	repo     *ItemRepository
 	ids      []string
 	url, uid string
+	// everything makes the stand-in answer each search with all of ids.
+	everything bool
 }
 
 func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, ids []string) *testSearchIndex {
@@ -145,6 +147,15 @@ func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, ids []string
 func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchProvider {
 	t.Helper()
 	answer := standInMeilisearch(ids)
+	if i.everything {
+		answer = func(request meilisearchSearchRequest) meilisearchSearchResponse {
+			page := meilisearchSearchResponse{Hits: []meilisearchSearchHit{}, EstimatedTotalHits: len(ids)}
+			for _, id := range ids[min(request.Offset, len(ids)):min(request.Offset+request.Limit, len(ids))] {
+				page.Hits = append(page.Hits, meilisearchSearchHit{ContentID: id})
+			}
+			return page
+		}
+	}
 	if i.url != "" {
 		answer = func(request meilisearchSearchRequest) meilisearchSearchResponse {
 			request.Filter = joinMeilisearchFilters(request.Filter, `content_id IN ["`+strings.Join(ids, `", "`)+`"]`)
