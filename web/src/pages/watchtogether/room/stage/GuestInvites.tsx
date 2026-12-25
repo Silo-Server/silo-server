@@ -26,6 +26,7 @@ interface NewLink {
   guestId: string;
   url: string;
   copied: boolean;
+  madeAt: number;
 }
 
 /** Lets the host invite people without an account, and take their place away again. */
@@ -53,8 +54,14 @@ export function GuestInvites({
   const guests = list.data?.items ?? [];
   const limit = list.data?.limit;
   const full = limit !== undefined && guests.length >= limit;
-  // A used link is spent for good, also once the guest has left the list.
-  if (link && guests.some((guest) => guest.id === link.guestId && guest.state === "joined")) {
+  // Used, cancelled or expired: a list asked for since the link was made no longer has it unused.
+  // An older list says nothing, because it can predate the link.
+  if (
+    link &&
+    list.data &&
+    list.data.askedAt >= link.madeAt &&
+    !guests.some((guest) => guest.id === link.guestId && guest.state === "invited")
+  ) {
     setLink(null);
   }
 
@@ -72,11 +79,11 @@ export function GuestInvites({
     setError(null);
     const opened = closings.current;
     create.mutate(undefined, {
-      onSuccess: ({ guest, invite_path }) => {
+      onSuccess: ({ guest, invite_path, madeAt }) => {
         if (closings.current !== opened) return;
         const url = buildWatchTogetherInviteUrl(invite_path);
         if (!url) return;
-        setLink({ guestId: guest.id, url, copied: false });
+        setLink({ guestId: guest.id, url, copied: false, madeAt });
         void copy(url);
       },
       onError: (cause) => {

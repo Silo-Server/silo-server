@@ -43,11 +43,12 @@ const room = { room_id: "room", members: [] } as unknown as WatchTogetherRoomSna
 
 function renderDialog() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<GuestInvites room={room} open onOpenChange={() => {}} />, {
+  const view = render(<GuestInvites room={room} open onOpenChange={() => {}} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
   });
+  return { ...view, client };
 }
 
 const createLink = () => fireEvent.click(screen.getByRole("button", { name: "Create guest link" }));
@@ -169,4 +170,31 @@ it("does not bring a used link back when its guest has left", async () => {
   rerender(<GuestInvites room={members([])} open onOpenChange={() => {}} />);
   await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
   expect(screen.queryByLabelText("Guest link")).toBeNull();
+});
+
+it("drops a link that is used or cancelled without the host ever seeing its guest", async () => {
+  const client = renderDialog().client;
+  createLink();
+  await screen.findByText(/^Unused link/);
+  expect(screen.getByLabelText("Guest link")).toBeInTheDocument();
+  // Cancelled in another tab, or a guest who came and left between two reads.
+  guests = [];
+  await act(() => client.refetchQueries());
+  await waitFor(() => expect(screen.queryByLabelText("Guest link")).toBeNull());
+  expect(screen.queryByRole("img", { name: "QR code for the guest link" })).toBeNull();
+});
+
+it("keeps a new link when a list asked for before it was made arrives later", async () => {
+  let arrive = () => {};
+  vi.mocked(listGuests).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        arrive = () => resolve({ items: [], limit: 2 });
+      }),
+  );
+  renderDialog();
+  createLink();
+  await screen.findByLabelText("Guest link");
+  await act(async () => arrive());
+  expect(screen.getByLabelText("Guest link")).toBeInTheDocument();
 });

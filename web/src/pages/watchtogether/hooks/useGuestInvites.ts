@@ -15,7 +15,10 @@ export function useGuestInvites(room: WatchTogetherRoomSnapshot, open: boolean) 
     .join();
   const list = useQuery({
     queryKey: ["watch-party", "guests", roomId, seated],
-    queryFn: () => listGuests(roomId),
+    queryFn: async () => {
+      const askedAt = performance.now();
+      return { ...(await listGuests(roomId)), askedAt };
+    },
     placeholderData: keepPreviousData,
     enabled: open,
     staleTime: 0,
@@ -24,7 +27,13 @@ export function useGuestInvites(room: WatchTogetherRoomSnapshot, open: boolean) 
 
   // A refusal is news too: the limit was reached or someone left meanwhile.
   const onSettled = () => void list.refetch();
-  const create = useMutation({ mutationFn: () => createGuestInvite(roomId), onSettled });
+  const create = useMutation({
+    mutationFn: async () => ({
+      ...(await createGuestInvite(roomId)),
+      madeAt: performance.now(),
+    }),
+    onSettled,
+  });
   const end = useMutation({
     mutationFn: (guestId: string) => endGuest(roomId, guestId),
     onSettled,
