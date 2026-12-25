@@ -40,7 +40,7 @@ import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import MediaUserActionBar from "./components/MediaUserActionBar";
 import { EpisodeCarouselSkeleton, RecommendationGridSkeleton } from "./components/SectionSkeletons";
-import { resolveLeafPrimaryAction, resolveSeriesPrimaryAction } from "./itemDetailLayout";
+import { resolveSeriesPrimaryAction } from "./itemDetailLayout";
 import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
@@ -224,6 +224,7 @@ export default function SeriesContent({
         unscopedPending={playback.pending}
         retryPlayback={playback.retry}
         selectedId={pendingEpisodeId ?? episode?.content_id}
+        selectedEpisode={switchingEpisode ? undefined : episode}
         playId={playRow ? item.play_content_id : season.play_content_id}
         libraryId={libraryId}
         episodeLabels={item.episode_labels}
@@ -339,9 +340,6 @@ export default function SeriesContent({
                           watchTogether={watchTogether.menu}
                           playHref={primaryAction.href}
                           playLabel={primaryAction.label}
-                          playProgress={
-                            playTarget ? resolveLeafPrimaryAction(playTarget).progress : undefined
-                          }
                           onRefresh={
                             canCurateMetadata
                               ? (mode) =>

@@ -261,6 +261,7 @@ export default function MovieContent({
           backdropThumbhash={item.backdrop_thumbhash}
           posterUrl={item.poster_url}
           posterThumbhash={item.poster_thumbhash}
+          posterProgress={primaryAction.progress}
           logoUrl={item.logo_url}
           tagline={item.tagline || undefined}
           metadata={

@@ -4,6 +4,7 @@ import { imageIdentity, useImageLoaded } from "@/hooks/useImageLoaded";
 import { useTitleLogo } from "@/hooks/useTitleArt";
 import { HeroBackdropArtwork } from "@/components/HeroBackdropArtwork";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import WatchProgressBar from "@/components/WatchProgressBar";
 import { useT } from "@/i18n";
 
 import "./detailLayout.css";
@@ -21,6 +22,8 @@ interface DetailHeroProps {
   posterThumbhash?: string;
   posterOrientation?: "portrait" | "landscape" | "square";
   hidePoster?: boolean;
+  /** Watched percent, drawn over the poster while the title is partly played. */
+  posterProgress?: number;
   logoUrl?: string;
   metadata?: ReactNode;
   genres?: string[];
@@ -71,6 +74,7 @@ export default function DetailHero({
   posterThumbhash,
   posterOrientation = "portrait",
   hidePoster = false,
+  posterProgress = 0,
   logoUrl,
   metadata,
   genres,
@@ -214,6 +218,9 @@ export default function DetailHero({
                   >
                     {title}
                   </div>
+                )}
+                {posterProgress > 0 && posterProgress < 100 && (
+                  <WatchProgressBar percent={posterProgress} animate />
                 )}
               </div>
             )}
