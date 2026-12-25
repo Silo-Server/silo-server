@@ -2013,7 +2013,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if playbackSessionsLoader != nil {
 				playbackSessionsLoader.PartyGuestNames = watchTogetherService.GuestNames
 			}
-			partyGuestPlayback = handlers.NewPartyGuestPlayback(playbackHandler, watchTogetherService, viewerResolver)
+			partyGuestPlayback = handlers.NewPartyGuestPlayback(playbackHandler, viewerResolver)
 			endPartyGuestStreams = playbackHandler.StartPartyGuestSweep(deps.AppContext, deps.WorkQueues)
 			watchTogetherService.SetGuestStreamKick(endPartyGuestStreams)
 			if authMiddleware != nil {

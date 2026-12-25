@@ -121,7 +121,7 @@ func (w *partyGuestWorld) server(guests watchtogether.PartyGuestAuthority) *Part
 	h.StreamDeny = playback.NewStreamDeny(client)
 	h.JWTSecret = "party-guest-test-secret"
 	h.PartyGuests = guests
-	return NewPartyGuestPlayback(h, guests, partyHostResolver{})
+	return NewPartyGuestPlayback(h, partyHostResolver{})
 }
 
 type partyHostResolver struct {

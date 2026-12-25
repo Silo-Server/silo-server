@@ -53,15 +53,14 @@ var partyGuestUnsupportedFeatures = []string{
 // under the host's account.
 type PartyGuestPlayback struct {
 	playback *PlaybackHandler
-	guests   watchtogether.PartyGuestAuthority
 	resolver apimw.ViewerResolver
 	// queued holds the guests with a start here that waits for the guest's
 	// lock.
 	queued sync.Map
 }
 
-func NewPartyGuestPlayback(h *PlaybackHandler, guests watchtogether.PartyGuestAuthority, resolver apimw.ViewerResolver) *PartyGuestPlayback {
-	return &PartyGuestPlayback{playback: h, guests: guests, resolver: resolver}
+func NewPartyGuestPlayback(h *PlaybackHandler, resolver apimw.ViewerResolver) *PartyGuestPlayback {
+	return &PartyGuestPlayback{playback: h, resolver: resolver}
 }
 
 func (g *PartyGuestPlayback) Capabilities(ctx context.Context, p watchtogether.GuestPrincipal) (PlaybackCapabilitiesView, error) {
@@ -98,7 +97,7 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 	leaveQueue := sync.OnceFunc(func() { g.queued.Delete(p.GuestID) })
 	defer leaveQueue()
 	attemptID := req.PlaybackAttemptID
-	stream, err := g.guests.ReserveGuestStart(ctx, p, attemptID, revision)
+	stream, err := g.playback.PartyGuests.ReserveGuestStart(ctx, p, attemptID, revision)
 	if err != nil {
 		return refuse(partyGuestError(ctx, err))
 	}
@@ -109,13 +108,13 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 	defer release()
 	leaveQueue()
 
-	allowed, err := g.guests.GuestStreamAllowed(ctx, attemptID)
+	allowed, err := g.playback.PartyGuests.GuestStreamAllowed(ctx, attemptID)
 	if err != nil {
 		return refuse(partyGuestError(ctx, err))
 	}
 	if !allowed {
 		// The row was read before the wait for the lock.
-		if stream, err = g.guests.ReserveGuestStart(ctx, p, attemptID, revision); err != nil {
+		if stream, err = g.playback.PartyGuests.ReserveGuestStart(ctx, p, attemptID, revision); err != nil {
 			return refuse(partyGuestError(ctx, err))
 		}
 		// A stream that ended without losing its authority is a refused start,
@@ -124,7 +123,7 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 			return refuse(partyGuestEndedError())
 		}
 	}
-	open, err := g.guests.OpenGuestStreams(ctx, p.GuestID)
+	open, err := g.playback.PartyGuests.OpenGuestStreams(ctx, p.GuestID)
 	if err != nil {
 		return refuse(partyGuestError(ctx, err))
 	}
@@ -143,11 +142,11 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 		return refuse(err)
 	}
 	started := playback.WithAttemptBinder(ctx, func(ctx context.Context, sessionID string, effectiveFileID int) error {
-		return g.guests.BindGuestSession(ctx, attemptID, sessionID, effectiveFileID)
+		return g.playback.PartyGuests.BindGuestSession(ctx, attemptID, sessionID, effectiveFileID)
 	})
 	response, err := g.playback.StartPlaybackV2(started, caller, partyGuestStartRequest(req, p, stream))
 	if err != nil {
-		if allowed, checkErr := g.guests.GuestStreamAllowed(ctx, attemptID); checkErr == nil && !allowed {
+		if allowed, checkErr := g.playback.PartyGuests.GuestStreamAllowed(ctx, attemptID); checkErr == nil && !allowed {
 			return refuse(partyGuestEndedError())
 		}
 		return refuse(err)
@@ -158,7 +157,7 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 		}
 		return response, nil
 	}
-	_, authorized, err := g.guests.GuestStreamAuthorized(ctx, response.SessionID)
+	_, authorized, err := g.playback.PartyGuests.GuestStreamAuthorized(ctx, response.SessionID)
 	if err != nil {
 		return refuse(partyGuestError(ctx, err))
 	}
@@ -177,7 +176,7 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 // can also answer the repeat of a start whose session this server does not
 // have; that session is ended, so it does not keep the host's stream.
 func (g *PartyGuestPlayback) finishRefusedStart(ctx context.Context, p watchtogether.GuestPrincipal, attemptID string) error {
-	open, err := g.guests.OpenGuestStreams(ctx, p.GuestID)
+	open, err := g.playback.PartyGuests.OpenGuestStreams(ctx, p.GuestID)
 	if err != nil {
 		return err
 	}
@@ -188,7 +187,7 @@ func (g *PartyGuestPlayback) finishRefusedStart(ctx context.Context, p watchtoge
 		if stream.SessionID != "" {
 			return g.playback.endGuestStream(ctx, stream)
 		}
-		return g.guests.FinishGuestStream(ctx, attemptID, false)
+		return g.playback.PartyGuests.FinishGuestStream(ctx, attemptID, false)
 	}
 	return nil
 }
@@ -254,7 +253,7 @@ func (g *PartyGuestPlayback) EndAll(ctx context.Context, guestID string) error {
 		return err
 	}
 	defer release()
-	open, err := g.guests.OpenGuestStreams(ctx, guestID)
+	open, err := g.playback.PartyGuests.OpenGuestStreams(ctx, guestID)
 	for _, stream := range open {
 		err = errors.Join(err, g.playback.endGuestStream(ctx, stream))
 	}
@@ -267,7 +266,7 @@ func (g *PartyGuestPlayback) requireAuthority(ctx context.Context, p watchtogeth
 	if err := validatePlaybackSessionID(sessionID); err != nil {
 		return watchtogether.GuestStream{}, err
 	}
-	stream, ok, err := g.guests.GuestStreamAuthorized(ctx, sessionID)
+	stream, ok, err := g.playback.PartyGuests.GuestStreamAuthorized(ctx, sessionID)
 	switch {
 	case err != nil:
 		return stream, partyGuestError(ctx, err)
