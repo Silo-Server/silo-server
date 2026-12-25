@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -21,6 +22,31 @@ func TestItemsQueryCombinedCatalogFilters(t *testing.T) {
 	}
 	if !q.hasIntersectingFilters() {
 		t.Fatal("combined request must use shared catalog predicates")
+	}
+}
+
+// The Jellyfin SDKs send a list by repeating the parameter once per entry;
+// other clients join it into one value. Both forms must ask for the same
+// items: Jellyfin Web's library view repeats its filters.
+func TestItemsQueryRepeatedListsMatchJoined(t *testing.T) {
+	codec := NewResourceIDCodec()
+	drama, comedy := codec.EncodeStringID(EncodedIDGenre, "Drama"), codec.EncodeStringID(EncodedIDGenre, "Comedy")
+	person := codec.EncodeIntID(EncodedIDPerson, 7)
+	parse := func(params string) itemsQuery {
+		return parseItemsQuery(httptest.NewRequest("GET", "/Items?"+params, nil), codec)
+	}
+	for _, tc := range []struct{ name, repeated, joined string }{
+		{"genre names with a comma", "Genres=Action%2C+Adventure&Genres=Drama%7CHorror", "Genres=Action%2C+Adventure%7CDrama%7CHorror"},
+		{"years", "Years=2020&Years=2021,2022", "Years=2020,2021,2022"},
+		{"genre ids", "GenreIds=" + drama + "&GenreIds=" + comedy, "GenreIds=" + drama + "," + comedy},
+		{"person ids", "PersonIds=unknown&PersonIds=" + person, "PersonIds=unknown," + person},
+		{"filters", "Filters=IsPlayed&Filters=IsFavorite", "Filters=IsPlayed,IsFavorite"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, want := parse(tc.repeated), parse(tc.joined); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s parsed as\n%+v\nwant the same as %s\n%+v", tc.repeated, got, tc.joined, want)
+			}
+		})
 	}
 }
 
