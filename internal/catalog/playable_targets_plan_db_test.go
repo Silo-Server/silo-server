@@ -165,7 +165,7 @@ func openPlayableTargetPlanDB(t *testing.T) (*pgxpool.Pool, *playableTargetSQLCa
 		CREATE INDEX ON media_files (content_id);
 		CREATE INDEX ON media_files (episode_id);
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
-			position_seconds double precision, completed boolean, updated_at timestamptz,
+			position_seconds double precision, completed boolean, updated_at timestamptz, event_at timestamptz,
 			PRIMARY KEY (user_id, profile_id, media_item_id));
 		CREATE INDEX ON user_watch_progress (user_id, profile_id, updated_at DESC) WHERE position_seconds > 0;
 		CREATE TEMP TABLE user_history_hidden_items (user_id integer, profile_id text, media_item_id text,

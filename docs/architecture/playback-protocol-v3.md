@@ -191,8 +191,8 @@ Body: `StartRequestV3`
 | `409` | `idempotency_conflict` | This `playback_attempt_id` was already used for a *different* request, or a retried start adds `subrip_sidecar_v1` to an attempt negotiated without it |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
 | `422` | `validation_failed` | Failed validation (the `detail` is the validator's own text), a body that does not declare the finalized v3 shape (`protocol_version: 3` plus both capability evidence markers), missing `X-Profile-Id`, or `profile_id` disagreeing with the header |
-| `500` | `internal_error` | Session store failure |
-| `503` | `dependency_unavailable` | The connection reading the start needs could not be loaded |
+| `500` | `internal_error` | An unexpected failure. A failed read of the file, the saved audio preference or the saved position also answers this, even when it is temporary |
+| `503` | `dependency_unavailable` | The stored bandwidth reading for the device's connection could not be loaded, or the database was temporarily unavailable while looking up the attempt, reserving the stream, or saving the decision. `Retry-After` says when to send the same body again |
 
 A file the profile is not allowed to see is `404`, not `403` — parental and
 library restrictions do not confirm that a hidden item exists.
@@ -273,8 +273,8 @@ body cap: 256 KiB. Body: `ReplanRequestV3`
 | `410` | `playback_session_ended` | An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) ([Playback API](../playback-api.md#progress-and-stop)) |
 | `410` | `playback_session_paused_timeout` | The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation, or no `X-Profile-Id` |
-| `500` | `internal_error` | Store outage |
-| `503` | `dependency_unavailable` | The request was cancelled while it waited for a replan slot (each API process runs at most 8 replans at once, half the plan store's connection pool when that is less than 8, and queues the rest), or the server began shutting down before it could publish the replacement transport, which ends the session |
+| `500` | `internal_error` | Store outage (other than the temporary stream-limit and stream-reservation failures under `503`) |
+| `503` | `dependency_unavailable` | The request was cancelled while it waited for a replan slot (each API process runs at most 8 replans at once, half the plan store's connection pool when that is less than 8, and queues the rest), or the server began shutting down before it could publish the replacement transport, which ends the session. Also returned when the database is temporarily unavailable while the replan's stream limit is checked or its stream is reserved; nothing is stored, the old stream keeps playing, and `Retry-After` says when to send the same request again |
 
 Checks run in this order: auth, viewer access and the `X-Profile-Id` header,
 body decode and validation, concurrency slot, session lock, attempt lookup,
@@ -293,7 +293,7 @@ its response verbatim. Only a lease the original left behind without finishing,
 for example when its server stopped mid-replan, answers `409 conflict` until it
 expires. This is what makes a client's retry-on-timeout safe.
 
-A store outage during replan is `500`, never `404`. Clients tear playback down on session-not-found, so a transient
+A store outage during replan is `500` or `503`, never `404`. Clients tear playback down on session-not-found, so a transient
 store failure must read as retryable rather than as the session having vanished.
 
 ### 2.4 `POST /playback/route-events`
@@ -503,10 +503,12 @@ Both can answer these errors:
 Progress and stop work on any API replica: both run against the attempt row.
 Only the replica that holds the session in memory counts a progress sample as
 activity, and that replica still ends the session when its own window runs
-out. `replan` and the control socket see only the sessions held in memory by
-the API process that answers, so a deployment with several API replicas needs
-session affinity for them and for progress; the reconstruction in §4.1 covers
-media requests only. The control socket frames below have no JSON Schema under
+out. `replan` sees only the sessions held in memory by the API process that
+answers, so a deployment with several API replicas needs session affinity for it
+and for progress. The reconstruction in §4.1 covers media requests. A control
+ticket or handshake restores the owner's live session from its stored session
+recipe as a control-only copy, so `replan` still answers `404` until a media
+request rebuilds the session. The control socket frames below have no JSON Schema under
 `docs/design/schemas/playback-v3/`; this section is their contract.
 
 **Control socket.** `GET /playback/sessions/{session_id}/control/ws` is
@@ -1276,6 +1278,19 @@ start on a transcode node carries it as `hls_variable_substitution`, since the
 node builds its playlists before it reads a recipe.
 
 A playlist served larger than 3.5 MiB is logged with its session id.
+
+Silo refuses a playlist request instead of building a playlist larger than
+128 MiB, and refuses a query longer than 16 KiB whatever the title's length.
+Only the literal form can reach the size limit, since a playlist without a
+query stays under 10 MB. The limit leaves room for a 2.6 KB query on every URI
+of the longest complete playlist, 50,000 segments or about 27.8 hours. A stream
+token with every claim set and a 400-byte media path is 2.5 KB. The API server
+and a transcode node work the size out before they build the playlist. An API
+server or media proxy that rewrites or re-encodes a node's playlist stops
+reading at the same limit, which covers a node from before it. The answer is
+`400`: a client should not retry it, and it neither restarts the transcode nor
+moves it to another node. FFmpeg's own playlist grows while it is produced, so
+an oversized query can succeed at first and be refused later in the title.
 
 The synthetic VOD playlist of an encoded transcode lists two-second segments
 up to the file's stored duration, which the scanner takes from the video and
@@ -2193,8 +2208,10 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
-A `track_change` that only switches a subtitle the client draws over an
-`original_http` plan keeps the stream the same way: the answer carries the
+For a subtitle drawn by the client over an `original_http` stream, the
+same reuse rules apply to both `track_change` and `failure_recovery`
+classified as `subtitle_track_changed`. When only the subtitle changes
+and the stream remains eligible, the answer carries the
 playing `stream.url` unchanged, including a proxy URL whose stream token is in
 its path, and keeps the plan's `expires_at`. These get a new stream instead:
 a change to the audio track, the file or the delivery; a burn-in on either

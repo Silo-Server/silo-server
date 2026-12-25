@@ -223,3 +223,53 @@ func TestStaleSweepRequeuesOnlyRunsThatCanContinue(t *testing.T) {
 		})
 	}
 }
+
+// progressWrites counts the progress writes an import makes.
+type progressWrites struct {
+	*pgstore.PostgresUserStore
+	n int
+}
+
+func (s *progressWrites) SetProgressIfNewer(ctx context.Context, profileID, itemID string, position, duration float64, completed bool, at time.Time) (bool, error) {
+	s.n++
+	return s.PostgresUserStore.SetProgressIfNewer(ctx, profileID, itemID, position, duration, completed, at)
+}
+
+// Importing a source again skips the plays Silo holds. Skipping one that lost
+// its history row or its progress would leave it missing on every later import.
+func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
+	repo := limitsRepository(t)
+	ctx := t.Context()
+	inner, err := pgstore.NewPostgresProvider(repo.pool).ForUser(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &progressWrites{PostgresUserStore: inner.(*pgstore.PostgresUserStore)}
+	records := checkpointRecords(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC))
+	run := func(name string, wantWrites, wantProgress, wantHistory, wantSkipped int) {
+		t.Helper()
+		queued, err := repo.EnqueueAdminRun(ctx, 1, AdminRunOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		claimed, claim, err := repo.claimAdminRun(ctx)
+		if err != nil || claimed == nil {
+			t.Fatalf("claim: %v %v", claimed, err)
+		}
+		store.n = 0
+		NewService(ctx, repo, importStoreProvider{store}).executeRunWithClaim(claimed, &pagedProvider{records: records, stopAt: -1}, claim, true)
+		got := runRow(t, repo, queued.ID)
+		if store.n != wantWrites || got.ProgressUpdated != wantProgress || got.HistoryCreated != wantHistory || got.Skipped != wantSkipped {
+			t.Errorf("%s: writes=%d progress=%d history=%d skipped=%d, want %d %d %d %d (%q)", name, store.n,
+				got.ProgressUpdated, got.HistoryCreated, got.Skipped, wantWrites, wantProgress, wantHistory, wantSkipped, got.ErrorMessage)
+		}
+	}
+	run("first import", 2, 2, 2, 0)
+	run("unchanged", 0, 0, 0, 2)
+
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM user_watch_history WHERE media_item_id='movie';
+ DELETE FROM user_watch_progress WHERE media_item_id='episode'`); err != nil {
+		t.Fatal(err)
+	}
+	run("lost history and lost progress", 2, 1, 1, 1)
+}

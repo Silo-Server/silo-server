@@ -11,7 +11,10 @@ import (
 	"syscall"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 )
 
 func TestFilesystemRejectsSymlinkParents(t *testing.T) {
@@ -84,7 +87,8 @@ func TestFilesystemDeletePrefixDoesNotFollowSwappedDirectory(t *testing.T) {
 }
 
 // cancelingReader cancels its write's context while handing over the last
-// bytes, as a deadline passing mid-write does.
+// bytes, as a deadline passing mid-write does, and returns once the write's
+// temporary file is closed. Use it inside a synctest bubble.
 type cancelingReader struct {
 	data   []byte
 	cancel context.CancelFunc
@@ -92,6 +96,7 @@ type cancelingReader struct {
 
 func (r *cancelingReader) Read(p []byte) (int, error) {
 	r.cancel()
+	synctest.Wait()
 	n := copy(p, r.data)
 	r.data = r.data[n:]
 	return n, io.EOF
@@ -99,25 +104,27 @@ func (r *cancelingReader) Read(p []byte) (int, error) {
 
 // TestFilesystemCanceledStreamIsNeverPublished: a write whose context ends
 // while it is writing closes and removes its temporary file and publishes
-// nothing, even when its reader finished.
+// nothing, even when its reader finished. It reports only the cancellation.
 func TestFilesystemCanceledStreamIsNeverPublished(t *testing.T) {
-	root := t.TempDir()
-	s, err := NewFilesystem(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	err = s.PutStream(ctx, "uploads/part", &cancelingReader{data: []byte("bytes"), cancel: cancel}, "")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("PutStream = %v, want context.Canceled", err)
-	}
-	if _, err := s.Stat(context.Background(), "uploads/part"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("a canceled write was published: %v", err)
-	}
-	entries, err := os.ReadDir(filepath.Join(root, "uploads"))
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("left behind %v (%v)", entries, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		s, err := NewFilesystem(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		err = s.PutStream(ctx, "uploads/part", &cancelingReader{data: []byte("bytes"), cancel: cancel}, "")
+		if !ctxerr.Abandoned(ctx, err) {
+			t.Fatalf("PutStream = %v, want only the cancellation", err)
+		}
+		if _, err := s.Stat(context.Background(), "uploads/part"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a canceled write was published: %v", err)
+		}
+		entries, err := os.ReadDir(filepath.Join(root, "uploads"))
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("left behind %v (%v)", entries, err)
+		}
+	})
 }
 
 // A local store stops at its free-space reserve instead of filling the disk,

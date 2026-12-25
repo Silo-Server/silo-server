@@ -162,7 +162,7 @@ func MDBListBoundedReason(body []byte) string {
 type MDBListPrivateRead func(ref MDBListRef, feedErr *MDBListFeedError) ([]MDBListEntry, error)
 
 // FetchMDBListEntries reads a list's public feed, trying each candidate URL
-// in order as FetchMDBListWithFallback does. When every candidate fails and
+// in order until one succeeds. When every candidate fails and
 // the feed refused one of them with its error object (as it does for a
 // private list), it reads that candidate's list with private instead and
 // returns that answer. A nil private, or a refused candidate that names no
