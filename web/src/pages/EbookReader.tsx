@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useTTS } from "@/hooks/useTTS";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { useEbookReaderProgress } from "@/hooks/queries/ebookReaderProgress";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { hasEarlierEntry } from "@/lib/navigationHistory";
 import { buildItemHref, buildMediaPlayHref } from "@/lib/mediaNavigation";
@@ -158,10 +159,13 @@ function clampRulerTop(value: number): number {
 
 function chooseReaderFile(
   files: FileVersion[],
-  requestedID: number | null,
+  requestedID: number,
+  savedID: number | null,
 ): FileVersion | undefined {
-  const requested = requestedID ? files.find((file) => file.file_id === requestedID) : undefined;
-  if (requested && isReaderSupportedFile(requested)) return requested;
+  for (const id of [requestedID, savedID]) {
+    const file = id ? files.find((candidate) => candidate.file_id === id) : undefined;
+    if (file && isReaderSupportedFile(file)) return file;
+  }
   return (
     files.find((file) => readerFileFormat(file) === "epub") ??
     files.find((file) => isReaderSupportedFile(file)) ??
@@ -248,17 +252,41 @@ export default function EbookReader() {
     return flat[index + 1];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the chapter label follows the language
   }, [contentId, mangaSeries?.manga?.chapters, language]);
-  const selectedFile = useMemo(
-    () =>
-      chooseReaderFile(
-        item?.versions ?? [],
-        Number.isFinite(requestedFileID) ? requestedFileID : null,
-      ),
-    [item?.versions, requestedFileID],
-  );
   const readerFiles = useMemo(
     () => (item?.versions ?? []).filter((file) => isReaderSupportedFile(file)),
     [item?.versions],
+  );
+  // Links such as Home cards name no file; the book then opens in the file that
+  // holds the saved place, or in the default file if that read fails. The choice
+  // is made once per book, so a later refetch of the item or of the progress
+  // cannot swap the open file.
+  const [openingFile, setOpeningFile] = useState<{
+    contentId: string;
+    fileID: number | null;
+  } | null>(null);
+  const undecided = item !== undefined && openingFile?.contentId !== contentId;
+  const awaitingSavedFile =
+    undecided &&
+    readerFiles.length > 1 &&
+    !readerFiles.some((file) => file.file_id === requestedFileID);
+  const { data: savedProgress, isFetching: savedProgressFetching } = useEbookReaderProgress(
+    awaitingSavedFile ? contentId : undefined,
+  );
+  if (undecided && !(awaitingSavedFile && savedProgressFetching)) {
+    const file = chooseReaderFile(
+      item.versions ?? [],
+      requestedFileID,
+      savedProgress?.file_id ?? null,
+    );
+    setOpeningFile({ contentId, fileID: file?.file_id ?? null });
+  }
+  const openingFileID = openingFile?.contentId === contentId ? openingFile.fileID : null;
+  const selectedFile = useMemo(
+    () =>
+      awaitingSavedFile
+        ? undefined
+        : chooseReaderFile(item?.versions ?? [], requestedFileID, openingFileID),
+    [awaitingSavedFile, item?.versions, openingFileID, requestedFileID],
   );
   const format = readerFileFormat(selectedFile);
   // Comic archives are image books: prose chrome (TTS, typography, reading
@@ -637,7 +665,7 @@ export default function EbookReader() {
       if (annotationSessionRef.current === session) annotationSessionRef.current = null;
     };
   }, [contentId]);
-  if (isLoading) {
+  if (isLoading || awaitingSavedFile) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <Loader2 className="text-muted-foreground size-8 animate-spin" />

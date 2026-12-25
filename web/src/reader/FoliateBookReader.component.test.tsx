@@ -51,12 +51,16 @@ import FoliateBookReader, { ebookReaderProgressQueryKey } from "@/reader/Foliate
 type DestroyableBook = BookDoc & { destroy: () => void };
 
 const createdViews: FakeFoliateView[] = [];
+// Scrolled PDF and comic pages report their location only after opening.
+let reportsWhileOpening = true;
 
 class FakeFoliateView extends HTMLElement {
   book: unknown = null;
   close = vi.fn();
   init = vi.fn(async () => {});
-  goToFraction = vi.fn(async () => {});
+  goToFraction = vi.fn(async () => {
+    if (reportsWhileOpening) this.dispatchEvent(relocateEvent(4, "epubcfi(/6/10)"));
+  });
   clearSearch = vi.fn();
   open = vi.fn(async (book: unknown) => {
     this.book = book;
@@ -141,6 +145,7 @@ describe("FoliateBookReader open flow", () => {
     root = createRoot(container);
     queryClient = new QueryClient();
     createdViews.length = 0;
+    reportsWhileOpening = true;
     localStorage.clear();
     sessionStorage.clear();
     setAccessToken("synthetic-reader");
@@ -354,6 +359,49 @@ describe("FoliateBookReader open flow", () => {
       progress: 0.5,
     });
   });
+
+  it.each([
+    { saved: 0.4, opensAt: 0.4, whileOpening: true },
+    { saved: 0.4, opensAt: 0.4, whileOpening: false },
+    // A finished book keeps this value while it is read again.
+    { saved: 0.95, opensAt: 0, whileOpening: true },
+  ])(
+    "opens another file at $opensAt when $saved is saved, and saves once the reader moves (reports while opening: $whileOpening)",
+    async ({ saved, opensAt, whileOpening }) => {
+      reportsWhileOpening = whileOpening;
+      mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+      mocks.progress.mockImplementation(async (options?: RequestInit) =>
+        options?.method === "PUT"
+          ? JSON.parse(String(options.body))
+          : { file_id: "8", location: "epubcfi(/6/8)", progress: saved },
+      );
+
+      await act(async () => {
+        root.render(ui(fileA));
+      });
+      const view = viewAt(0);
+      expect(view.init).not.toHaveBeenCalled();
+      expect(view.goToFraction.mock.calls).toEqual([[opensAt]]);
+
+      // Reported once nearby sections load, or once a scrolled page settles.
+      vi.useFakeTimers();
+      await act(async () => {
+        view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10)"));
+        vi.advanceTimersByTime(800);
+      });
+      expect(putCalls()).toHaveLength(0);
+
+      await act(async () => {
+        view.dispatchEvent(relocateEvent(5, "epubcfi(/6/12)"));
+        vi.advanceTimersByTime(800);
+      });
+      expect(putCalls()).toHaveLength(1);
+      expect(JSON.parse(String(putCalls()[0]?.[1]?.body))).toMatchObject({
+        file_id: "7",
+        location: "epubcfi(/6/12)",
+      });
+    },
+  );
 
   // Each search parks until its gate opens, then yields `count` results. It
   // ignores the abort signal so the handle itself must drop a superseded run.
