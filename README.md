@@ -105,8 +105,8 @@ docker compose up -d
 
 Open <http://localhost:8090> and complete onboarding.
 
-Hardware transcoding (VA-API or NVIDIA), and the PostgreSQL and Redis ports for
-another Silo server, are commented out in `docker-compose.yml`; uncomment the
+Hardware transcoding (VA-API or NVIDIA) and the PostgreSQL and Redis ports for
+another Silo server are commented out in `docker-compose.yml`; uncomment the
 lines you need. Proxy and transcode nodes reach the server on its web port and
 need neither PostgreSQL nor Redis.
 
