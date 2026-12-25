@@ -429,6 +429,37 @@ func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
 	}
 }
 
+// Two accounts can play one item from the same address. A request without a
+// credential gets the play that was active last, also on a server whose cache
+// has not seen that activity yet.
+func TestStreamGrantsFollowStoredActivityDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.78"
+	clock := time.Now()
+	now := func() time.Time { return clock }
+	here, there := NewDurableCompatPlaybackStore(pool, time.Hour, now), NewDurableCompatPlaybackStore(pool, time.Hour, now)
+	item := t.Name()
+	active, idle := item+"-active", item+"-idle"
+	for _, id := range []string{active, idle} {
+		here.Put(PlaybackSession{
+			ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: item, ClientIP: client, ClientPeer: client,
+			MediaSources: []PlaybackMediaSource{{ID: "source"}},
+		})
+		t.Cleanup(func() { here.Delete(id) })
+		clock = clock.Add(time.Second)
+		if _, ok := there.Get(id); !ok {
+			t.Fatalf("play %s is gone", id)
+		}
+	}
+	if err := here.Update(active, func(*PlaybackSession) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	grants := there.FindStreamGrants(item, "source", client, client, staticStreamGrantIdle)
+	if len(grants) != 2 || grants[0].ID != active {
+		t.Fatalf("grants = %+v, want both plays, %s first", grants, active)
+	}
+}
+
 // TestDurableCompatPlaybackStoreRetryAfterFailedStatement: a retirement whose
 // statement fails while the play's attach is still owed hides the copy,
 // keeps its owed writes, and reports the error. The retry replays them and

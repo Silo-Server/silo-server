@@ -7,3 +7,6 @@
 # With address-only streaming on, a seek more than two hours into a film is
 # refused although the client kept reporting progress.
 ./internal/jellycompat TestProgressReportsKeepDurableAddressGrantDB
+# With address-only streaming on and two accounts playing one title from the same
+# address, a request without a credential is served as the wrong account.
+./internal/jellycompat TestStreamGrantsFollowStoredActivityDB

@@ -1387,7 +1387,8 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 			matches = append(matches, session)
 		}
 	}
-	return newestStreamGrantsFirst(matches)
+	// Still in the order the query gave: a cached copy's UpdatedAt can lag it.
+	return matches
 }
 
 // FindByUpstreamSessionID serves process-local lifecycle callbacks. A local
