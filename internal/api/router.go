@@ -1009,7 +1009,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryHandler.SeriesMatchQueueRepo = deps.SeriesRootMatchQueueRepo
 		libraryHandler.RawMatchBacklogRepo = deps.FileRepo
 		if deps.Config != nil {
-			libraryHandler.TVSeriesRootQueue = deps.Config.Matcher.TVSeriesRootQueueEnabled()
+			libraryHandler.TVSeriesRootQueue = deps.Config.Matcher.EnableTVSeriesRootQueue
 		}
 		if deps.DB != nil {
 			libraryHandler.JobRepo = adminjob.NewRepository(deps.DB)
