@@ -521,6 +521,11 @@ func TestBookPageEditionsDB(t *testing.T) {
 	if second.Played || second.ProgressRatio == nil || *second.ProgressRatio != 0.25 || second.PositionSeconds != 25 || second.LastUsedAt == nil {
 		t.Errorf("the recording the profile is part way through is %+v", second)
 	}
+	b.exec(`UPDATE user_watch_progress SET completed = TRUE WHERE user_id = $1 AND media_item_id = $2`, b.userID, b.id("second"))
+	if again := editions(t, limited)[0]; !again.Played || again.ProgressRatio == nil || again.PositionSeconds != 25 {
+		t.Errorf("the finished recording that the profile plays again is %+v, want it finished and at 25 s", again)
+	}
+	b.exec(`UPDATE user_watch_progress SET completed = FALSE WHERE user_id = $1 AND media_item_id = $2`, b.userID, b.id("second"))
 	b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
 		SELECT $1, 'reader', content_id, id, '', 1, now() + interval '1 minute' FROM media_files WHERE content_id = $2`, b.userID, b.id("print"))
 	if print := editions(t, limited)[1]; !print.Played || print.ProgressRatio != nil {

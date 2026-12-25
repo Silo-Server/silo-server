@@ -207,6 +207,8 @@ func (p editionProgress) ratio() *float64 {
 	return new(min(at.PositionSeconds/at.DurationSeconds, 1))
 }
 
+func (p editionProgress) finished() bool { return p.userData != nil && p.userData.Played }
+
 // editionProgressStore is where a profile's progress on editions is. Without
 // audiobooks there is no profile.
 type editionProgressStore struct {

@@ -82,6 +82,14 @@ func (b *BookEditions) bookCards(ctx context.Context, items []*models.MediaItem,
 }
 
 func newBookCard(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
+	card := describeBook(editions, progress)
+	if slices.ContainsFunc(editions, func(edition catalog.CardEdition) bool { return progress[edition.ContentID].finished() }) {
+		return card.withoutProgress()
+	}
+	return card
+}
+
+func describeBook(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
 	card := &BookCardView{}
 	uses := lastUses(progress)
 	if opened := catalog.OpenedEdition(editions, "", uses); opened != nil {
@@ -128,6 +136,11 @@ func (c *BookCardView) unlessPlayed(state *itemUserStateResponse) *BookCardView 
 	if c == nil || state == nil || !state.Played {
 		return c
 	}
+	return c.withoutProgress()
+}
+
+// withoutProgress is the card of a book that the profile finished in any edition.
+func (c *BookCardView) withoutProgress() *BookCardView {
 	finished := *c
 	finished.ProgressRatio, finished.PositionSeconds, finished.PositionOfSeconds = nil, nil, nil
 	if c.Audiobook != nil {

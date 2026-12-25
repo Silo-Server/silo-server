@@ -32075,11 +32075,11 @@ export interface components {
        * @example 307
        */
       page_count?: number;
-      /** @description The profile finished this edition */
+      /** @description The profile finished this edition, also when it now plays it again */
       played: boolean;
       /**
        * Format: double
-       * @description Where the profile is in an audiobook, on the timeline of chapters. Absent unless it is part way
+       * @description Where the profile is in an audiobook, on the timeline of chapters: resume here. Absent unless it is part way
        * @example 15660
        */
       position_seconds?: number;
@@ -32091,7 +32091,7 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into it. Absent unless it is part way
+       * @description How far the profile is into it. Absent unless it is part way, which it can be again after it finished
        * @example 0.42
        */
       progress_ratio?: number;

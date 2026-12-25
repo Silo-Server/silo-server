@@ -37019,11 +37019,11 @@
             "type": "integer"
           },
           "played": {
-            "description": "The profile finished this edition",
+            "description": "The profile finished this edition, also when it now plays it again",
             "type": "boolean"
           },
           "position_seconds": {
-            "description": "Where the profile is in an audiobook, on the timeline of chapters. Absent unless it is part way",
+            "description": "Where the profile is in an audiobook, on the timeline of chapters: resume here. Absent unless it is part way",
             "examples": [
               15660
             ],
@@ -37039,7 +37039,7 @@
             "type": "string"
           },
           "progress_ratio": {
-            "description": "How far the profile is into it. Absent unless it is part way",
+            "description": "How far the profile is into it. Absent unless it is part way, which it can be again after it finished",
             "examples": [
               0.42
             ],

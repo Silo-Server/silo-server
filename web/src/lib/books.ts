@@ -23,7 +23,8 @@ function loneEdition(item: ItemDetail): BookEdition {
     item.user_data && "position_seconds" in item.user_data ? item.user_data : undefined;
   const position = progress?.position_seconds ?? 0;
   const length = item.audiobook?.total_duration_seconds || progress?.duration_seconds || 0;
-  const partWay = !progress?.played && position > 0 && length > 0 && position < length;
+  // A finished audiobook has a position only while it is played again.
+  const partWay = position > 0 && length > 0 && position < length;
   let begin = 0;
   const chapters: BookEdition["chapters"] = [];
   for (const version of audio ? item.versions : []) {

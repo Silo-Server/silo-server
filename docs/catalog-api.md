@@ -947,8 +947,8 @@ does a book without an author credit.
 
 ### The page of a book
 
-`getCatalogItem` answers a book with everything its page shows. `book` starts with the
-members of the card and adds:
+`getCatalogItem` answers a book with everything its page shows. `book` has the members of
+the card, except `audiobook`, and adds:
 
 | Member | Content |
 | --- | --- |
@@ -957,6 +957,9 @@ members of the card and adds:
 | `series` | The book's series, its place in it, and up to 30 books of it in order: this one and those around it |
 | `related` | Up to 12 books by the same authors, and up to 12 similar ones |
 | `editions` | Audiobooks first, then ebooks, each in the order the server found them |
+
+A finished edition has `played`. When the profile plays an audiobook again after finishing
+it, the edition also has a `position_seconds` to resume from.
 
 An edition has its narrators, publisher, year, language, ISBN and ASIN, its own cover,
 its length or pages, its files, and the profile's progress in it. `title` is there only

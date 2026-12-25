@@ -101,14 +101,15 @@ func PlayEdition(editions []BookEdition, shown string, lastUse map[string]time.T
 type editionState struct {
 	finished bool
 	// position is where the profile is, out of duration: seconds of an audiobook,
-	// and the part read of an ebook, whose duration is 1.
+	// and the part read of an ebook, whose duration is 1. A finished edition has
+	// one only while it is played again: finishing sets it to zero.
 	position, duration float64
 	usedAt             time.Time
 }
 
 // ratio is how far the profile is into the edition, nil unless it is part way.
 func (s editionState) ratio() *float64 {
-	if s.finished || s.position <= 0 || s.duration <= 0 {
+	if s.position <= 0 || s.duration <= 0 {
 		return nil
 	}
 	return new(min(s.position/s.duration, 1))
@@ -155,7 +156,11 @@ func editionStates(ctx context.Context, pool *pgxpool.Pool, store PlayableTarget
 	var progress float64
 	var usedAt time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&id, &progress, &usedAt}, func() error {
-		states[id] = editionState{finished: progress >= models.EbookFinishedProgressThreshold, position: progress, duration: 1, usedAt: usedAt}
+		state := editionState{finished: progress >= models.EbookFinishedProgressThreshold, position: progress, duration: 1, usedAt: usedAt}
+		if state.finished {
+			state.position = 0
+		}
+		states[id] = state
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading the progress of ebooks: %w", err)

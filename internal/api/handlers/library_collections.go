@@ -80,6 +80,10 @@ type LibraryCollectionHandler struct {
 	// them out.
 	EpisodeRepo *catalog.EpisodeRepository
 	Books       *BookEditions
+	// StoreProvider and EbookProgress know which edition of a book the profile used
+	// last; without them, cards open and describe books as if none was.
+	StoreProvider userstore.UserStoreProvider
+	EbookProgress EbookReaderProgressLister
 }
 
 var errLibraryCollectionInUse = catalog.ErrLibraryCollectionInUse
@@ -2132,7 +2136,7 @@ func validateTMDBDiscoverRequest(req importTMDBDiscoverRequest) error {
 func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, items []*models.MediaItem, access catalog.AccessFilter) []itemListResponse {
 	items = h.Books.shownTo(ctx, items, access)
 	episodes := listEpisodeCardMetadata(ctx, h.EpisodeRepo, items)
-	books := h.Books.bookCards(ctx, items, nil, access, editionProgressStore{})
+	books := h.Books.bookCards(ctx, items, nil, access, h.editionProgressStore(ctx, access))
 	out := make([]itemListResponse, 0, len(items))
 	for _, item := range items {
 		resp := h.itemListResponseOf(ctx, item)
@@ -2143,6 +2147,16 @@ func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, item
 		out = append(out, resp)
 	}
 	return out
+}
+
+func (h *LibraryCollectionHandler) editionProgressStore(ctx context.Context, viewer catalog.AccessFilter) editionProgressStore {
+	progress := editionProgressStore{userID: viewer.UserID, profileID: viewer.ProfileID, ebooks: h.EbookProgress}
+	if h.StoreProvider != nil && viewer.UserID != 0 && viewer.ProfileID != "" {
+		if store, err := h.StoreProvider.ForUser(ctx, viewer.UserID); err == nil && store != nil {
+			progress.audiobooks = store
+		}
+	}
+	return progress
 }
 
 func (h *LibraryCollectionHandler) itemListResponseOf(ctx context.Context, item *models.MediaItem) itemListResponse {

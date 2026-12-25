@@ -679,8 +679,8 @@ func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
 }
 
 // The card of a book says which formats the viewer can open and describes the
-// edition the profile used last, the same on a browse page, in a row and in a
-// personal list. Beside an ebook it names the audiobook, for a device that cannot
+// edition the profile used last, the same on a browse page, in a row, in a
+// personal list and in a server collection. Beside an ebook it names the audiobook, for a device that cannot
 // open the ebook. It says nothing of an edition the viewer may not see.
 func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	f := newBookFixture(t)
@@ -709,6 +709,9 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	rows := NewSectionHandler(nil, sections.NewFetcher(f.pool))
 	rows.StoreProvider, rows.EbookProgress, rows.Books = pgstore.NewPostgresProvider(f.pool), f.items.ebookProgressStore, f.items.books
 	browse := &CatalogHandler{itemsH: f.items}
+	collections := &LibraryCollectionHandler{Books: f.items.books, StoreProvider: rows.StoreProvider, EbookProgress: f.items.ebookProgressStore}
+	member := f.viewer
+	member.UserID, member.ProfileID = f.user, f.profile
 	f.items.detailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), catalog.NewEpisodeRepository(f.pool), catalog.NewSeasonRepository(f.pool),
 		catalog.NewPersonRepository(f.pool), bookFiles{f.pool})
 	asProfile := apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: f.user}), f.profile)
@@ -750,6 +753,8 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 			t.Fatalf("%s, the list = %+v, %v", when, list, err)
 		}
 		got["list"] = describe(list[0].Book, list[0].PositionSeconds, list[0].DurationSeconds)
+		member := collections.itemListResponsesOf(ctx, []*models.MediaItem{f.item(f.book)}, member)[0]
+		got["collection"] = describe(member.Book, member.PositionSeconds, member.DurationSeconds)
 		batch, err := NewCatalogResourceHandler(f.items).ItemCardsBatch(asProfile, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []string{f.book})
 		if err != nil || len(batch.Items) != 1 {
 			t.Fatalf("%s, the batch = %+v, %v", when, batch, err)
@@ -759,7 +764,7 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 		if opens := map[string]string{itemTypeAudiobook: f.audiobook, itemTypeEbook: f.ebook}[card.Format]; batch.Items[0].Detail.PlayContentID != opens {
 			t.Errorf("%s, the batch card opens %q, want the %s it describes", when, batch.Items[0].Detail.PlayContentID, card.Format)
 		}
-		for _, where := range []string{"browse", "row", "list", "batch"} {
+		for _, where := range []string{"browse", "row", "list", "collection", "batch"} {
 			if got[where] != want {
 				t.Errorf("%s, the %s card says %q, want %q", when, where, got[where], want)
 			}

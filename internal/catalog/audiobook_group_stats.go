@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -35,12 +36,12 @@ import (
 // the library yet, it holds the library's groups from before an admin changed
 // which formats the library shows, or q asks for the ebooks of a library that also
 // shows audiobooks.
-func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (result AudiobookGroupsResult, served bool, err error) {
+func listAudiobookGroupsFromStats(ctx context.Context, db audiobookGroupsQuerier, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (result AudiobookGroupsResult, served bool, err error) {
 	if !audiobookGroupStatsServe(q, filter) {
 		return AudiobookGroupsResult{}, false, nil
 	}
 	var formats []string
-	err = pool.QueryRow(ctx, `
+	err = db.QueryRow(ctx, `
 		SELECT folder.book_formats FROM media_folders folder
 		WHERE folder.id = $1 AND folder.type = 'books'
 		  AND folder.book_formats = (
@@ -63,7 +64,7 @@ func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q Aud
 	if err != nil {
 		return AudiobookGroupsResult{}, false, err
 	}
-	result, err = runAudiobookGroupsPlan(ctx, pool, q, plan)
+	result, err = runAudiobookGroupsPlan(ctx, db, q, plan)
 	return result, err == nil, err
 }
 
@@ -77,13 +78,16 @@ func audiobookGroupStatsServe(q AudiobookGroupsQuery, filter AccessFilter) bool 
 	if filter.AllowedLibraryIDs != nil || len(filter.DisabledLibraryIDs) > 0 {
 		return false
 	}
-	conditions := func(filter AccessFilter) (conditions []string) {
-		var args []any
+	access := func(filter AccessFilter) (conditions []string, args []any) {
 		argIdx := 1
 		appendAudiobookGroupAccess(q, filter, &conditions, &args, &argIdx)
-		return conditions
+		return conditions, args
 	}
-	return slices.Equal(conditions(filter), conditions(AccessFilter{}))
+	// The arguments count too: the types a viewer excludes and the format that q
+	// leaves out are one list.
+	conditions, args := access(filter)
+	anyConditions, anyArgs := access(AccessFilter{})
+	return slices.Equal(conditions, anyConditions) && reflect.DeepEqual(args, anyArgs)
 }
 
 // buildAudiobookGroupStatsSQL is buildAudiobookGroupsSQLWithLimit for a

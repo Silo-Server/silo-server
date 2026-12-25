@@ -117,42 +117,48 @@ func listAudiobookGroupsWithLimit(ctx context.Context, pool *pgxpool.Pool, q Aud
 	if pool == nil {
 		return AudiobookGroupsResult{}, fmt.Errorf("audiobook groups: no database pool")
 	}
-	if q.CursorPaging {
-		result, served, err := listAudiobookGroupsFromStats(ctx, pool, q, filter, maxLimit)
-		if err != nil || served {
-			return result, err
-		}
+	if !q.CursorPaging {
+		return listAudiobookGroupsLive(ctx, pool, q, filter, maxLimit)
 	}
+	// Everything a page is made of comes from one snapshot: which source answers
+	// it, its groups, and their total.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return AudiobookGroupsResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, served, err := listAudiobookGroupsFromStats(ctx, tx, q, filter, maxLimit)
+	if err == nil && !served {
+		result, err = listAudiobookGroupsLive(ctx, tx, q, filter, maxLimit)
+	}
+	if err != nil {
+		return AudiobookGroupsResult{}, err
+	}
+	return result, tx.Commit(ctx)
+}
 
+func listAudiobookGroupsLive(ctx context.Context, db audiobookGroupsQuerier, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (AudiobookGroupsResult, error) {
 	plan, err := buildAudiobookGroupsSQLWithLimit(q, filter, maxLimit)
 	if err != nil {
 		return AudiobookGroupsResult{}, err
 	}
-	return runAudiobookGroupsPlan(ctx, pool, q, plan)
+	return runAudiobookGroupsPlan(ctx, db, q, plan)
+}
+
+// audiobookGroupsQuerier is a pool or a transaction.
+type audiobookGroupsQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
 // runAudiobookGroupsPlan runs a page query of either source, live or
 // precomputed; both select the same columns.
-func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, plan audiobookGroupsSQLPlan) (AudiobookGroupsResult, error) {
+func runAudiobookGroupsPlan(ctx context.Context, db audiobookGroupsQuerier, q AudiobookGroupsQuery, plan audiobookGroupsSQLPlan) (AudiobookGroupsResult, error) {
 	if plan.SQL == "" {
 		return AudiobookGroupsResult{Groups: []AudiobookGroup{}, TotalExact: plan.IncludeTotal}, nil
 	}
 
-	var err error
-	var queryer interface {
-		Query(context.Context, string, ...any) (pgx.Rows, error)
-		QueryRow(context.Context, string, ...any) pgx.Row
-	} = pool
-	var tx pgx.Tx
-	if q.CursorPaging {
-		tx, err = pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-		if err != nil {
-			return AudiobookGroupsResult{}, err
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		queryer = tx
-	}
-	rows, err := queryer.Query(ctx, plan.SQL, plan.Args...)
+	rows, err := db.Query(ctx, plan.SQL, plan.Args...)
 	if err != nil {
 		return AudiobookGroupsResult{}, fmt.Errorf("querying audiobook groups: %w", err)
 	}
@@ -186,13 +192,8 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 
 	rows.Close()
 	if q.CursorPaging && plan.IncludeTotal && len(groups) == 0 {
-		if err := queryer.QueryRow(ctx, plan.CountSQL, plan.CountArgs...).Scan(&total); err != nil {
+		if err := db.QueryRow(ctx, plan.CountSQL, plan.CountArgs...).Scan(&total); err != nil {
 			return AudiobookGroupsResult{}, fmt.Errorf("counting empty audiobook group page: %w", err)
-		}
-	}
-	if tx != nil {
-		if err := tx.Commit(ctx); err != nil {
-			return AudiobookGroupsResult{}, err
 		}
 	}
 	hasMore := false
@@ -263,7 +264,9 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 		"mil.media_folder_id = $1",
 		MangaChapterExclusionWhere("mi"),
 	}
-	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
+	// As in a list, a library the viewer may not use has nothing for them, also when
+	// one of its books has an edition in a library that they may use.
+	if _, none := filter.LibraryScope([]int{q.LibraryID}); none {
 		return audiobookGroupsSQLPlan{
 			Limit:        limit,
 			FetchLimit:   fetchLimit,

@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catal
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
 	if req.Query.MediaScope == "book" {
 		view.Items, view.Total = []handlers.CollectionItemView{fakeBookCard(), fakeReadBookCard()}, 2
+		view.EffectiveSort = &handlers.EffectiveSortView{Field: "runtime", Order: "desc"}
 		return view, nil
 	}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}
@@ -245,4 +247,32 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	fake := &fakeCatalog{}
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
+}
+
+// type keeps the groups to one format of book, and a cursor to the type it was made for.
+func TestBookGroupsOfOneFormat(t *testing.T) {
+	deps, fake := catalogDeps(t)
+	h := newTestHandler(t, deps)
+	const path = "/api/v2/catalog/book-groups?library_id=3&group_by=author&limit=1&type="
+	formats := map[string]string{"book": "", "audiobook": "audiobook", "ebook": "ebook"}
+	for of, format := range formats {
+		first := do(t, h, http.MethodGet, path+of, "", viewerHeaders())
+		if first.Code != http.StatusOK || fake.lastGroups.Format != format {
+			t.Fatalf("type=%s answered %d for the format %q, want %q", of, first.Code, fake.lastGroups.Format, format)
+		}
+		var page struct {
+			Page struct {
+				NextCursor string `json:"next_cursor"`
+			} `json:"page"`
+		}
+		if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil || page.Page.NextCursor == "" {
+			t.Fatalf("type=%s has no next page: %s", of, first.Body)
+		}
+		for other := range formats {
+			next := do(t, h, http.MethodGet, path+other+"&cursor="+page.Page.NextCursor, "", viewerHeaders())
+			if (next.Code == http.StatusOK) != (other == of) {
+				t.Errorf("the cursor of type=%s answered %d with type=%s", of, next.Code, other)
+			}
+		}
+	}
 }

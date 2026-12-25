@@ -258,6 +258,11 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 		if ebooks := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, Format: "ebook"}, f.access(), false); len(ebooks.Groups) != 0 {
 			t.Fatalf("groups of ebooks %v, want none", audiobookGroupKeys(ebooks.Groups))
 		}
+		excluding := f.access()
+		excluding.ExcludedMediaTypes = []string{"audiobook"}
+		if none := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, Format: "audiobook"}, excluding, false); len(none.Groups) != 0 {
+			t.Fatalf("groups of a viewer without audiobooks %v, want none", audiobookGroupKeys(none.Groups))
+		}
 	})
 
 	for _, c := range []struct {
@@ -267,8 +272,8 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 		want    int
 		groups  int
 	}{
-		// Of the browsed library, only what is also in one the viewer may use.
-		{"allowed only another library", []int{f.other}, nil, 1, 1},
+		// As in a list, also for the books that are in both libraries.
+		{"allowed only another library", []int{f.other}, nil, 0, 0},
 		{"another library disabled", nil, []int{f.other}, 1, 4},
 		{"allowed the browsed library", []int{f.library}, nil, 2, 4},
 	} {
@@ -277,8 +282,12 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 			filter.AllowedLibraryIDs, filter.DisabledLibraryIDs = c.allowed, c.denied
 			// The view never answers a viewer with library limits.
 			result := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, SearchPrefix: "ann"}, filter, false)
-			if len(result.Groups) != 1 || result.Groups[0].ItemCount != c.want {
-				t.Fatalf("Leckie groups %+v, want one with %d books", result.Groups, c.want)
+			books := 0
+			for _, group := range result.Groups {
+				books += group.ItemCount
+			}
+			if books != c.want {
+				t.Fatalf("Leckie groups %+v, want %d books", result.Groups, c.want)
 			}
 			if all := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, IncludeTotal: true}, filter, false); len(all.Groups) != c.groups || all.Total != c.groups {
 				t.Fatalf("groups %v of %d, want %d", audiobookGroupKeys(all.Groups), all.Total, c.groups)

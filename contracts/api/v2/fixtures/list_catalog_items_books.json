@@ -1,5 +1,5 @@
 {
-  "window_cursor": "0U3oYYgKuwY9C1FJG2WQnXsRu3Qda8JO5M7hqe6O-sW7kJzkfxln16vJzQdsyT4qB6r5mwAoDzP7FFZX-siYvLjzzc_-IQpx48eul3ZZDAZ6f7hD76mnySaeS1BuHRRsqXFNJJ2lfXl_",
+  "window_cursor": "jU_ibsyRAsVcZPS08Zh_yOpJdOWSNUw5gaXDVqfIL-WbxfA5i32FaxNCM_RgB1GSPuenlB-S9mA9aMFtLaOf05o1GH3pqNQVmaMF64lHfGuTGSt88T0WyAEuTCS1nQX6_VpFPxbaT26osePe",
   "items": [
     {
       "content_id": "book-ol-27448",
@@ -67,7 +67,7 @@
   "total": 2,
   "total_exact": true,
   "effective_sort": {
-    "field": "title",
-    "order": "asc"
+    "field": "runtime",
+    "order": "desc"
   }
 }

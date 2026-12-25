@@ -105,9 +105,9 @@ type BookEdition struct {
 	PageCount       int                     `json:"page_count,omitempty" doc:"An ebook's pages. Absent when unknown" example:"307"`
 	Files           []BookEditionFile       `json:"files" doc:"The files the viewer may have. An audiobook's play one after the other in this order; an ebook's are formats of one text. Empty, never null: such an edition cannot be opened"`
 	Chapters        []BookChapter           `json:"chapters" doc:"An audiobook's chapters over all its files, in order; empty, never null, for an ebook or when the files name none"`
-	Played          bool                    `json:"played" doc:"The profile finished this edition"`
-	ProgressRatio   *float64                `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into it. Absent unless it is part way" example:"0.42"`
-	PositionSeconds *float64                `json:"position_seconds,omitempty" doc:"Where the profile is in an audiobook, on the timeline of chapters. Absent unless it is part way" example:"15660"`
+	Played          bool                    `json:"played" doc:"The profile finished this edition, also when it now plays it again"`
+	ProgressRatio   *float64                `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into it. Absent unless it is part way, which it can be again after it finished" example:"0.42"`
+	PositionSeconds *float64                `json:"position_seconds,omitempty" doc:"Where the profile is in an audiobook, on the timeline of chapters: resume here. Absent unless it is part way" example:"15660"`
 	LastUsedAt      *Instant                `json:"last_used_at,omitempty" doc:"When the profile last played or read it. Absent when it never did"`
 }
 
