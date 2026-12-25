@@ -156,7 +156,7 @@ func (s *Service) findSuccessor(ctx context.Context, id string) successor {
 	}
 	room := live.room
 	_, fileID, _ := itemEndSourceLocked(live)
-	members := s.buildSnapshotLocked(live, room.HostUserID, room.HostProfileID).Members
+	members := accountMembers(s.buildSnapshotLocked(live, room.HostUserID, room.HostProfileID).Members)
 	s.mu.Unlock()
 	lookup, done := context.WithTimeout(ctx, itemEndLookupTimeout)
 	defer done()
@@ -191,7 +191,7 @@ func (s *Service) finishEpisodeLocked(ctx context.Context, live *liveRoom, candi
 	// selection or viewers changed, recheck their access on the next tick.
 	_, fileID, _ := itemEndSourceLocked(live)
 	if room.SelectedFileID != nil && (!candidate.checked || candidate.fileID != fileID || room.SelectionRevision != candidate.revision ||
-		!sameViewers(candidate.members, s.buildSnapshotLocked(live, room.HostUserID, room.HostProfileID).Members)) {
+		!sameViewers(candidate.members, accountMembers(s.buildSnapshotLocked(live, room.HostUserID, room.HostProfileID).Members))) {
 		s.mu.Unlock()
 		return nil
 	}
@@ -218,7 +218,7 @@ func (s *Service) finishEpisodeLocked(ctx context.Context, live *liveRoom, candi
 	automatic := !s.preparationDisabled && !live.ManualAdvance && s.hostConnectedLocked(live)
 	hostKey := buildMemberKey(room.HostUserID, room.HostProfileID)
 	for key, m := range live.members {
-		if !memberConnected(m) {
+		if !memberConnected(m) || m.isPartyGuest() {
 			continue
 		}
 		if !m.preparation {

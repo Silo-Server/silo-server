@@ -90,7 +90,7 @@ func TestStartStagedOncePG(t *testing.T) {
 	s.repo = repo
 	t.Cleanup(s.Close)
 	conn := new(recordingConn)
-	reg, _, err := s.Connect(t.Context(), room.ID, 7, "host", conn)
+	reg, _, err := s.Connect(t.Context(), room.ID, 7, "host", conn, "")
 	if err != nil {
 		t.Fatal(err)
 	}

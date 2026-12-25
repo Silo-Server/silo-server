@@ -22,7 +22,7 @@ func TestPromotionOncePreservesSelectedVariantPG(t *testing.T) {
 	suggestions := &stubSuggestions{ordered: []Suggestion{{ID: "winner", RoomID: room.ID, ContentID: "winner-content", VoteCount: 3}, {ID: "loser", RoomID: room.ID, ContentID: "loser-content", VoteCount: 1}, {ID: "foreign", RoomID: "other", ContentID: "foreign"}}}
 	s.suggestions = suggestions
 	conn := new(recordingConn)
-	if _, _, err := s.Connect(t.Context(), room.ID, 7, "host", conn); err != nil {
+	if _, _, err := s.Connect(t.Context(), room.ID, 7, "host", conn, ""); err != nil {
 		t.Fatal(err)
 	}
 	live := s.rooms[room.ID]

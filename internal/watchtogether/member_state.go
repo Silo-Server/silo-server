@@ -196,7 +196,7 @@ func NewMemberStateReader(provider userstore.UserStoreProvider, episodes Episode
 	return &MemberStateReader{provider: provider, episodes: episodes, nextUp: nextUp}
 }
 
-// ConnectedMembers reads the shared runtime, including connection leases, so
+// ConnectedMembers reads the account members of the shared runtime, including connection leases, so
 // picker reads see the same roster regardless of which API server serves them.
 func (s *Service) ConnectedMembers(ctx context.Context, roomID string, userID int, profileID string) ([]MemberSummary, error) {
 	return withRoomOperation(ctx, s, roomID, func(ctx context.Context) ([]MemberSummary, error) {
@@ -209,7 +209,7 @@ func (s *Service) ConnectedMembers(ctx context.Context, roomID string, userID in
 		if live.room.Phase == RoomPhaseEnded {
 			return nil, ErrRoomClosed
 		}
-		return s.buildSnapshotLocked(live, userID, profileID).Members, nil
+		return accountMembers(s.buildSnapshotLocked(live, userID, profileID).Members), nil
 	})
 }
 

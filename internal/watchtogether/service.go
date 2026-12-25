@@ -319,6 +319,9 @@ type memberState struct {
 	// session, and it is cleared whenever what the room is about to play
 	// changes: staging a different item, starting, or switching modes.
 	lobbyReady bool
+	// loginSessionID is the login the host's connection was opened with; empty
+	// for every other member.
+	loginSessionID string
 	// lastPingMS is the member's smoothed round-trip time.
 	lastPingMS int64
 	// driftStrikes counts consecutive state reports beyond
@@ -578,6 +581,7 @@ func (s *Service) connect(
 	profileID string,
 	conn RoomConnection,
 	displayName string,
+	loginSessionID string,
 	otherApp bool,
 ) (*Registration, Snapshot, error) {
 	room, live, err := s.getOrLoadLiveRoom(ctx, roomID)
@@ -623,9 +627,12 @@ func (s *Service) connect(
 	}
 	current.displayName = displayName
 
-	if room.HostUserID == userID && room.HostProfileID == profileID && live.hostCloseTimer != nil {
-		live.hostCloseTimer.Stop()
-		live.hostCloseTimer = nil
+	if room.HostUserID == userID && room.HostProfileID == profileID {
+		current.loginSessionID = loginSessionID
+		if live.hostCloseTimer != nil {
+			live.hostCloseTimer.Stop()
+			live.hostCloseTimer = nil
+		}
 	}
 
 	if joined && live.room.Phase == RoomPhasePlaying {
@@ -750,7 +757,7 @@ func (s *Service) attachSessionForConnection(
 	}
 	member.correctionCommand = nil
 	reattaching := member.sessionID == sessionID
-	member.ignoreWait = false
+	member.ignoreWait = member.isPartyGuest()
 	if !reattaching {
 		member.playedInRoom = false
 		member.sessionID = sessionID
@@ -1237,7 +1244,7 @@ func (s *Service) handleReadyForConnection(
 	// With nobody else watching, the room ran on without an audience while
 	// this viewer caught up. Resume from where the viewer is rather than
 	// skipping what they have not seen.
-	if live.room.PlaybackState != RoomPlaybackStateWaiting && member.ignoreWait && !s.othersWatchingLocked(live, member) {
+	if live.room.PlaybackState != RoomPlaybackStateWaiting && member.ignoreWait && !member.isPartyGuest() && !s.othersWatchingLocked(live, member) {
 		live.room.AnchorPositionSeconds = math.Max(0, report.PositionSeconds)
 		live.room.AnchorUpdatedAt = s.now()
 		if _, err := s.persistAnchorLocked(ctx, live); err != nil {
@@ -1317,8 +1324,12 @@ func (s *Service) finishReadyLocked(
 	member.ignoreWait = false
 
 	// Past the deadline, the first viewer to become ready resumes the room.
-	force := s.skipUnreadyMembersLocked(live, s.now())
-	dispatches, commandDispatches := s.maybeResumeFromWaitingLocked(ctx, live, force)
+	var dispatches []snapshotDispatch
+	var commandDispatches []commandDispatch
+	if !member.isPartyGuest() {
+		force := s.skipUnreadyMembersLocked(live, s.now())
+		dispatches, commandDispatches = s.maybeResumeFromWaitingLocked(ctx, live, force)
+	}
 	syncToRoom := len(commandDispatches) == 0 && live.room.Phase == RoomPhasePlaying && live.room.PlaybackState == RoomPlaybackStatePlaying
 	if syncToRoom {
 		commandDispatches = s.syncMemberToRoomLocked(live, member.sessionID)
@@ -1393,7 +1404,12 @@ func (s *Service) handleBufferingForConnection(
 		return snapshot, nil
 	}
 
-	if live.room.PlaybackState != RoomPlaybackStateWaiting {
+	if member.isPartyGuest() {
+		// The room never waits for a party guest; they catch up on their own.
+		member.ignoreWait = true
+		member.lastStallAt = s.now()
+		member.correctionCommand = nil
+	} else if live.room.PlaybackState != RoomPlaybackStateWaiting {
 		now := s.now()
 		alone := !s.othersWatchingLocked(live, member)
 		pauseRoom := alone || s.bufferingMayPauseRoomLocked(live, member, now)
@@ -1547,11 +1563,18 @@ func (s *Service) bufferingMayPauseRoomLocked(live *liveRoom, member *memberStat
 	return live.bufferingWaitAt.IsZero() || now.Sub(live.bufferingWaitAt) >= bufferingWaitSpacing
 }
 
-// othersWatchingLocked reports whether anyone besides member has playback
-// attached, whether or not they are catching up. Must be called with s.mu held.
+// countsForRoom reports whether the member's playback counts when the room
+// decides to wait, resume or move: connected, with playback attached, and not a
+// party guest.
+func countsForRoom(member *memberState) bool {
+	return memberConnected(member) && member.sessionID != "" && !member.isPartyGuest()
+}
+
+// othersWatchingLocked reports whether anyone besides member and party guests
+// has playback attached, whether or not they are catching up. Must be called with s.mu held.
 func (s *Service) othersWatchingLocked(live *liveRoom, member *memberState) bool {
 	for _, other := range live.members {
-		if other != member && memberConnected(other) && other.sessionID != "" {
+		if other != member && countsForRoom(other) {
 			return true
 		}
 	}
@@ -1571,7 +1594,7 @@ func (s *Service) skipUnreadyMembersLocked(live *liveRoom, now time.Time) bool {
 	}
 	anyReady := false
 	for _, member := range live.members {
-		if memberConnected(member) && member.sessionID != "" && member.isReady {
+		if countsForRoom(member) && member.isReady {
 			anyReady = true
 			break
 		}
@@ -1580,7 +1603,7 @@ func (s *Service) skipUnreadyMembersLocked(live *liveRoom, now time.Time) bool {
 		return false
 	}
 	for _, member := range live.members {
-		if !memberConnected(member) || member.sessionID == "" || member.isReady {
+		if !countsForRoom(member) || member.isReady {
 			continue
 		}
 		member.ignoreWait = true
@@ -1747,7 +1770,7 @@ func (s *Service) stageResolvedItem(ctx context.Context, roomID string, userID i
 		return Snapshot{}, ErrRoomNotInLobby
 	}
 
-	if source != nil && !sameViewers(source.members, s.buildSnapshotLocked(live, userID, profileID).Members) {
+	if source != nil && !sameViewers(source.members, accountMembers(s.buildSnapshotLocked(live, userID, profileID).Members)) {
 		s.mu.Unlock()
 		return Snapshot{}, ErrRoomStateConflict
 	}
@@ -2327,6 +2350,9 @@ func (s *Service) ensureTransportAllowedLocked(
 	profileID string,
 	action TransportAction,
 ) error {
+	if _, guest := playback.PartyGuestID(profileID); guest {
+		return ErrTransportNotAllowed
+	}
 	if live.room.Phase != RoomPhasePlaying || live.UpNext != nil {
 		return ErrTransportNotAllowed
 	}
@@ -2376,6 +2402,7 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 		if !memberConnected(m) {
 			continue
 		}
+		guest := m.isPartyGuest()
 		members = append(members, MemberSummary{
 			UserID:      m.userID,
 			ProfileID:   m.profileID,
@@ -2383,9 +2410,10 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 			IsHost:      m.userID == live.room.HostUserID && m.profileID == live.room.HostProfileID,
 			IsSelf:      m.userID == userID && m.profileID == profileID,
 			Connected:   true,
-			IsReady:     m.isReady, IsBuffering: m.isBuffering,
-			IsSyncing:  live.room.PlaybackState == RoomPlaybackStateWaiting && m.sessionID != "" && !m.isReady && !m.ignoreWait,
-			LobbyReady: m.lobbyReady,
+			IsReady:     m.isReady || guest, IsBuffering: m.isBuffering,
+			IsSyncing:  live.room.PlaybackState == RoomPlaybackStateWaiting && countsForRoom(m) && !m.isReady && !m.ignoreWait,
+			LobbyReady: m.lobbyReady || guest,
+			IsGuest:    guest,
 		})
 	}
 	slices.SortFunc(members, func(a, b MemberSummary) int {
@@ -2474,11 +2502,17 @@ func (s *Service) prepareSnapshotDispatchesLocked(live *liveRoom) []snapshotDisp
 		if member == nil || member.connection == nil {
 			continue
 		}
+		var room any
+		if member.isPartyGuest() {
+			room = s.guestSnapshotLocked(live, member.profileID)
+		} else {
+			room = personalizeSnapshot(base, live, member)
+		}
 		dispatches = append(dispatches, snapshotDispatch{
 			conn: member.connection,
 			payload: map[string]any{
 				clusterMessageTypeKey: snapshotMessageType,
-				roomPayloadKey:        personalizeSnapshot(base, live, member),
+				roomPayloadKey:        room,
 			},
 		})
 	}
@@ -2546,7 +2580,7 @@ func (s *Service) resetMemberReadinessLocked(live *liveRoom, markBuffering bool)
 func (s *Service) activeParticipantCountLocked(live *liveRoom) int {
 	count := 0
 	for _, member := range live.members {
-		if !memberConnected(member) || member.sessionID == "" || member.ignoreWait {
+		if !countsForRoom(member) || member.ignoreWait {
 			continue
 		}
 		count++
@@ -2557,7 +2591,7 @@ func (s *Service) activeParticipantCountLocked(live *liveRoom) int {
 func (s *Service) allParticipantsReadyLocked(live *liveRoom) bool {
 	participants := 0
 	for _, member := range live.members {
-		if !memberConnected(member) || member.sessionID == "" || member.ignoreWait {
+		if !countsForRoom(member) || member.ignoreWait {
 			continue
 		}
 		participants++
@@ -2575,7 +2609,7 @@ func (s *Service) allParticipantsReadyLocked(live *liveRoom) bool {
 func (s *Service) highestPingLocked(live *liveRoom) time.Duration {
 	highest := defaultTransportLead
 	for _, member := range live.members {
-		if !memberConnected(member) || member.sessionID == "" {
+		if !countsForRoom(member) {
 			continue
 		}
 		if member.lastPingMS <= 0 {
@@ -3249,7 +3283,7 @@ func (s *Service) prepareSuggestionDispatchesLocked(live *liveRoom, suggestions 
 
 	dispatches := make([]snapshotDispatch, 0, len(live.members))
 	for _, member := range live.members {
-		if member == nil || member.connection == nil {
+		if member == nil || member.connection == nil || member.isPartyGuest() {
 			continue
 		}
 		dispatches = append(dispatches, snapshotDispatch{

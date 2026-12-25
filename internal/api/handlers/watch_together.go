@@ -301,7 +301,7 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 	if otherApp {
 		connect = h.Service.ConnectOtherApp
 	}
-	reg, _, err := connect(ctx, roomID, userID, profileID, realtimeConn)
+	reg, _, err := connect(ctx, roomID, userID, profileID, realtimeConn, loginSessionID)
 	if err != nil {
 		// Terminal failures use room_closed so clients stop reconnecting
 		// instead of retrying a room that will never come back.

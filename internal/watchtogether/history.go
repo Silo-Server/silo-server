@@ -34,7 +34,7 @@ func historyGroup(members []MemberSummary) []byte {
 func historyParticipants(state roomRuntime) []MemberSummary {
 	var viewers []MemberSummary
 	for _, member := range state.Members {
-		if member.Connected && member.SessionID != "" && member.PlayedInRoom && !member.IgnoreWait {
+		if member.Connected && member.SessionID != "" && member.PlayedInRoom && !member.IgnoreWait && member.UserID != 0 {
 			viewers = append(viewers, MemberSummary{UserID: member.UserID, ProfileID: member.ProfileID})
 		}
 	}
