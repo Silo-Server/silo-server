@@ -319,55 +319,61 @@ built; otherwise searches use PostgreSQL.
 ## Editions of a book
 
 A book (`type: "book"`) groups the audiobooks and ebooks of one title. Silo
-links them by rules, and a curator corrects the result here. Every operation
-needs the `metadata_curation` permission for every library that holds one of the
-editions, including a library that hides its format.
-`GET /api/v2/admin/books/capabilities` answers `state: "available"` on a server
-that has these operations.
+links them automatically by rules, and a curator can correct the result here.
+Every operation requires the `metadata_curation` permission for every library
+holding any of the editions, including libraries that currently hide the
+edition's format. `GET /api/v2/admin/books/capabilities` returns
+`state: "available"` on a server that supports these operations.
 
 | Endpoint | Result |
 | --- | --- |
 | `GET /api/v2/admin/books/{id}/editions` | The editions, with `ETag` |
-| `PUT /api/v2/admin/books/{id}/editions/{content_id}` | Links an edition, or every edition of another book. Answers the editions |
+| `PUT /api/v2/admin/books/{id}/editions/{content_id}` | Links an edition, or every edition of another book. Returns the editions |
 | `DELETE /api/v2/admin/books/{id}/editions/{content_id}` | Moves an edition to a book of its own. Empty `204` |
-| `PUT /api/v2/admin/books/{id}/chosen-edition` | Sets the edition in `content_id` as the one that describes the book, or lets Silo choose when it is empty. Answers the editions |
-| `POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo` | Undoes that change. Answers the editions |
+| `PUT /api/v2/admin/books/{id}/chosen-edition` | Sets `content_id` as the edition that describes the book, or lets Silo choose when empty. Returns the editions |
+| `POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo` | Undoes that change. Returns the editions |
 
-`{id}` is a book, not an edition. The `PUT` and `DELETE` operations need
-`If-Match` with the `ETag` of the editions, which changes when a scan changes
-them too: `428` without it, `412` with an old one.
+`{id}` must be a book, not an edition. The `PUT` and `DELETE` operations
+require `If-Match` with the editions' `ETag` (which also changes when a scan
+updates the editions): `428` if missing, `412` if stale.
 
-A change touches only the books it names, and `{id}` stays the book's ID. Silo's own
-grouping runs later, outside the request: it can add an edition that the rules tie
-to a linked one, or give a book without a catalog ID the one of an edition.
+Each change modifies only the books named in the request, and `{id}` stays the
+target book's ID. Silo's automatic grouping runs asynchronously afterward: it
+may add an edition tied to a linked edition by rules, or assign an edition's
+catalog ID to a book that has none. See
+[architecture/book-works.md](architecture/book-works.md#changes-by-hand).
 
-**Link** records that the editions are the same book, so no scan parts them. What
-people said about two linked books (favorites, watchlist, ratings, Not Interested
-and collections) becomes that of this one. When one person rated both, the newest
-rating counts. Progress, files and history belong to an edition and do not change.
+**Link** records that the editions belong to the same book, so future scans do
+not separate them. User state from two linked books (favorites, watchlist,
+ratings, Not Interested, and collections) merges onto `{id}`; if a profile
+rated both, the newest rating wins. Progress, files, and history stay on each
+edition.
 
-**Move out** records that the edition is not the same book as any of the others,
-so no scan joins them again. What people said about the book stays with the
-others.
+**Move out** records that the edition is not the same book as any of the
+remaining editions, so future scans do not join them again. User state on the
+book stays with the remaining editions.
 
-**Undo** is for the last change of a book, within an hour, and is offered as `undo`
-to a curator who may edit every library that holds one of its editions. The answer to
-a `PUT` also has `change`, what that request changed. Offer to undo a request with
-`change`, not with `undo`: a request that changed nothing has no `change`, and its
-`undo` is an earlier one. After a move out, which has no body, read the editions. `undo`
-is that change when its `action` is `move_out` and its `content_id` the edition's. It puts
-back exactly what the change did, the books' own fields and locks included, or
-answers `409` (`changed_since`) when an edition was deleted, got another ID, or was
-linked or moved since. What a person said that is as the change left it goes back
-to each book; what they changed or removed since stays as they left it. A server
-that keeps user data in SQLite files cannot part the lists of two books that a link
-joined. It offers no `undo` for such a link and answers `409` (`sqlite_user_store`).
-Moving the edition out is possible there. A second undo of the same change is `404`.
+**Undo** reverses the last change on a book for one hour, and is offered in
+`undo` to any curator allowed to edit every library holding one of its
+editions. A `PUT` response also includes `change` for what that request
+changed; base an undo offer on `change`, not `undo`, because a no-op request
+omits `change` while still carrying an earlier `undo`. After a move out (which
+returns `204` with no body), re-read the editions; `undo` matches that move
+when its `action` is `move_out` and its `content_id` is the moved edition's ID.
+
+Undo restores the exact prior state, including each book's own fields and
+locks, or returns `409` (`changed_since`) if an edition was deleted, changed
+ID, or was linked or moved since. User state still matching what the change
+left moves back to each book, while entries a person changed or removed since
+stay as they left them. A server storing user data in SQLite files cannot split
+lists merged by a link; it offers no `undo` for such a link and returns `409`
+(`sqlite_user_store`), though moving the edition out still works. A second undo
+of the same change returns `404`.
 
 | Refused | Status |
 | --- | --- |
-| A manga chapter, an item that is not a book, a book linked to itself | `422` |
-| Another book by its ID, when an administrator recorded that an edition of each are different books (`separated`). Linking that edition itself is allowed, and replaces the record | `409` |
+| A manga chapter, an item that is not a book, or a book linked to itself | `422` |
+| Linking another book by ID when an administrator recorded that an edition of each are different books (`separated`); linking that edition directly is allowed and replaces the record | `409` |
 | An edition that is in no library (`not_in_library`) | `409` |
 | Moving out the only edition (`only_edition`) | `409` |
 | Undoing a change when one of its editions changed since (`changed_since`) | `409` |
@@ -890,9 +896,9 @@ The result reports counts and capped ambiguous-history samples using string
 account IDs and canonical watched-at instants.
 
 `POST /api/v2/admin/items/{id}/merge` retains the `into` target and waits for the
-existing merge and best-effort target refresh. It answers 400 for books,
-audiobooks and ebooks: two recordings or files of one book are its editions, and
-are linked instead of merged. Neither mutation supplies a
+existing merge and best-effort target refresh. It returns `400` for books,
+audiobooks, and ebooks: separate recordings or files of one book are editions
+and are linked instead of merged. Neither mutation supplies a
 whole-request replay receipt; both are non-retryable. The split web action
 disables mutation retries and authentication replay, including dry runs. All
 three operations require acting-administrator access.

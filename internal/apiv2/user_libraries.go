@@ -21,7 +21,7 @@ type UserLibrary struct {
 	ID          ID       `json:"id"`
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`
-	BookFormats []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The editions a books library holds, audiobook, ebook or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
+	BookFormats []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The formats a books library holds: audiobook, ebook, or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	SortOrder   int      `json:"sort_order"`
 	PosterURL   string   `json:"poster_url,omitempty" format:"uri-reference"`
 	// BoxSetsEnabled tells a client the library's movies can have a box set
@@ -39,7 +39,7 @@ type UserLibraryCapabilitiesOutput struct {
 type UserLibraryCapabilitiesOutputBody struct {
 	Capability
 	Available             bool `json:"available"`
-	SupportsBookFormats   bool `json:"supports_book_formats,omitempty" required:"false" doc:"Whether books libraries have one type, books, and list their book_formats" example:"true"`
+	SupportsBookFormats   bool `json:"supports_book_formats,omitempty" required:"false" doc:"Whether books libraries use the single books type and list their book_formats" example:"true"`
 	SupportsIncludeHidden bool `json:"supports_include_hidden" doc:"Whether listUserLibraries accepts include_hidden" example:"true"`
 }
 

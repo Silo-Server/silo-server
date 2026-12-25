@@ -39,32 +39,32 @@ type AdminBooksCapabilityOutput struct {
 // AdminBookEdition is one audiobook or ebook of a book.
 type AdminBookEdition struct {
 	ContentID    string   `json:"content_id" doc:"The edition's own catalog ID"`
-	Type         string   `json:"type" doc:"audiobook or ebook; treat an unknown type as a book without a player" example:"audiobook"`
+	Type         string   `json:"type" doc:"audiobook or ebook; treat an unknown type as an edition without a player" example:"audiobook"`
 	Title        string   `json:"title" example:"The Long Road"`
 	Year         int      `json:"year,omitempty" example:"2019"`
 	Narrators    []string `json:"narrators" doc:"Empty, never null"`
-	LibraryIDs   []ID     `json:"library_ids" doc:"Libraries that hold the edition, including one that hides its format. Empty while its files are missing"`
+	LibraryIDs   []ID     `json:"library_ids" doc:"Libraries that hold the edition, including any that hide its format. Empty while its files are missing"`
 	LinkSource   string   `json:"link_source" doc:"Why it is an edition of this book: manual (linked by hand), work_id, edition_id, folder, series, title_author, or single (nothing links it to another edition). Open vocabulary" example:"work_id"`
 	LinkedAt     Instant  `json:"linked_at"`
-	Chosen       bool     `json:"chosen" doc:"An administrator chose it to describe the book"`
-	DescribesNow bool     `json:"describes_now" doc:"The book shows this edition's text and cover, except in fields locked on the book"`
+	Chosen       bool     `json:"chosen" doc:"Whether an administrator chose this edition to describe the book"`
+	DescribesNow bool     `json:"describes_now" doc:"Whether the book currently uses this edition's metadata and cover, except for fields locked on the book"`
 }
 
 // AdminBookEditionChange is a change that can be undone.
 type AdminBookEditionChange struct {
 	ID        ID      `json:"id" doc:"Sent to undoAdminBookEditionChange"`
 	Action    string  `json:"action" doc:"link, move_out or choose. Open vocabulary" example:"move_out"`
-	ContentID string  `json:"content_id" doc:"The edition it was about"`
+	ContentID string  `json:"content_id" doc:"The edition this change affected"`
 	ChangedAt Instant `json:"changed_at"`
 }
 
 // AdminBookEditions is a book with its editions.
 type AdminBookEditions struct {
-	BookID   string                  `json:"book_id" doc:"The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh"`
+	BookID   string                  `json:"book_id" doc:"The book's catalog ID. Regrouping can assign a different ID later, such as after a metadata refresh"`
 	Title    string                  `json:"title" example:"The Long Road"`
-	Editions []AdminBookEdition      `json:"editions" doc:"Audiobooks first, then ebooks, each the oldest first"`
-	Undo     *AdminBookEditionChange `json:"undo,omitempty" doc:"The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit"`
-	Change   *AdminBookEditionChange `json:"change,omitempty" doc:"What the request that this answers changed, for undoAdminBookEditionChange. Absent when it changed nothing or cannot be undone, and in the answer to a read or an undo. undo can then be an earlier change"`
+	Editions []AdminBookEdition      `json:"editions" doc:"Audiobooks first, then ebooks, oldest first within each format"`
+	Undo     *AdminBookEditionChange `json:"undo,omitempty" doc:"The most recent manual change. Absent when there is none, when it is older than an hour, or when it involves an edition in a library the curator cannot edit"`
+	Change   *AdminBookEditionChange `json:"change,omitempty" doc:"The change made by this request, for passing to undoAdminBookEditionChange. Absent when nothing changed, when the change cannot be undone, or in responses to a read or an undo (in which case undo may still point to an earlier change)"`
 }
 
 type AdminBookEditionsInput struct {
@@ -76,7 +76,7 @@ type AdminBookEditionsOutput struct {
 }
 type AdminBookEditionInput struct {
 	ID          string `path:"id" minLength:"1" maxLength:"512" doc:"The book's catalog ID"`
-	ContentID   string `path:"content_id" minLength:"1" maxLength:"512" doc:"An edition's catalog ID, or, for a link, another book's"`
+	ContentID   string `path:"content_id" minLength:"1" maxLength:"512" doc:"An edition's catalog ID, or another book's catalog ID when linking"`
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
@@ -85,12 +85,12 @@ type AdminBookChoiceInput struct {
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 	Body        struct {
-		ContentID string `json:"content_id" maxLength:"512" doc:"One of the book's editions. Empty lets Silo choose: a matched edition, else the oldest"`
+		ContentID string `json:"content_id" maxLength:"512" doc:"One of the book's editions. Empty lets Silo choose automatically (a matched edition, then one with a cover, then an ebook, then the oldest)"`
 	}
 }
 type AdminBookUndoInput struct {
 	ID       string `path:"id" minLength:"1" maxLength:"512" doc:"The book's catalog ID"`
-	ChangeID ID     `path:"change_id" doc:"The id in undo"`
+	ChangeID ID     `path:"change_id" doc:"The change ID from undo or change"`
 }
 
 func registerAdminBooks(reg *Registry) {
@@ -106,16 +106,16 @@ func registerAdminBooks(reg *Registry) {
 	})
 	Register(reg, op(http.MethodGet, "/{id}/editions", "listAdminBookEditions", "List the editions of a book, why each belongs to it, and the last change that can be undone."), reg.listAdminBookEditions)
 
-	link := op(http.MethodPut, "/{id}/editions/{content_id}", "linkAdminBookEdition", "Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of this one.")
+	link := op(http.MethodPut, "/{id}/editions/{content_id}", "linkAdminBookEdition", "Link an audiobook, an ebook, or every edition of another book to this book, confirming they are the same book. Favorites and ratings from the linked book are merged into this one.")
 	link.Guarded, link.RetrySafety, link.Errors = true, RetrySafetyNaturalIdempotent, conflict
 	Register(reg, link, reg.linkAdminBookEdition)
-	move := op(http.MethodDelete, "/{id}/editions/{content_id}", "moveAdminBookEditionOut", "Give an edition a book of its own, and record that it is not the same book as the others. Favorites and ratings stay with the others.")
+	move := op(http.MethodDelete, "/{id}/editions/{content_id}", "moveAdminBookEditionOut", "Move an edition into a book of its own and record that it is not the same book as the remaining editions. Favorites and ratings stay with the original book.")
 	move.Guarded, move.RetrySafety, move.DefaultStatus, move.Errors = true, RetrySafetyNaturalIdempotent, http.StatusNoContent, conflict
 	Register(reg, move, reg.moveAdminBookEditionOut)
-	choose := op(http.MethodPut, "/{id}/chosen-edition", "chooseAdminBookEdition", "Choose the edition that gives the book its text, cover, authors and series.")
+	choose := op(http.MethodPut, "/{id}/chosen-edition", "chooseAdminBookEdition", "Choose the edition that supplies the book's metadata, cover, authors, and series.")
 	choose.Guarded, choose.RetrySafety, choose.Errors = true, RetrySafetyNaturalIdempotent, conflict
 	Register(reg, choose, reg.chooseAdminBookEdition)
-	undo := op(http.MethodPost, "/{id}/editions/changes/{change_id}/undo", "undoAdminBookEditionChange", "Undo the last change of a book within an hour. It puts back exactly what the change did, or answers 409 when an edition changed since. What a person said about the book since stays as they left it.")
+	undo := op(http.MethodPost, "/{id}/editions/changes/{change_id}/undo", "undoAdminBookEditionChange", "Undo the last change to a book within an hour. Reverts what the change did, or returns 409 if an edition has changed since. Favorites, ratings, and other user state changed since are kept.")
 	undo.RetrySafety, undo.Errors = RetrySafetyDomainIdentity, conflict
 	Register(reg, undo, reg.undoAdminBookEditionChange)
 }
@@ -151,13 +151,13 @@ func adminBookProblem(err error) *Problem {
 		return NewProblem(TypeConflict, detail).WithErrors(ProblemError{Location: linked, Code: code, Detail: detail})
 	}
 	if separated, ok := errors.AsType[*bookworks.SeparatedError](err); ok {
-		return refuse("separated", "An administrator recorded that \""+separated.EditionTitle+"\" and \""+separated.OtherTitle+"\" are different books. To join them anyway, link \""+separated.EditionTitle+"\" itself.")
+		return refuse("separated", "An administrator marked \""+separated.EditionTitle+"\" and \""+separated.OtherTitle+"\" as different books. To link them anyway, link \""+separated.EditionTitle+"\" directly.")
 	}
 	switch {
 	case errors.Is(err, mediacatalog.ErrItemNotFound):
 		return NewProblem(TypeNotFound, "Book or edition not found.")
 	case errors.Is(err, access.ErrMetadataCurationScope):
-		return NewProblem(TypePermissionDenied, "This change needs access to every library that holds one of the editions.")
+		return NewProblem(TypePermissionDenied, "This change requires access to every library that holds one of these editions.")
 	case errors.Is(err, bookworks.ErrNotABook):
 		return validationProblem(linked, codeInvalid, "Only an audiobook, an ebook or another book can be linked.")
 	case errors.Is(err, bookworks.ErrMangaChapter):
@@ -165,14 +165,14 @@ func adminBookProblem(err error) *Problem {
 	case errors.Is(err, bookworks.ErrSameBook):
 		return validationProblem(linked, codeInvalid, "A book cannot be linked to itself.")
 	case errors.Is(err, bookworks.ErrNoLibrary):
-		return refuse("not_in_library", "This edition is in no library now, so it cannot be linked.")
+		return refuse("not_in_library", "This edition is not currently in any library, so it cannot be linked.")
 	case errors.Is(err, bookworks.ErrOnlyEdition):
 		return refuse("only_edition", "This is the book's only edition.")
 	case errors.Is(err, bookworks.ErrChangedSince):
-		return NewProblem(TypeConflict, "An edition changed since, so this change can no longer be undone.").
-			WithErrors(ProblemError{Location: "path.change_id", Code: "changed_since", Detail: "An edition changed since, so this change can no longer be undone."})
+		return NewProblem(TypeConflict, "An edition has changed since then, so this change can no longer be undone.").
+			WithErrors(ProblemError{Location: "path.change_id", Code: "changed_since", Detail: "An edition has changed since then, so this change can no longer be undone."})
 	case errors.Is(err, bookworks.ErrListsInFiles):
-		const detail = "This change joined two books, and this server cannot part their favorites and other lists again. Move the edition out instead."
+		const detail = "This change joined two books, and this server cannot separate their favorites and other lists again. Move the edition out instead."
 		return NewProblem(TypeConflict, detail).WithErrors(ProblemError{Location: "path.change_id", Code: "sqlite_user_store", Detail: detail})
 	case errors.Is(err, bookworks.ErrBusy):
 		return NewProblem(TypeConflict, "Silo is changing this book right now. Try again in a moment.")

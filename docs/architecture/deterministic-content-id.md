@@ -112,8 +112,8 @@ two servers that see the same tags pick the same anchor:
 - **Movies:** `tmdb → imdb → tvdb`
 - **Series / Season / Episode:** `tvdb → tmdb → imdb` (TVDB is episode-canonical)
 - **Books:** `ol → hc` (OpenLibrary work, then Hardcover book). These anchor
-  books only, and an ID read from a file comes before a provider's. See
-  [book-works.md](book-works.md)
+  `book` works only (not their editions), and an ID read from a file takes
+  precedence over a provider's. See [book-works.md](book-works.md).
 
 Precedence **and** exact string format are frozen behind a code constant
 (`contentid.SchemeVersion = 1`), *not* a DB column — any scheme change forces a
@@ -187,9 +187,9 @@ Same-server convergence is preserved by the existing dedup
 (`findExistingByProviderIDs`) plus `UpsertTx`'s
 `ON CONFLICT (content_id) DO UPDATE` backstop.
 
-Audiobooks, ebooks and podcasts, and anchorless items, **stay on Sonyflake** —
+Audiobooks, ebooks, podcasts, and anchorless items **stay on Sonyflake** —
 there's no stable cross-server anchor to derive from, so changing them gains
-nothing. The book that audiobooks and ebooks are editions of has a derived ID.
+nothing. The book work that audiobooks and ebooks belong to gets a derived ID.
 
 ### Re-ID on match: untagged items converge later
 

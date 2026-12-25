@@ -21,7 +21,7 @@ type CatalogSearchCapabilities struct {
 	BoxSets               bool   `json:"box_sets,omitzero" doc:"searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on"`
 	ItemCollections       bool   `json:"item_collections,omitzero" doc:"listCatalogItemCollections answers the collections a title's page lists under \"Also in\""`
 	ItemsBatch            bool   `json:"items_batch,omitzero" doc:"getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request"`
-	Books                 bool   `json:"books,omitzero" doc:"The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem carry book, an edition's work_id names its book, listCatalogItems, queryCatalogItems and listPeople accept the scope book, and listBookGroups replaces listAudiobookGroups"`
+	Books                 bool   `json:"books,omitzero" doc:"The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem include book; an edition's work_id names its book; listCatalogItems, queryCatalogItems, and listPeople accept the book scope; and listBookGroups replaces listAudiobookGroups"`
 	Provider              string `json:"provider,omitempty" enum:"postgres,meilisearch"`
 	ResultWindowLimit     int    `json:"result_window_limit,omitzero" doc:"Maximum candidates in a Meilisearch ranked window; absent for PostgreSQL live queries"`
 	SessionTTLSeconds     int    `json:"session_ttl_seconds,omitzero" doc:"Fixed Meilisearch ranking-session lifetime; requests do not extend it"`

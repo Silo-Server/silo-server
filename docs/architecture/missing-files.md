@@ -26,9 +26,10 @@ the membership: the video scan re-inserts memberships from present files, and
 the ebook and manga scans do not skip an unchanged file whose item has no
 membership in its library.
 
-A books library with a switched-off format is the one case where a membership
-goes while the files are present. It is kept in `book_format_hidden_items`, and
-no scan treats those books as missing or orphaned (see
+A Books library with a disabled format is the one case where a membership
+leaves `media_item_libraries` while its files remain present. The membership is
+kept in `book_format_hidden_items`, and scans do not treat those books as
+missing or orphaned (see
 [Books libraries](books-library.md#switching-a-format-off)).
 
 The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by

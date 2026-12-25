@@ -27,7 +27,7 @@ type Library struct {
 	ID                         ID       `json:"id" example:"1"`
 	Paths                      []string `json:"paths" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
-	BookFormats                []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The editions a books library holds, audiobook, ebook or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
+	BookFormats                []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The formats a books library holds: audiobook, ebook, or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
 	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
@@ -59,7 +59,7 @@ type LibraryCreate struct {
 
 	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats" example:"movies"`
-	BookFormats               []string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"The editions a books library holds; omitted means both. Refused on other library types" example:"[\"audiobook\",\"ebook\"]"`
+	BookFormats               []string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"The formats a books library holds; omitted means both. Refused on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                      string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
 	ChapterThumbnailsEnabled  bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
@@ -78,8 +78,8 @@ type LibraryCreate struct {
 // and no member admits null.
 type LibraryUpdate struct {
 	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
-	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" doc:"A library changes to or from the books type only while it holds no files" example:"movies"`
-	BookFormats               *[]string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"Replaces the editions a books library holds. A format left out is hidden and no longer scanned; its files, progress and history stay, and adding it again shows its books. A format added also queues a scan" example:"[\"audiobook\"]"`
+	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" doc:"A library can change to or from the books type only while it holds no files" example:"movies"`
+	BookFormats               *[]string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"Replaces the formats a books library holds. A format removed from the list is hidden and no longer scanned, while its files, progress, and history are kept; adding it back shows its books again. Adding any format queues a scan" example:"[\"audiobook\"]"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
 	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
 	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
@@ -551,7 +551,7 @@ type LibraryRefreshInput struct {
 // LibraryProvidersInput is the getLibraryProviders request.
 type LibraryProvidersInput struct {
 	ID          ID       `path:"id" doc:"The library" example:"1"`
-	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds" example:"[\"audiobook\",\"ebook\"]"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds" example:"[\"audiobook\",\"ebook\"]"`
 }
 
 // LibraryProviders is a library's provider chain.

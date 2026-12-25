@@ -1015,7 +1015,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Choose the edition that gives the book its text, cover, authors and series. */
+    /** Choose the edition that supplies the book's metadata, cover, authors, and series. */
     put: operations["chooseAdminBookEdition"];
     post?: never;
     delete?: never;
@@ -1049,10 +1049,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of this one. */
+    /** Link an audiobook, an ebook, or every edition of another book to this book, confirming they are the same book. Favorites and ratings from the linked book are merged into this one. */
     put: operations["linkAdminBookEdition"];
     post?: never;
-    /** Give an edition a book of its own, and record that it is not the same book as the others. Favorites and ratings stay with the others. */
+    /** Move an edition into a book of its own and record that it is not the same book as the remaining editions. Favorites and ratings stay with the original book. */
     delete: operations["moveAdminBookEditionOut"];
     options?: never;
     head?: never;
@@ -1068,7 +1068,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Undo the last change of a book within an hour. It puts back exactly what the change did, or answers 409 when an edition changed since. What a person said about the book since stays as they left it. */
+    /** Undo the last change to a book within an hour. Reverts what the change did, or returns 409 if an edition has changed since. Favorites, ratings, and other user state changed since are kept. */
     post: operations["undoAdminBookEditionChange"];
     delete?: never;
     options?: never;
@@ -16827,7 +16827,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. The reading state of a book's ebook is written just before it. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write. */
+    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Any ebook reading state for a book is written just before that transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets, and ebooks are rejected with 422 before any write. */
     patch: operations["patchWatched"];
     trace?: never;
   };
@@ -19486,17 +19486,17 @@ export interface components {
       message: string;
     };
     AdminBookChoiceInputBody: {
-      /** @description One of the book's editions. Empty lets Silo choose: a matched edition, else the oldest */
+      /** @description One of the book's editions. Empty lets Silo choose automatically (a matched edition, then one with a cover, then an ebook, then the oldest) */
       content_id: string;
     };
     AdminBookEdition: {
-      /** @description An administrator chose it to describe the book */
+      /** @description Whether an administrator chose this edition to describe the book */
       chosen: boolean;
       /** @description The edition's own catalog ID */
       content_id: string;
-      /** @description The book shows this edition's text and cover, except in fields locked on the book */
+      /** @description Whether the book currently uses this edition's metadata and cover, except for fields locked on the book */
       describes_now: boolean;
-      /** @description Libraries that hold the edition, including one that hides its format. Empty while its files are missing */
+      /** @description Libraries that hold the edition, including any that hide its format. Empty while its files are missing */
       library_ids: string[];
       /**
        * @description Why it is an edition of this book: manual (linked by hand), work_id, edition_id, folder, series, title_author, or single (nothing links it to another edition). Open vocabulary
@@ -19513,7 +19513,7 @@ export interface components {
       /** @example The Long Road */
       title: string;
       /**
-       * @description audiobook or ebook; treat an unknown type as a book without a player
+       * @description audiobook or ebook; treat an unknown type as an edition without a player
        * @example audiobook
        */
       type: string;
@@ -19534,7 +19534,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       changed_at: string;
-      /** @description The edition it was about */
+      /** @description The edition this change affected */
       content_id: string;
       /**
        * @description Sent to undoAdminBookEditionChange
@@ -19543,15 +19543,15 @@ export interface components {
       id: string;
     };
     AdminBookEditions: {
-      /** @description The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh */
+      /** @description The book's catalog ID. Regrouping can assign a different ID later, such as after a metadata refresh */
       book_id: string;
-      /** @description What the request that this answers changed, for undoAdminBookEditionChange. Absent when it changed nothing or cannot be undone, and in the answer to a read or an undo. undo can then be an earlier change */
+      /** @description The change made by this request, for passing to undoAdminBookEditionChange. Absent when nothing changed, when the change cannot be undone, or in responses to a read or an undo (in which case undo may still point to an earlier change) */
       change?: components["schemas"]["AdminBookEditionChange"];
-      /** @description Audiobooks first, then ebooks, each the oldest first */
+      /** @description Audiobooks first, then ebooks, oldest first within each format */
       editions: components["schemas"]["AdminBookEdition"][];
       /** @example The Long Road */
       title: string;
-      /** @description The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit */
+      /** @description The most recent manual change. Absent when there is none, when it is older than an hour, or when it involves an edition in a library the curator cannot edit */
       undo?: components["schemas"]["AdminBookEditionChange"];
     };
     AdminBooksCapability: {
@@ -27901,7 +27901,7 @@ export interface components {
     };
     AdminProfileLibrary: {
       /**
-       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
        * @example [
        *       "audiobook",
        *       "ebook"
@@ -31655,12 +31655,12 @@ export interface components {
       content_id: string;
       /**
        * Format: int64
-       * @description Listening time of the book's longest audiobook, summed over its files that the viewer can play. Absent without an audiobook and when no file reports a duration
+       * @description Listening time of the book's longest audiobook, summed over files the viewer can play. Absent when there is no audiobook or when no file reports a duration
        * @example 41520
        */
       duration_seconds?: number;
       /**
-       * @description The profile finished one of the book's audiobooks and ebooks, as on a catalog card's user_state.played. Absent when false and without a profile
+       * @description Whether the profile has finished at least one of the book's editions, matching user_state.played on a catalog card. Absent when false or without a profile
        * @example true
        */
       played?: boolean;
@@ -31670,7 +31670,7 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into the audiobook or ebook of the book that it used last, 0-1. Present only while that is started and the book is not played
+       * @description How far the profile is into the edition it used last, 0-1. Present only while that edition is in progress and played is false
        * @example 0.42
        */
       progress_ratio?: number;
@@ -31961,7 +31961,7 @@ export interface components {
       duration_seconds?: number;
       /**
        * Format: double
-       * @description How far the profile is into it. Absent unless it is part way, and on a book finished in any edition
+       * @description How far the profile is into this audiobook. Absent unless it is in progress, and always absent when the book is finished in any edition
        * @example 0.42
        */
       progress_ratio?: number;
@@ -32000,10 +32000,10 @@ export interface components {
        * @example 37440
        */
       duration_seconds?: number;
-      /** @description The audiobooks and ebooks of the book that the viewer may see: audiobooks first, and each format in the order the server found them. Name an audiobook by its narrators and an ebook by its publisher, else by title, else by its format */
+      /** @description The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format */
       editions: components["schemas"]["BookEdition"][];
       /**
-       * @description Format of the edition that play_content_id names: the one the profile used last, else an audiobook before an ebook. The members below describe it
+       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition
        * @example audiobook
        * @enum {string}
        */
@@ -32016,19 +32016,19 @@ export interface components {
        *     ]
        */
       formats: ("audiobook" | "ebook")[];
-      /** @description Everyone who reads one of the editions; the narrators of one recording are on its edition. Empty, never null */
+      /** @description All narrators across the book's audiobook editions; each recording's own narrators are on its edition. Empty, never null */
       narrators: components["schemas"]["BookPerson"][];
       /**
        * Format: int64
-       * @description An ebook's pages. Absent when unknown
+       * @description An ebook's page count. Absent when unknown
        * @example 307
        */
       page_count?: number;
-      /** @description The edition that a button for each format opens. The one that is also play_content_id belongs to the main button */
+      /** @description The edition each format button opens. The one matching play_content_id belongs to the main button */
       play_content_ids: components["schemas"]["BookPlayContentIDs"];
       /**
        * Format: double
-       * @description How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition
+       * @description How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition
        * @example 0.42
        */
       progress_ratio?: number;
@@ -32039,9 +32039,9 @@ export interface components {
     };
     BookEdition: {
       asin?: string;
-      /** @description An audiobook's chapters over all its files, in order; empty, never null, for an ebook or when the files name none */
+      /** @description An audiobook's chapters across all its files, in order; empty, never null, for an ebook or when the files have none */
       chapters: components["schemas"]["BookChapter"][];
-      /** @description The edition's own catalog item, for getCatalogItem and to play, read or download it */
+      /** @description The edition's own catalog item ID, for getCatalogItem and to play, read, or download it */
       content_id: string;
       /**
        * Format: int64
@@ -32049,7 +32049,7 @@ export interface components {
        * @example 37440
        */
       duration_seconds?: number;
-      /** @description The files the viewer may have. An audiobook's play one after the other in this order; an ebook's are formats of one text. Empty, never null: such an edition cannot be opened */
+      /** @description The files the viewer can access. An audiobook's files play one after the other in this order; an ebook's files are formats of the same text. Empty, never null; an edition with no accessible files cannot be opened */
       files: components["schemas"]["BookEditionFile"][];
       /**
        * @example audiobook
@@ -32058,28 +32058,28 @@ export interface components {
       format: "audiobook" | "ebook";
       isbn?: string;
       /**
-       * @description The language it is read or written in, normally ISO 639-1
+       * @description The language the edition is spoken or written in, normally ISO 639-1
        * @example en
        */
       language?: string;
       /**
        * Format: date-time
-       * @description When the profile last played or read it. Absent when it never did
+       * @description When the profile last played or read this edition. Absent if the profile never has
        */
       last_used_at?: string;
       /** @description An audiobook's narrators; empty, never null */
       narrators: components["schemas"]["BookPerson"][];
       /**
        * Format: int64
-       * @description An ebook's pages. Absent when unknown
+       * @description An ebook's page count. Absent when unknown
        * @example 307
        */
       page_count?: number;
-      /** @description The profile finished this edition, also when it now plays it again */
+      /** @description Whether the profile has finished this edition; remains true while playing it again */
       played: boolean;
       /**
        * Format: double
-       * @description Where the profile is in an audiobook, on the timeline of chapters: resume here. Absent unless it is part way
+       * @description Playback position in an audiobook, on the same timeline as chapters (resume here). Absent unless it is in progress
        * @example 15660
        */
       position_seconds?: number;
@@ -32091,12 +32091,12 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into it. Absent unless it is part way, which it can be again after it finished
+       * @description How far the profile is into this edition. Absent unless it is in progress; can be present again during a replay after finishing
        * @example 0.42
        */
       progress_ratio?: number;
       publisher?: string;
-      /** @description Only when it is not the book's title */
+      /** @description Present only when it differs from the book's title */
       title?: string;
       /**
        * Format: int64
@@ -32154,7 +32154,7 @@ export interface components {
       poster_urls: string[];
       /**
        * Format: int64
-       * @description Length of each book's longest audiobook, added up
+       * @description Combined length of each book's longest audiobook
        * @example 302400
        */
       total_duration_seconds: number;
@@ -32180,13 +32180,13 @@ export interface components {
       photo_url?: string;
     };
     BookPlayContentIDs: {
-      /** @description The audiobook the profile used last, else the one the book's text is from, else the first. Absent when the viewer can play none */
+      /** @description The audiobook the profile used last, otherwise the edition that describes the book, otherwise the first. Absent when the viewer cannot play any audiobook */
       audiobook?: string;
-      /** @description The ebook, chosen likewise. Absent when the viewer can read none */
+      /** @description The ebook, chosen by the same rule. Absent when the viewer cannot read any ebook */
       ebook?: string;
     };
     BookSeries: {
-      /** @description Up to 30 books of the series in its order: this one and those around it. Empty, never null, when the viewer sees no other */
+      /** @description Up to 30 books from the series in order: this book and those around it. Empty, never null, when the viewer can see no other book in the series */
       entries: components["schemas"]["RelatedBook"][];
       /**
        * Format: double
@@ -32664,7 +32664,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
@@ -32738,7 +32738,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -32775,7 +32775,7 @@ export interface components {
       year?: number;
     };
     CatalogItemBook: {
-      /** @description The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, else the one the book's text is from, else the first. Only when format is ebook, and absent when the viewer can play none */
+      /** @description The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, otherwise the edition that describes the book, otherwise the first. Present only when format is ebook; absent when the viewer cannot play any audiobook */
       audiobook?: components["schemas"]["BookCardAudiobook"];
       /**
        * Format: int64
@@ -32784,7 +32784,7 @@ export interface components {
        */
       duration_seconds?: number;
       /**
-       * @description Format of the edition that play_content_id names: the one the profile used last, else an audiobook before an ebook. The members below describe it
+       * @description Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition
        * @example audiobook
        * @enum {string}
        */
@@ -32799,13 +32799,13 @@ export interface components {
       formats: ("audiobook" | "ebook")[];
       /**
        * Format: int64
-       * @description An ebook's pages. Absent when unknown
+       * @description An ebook's page count. Absent when unknown
        * @example 307
        */
       page_count?: number;
       /**
        * Format: double
-       * @description How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition
+       * @description How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition
        * @example 0.42
        */
       progress_ratio?: number;
@@ -32897,7 +32897,7 @@ export interface components {
        * @description Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork
        */
       banner_url?: string;
-      /** @description A book's editions, and what else its page shows. The book itself has no versions */
+      /** @description A book's editions and other detail-page fields. The book itself has no versions */
       book?: components["schemas"]["BookDetail"];
       /** @description Empty, never null */
       cast: components["schemas"]["CastCredit"][];
@@ -33006,7 +33006,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: int64
@@ -33095,7 +33095,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       sort_title?: string;
       /**
@@ -33468,7 +33468,7 @@ export interface components {
     CatalogSearchCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
-      /** @description The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem carry book, an edition's work_id names its book, listCatalogItems, queryCatalogItems and listPeople accept the scope book, and listBookGroups replaces listAudiobookGroups */
+      /** @description The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem include book; an edition's work_id names its book; listCatalogItems, queryCatalogItems, and listPeople accept the book scope; and listBookGroups replaces listAudiobookGroups */
       books?: boolean;
       /** @description searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on */
       box_sets?: boolean;
@@ -37055,7 +37055,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
@@ -37129,7 +37129,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -37453,7 +37453,7 @@ export interface components {
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, a series or season expanding to its episodes and a book to its editions that the viewer may see; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, expanding a series or season to its episodes and a book to the editions the viewer can see; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -37476,7 +37476,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The item that was watched: an episode when the card is its series, an audiobook or ebook when the card is its book. The book itself when the viewer may not see that edition
+       * @description The item that was watched: an episode when the card is its series, or an audiobook or ebook when the card is its book (or the book itself when the viewer cannot see that edition)
        * @example episode:heat-s01e01
        */
       media_item_id: string;
@@ -37993,7 +37993,7 @@ export interface components {
        */
       auto_translate_metadata: boolean;
       /**
-       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
        * @example [
        *       "audiobook",
        *       "ebook"
@@ -38126,7 +38126,7 @@ export interface components {
        */
       batch_ignore_unmatched?: boolean;
       /**
-       * @description This build has one books library type, whose book_formats setting picks audiobooks, ebooks or both; it accepts no audiobooks or ebooks type
+       * @description This build uses a single books library type whose book_formats setting selects audiobooks, ebooks, or both; it does not accept audiobooks or ebooks as library types
        * @example true
        */
       book_formats?: boolean;
@@ -38246,7 +38246,7 @@ export interface components {
     };
     LibraryCreate: {
       /**
-       * @description The editions a books library holds; omitted means both. Refused on other library types
+       * @description The formats a books library holds; omitted means both. Refused on other library types
        * @example [
        *       "audiobook",
        *       "ebook"
@@ -38637,7 +38637,7 @@ export interface components {
       /** @example false */
       auto_translate_metadata?: boolean;
       /**
-       * @description Replaces the editions a books library holds. A format left out is hidden and no longer scanned; its files, progress and history stay, and adding it again shows its books. A format added also queues a scan
+       * @description Replaces the formats a books library holds. A format removed from the list is hidden and no longer scanned, while its files, progress, and history are kept; adding it back shows its books again. Adding any format queues a scan
        * @example [
        *       "audiobook"
        *     ]
@@ -38712,7 +38712,7 @@ export interface components {
        */
       trickplay_generate?: boolean;
       /**
-       * @description A library changes to or from the books type only while it holds no files
+       * @description A library can change to or from the books type only while it holds no files
        * @example movies
        */
       type?: string;
@@ -40805,9 +40805,9 @@ export interface components {
       unignored: number;
     };
     PatchWatchedInputBody: {
-      /** @description Movies, books, episodes, audiobooks, seasons or series to mark unwatched; a book clears every edition that the profile finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected: name their book. */
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected; pass their book ID instead. */
       unwatched?: string[];
-      /** @description Movies, books, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition that its play button opens. Ebooks are rejected: name their book. */
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead. */
       watched?: string[];
     };
     PatchWatchlistInputBody: {
@@ -43507,7 +43507,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The catalog item. A book has no progress itself: its editions have
+       * @description The catalog item. A book has no progress of its own; progress is tracked on its editions
        * @example movie-8f2c1a
        */
       media_item_id: string;
@@ -43971,14 +43971,14 @@ export interface components {
       refresh_token: string;
     };
     RelatedBook: {
-      /** @description A book, or an audiobook or ebook that is no edition of one */
+      /** @description A book, or an audiobook or ebook that is not an edition of a book */
       content_id: string;
       /**
        * Format: int64
        * @description Length of its longest audiobook. Absent without one
        */
       duration_seconds?: number;
-      /** @description The profile finished one of its editions */
+      /** @description Whether the profile has finished at least one of its editions */
       played: boolean;
       poster_thumbhash?: string;
       /**
@@ -43988,7 +43988,7 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into the edition it used last. Absent unless that is part way, and on a finished book
+       * @description How far the profile is into the edition it used last. Absent unless that edition is in progress, and always absent on a finished book
        */
       progress_ratio?: number;
       /**
@@ -46920,7 +46920,7 @@ export interface components {
     };
     UserLibrary: {
       /**
-       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
        * @example [
        *       "audiobook",
        *       "ebook"
@@ -46956,7 +46956,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /**
-       * @description Whether books libraries have one type, books, and list their book_formats
+       * @description Whether books libraries use the single books type and list their book_formats
        * @example true
        */
       supports_book_formats?: boolean;
@@ -47937,7 +47937,7 @@ export interface components {
       played: boolean;
       /**
        * Format: double
-       * @description Resume position of the leaf or of the next episode. On a book, that in the audiobook that play_content_id names; absent when that is an ebook, whose share is book.progress_ratio
+       * @description Resume position of the leaf or of the next episode. On a book, the resume position of the audiobook named by play_content_id; absent when play_content_id is an ebook (use book.progress_ratio instead)
        */
       position_seconds?: number;
       /** Format: int64 */
@@ -48437,7 +48437,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
@@ -48511,7 +48511,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -48685,7 +48685,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
@@ -48759,7 +48759,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -58426,7 +58426,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description An edition's catalog ID, or, for a link, another book's */
+        /** @description An edition's catalog ID, or another book's catalog ID when linking */
         content_id: string;
         /** @description The book's catalog ID */
         id: string;
@@ -58572,7 +58572,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description An edition's catalog ID, or, for a link, another book's */
+        /** @description An edition's catalog ID, or another book's catalog ID when linking */
         content_id: string;
         /** @description The book's catalog ID */
         id: string;
@@ -58710,7 +58710,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description The id in undo */
+        /** @description The change ID from undo or change */
         change_id: string;
         /** @description The book's catalog ID */
         id: string;
@@ -134333,7 +134333,7 @@ export interface operations {
         sort?: "name" | "count" | "duration";
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book */
+        /** @description audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book) */
         type?: "book" | "audiobook" | "ebook";
       };
       header: {
@@ -157116,7 +157116,7 @@ export interface operations {
   getLibraryProviders: {
     parameters: {
       query?: {
-        /** @description Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds */
+        /** @description Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds */
         book_formats?: ("audiobook" | "ebook")[];
       };
       header?: {
@@ -194706,7 +194706,7 @@ export interface operations {
         "X-Silo-Device-Id"?: string;
       };
       path: {
-        /** @description A movie, episode, audiobook or ebook. A series or book is not directly playable: name its play_content_id */
+        /** @description A movie, episode, audiobook, or ebook. A series or book is not directly playable; pass its play_content_id instead */
         id: string;
       };
       cookie?: never;

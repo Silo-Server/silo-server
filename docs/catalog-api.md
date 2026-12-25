@@ -193,7 +193,7 @@ applying the limit.
 The optional `media_scope` parameter limits results to people credited on items
 in that scope. It accepts `video` (movies and series), `video_with_episodes` (movies,
 series, and episodes), `movie`, `series`, `episode`, `book`, `audiobook`, `ebook`, or
-`manga`. `book` finds the people of audiobooks and ebooks alike; check `books` on
+`manga`. `book` includes people credited on audiobooks and ebooks; check `books` on
 `getCatalogSearchCapabilities` before sending it. Omit the parameter to search credits
 across all media scopes.
 Results require at least one credit visible to the viewer. Library restrictions, disabled libraries, rating
@@ -352,8 +352,8 @@ or not it was a finished watch.
 
 The catalog's `progress` sort orders titles by how far the profile is into them,
 and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie or episode
-uses its resume point over its runtime. A book uses the edition that the profile used
-last among those it may see: an audiobook's resume point over its length, or an
+uses its resume point over its runtime. A book uses the edition the profile used
+most recently among those it may see: an audiobook's resume point over its duration, or an
 ebook's reading progress. A series uses its watched episodes over its available ones, counted as
 for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
 episodes without a file do not, and an episode part way through starts the series
@@ -363,14 +363,15 @@ directions and has no `progress_ratio`. A finished movie, episode or book that i
 being played again still sorts by its resume point, but its card has no
 `progress_ratio` while it counts as finished.
 
-A book has no length, bitrate or plays of its own either. It sorts by, and
-`sort_metrics` reports, its longest edition for `runtime`, the highest bitrate of any
-for `bitrate`, and the plays of all its editions for `plays`. Length and bitrate come
-from the editions the viewer may see in the list's libraries and media scope: with
-`type=ebook` there is neither. Plays and `viewed_at` count every edition the
-profile finished: that is its own history. The length that `sort_metrics` reports is
-that of the files the viewer may have, as on the card. The order uses the stored
-`runtime`, which can be that of a longer copy in another library.
+A book also has no duration, bitrate, or play count of its own. Sorting and
+`sort_metrics` use its longest edition for `runtime`, its highest edition bitrate
+for `bitrate`, and the combined plays of all its editions for `plays`. Duration
+and bitrate come from the editions the viewer may see in the list's libraries and
+media scope (neither applies under `type=ebook`). Plays and `viewed_at` count
+every edition the profile finished, because they reflect the profile's own
+history. For `runtime`, `sort_metrics` reports the duration of the files
+accessible to the viewer (as on the card), while the sort order uses the stored
+`runtime`, which can be from a longer copy in another library.
 
 ## Feature detection
 
@@ -649,7 +650,7 @@ editions before other named cuts; then first-part default version quality (highe
 then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
 this canonical edition ordering without personal watch history, preferring an opening part over
 later-part-only variants. Audiobook and ebook versions keep their part and file order. A
-[book](#books) has no versions; its editions have.
+[book](#books) has no versions of its own; its editions do.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the
@@ -901,94 +902,97 @@ page makes one progress read when the profile is set.
 
 ## Books
 
-An item of type `book` is one title. Its audiobooks and ebooks are its editions, items of
-their own. Lists, search, collections and rows show the book once and leave its editions
-out. An audiobook or ebook that has no book yet shows as itself.
+An item of type `book` represents one title, and its audiobooks and ebooks are
+separate edition items. Lists, search, collections, and rows show the book once
+and leave out its linked editions; an audiobook or ebook with no book yet
+appears as itself. `GET /api/v2/catalog/search/capabilities` advertises
+`books: true`.
 
-Which ID a client sends depends on what it is about:
+Which ID a client sends depends on the operation:
 
 | Use the book's ID for | Use the edition's ID for |
 | --- | --- |
 | favorites, watchlist, ratings, Not Interested, collections, watched and unwatched marks, history removal | playback, reading, downloads, progress and bookmarks |
 
-The viewer's limits apply to each edition. Everything a book answers covers only the
-editions the viewer may see, and a book without one is hidden. When the edition that
-gives the book its title, text and cover is hidden, they come from the next one. See
-[Who may see a book](architecture/book-works.md#who-may-see-a-book). Lengths and pages
-count only the files the viewer may have.
+Access limits apply to each edition. Everything returned for a book covers only
+the editions the viewer may see, and a book with no visible edition is hidden.
+When the edition supplying the book's title, text, and cover is hidden, they
+come from the next visible edition (see
+[Who may see a book](architecture/book-works.md#who-may-see-a-book)). Durations
+and page counts include only files the viewer may access.
 
-A card, the batch card fetch and the page name the same edition in `play_content_id`.
-With `catalog.scope_versions_to_library` on, a book opened from a library has only the
-editions and files of that library, and so has its card in a list or row of that
-library.
-
-`GET /api/v2/catalog/search/capabilities` advertises `books: true`.
+Cards, batch card fetches, and the detail page all name the same edition in
+`play_content_id`. When `catalog.scope_versions_to_library` is on, a book opened
+from a library (and its cards in that library's lists and rows) includes only
+the editions and files of that library.
 
 ### Cards
 
 A book's card in catalog browse and search, the batch card fetch, personal lists,
-collections, and Home and library rows has:
+collections, and Home and library rows includes:
 
-- `play_content_id`, the edition to open: the one the profile used last, else an
-  audiobook before an ebook. Only editions with a file the viewer may have
-  count, and without one the member is absent.
-- `book`, with the `formats` of the book, and the `format`, `duration_seconds` or
-  `page_count`, and `progress_ratio` of that edition. A book finished in any edition has
-  no ratio.
-- `book.audiobook` when that edition is an ebook and the viewer can also play an
-  audiobook: its `content_id`, `duration_seconds` and `progress_ratio`. A device that
-  cannot open ebooks plays and describes this one.
-- `position_seconds` and `duration_seconds` while that edition is an audiobook the
-  profile is part way through. This holds in every listing above.
+- `play_content_id`: the edition to open (the one the profile used most
+  recently, else an audiobook before an ebook). Only editions with a file the
+  viewer may access count; if none has one, the field is omitted.
+- `book`: the book's `formats`, plus the chosen edition's `format`,
+  `duration_seconds` or `page_count`, and `progress_ratio`. A book finished in
+  any edition omits `progress_ratio`.
+- `book.audiobook`: present when the chosen edition is an ebook and the viewer
+  can also play an audiobook, carrying that audiobook's `content_id`,
+  `duration_seconds`, and `progress_ratio`. A device that cannot open ebooks
+  plays and describes this edition.
+- `position_seconds` and `duration_seconds`: present across all of the listings
+  above while that edition is an audiobook the profile is part way through.
 
-In catalog browse and search it also has `authors`: up to three names in credit order.
-An audiobook or ebook without a book has them too. Other types and listings do not, nor
-does a book without an author credit.
+In catalog browse and search, a book card (or an unlinked audiobook or ebook
+card) also carries `authors`: up to three names in credit order. Other item
+types, other listings, and books without an author credit omit it.
 
 ### The page of a book
 
-`getCatalogItem` answers a book with everything its page shows. `book` has the members of
-the card, except `audiobook`, and adds:
+`getCatalogItem` returns the full book detail needed for its page. `book`
+includes the card fields except `audiobook`, and adds:
 
 | Member | Content |
 | --- | --- |
-| `play_content_ids` | The edition that a button for each format opens, chosen as `play_content_id` is, among those in that format |
-| `authors`, `narrators` | The people of the book. The narrators are those of every edition |
-| `series` | The book's series, its place in it, and up to 30 books of it in order: this one and those around it |
-| `related` | Up to 12 books by the same authors, and up to 12 similar ones |
+| `play_content_ids` | The edition opened by each format's button, chosen by the same rule as `play_content_id` within that format |
+| `authors`, `narrators` | The book's authors, and the combined narrators of every edition |
+| `series` | The book's series, its place in it (which can be fractional, such as `2.5`), and up to 30 surrounding books in order |
+| `related` | Up to 12 books by the same authors and up to 12 similar books |
 | `editions` | Audiobooks first, then ebooks, each in the order the server found them |
 
-A finished edition has `played`. When the profile plays an audiobook again after finishing
-it, the edition also has a `position_seconds` to resume from.
+A finished edition carries `played`. When the profile plays a finished
+audiobook again, the edition also carries `position_seconds` to resume from.
 
-An edition has its narrators, publisher, year, language, ISBN and ASIN, its own cover,
-its length or pages, its files, and the profile's progress in it. `title` is there only
-when it differs from the book's. Name an audiobook by its narrators and an ebook by its
-publisher, else by title, else by format.
+Each edition includes its narrators, publisher, year, language, ISBN, ASIN,
+cover, duration or page count, `files`, and the profile's progress in it.
+`title` appears only when it differs from the book's. When naming an edition,
+prefer narrators for an audiobook and publisher for an ebook, falling back to
+title and then format.
 
-`files` of an audiobook play one after the other in the order given. Its `chapters`
-count from the start of the first file across all of them, and so does
-`position_seconds`. The `files` of an ebook are formats of one text. An edition without
-a file the viewer may have stays on the page and cannot be opened.
+An audiobook's `files` play sequentially in the given order; its `chapters` and
+`position_seconds` count from the start of the first file across all files. An
+ebook's `files` are alternate formats of one text. An edition without an
+accessible file stays on the page but cannot be opened.
 
-`user_data` has `position_seconds` and `duration_seconds` only when `play_content_id` is
-an audiobook. How far the profile is into an ebook is in `book.progress_ratio`.
+`user_data` carries `position_seconds` and `duration_seconds` only when
+`play_content_id` is an audiobook; ebook progress is in `book.progress_ratio`.
 
-The place of a book in its series can lie between two others, such as 2.5.
-
-An edition's own detail still answers, with its tracks, versions and `work_id`, the ID of
-its book. Its `series` and `related` rows list books, as the book's do: `played`
-(present only when true) and `progress_ratio` are the profile's state of the book, and
-`duration_seconds` is the length of its longest audiobook.
+An edition's own detail endpoint still responds, returning its tracks, versions,
+and `work_id` (its book's ID). Its `series` and `related` rows list books, as
+the book's page does: `played` (present only when true) and `progress_ratio`
+reflect the profile's state on the book, and `duration_seconds` is the length of
+its longest audiobook.
 
 ### Groups
 
-`GET /api/v2/catalog/book-groups` (`listBookGroups`) pages the authors, narrators or
-series of the books library in `library_id`, by `group_by`. Each group counts its books,
-adds up the length of each book's longest audiobook, and counts the books the profile
-finished or is part way through. `sort` takes `name` (the default), `count` or
-`duration`, and `q` matches the start of the name. `type=audiobook` and `type=ebook`
-group only the books with an edition in that format. It replaces `listAudiobookGroups`.
+`GET /api/v2/catalog/book-groups` (`listBookGroups`) replaces
+`listAudiobookGroups` and pages the authors, narrators, or series of the Books
+library in `library_id` (chosen with `group_by`). Each group reports its book
+count, the summed length of each book's longest audiobook, and how many books
+the profile has finished or started. `sort` takes `name` (default), `count`, or
+`duration`, and `q` matches the start of the name. `type=audiobook` and
+`type=ebook` group only books with an edition in that format.
 
 ## Badges on section cards
 
@@ -1426,11 +1430,11 @@ names one media scope: `movie`, `series`, `episode`, `book`, `audiobook`, `ebook
 `manga`, or `video` (movies and series). `video` means the same thing in
 search, browse, filters, and smart collections.
 
-`book` covers every book. `audiobook` and `ebook` cover the books that have an edition in
-that format which the viewer may see, so a book with both is in both scopes. All three
-return [books](#books), not editions; only an audiobook or ebook that has no book yet
-comes as itself. The `type` rule and the scope of a saved collection or row mean the
-same.
+`book` covers all books. `audiobook` and `ebook` cover books with a visible
+edition in that format, so a book with both appears in both scopes. All three
+return [books](#books) rather than editions (only an audiobook or ebook with no
+book yet appears as itself). The `type` rule and saved collection or row scopes
+use the same definitions.
 
 `video_with_episodes` is a search scope for clients that want everything
 watchable without books. With a nonempty `q` on the `query` source, it returns
@@ -1764,9 +1768,12 @@ Before reading `in_watchlist`, the server moves a pending watchlist title to
 the library watchlist if it matches exactly one visible movie or series and
 that item is in the batch. The entry keeps its original date.
 Series and season cards include `play_content_id` when the viewer can play an
-episode, and a book's card when the viewer has a file of one of its editions. The server uses the viewer's progress, library access and playback
-quality limit to select it. If the playback lookup fails, the server omits
-the target. A book's card also has `book` (see [Cards](#cards)). A failure to read the card's watch state still fails the request.
+episode, and book cards include it when the viewer has an accessible file for
+one of the book's editions. The server uses the viewer's progress, library
+access, and playback quality limit to select it. If the playback lookup fails,
+the server omits the target. Book cards also include `book` (see
+[Cards](#cards)). A failure to read the card's watch state still fails the
+request.
 Episode cards include stored IMDb and TMDB ratings when available.
 The episode still appears in `poster_url`, so `poster_width` sets its target
 width, just as it does for an individual episode. Cards carry viewer `user_state`

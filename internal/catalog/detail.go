@@ -459,9 +459,9 @@ type AudiobookRelatedItem struct {
 	// SeriesPosition is SeriesIndex with the positions between two books, such as
 	// 2.5. Only the page of a book has them.
 	SeriesPosition  *float64 `json:"-"`
-	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Listening time of the book's longest audiobook, summed over its files that the viewer can play. Absent without an audiobook and when no file reports a duration" example:"41520"`
-	Played          bool     `json:"played,omitempty" doc:"The profile finished one of the book's audiobooks and ebooks, as on a catalog card's user_state.played. Absent when false and without a profile" example:"true"`
-	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the audiobook or ebook of the book that it used last, 0-1. Present only while that is started and the book is not played" example:"0.42"`
+	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Listening time of the book's longest audiobook, summed over files the viewer can play. Absent when there is no audiobook or when no file reports a duration" example:"41520"`
+	Played          bool     `json:"played,omitempty" doc:"Whether the profile has finished at least one of the book's editions, matching user_state.played on a catalog card. Absent when false or without a profile" example:"true"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the edition it used last, 0-1. Present only while that edition is in progress and played is false" example:"0.42"`
 }
 
 type AudiobookSeriesGroup struct {

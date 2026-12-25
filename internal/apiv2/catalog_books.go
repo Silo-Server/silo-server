@@ -14,23 +14,23 @@ import (
 // CatalogItemBook is what a book's card says about its editions.
 type CatalogItemBook struct {
 	BookCardMembers
-	Audiobook *BookCardAudiobook `json:"audiobook,omitempty" doc:"The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, else the one the book's text is from, else the first. Only when format is ebook, and absent when the viewer can play none"`
+	Audiobook *BookCardAudiobook `json:"audiobook,omitempty" doc:"The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, otherwise the edition that describes the book, otherwise the first. Present only when format is ebook; absent when the viewer cannot play any audiobook"`
 }
 
 // BookCardAudiobook is an audiobook beside the ebook that a card describes.
 type BookCardAudiobook struct {
 	ContentID       string   `json:"content_id" doc:"The edition to play"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Absent when unknown" example:"37440"`
-	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into it. Absent unless it is part way, and on a book finished in any edition" example:"0.42"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into this audiobook. Absent unless it is in progress, and always absent when the book is finished in any edition" example:"0.42"`
 }
 
 // BookCardMembers are what the card and the page of a book both have.
 type BookCardMembers struct {
 	Formats         []string `json:"formats" enum:"audiobook,ebook" doc:"The formats of the editions the viewer may see, audiobook first" example:"[\"audiobook\",\"ebook\"]"`
-	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition that play_content_id names: the one the profile used last, else an audiobook before an ebook. The members below describe it" example:"audiobook"`
+	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition" example:"audiobook"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"An audiobook's length. Absent when unknown" example:"37440"`
-	PageCount       int      `json:"page_count,omitempty" doc:"An ebook's pages. Absent when unknown" example:"307"`
-	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition" example:"0.42"`
+	PageCount       int      `json:"page_count,omitempty" doc:"An ebook's page count. Absent when unknown" example:"307"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition" example:"0.42"`
 }
 
 func catalogItemBookOf(b *handlers.BookCardView) *CatalogItemBook {
@@ -48,25 +48,25 @@ func catalogItemBookOf(b *handlers.BookCardView) *CatalogItemBook {
 // starts with the members of the book's card.
 type BookDetail struct {
 	BookCardMembers
-	PlayContentIDs BookPlayContentIDs      `json:"play_content_ids" doc:"The edition that a button for each format opens. The one that is also play_content_id belongs to the main button"`
+	PlayContentIDs BookPlayContentIDs      `json:"play_content_ids" doc:"The edition each format button opens. The one matching play_content_id belongs to the main button"`
 	Authors        []catalogpkg.BookPerson `json:"authors" doc:"In credit order; empty, never null"`
-	Narrators      []catalogpkg.BookPerson `json:"narrators" doc:"Everyone who reads one of the editions; the narrators of one recording are on its edition. Empty, never null"`
+	Narrators      []catalogpkg.BookPerson `json:"narrators" doc:"All narrators across the book's audiobook editions; each recording's own narrators are on its edition. Empty, never null"`
 	Series         *BookSeries             `json:"series,omitempty" doc:"Absent when the book is in no series"`
 	Related        RelatedBooks            `json:"related" doc:"Rows of other books"`
-	Editions       []BookEdition           `json:"editions" doc:"The audiobooks and ebooks of the book that the viewer may see: audiobooks first, and each format in the order the server found them. Name an audiobook by its narrators and an ebook by its publisher, else by title, else by its format"`
+	Editions       []BookEdition           `json:"editions" doc:"The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format"`
 }
 
 // BookPlayContentIDs names an edition for each format.
 type BookPlayContentIDs struct {
-	Audiobook string `json:"audiobook,omitempty" doc:"The audiobook the profile used last, else the one the book's text is from, else the first. Absent when the viewer can play none"`
-	Ebook     string `json:"ebook,omitempty" doc:"The ebook, chosen likewise. Absent when the viewer can read none"`
+	Audiobook string `json:"audiobook,omitempty" doc:"The audiobook the profile used last, otherwise the edition that describes the book, otherwise the first. Absent when the viewer cannot play any audiobook"`
+	Ebook     string `json:"ebook,omitempty" doc:"The ebook, chosen by the same rule. Absent when the viewer cannot read any ebook"`
 }
 
 // BookSeries is the series of a book.
 type BookSeries struct {
 	Name    string        `json:"name" example:"Sherlock Holmes"`
 	Index   *float64      `json:"index,omitempty" doc:"The book's own place in the series, which can lie between two books. Absent when unknown" example:"3"`
-	Entries []RelatedBook `json:"entries" doc:"Up to 30 books of the series in its order: this one and those around it. Empty, never null, when the viewer sees no other"`
+	Entries []RelatedBook `json:"entries" doc:"Up to 30 books from the series in order: this book and those around it. Empty, never null, when the viewer can see no other book in the series"`
 }
 
 // RelatedBooks are the rows of other books on the page of one.
@@ -77,38 +77,38 @@ type RelatedBooks struct {
 
 // RelatedBook is a tile for another book.
 type RelatedBook struct {
-	ContentID       string   `json:"content_id" doc:"A book, or an audiobook or ebook that is no edition of one"`
+	ContentID       string   `json:"content_id" doc:"A book, or an audiobook or ebook that is not an edition of a book"`
 	Title           string   `json:"title"`
 	Year            int      `json:"year,omitempty"`
 	PosterURL       string   `json:"poster_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived"`
 	PosterThumbhash string   `json:"poster_thumbhash,omitempty"`
 	SeriesIndex     *float64 `json:"series_index,omitempty" doc:"Its place in the series, which can lie between two books. Only on series.entries, and absent when unknown" example:"2.5"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Length of its longest audiobook. Absent without one"`
-	Played          bool     `json:"played" doc:"The profile finished one of its editions"`
-	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the edition it used last. Absent unless that is part way, and on a finished book"`
+	Played          bool     `json:"played" doc:"Whether the profile has finished at least one of its editions"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the edition it used last. Absent unless that edition is in progress, and always absent on a finished book"`
 }
 
 // BookEdition is an audiobook or ebook on the page of its book.
 type BookEdition struct {
-	ContentID       string                  `json:"content_id" doc:"The edition's own catalog item, for getCatalogItem and to play, read or download it"`
+	ContentID       string                  `json:"content_id" doc:"The edition's own catalog item ID, for getCatalogItem and to play, read, or download it"`
 	Format          string                  `json:"format" enum:"audiobook,ebook" example:"audiobook"`
-	Title           string                  `json:"title,omitempty" doc:"Only when it is not the book's title"`
+	Title           string                  `json:"title,omitempty" doc:"Present only when it differs from the book's title"`
 	Narrators       []catalogpkg.BookPerson `json:"narrators" doc:"An audiobook's narrators; empty, never null"`
 	Publisher       string                  `json:"publisher,omitempty"`
 	Year            int                     `json:"year,omitempty" doc:"The year this edition came out"`
-	Language        string                  `json:"language,omitempty" doc:"The language it is read or written in, normally ISO 639-1" example:"en"`
+	Language        string                  `json:"language,omitempty" doc:"The language the edition is spoken or written in, normally ISO 639-1" example:"en"`
 	ISBN            string                  `json:"isbn,omitempty"`
 	ASIN            string                  `json:"asin,omitempty"`
 	PosterURL       string                  `json:"poster_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. The edition's own cover"`
 	PosterThumbhash string                  `json:"poster_thumbhash,omitempty"`
 	DurationSeconds int                     `json:"duration_seconds,omitempty" doc:"An audiobook's length over all its files. Absent when unknown" example:"37440"`
-	PageCount       int                     `json:"page_count,omitempty" doc:"An ebook's pages. Absent when unknown" example:"307"`
-	Files           []BookEditionFile       `json:"files" doc:"The files the viewer may have. An audiobook's play one after the other in this order; an ebook's are formats of one text. Empty, never null: such an edition cannot be opened"`
-	Chapters        []BookChapter           `json:"chapters" doc:"An audiobook's chapters over all its files, in order; empty, never null, for an ebook or when the files name none"`
-	Played          bool                    `json:"played" doc:"The profile finished this edition, also when it now plays it again"`
-	ProgressRatio   *float64                `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into it. Absent unless it is part way, which it can be again after it finished" example:"0.42"`
-	PositionSeconds *float64                `json:"position_seconds,omitempty" doc:"Where the profile is in an audiobook, on the timeline of chapters: resume here. Absent unless it is part way" example:"15660"`
-	LastUsedAt      *Instant                `json:"last_used_at,omitempty" doc:"When the profile last played or read it. Absent when it never did"`
+	PageCount       int                     `json:"page_count,omitempty" doc:"An ebook's page count. Absent when unknown" example:"307"`
+	Files           []BookEditionFile       `json:"files" doc:"The files the viewer can access. An audiobook's files play one after the other in this order; an ebook's files are formats of the same text. Empty, never null; an edition with no accessible files cannot be opened"`
+	Chapters        []BookChapter           `json:"chapters" doc:"An audiobook's chapters across all its files, in order; empty, never null, for an ebook or when the files have none"`
+	Played          bool                    `json:"played" doc:"Whether the profile has finished this edition; remains true while playing it again"`
+	ProgressRatio   *float64                `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into this edition. Absent unless it is in progress; can be present again during a replay after finishing" example:"0.42"`
+	PositionSeconds *float64                `json:"position_seconds,omitempty" doc:"Playback position in an audiobook, on the same timeline as chapters (resume here). Absent unless it is in progress" example:"15660"`
+	LastUsedAt      *Instant                `json:"last_used_at,omitempty" doc:"When the profile last played or read this edition. Absent if the profile never has"`
 }
 
 // BookEditionFile is a file of an edition. getCatalogItem of the edition has its

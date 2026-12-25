@@ -2,13 +2,13 @@
   "type": "https://siloserver.org/docs/api/v2/problems/conflict",
   "title": "Conflict",
   "status": 409,
-  "detail": "An administrator recorded that \"The Long Road: Stories\" and \"The Long Road\" are different books. To join them anyway, link \"The Long Road: Stories\" itself.",
+  "detail": "An administrator marked \"The Long Road: Stories\" and \"The Long Road\" as different books. To link them anyway, link \"The Long Road: Stories\" directly.",
   "instance": "urn:silo:request:0000000000000000000001f0",
   "errors": [
     {
       "location": "path.content_id",
       "code": "separated",
-      "detail": "An administrator recorded that \"The Long Road: Stories\" and \"The Long Road\" are different books. To join them anyway, link \"The Long Road: Stories\" itself."
+      "detail": "An administrator marked \"The Long Road: Stories\" and \"The Long Road\" as different books. To link them anyway, link \"The Long Road: Stories\" directly."
     }
   ]
 }

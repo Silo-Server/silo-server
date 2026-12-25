@@ -304,7 +304,7 @@ func runtimeRange(rule QueryRule) (shortest, longest int32, err error) {
 	} else if bounds, ok := catalogFloatRange(rule.Value); ok && rule.Op == "between" {
 		from, to = math.Ceil(bounds[0]), math.Floor(bounds[1])
 	} else {
-		return 0, 0, fmt.Errorf("%s %s requires a number, or [min, max] numbers", rule.Field, rule.Op)
+		return 0, 0, fmt.Errorf("%s %s requires a number or a [min, max] pair of numbers", rule.Field, rule.Op)
 	}
 	whole := func(minutes, least float64) int32 {
 		if minutes > least {

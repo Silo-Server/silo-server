@@ -170,12 +170,13 @@ Any unknown or inaccessible target fails atomically with `404`; ebooks,
 exceeding either limit, or any overlap between expanded `watched` and
 `unwatched` leaves fails atomically with `422` before any write occurs.
 
-A book marks the edition its play button opens, and clears every finished
-edition. An audiobook edition is part of the transaction. An ebook edition is not,
-because reading progress is stored elsewhere. The server first checks everything
-that can refuse the request, then writes the ebooks, and then runs the
-transaction. If the request fails after the ebooks were written, send it again:
-writing them twice changes nothing.
+In `watched`, a book marks the edition its play button opens; in `unwatched`, it
+clears every finished edition. Audiobook editions update inside the database
+transaction, while ebook editions update outside it because reading progress is
+stored separately. The server checks everything that can reject the request
+first, writes the ebook changes next, and runs the transaction last. If the
+request fails after the ebooks are written, sending it again changes nothing for
+those ebooks.
 
 The operation is `non_retryable` and is admitted by the `watch:write` API key scope.
 

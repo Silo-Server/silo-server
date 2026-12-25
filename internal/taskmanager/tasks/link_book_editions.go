@@ -47,7 +47,7 @@ func NewLinkBookEditionsTask(pool *pgxpool.Pool, upgrade bookUpgrade) *LinkBookE
 func (t *LinkBookEditionsTask) Key() string  { return "link_book_editions" }
 func (t *LinkBookEditionsTask) Name() string { return "Group Book Editions" }
 func (t *LinkBookEditionsTask) Description() string {
-	return "Groups the audiobooks and ebooks of one title into one book. Runs after an update or a restored backup, and picks up where it stopped. Run it manually to check every book again."
+	return "Groups audiobooks and ebooks of the same title into a single book. Runs after an update or backup restore and resumes where it left off. Run it manually to check every book again."
 }
 func (t *LinkBookEditionsTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategoryLibrary
@@ -68,7 +68,7 @@ func (t *LinkBookEditionsTask) ShouldRun(ctx context.Context) (bool, error) {
 }
 
 func (t *LinkBookEditionsTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
-	progress.Report(0, "Looking for audiobooks and ebooks without a book")
+	progress.Report(0, "Checking audiobooks and ebooks")
 	var result bookworks.UpgradeResult
 	held, err := t.lock.Run(ctx, func(ctx context.Context) (err error) {
 		result, err = t.upgrade.Run(ctx, taskmanager.StartedManually(ctx), func(done, total int) {
@@ -87,7 +87,7 @@ func (t *LinkBookEditionsTask) Execute(ctx context.Context, progress taskmanager
 	}
 	message := "All audiobooks and ebooks are grouped into books"
 	if result.Failed > 0 {
-		message = fmt.Sprintf("%d audiobooks and ebooks could not be grouped. Silo tries them again later", result.Failed)
+		message = fmt.Sprintf("%d audiobooks and ebooks could not be grouped. Silo will try again later", result.Failed)
 	}
 	progress.Report(100, message)
 	return nil

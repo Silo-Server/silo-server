@@ -11,35 +11,38 @@ the path stays available. Omitting `providers` uses the library type's defaults.
 
 ## Books libraries
 
-A library of type `books` holds audiobooks, ebooks, or both. `book_formats` lists
-which, as `audiobook` and `ebook`. It appears on books libraries only, on the
-library resource and on `GET /api/v2/user/libraries`.
+A library of type `books` holds audiobooks, ebooks, or both. `book_formats`
+lists the enabled formats (`audiobook` and `ebook`) and appears only on Books
+libraries, on both the library resource and `GET /api/v2/user/libraries`.
 
-- `createLibrary` takes an optional `book_formats`; without it the library holds
-  both. The former types `audiobooks` and `ebooks` answer `422` with an error at
-  `body.type`.
-- `updateLibrary` replaces the list. A format left out is hidden: its books leave
-  every list and cannot be opened by ID, and scans skip it. Its files, progress,
-  history and added dates stay, and adding the format again shows the books.
-  Adding a format also queues a scan. A book that another library shows stays
-  available there, without the files of the library that hides it.
-- `book_formats` needs at least one format. An empty list, and any list on a
-  library of another type, answers `422` with an error at `body.book_formats`.
-- Changing `type` to or from `books` answers `409 conflict` unless the library is
-  empty. The problem's `errors` name `body.type`. Changing it to `books` without
-  `book_formats` holds both.
+- `createLibrary` accepts an optional `book_formats`; omitting it enables both
+  formats. The retired types `audiobooks` and `ebooks` return `422` with an
+  error at `body.type`.
+- `updateLibrary` replaces `book_formats`. Any omitted format is hidden: its
+  books leave all listings and cannot be opened by ID, and scans skip it. Files,
+  progress, history, and added dates are preserved; re-enabling the format
+  restores visibility and queues a scan. A book that another library still shows
+  stays visible there, without the hidden library's files.
+- `book_formats` requires at least one format. An empty list, or any list on a
+  non-`books` library, returns `422` with an error at `body.book_formats`.
+- Changing `type` to or from `books` returns `409 conflict` (with `body.type` in
+  `errors`) unless the library is empty. Changing `type` to `books` without
+  `book_formats` enables both formats.
 
-`GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats` for the
-`books` type. `GET /api/v2/libraries/{id}/providers` lists the levels of the
-formats the library holds; saving it keeps the chain of a format that is off.
-The same read with repeated `book_formats`, as in
-`?book_formats=audiobook&book_formats=ebook`, answers one level for each format it
-names, held or not. That is the saved chain, or the default chain when none is
-saved. Switching a format on keeps the first and saves the second.
+`GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats`
+parameters when `type` is `books`. `GET /api/v2/libraries/{id}/providers`
+returns the provider levels for the library's enabled formats, and saving it
+preserves the saved provider chain of any disabled format. Passing repeated
+`book_formats` to that read (for example,
+`?book_formats=audiobook&book_formats=ebook`) returns one level for each named
+format, enabled or not: its saved chain if one exists, otherwise the default
+chain. Re-enabling a format keeps its saved chain, or saves the default chain
+when none exists.
 
 `getLibraryCapabilities` reports `book_formats`, and
-`getUserLibraryCapabilities` reports `supports_book_formats`. The rules are in
-[architecture/books-library.md](architecture/books-library.md).
+`getUserLibraryCapabilities` reports `supports_book_formats`. See
+[architecture/books-library.md](architecture/books-library.md) for the full
+rules.
 
 ## Listings
 

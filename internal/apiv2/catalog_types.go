@@ -19,7 +19,7 @@ import (
 // CatalogItem is a media item as a browsing card shows it.
 type CatalogItem struct {
 	ContentID              string                     `json:"content_id" doc:"Deterministic catalog identifier" example:"movie:heat-1995"`
-	PlayContentID          string                     `json:"play_content_id,omitempty" doc:"The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else an audiobook before an ebook. Absent when the item plays itself, and on a book without a file the viewer may have"`
+	PlayContentID          string                     `json:"play_content_id,omitempty" doc:"The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access"`
 	Type                   string                     `json:"type" doc:"movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode" example:"movie"`
 	Title                  string                     `json:"title" example:"Heat"`
 	SeriesID               string                     `json:"series_id,omitempty" doc:"Owning series of an episode or season"`
@@ -67,7 +67,7 @@ type CatalogItem struct {
 	CustomOverlays         []CatalogItemCustomOverlay `json:"custom_overlays,omitempty" doc:"Server-defined custom badges matching this card; definitions live in getOverlayConfig"`
 	Badges                 []string                   `json:"badges,omitempty" doc:"Section-specific badges (new, returning, …)"`
 	ItemSource             string                     `json:"item_source,omitempty" doc:"On a continue-watching card: in_progress or next_up"`
-	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished"`
+	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"`
 	UserState              *CatalogItemUserState      `json:"user_state,omitempty" doc:"The viewer's flags; absent without a profile"`
 	UpcomingEvent          *CatalogItemUpcomingEvent  `json:"upcoming_event,omitempty"`
 	// PendingTranslationLanguage and MachineTranslatedFields are set on

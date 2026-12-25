@@ -515,7 +515,7 @@ members even where RFC 9457 makes them optional:
 
 Validation failures add an `errors` array. Each entry contains `location` using the documented
 `body.*`, `query.*`, `path.*`, or `header.*` grammar, a stable `code`, and a safe `detail`.
-A conflict about one member of the request can carry the same entry for it.
+A conflict tied to a single request member can carry an `errors` entry in the same format.
 When a validation failure has no explanation beyond its field errors, its `detail` is the
 summary "The request did not pass validation; see errors.", except that with exactly one field
 error the server sends that error's `detail` instead, so a client that shows only the problem
@@ -652,9 +652,9 @@ maximum is 200; an operation may set a lower maximum. Cursors are URL-safe, tamp
 bound to the operation, security scope, filters, effective sort, and unique tiebreaker, and to the
 viewer's effective access policy where the collection is access-filtered. Clients do not decode or
 construct them. Malformed, tampered, or context-mismatched cursors receive `400`
-with the invalid-cursor problem type, as do cursors in the form of another server version. The
-position in a cursor is encrypted, because a sort key can name what the viewer may not read.
-All API processes use the same configured secret;
+with the invalid-cursor problem type, as do cursors encoded by another server version. The
+cursor's position payload is encrypted because a sort key can contain a value the viewer may
+not see. All API processes use the same configured secret;
 the cursor service never substitutes a process-local random key. Missing signing configuration
 returns `503 dependency_unavailable` when encoding or verifying a cursor, after authorization.
 
@@ -1399,9 +1399,8 @@ server must not redirect old URLs containing tokens or secrets.
 
 Jellyfin compatibility and Audiobookshelf compatibility remain entirely outside this contract.
 For release scope, Jellyfin compatibility remains in 1.0; Audiobookshelf
-compatibility stays available as a beta feature, outside 1.0 certification,
-until the consolidated Books effort replaces it.
-See [the scope decision](v1-scope.md#library-scope-books-deferred). This does
+compatibility stays available as a beta feature, outside 1.0 certification.
+See [the scope decision](v1-scope.md#library-scope). This does
 not remove the existing implementation or change its wire protocol.
 They implement other projects' wire protocols. Playback v3's normative JSON Schemas and domain
 semantics remain authoritative for v2 playback payloads. The playback conformance matrix in

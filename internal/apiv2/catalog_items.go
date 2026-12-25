@@ -83,7 +83,7 @@ type CatalogFacetSearchInput struct {
 type BookGroupsInput struct {
 	LibraryID ID     `query:"library_id" required:"true" doc:"The books library" example:"3"`
 	GroupBy   string `query:"group_by" required:"true" enum:"author,narrator,series" example:"author"`
-	Type      string `query:"type" enum:"book,audiobook,ebook" doc:"audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book" example:"audiobook"`
+	Type      string `query:"type" enum:"book,audiobook,ebook" doc:"audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book)" example:"audiobook"`
 	Sort      string `query:"sort" enum:"name,count,duration" doc:"Default name"`
 	Q         string `query:"q" doc:"Case-insensitive prefix on the group name"`
 	SkipTotal bool   `query:"skip_total" doc:"true skips the exact count; the total is then an estimate"`
@@ -263,7 +263,7 @@ type CatalogFacetMatchesOutput struct {
 type BookGroup struct {
 	Name                 string   `json:"name" example:"Frank Herbert"`
 	ItemCount            int      `json:"item_count" doc:"Books, each counted once" example:"6"`
-	TotalDurationSeconds int64    `json:"total_duration_seconds" doc:"Length of each book's longest audiobook, added up" example:"302400"`
+	TotalDurationSeconds int64    `json:"total_duration_seconds" doc:"Combined length of each book's longest audiobook" example:"302400"`
 	InProgressCount      int      `json:"in_progress_count" doc:"The viewer's books in progress"`
 	FinishedCount        int      `json:"finished_count"`
 	PosterURLs           []string `json:"poster_urls" format:"uri-reference" doc:"Up to four presigned covers for a stack; empty, never null"`
@@ -283,7 +283,7 @@ type BookGroupCollectionOutput struct {
 
 // WatchRollup is the viewer's progress over an item or a group of episodes.
 type WatchRollup struct {
-	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode. On a book, that in the audiobook that play_content_id names; absent when that is an ebook, whose share is book.progress_ratio"`
+	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode. On a book, the resume position of the audiobook named by play_content_id; absent when play_content_id is an ebook (use book.progress_ratio instead)"`
 	DurationSeconds float64 `json:"duration_seconds,omitempty"`
 	IsInProgress    bool    `json:"is_in_progress,omitempty"`
 	WatchedCount    int     `json:"watched_count"`
@@ -439,7 +439,7 @@ type CatalogItemDetail struct {
 	EffectiveVersionHDR             *bool                                `json:"effective_version_hdr,omitempty"`
 	EffectiveVersionCodecVideo      *string                              `json:"effective_version_codec_video,omitempty"`
 	EffectiveVersionEditionKey      *string                              `json:"effective_version_edition_key,omitempty"`
-	Book                            *BookDetail                          `json:"book,omitempty" doc:"A book's editions, and what else its page shows. The book itself has no versions"`
+	Book                            *BookDetail                          `json:"book,omitempty" doc:"A book's editions and other detail-page fields. The book itself has no versions"`
 	Audiobook                       *catalogpkg.AudiobookDetailExtension `json:"audiobook,omitempty"`
 	Ebook                           *catalogpkg.EbookDetailExtension     `json:"ebook,omitempty"`
 	Manga                           *catalogpkg.MangaDetailExtension     `json:"manga,omitempty"`

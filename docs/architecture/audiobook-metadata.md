@@ -147,12 +147,12 @@ the stored author and narrator matching the tags, so a matched book whose
 provider spells them differently gets a new item when its folder is renamed and
 its files change as well.
 
-Ebooks in step 2 can have exact copies. When one file matches several files that
-are gone, the one with the same file name is the book. When several new files
-match one that is gone, a copy outside an
-[audiobook's place](books-library.md#pdfs-beside-audiobooks) goes first, then the
-only one with the old file name. If that leaves no answer, no file takes the item.
-An event for a single file does not look for other copies.
+Ebooks in step 2 can have exact duplicate files. When one new file matches
+several missing files, the missing file with the same file name wins. When
+several new files match one missing file, a copy outside an
+[audiobook's place](books-library.md#pdfs-beside-audiobooks) takes priority,
+then the unique copy with the old file name; if that leaves no single match, no
+file takes the item. Single-file scan events do not search for other copies.
 
 ## Info files
 

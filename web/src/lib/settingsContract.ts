@@ -613,7 +613,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["client_local", "default"],
     defaultValue: true,
     label: "Show audiobooks",
-    description: "Show audiobook libraries in navigation.",
+    description: "Show audiobooks in navigation.",
     category: "nav",
     control: "switch",
     platforms: ["ios", "tvos", "macos", "android", "android_tv"],

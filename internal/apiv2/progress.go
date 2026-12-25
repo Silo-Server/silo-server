@@ -17,7 +17,7 @@ import (
 
 // ProgressEntry is one item's watch position for the acting profile.
 type ProgressEntry struct {
-	MediaItemID     ID      `json:"media_item_id" doc:"The catalog item. A book has no progress itself: its editions have" example:"movie-8f2c1a"`
+	MediaItemID     ID      `json:"media_item_id" doc:"The catalog item. A book has no progress of its own; progress is tracked on its editions" example:"movie-8f2c1a"`
 	PositionSeconds float64 `json:"position_seconds" doc:"Playback position" example:"1325.5"`
 	DurationSeconds float64 `json:"duration_seconds" doc:"Known runtime; 0 when unknown" example:"5400"`
 	Completed       bool    `json:"completed" doc:"Whether the item counts as watched" example:"false"`
