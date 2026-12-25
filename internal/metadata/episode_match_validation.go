@@ -51,8 +51,11 @@ type episodeCandidateValidation struct {
 	matches         int
 	exactMatches    int
 	similarityTotal float64
-	evaluated       bool
-	err             error
+	// related counts compared titles that could name the same episode, a looser
+	// test than matches.
+	related   int
+	evaluated bool
+	err       error
 }
 
 type episodeValidationProvider struct {
@@ -356,6 +359,9 @@ func validateEpisodeCandidate(
 				continue
 			}
 			validation.compared++
+			if episodeTitlesRelated(localEpisode.Title, providerEpisode.Title) {
+				validation.related++
+			}
 			similarity := episodeTitleSimilarity(localEpisode.Title, providerEpisode.Title)
 			if similarity < 0.8 {
 				continue
@@ -404,6 +410,11 @@ func episodeCoordinateEvidenceIsSufficient(
 	// same-title show from another year often shares S01E01 and S02E01.
 	if hintYear != 0 && validation.candidate.Year != 0 &&
 		absYearDelta(validation.candidate.Year, hintYear) > 2 {
+		return false
+	}
+	// A sports league numbers every event of a year from 1, so files numbered
+	// another way still find an event at each number, but not the right one.
+	if providerIDRichness(validation.candidate.ProviderIDs) == 0 && validation.compared > 0 && validation.related == 0 {
 		return false
 	}
 	// Two coordinates spread across two seasons carry meaningful series-shape
@@ -584,6 +595,22 @@ func isGenericEpisodeMatchTitle(title string) bool {
 func isDistinctiveSingleEpisodeTitle(title string) bool {
 	normalized := normalizeTitleForScoring(title)
 	return !isGenericEpisodeMatchTitle(normalized) && utf8.RuneCountInString(normalized) >= 10 && len(strings.Fields(normalized)) >= 2
+}
+
+// episodeTitlesRelated reports whether every word of one title is in the other,
+// as in "Collision 125" and "Collision #125 Christmas Collision".
+func episodeTitlesRelated(left, right string) bool {
+	leftWords := strings.Fields(normalizeTitleForScoring(left))
+	rightWords := strings.Fields(normalizeTitleForScoring(right))
+	if len(leftWords) > len(rightWords) {
+		leftWords, rightWords = rightWords, leftWords
+	}
+	for _, word := range leftWords {
+		if !slices.Contains(rightWords, word) {
+			return false
+		}
+	}
+	return len(leftWords) > 0
 }
 
 func episodeTitleSimilarity(left, right string) float64 {
