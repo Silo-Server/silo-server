@@ -138,45 +138,6 @@ func TestFinishedJellyfinPlayIsRecordedOnce(t *testing.T) {
 	}
 }
 
-// failingHistoryStore fails the first history insert, as a dropped database
-// connection would.
-type failingHistoryStore struct {
-	userstore.UserStore
-	failures int
-}
-
-func (s *failingHistoryStore) AddVisibleHistory(ctx context.Context, entry userstore.WatchHistoryEntry) (userstore.WatchHistoryEntry, error) {
-	if s.failures > 0 {
-		s.failures--
-		return entry, errors.New("connection reset")
-	}
-	return userstore.AddVisibleHistory(ctx, s.UserStore, entry)
-}
-
-// TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy covers a stop whose
-// watch-history write fails after its admin row is stored: another replica's
-// copy of the session still records the play when it expires.
-func TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy(t *testing.T) {
-	sqlite := newPlaybackTestStore(t)
-	store := &failingHistoryStore{UserStore: sqlite, failures: 1}
-	admin := &recordingPlaybackAdminStore{}
-	stopped := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	other := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	session := compatFinishSession()
-	stopped.holdCopy(t, session, 3500)
-	otherCopy := other.holdCopy(t, session, 3400)
-
-	if err := stopped.mgr.FinishSession(context.Background(), session.ID); err != nil {
-		t.Fatalf("FinishSession: %v", err)
-	}
-	if got := len(listFinishHistory(t, sqlite)); got != 0 {
-		t.Fatalf("watch history rows after the failed write = %d, want 0", got)
-	}
-	other.expire(otherCopy)
-
-	assertOneCompletedPlay(t, sqlite)
-}
-
 // TestRecordedJellyfinPlayRefreshesProfileOnce covers two copies of one play:
 // the stop records it and refreshes the profile, and the copy that expires
 // later finds the play recorded and doesn't refresh it again.

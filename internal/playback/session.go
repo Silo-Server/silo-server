@@ -167,6 +167,12 @@ type Session struct {
 	// positionSequence is the latest accepted progress sequence the live
 	// position reflects or supersedes (a sample, or a seek planned after it).
 	positionSequence int64
+	// ControlOnly marks a copy restored for a control request on a server that
+	// does not play the session; see control_copy.go.
+	ControlOnly bool
+	// adoptedControl is the control-only copy this session replaced. A
+	// reconstruction that fails gives it back.
+	adoptedControl *Session
 	// remoteTransport marks a session whose media bytes are served by another
 	// node, so this server never sees the transport request that would
 	// otherwise keep it alive. See SetRemoteTransport.
@@ -431,6 +437,12 @@ type SessionManager struct {
 	// play ends. See SetSharedProgress.
 	sharedProgress       SharedProgressStore
 	sharedProgressStopID func(sessionID string) string
+	// controls is the control-only copies, by session ID (control_copy.go). An
+	// ID is never in both maps.
+	controls map[string]*Session
+	// controlConnected holds the sessions whose player has an open control
+	// connection here, whether or not a session is held for it now.
+	controlConnected map[string]bool
 	// unheld is the progress seen for sessions with no copy here, by session ID.
 	unheld map[string]*unheldProgress
 	// transportStops holds the stop channels of media transports this replica
@@ -927,6 +939,7 @@ func (m *SessionManager) registerRebuiltLocked(s *Session) {
 		s.recentSegments = u.segments
 	}
 	s.PlanCommittedAt = now
+	m.adoptControlOnlyLocked(s)
 	m.sessions[s.ID] = s
 }
 
@@ -945,6 +958,7 @@ func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 	}
 	claim := expected.reconstructionClaim
 	delete(m.sessions, expected.ID)
+	m.returnControlOnlyLocked(expected)
 	m.mu.Unlock()
 	if claim != nil && claim.Release != nil {
 		claim.Release()
@@ -1180,8 +1194,8 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
 
@@ -1226,8 +1240,8 @@ func (m *SessionManager) SetPaused(sessionID string, paused bool, acceptedSequen
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return false, ErrSessionNotFound
 	}
 	s.confirmedPauseSequence = max(s.confirmedPauseSequence, acceptedSequence)
@@ -1820,14 +1834,19 @@ func (m *SessionManager) SetRealtimeConnection(sessionID string, connected bool)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	if connected {
+		if m.controlConnected == nil {
+			m.controlConnected = make(map[string]bool)
+		}
+		m.controlConnected[sessionID] = true
+	} else {
+		delete(m.controlConnected, sessionID)
+	}
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
-
-	s.HasRealtimeConnection = connected
-	// The admin/session sync layer still exposes a generic websocket flag.
-	s.HasWebSocket = connected
+	m.applyConnectionLocked(s)
 	m.touchSessionLocked(s)
 	return nil
 }
@@ -1871,8 +1890,8 @@ func (m *SessionManager) TouchActivity(sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
 
@@ -2263,7 +2282,7 @@ func (m *SessionManager) GetUserSessions(userID int) []*Session {
 	defer m.mu.RUnlock()
 
 	var result []*Session
-	for _, s := range m.sessions {
+	for _, s := range m.copiesLocked() {
 		if s.UserID == userID {
 			cp := *s
 			result = append(result, &cp)
@@ -2282,7 +2301,7 @@ func (m *SessionManager) GetSessionsByMediaFileID(fileID int) []*Session {
 	}
 
 	var result []*Session
-	for _, s := range m.sessions {
+	for _, s := range m.copiesLocked() {
 		if s.MediaFileID != fileID && s.RequestedMediaFileID != fileID {
 			continue
 		}
@@ -2424,6 +2443,7 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 		expired = append(expired, &cp)
 		delete(m.sessions, id)
 	}
+	m.cleanControlOnlyLocked(now, activeIdle, pausedIdle, startupIdle)
 	hooks := append([]func(*Session){}, m.expireHooks...)
 	m.mu.Unlock()
 

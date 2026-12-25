@@ -423,7 +423,7 @@ func (s *Scanner) findOrCreatePodcastShowTx(ctx context.Context, tx pgx.Tx, fold
 	if s.itemRepo == nil {
 		return "", false, errors.New("itemRepo not configured on Scanner")
 	}
-	existingID, err := s.fileRepo.FindContentIDByRootPathTx(ctx, tx, folderID, folderPath, "podcast")
+	existingID, err := findContentIDByRootPath(ctx, tx, folderID, folderPath, "podcast")
 	if err != nil {
 		return "", false, fmt.Errorf("find podcast by root path: %w", err)
 	}
