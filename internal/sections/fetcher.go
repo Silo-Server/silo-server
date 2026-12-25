@@ -839,6 +839,7 @@ func (f *Fetcher) queryEbookProgress(ctx context.Context, query string, args ...
 			MediaItemID:     contentID,
 			PositionSeconds: progress,
 			DurationSeconds: 1,
+			Completed:       progress >= models.EbookFinishedProgressThreshold,
 			UpdatedAt:       updatedAt.UTC().Format(time.RFC3339),
 		})
 	}

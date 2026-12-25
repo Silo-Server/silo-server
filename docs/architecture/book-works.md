@@ -414,16 +414,18 @@ whether any exist and skips the scan when none do.
 ### Continue rows
 
 Continue Listening and Continue Reading list editions, because resume positions
-belong to editions and playback opens an edition directly. Each book still gets
-at most one card, placed in the row of the edition the profile used most
+belong to editions and playback opens an edition directly. Each row shows a book
+at most once, with the edition of the row's format that the profile used most
 recently (`internal/sections/continue_books.go`):
 
-- Finished editions count as used: finishing a book as an ebook removes it from
-  Continue Listening.
+- Someone who listens to a book and also reads it finds it in both rows. Opening
+  the ebook does not remove an unfinished audiobook from Continue Listening.
+- Finishing the book in either format removes it from both rows, until the
+  profile uses an edition again.
 - Only editions the viewer may see count, and on a library page only editions
   in that library.
-- Dismissing the card dismisses the book, since its other editions were used
-  earlier.
+- Dismissing a card dismisses the book in that row, since its other editions of
+  the format were used earlier.
 
 The card carries the edition's `content_id`, the book's `work_id`, and the
 book's localized title and cover. If those come from an edition the viewer may

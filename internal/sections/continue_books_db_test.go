@@ -24,8 +24,9 @@ type bookUse struct {
 
 // continueCards is the rule for a Continue row, apart from the SQL: an edition in
 // progress has a card when no edition of its book that the viewer may see in the
-// row's libraries was used later. The card has the title of the book, unless that
-// comes from an edition the viewer may not see at all.
+// row's libraries was used later in the same format, or finished later in any. The
+// card has the title of the book, unless that comes from an edition the viewer may
+// not see at all.
 func (u bookUse) continueCards(shelf *shelftest.Shelf, kind string, viewer, row shelftest.Viewer) []string {
 	cards := []string{}
 	add := func(id, bookID, title string) {
@@ -37,16 +38,16 @@ func (u bookUse) continueCards(shelf *shelftest.Shelf, kind string, viewer, row 
 		}
 	}
 	for name, editions := range shelf.Books {
-		last, lastKind := "", ""
+		last := ""
 		shownVisible := false
 		for i, edition := range editions {
 			id := shelf.Edition(name, i)
-			if row.Sees(edition) && u.minute[id] > u.minute[last] {
-				last, lastKind = id, edition.Kind
+			if row.Sees(edition) && (edition.Kind == kind || u.finished[id]) && u.minute[id] > u.minute[last] {
+				last = id
 			}
 			shownVisible = shownVisible || u.shown[name] == id && viewer.Sees(edition)
 		}
-		if last == "" || u.finished[last] || lastKind != kind {
+		if last == "" || u.finished[last] {
 			continue
 		}
 		title := last
@@ -59,8 +60,8 @@ func (u bookUse) continueCards(shelf *shelftest.Shelf, kind string, viewer, row 
 	return cards
 }
 
-// Continue Listening and Continue Reading show each book once, for the edition
-// used last, whatever limits the viewer has. Skips unless SILO_TEST_DATABASE_URL is
+// Continue Listening and Continue Reading each show a book once, for the edition of
+// their format used last, whatever limits the viewer has. Skips unless SILO_TEST_DATABASE_URL is
 // set.
 //
 // It takes seconds: every viewer reads both rows after each of a few histories.
@@ -129,7 +130,8 @@ func TestContinueRowsShowEachBookOnceDB(t *testing.T) {
 	}
 }
 
-// A dismissed card does not come back as the other edition of its book.
+// A dismissed card does not come back as another recording of its book. The ebook,
+// which the profile reads too, keeps its own card.
 func TestDismissedBookStaysAwayDB(t *testing.T) {
 	shelf := shelftest.New(t)
 	ctx := t.Context()
@@ -139,9 +141,11 @@ func TestDismissedBookStaysAwayDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audiobook, ebook := shelf.Edition("fine", 0), shelf.Edition("fine", 1)
-	if err := store.SetProgressAt(ctx, shelf.ProfileID, audiobook, 60, 600, false, time.Now()); err != nil {
-		t.Fatal(err)
+	audiobook, ebook, other := shelf.Edition("two recordings", 0), shelf.Edition("two recordings", 1), shelf.Edition("two recordings", 2)
+	for id, at := range map[string]time.Time{audiobook: time.Now(), other: time.Now().Add(-2 * time.Hour)} {
+		if err := store.SetProgressAt(ctx, shelf.ProfileID, id, 60, 600, false, at); err != nil {
+			t.Fatal(err)
+		}
 	}
 	shelf.Exec(t, `WITH f AS (INSERT INTO media_files (content_id, media_folder_id, file_path) VALUES ($3, $4, $3) RETURNING id)
 		INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at) SELECT $1, $2, $3, id, '', 0.3, now() - interval '1 hour' FROM f`,
@@ -159,5 +163,5 @@ func TestDismissedBookStaysAwayDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	row(ContinueTypeListening)
-	row(ContinueTypeReading)
+	row(ContinueTypeReading, ebook)
 }

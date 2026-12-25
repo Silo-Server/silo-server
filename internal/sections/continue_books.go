@@ -15,8 +15,9 @@ import (
 
 // A Continue row lists audiobooks and ebooks, not their books, because the
 // position belongs to the edition and the edition is what opens. Each book shows
-// once all the same: in the row of the edition the profile used last, with the
-// book's title and cover.
+// once in a row all the same, with the edition of the row's format that the profile
+// used last, and with the book's title and cover. A profile that listens to a book
+// and reads it finds it in both rows.
 
 var editionTypes = []string{mediaScopeAudiobook, mediaScopeEbook}
 
@@ -35,12 +36,12 @@ type editionBook struct {
 	Shown bool
 }
 
-// continueBookCards drops the editions of items whose book the profile used
-// through another edition since, and gives those that stay their book's title and
-// cover. usedAt is when each item was last used. Other editions count when the
-// viewer may see them in the libraries of the row (access, a rowAccess of viewer).
-// Finished ones count too: a book finished as an ebook is not one to go on
-// listening to.
+// continueBookCards drops the editions of items whose book the profile used since
+// through another edition of the same format, or finished in either format, and
+// gives those that stay their book's title and cover: opening the ebook does not end
+// a recording, but a book finished as an ebook is not one to go on listening to.
+// Other editions count when the viewer may see them in the libraries of the row
+// (access, a rowAccess of viewer).
 func (f *Fetcher) continueBookCards(ctx context.Context, store userstore.UserStore, userID int, profileID string, items []*models.MediaItem, meta map[string]SectionItemMeta, viewer, access catalog.AccessFilter) ([]*models.MediaItem, error) {
 	var ids []string
 	for _, item := range items {
@@ -68,7 +69,7 @@ func (f *Fetcher) continueBookCards(ctx context.Context, store userstore.UserSto
 			continue
 		}
 		card := meta[item.ContentID]
-		if last := used[book.ID]; last.after(editionUse{item.ContentID, card.SortTimestamp}) {
+		if last := used[bookFormat{book.ID, item.Type}]; last.after(editionUse{item.ContentID, card.SortTimestamp}) {
 			continue
 		}
 		card.WorkID = book.ID
@@ -126,9 +127,12 @@ func (u editionUse) after(other editionUse) bool {
 	return u.at.After(other.at) || u.at.Equal(other.at) && u.id > other.id
 }
 
-// editionsUsed returns, for each of the books, the edition among those that access
-// allows which the profile used last.
-func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, userID int, profileID string, books map[string]editionBook, access catalog.AccessFilter) (map[string]editionUse, error) {
+// bookFormat is a book in one of editionTypes.
+type bookFormat struct{ bookID, format string }
+
+// editionsUsed returns, for each format of the books, the edition among those that
+// access allows which the profile used last. A finished one counts in both formats.
+func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, userID int, profileID string, books map[string]editionBook, access catalog.AccessFilter) (map[bookFormat]editionUse, error) {
 	bookIDs := make([]string, 0, len(books))
 	for _, book := range books {
 		bookIDs = append(bookIDs, book.ID)
@@ -160,14 +164,18 @@ func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, u
 		return nil, fmt.Errorf("listing the editions of Continue cards: %w", err)
 	}
 
-	last := make(map[string]editionUse, len(books))
-	note := func(entry userstore.WatchProgress) {
+	last := make(map[bookFormat]editionUse, len(books))
+	note := func(entry userstore.WatchProgress, format string) {
 		at, err := time.Parse(time.RFC3339, entry.UpdatedAt)
 		if err != nil || !entry.Completed && entry.PositionSeconds <= 0 {
 			return
 		}
-		if use, book := (editionUse{entry.MediaItemID, at}), bookOf[entry.MediaItemID]; use.after(last[book]) {
-			last[book] = use
+		use := editionUse{entry.MediaItemID, at}
+		for _, row := range editionTypes {
+			key := bookFormat{bookOf[entry.MediaItemID], row}
+			if (row == format || entry.Completed) && use.after(last[key]) {
+				last[key] = use
+			}
 		}
 	}
 	if len(audiobooks) > 0 {
@@ -176,7 +184,7 @@ func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, u
 			return nil, fmt.Errorf("reading the use of audiobooks: %w", err)
 		}
 		for _, entry := range listened {
-			note(entry)
+			note(entry, mediaScopeAudiobook)
 		}
 	}
 	if len(ebooks) > 0 {
@@ -185,7 +193,7 @@ func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, u
 			return nil, fmt.Errorf("reading the use of ebooks: %w", err)
 		}
 		for _, entry := range read {
-			note(entry)
+			note(entry, mediaScopeEbook)
 		}
 	}
 	return last, nil
