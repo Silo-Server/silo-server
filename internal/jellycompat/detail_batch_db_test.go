@@ -314,10 +314,10 @@ func (f *detailBatchFixture) serve(tb testing.TB, h http.Handler, path string) [
 	return rec.Body.Bytes()
 }
 
-// TestCompatDetailBatchesMatchPerItemDB pins a NextUp page that asks for
-// detail fields, and Ids lists, to one batched detail fetch with per-item
-// lookups only for what the batch leaves out, and to a statement budget. Each
-// response must be byte for byte the one per-item lookups build.
+// TestCompatDetailBatchesMatchPerItemDB pins NextUp pages, Ids lists and
+// favorites lists that ask for detail fields to one batched detail fetch with
+// per-item lookups only for what the batch leaves out, and to a statement
+// budget. Each response must be byte for byte the one per-item lookups build.
 func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
 	f := newDetailBatchFixture(t)
 	for _, rq := range f.requests {
