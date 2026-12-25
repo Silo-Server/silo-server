@@ -229,6 +229,10 @@ func TestSendingAFileHoldsASlotUntilItIsDeliveredDB(t *testing.T) {
 	if err := get(httptest.NewRecorder(), http.MethodHead, 2, ""); err != nil {
 		t.Fatalf("a HEAD needs no slot: %v", err)
 	}
+	book := httptest.NewRequestWithContext(WithoutTransferLimits(t.Context()), http.MethodGet, "/", nil)
+	if err := s.sendHeld(book.Context(), httptest.NewRecorder(), book, TransferKey{UserID: f.userID, MediaFileID: 4}, func(http.ResponseWriter) error { return nil }); err != nil {
+		t.Fatalf("a book's file needs no slot: %v", err)
+	}
 	close(player.play)
 	if err := <-done; err != nil {
 		t.Fatal(err)

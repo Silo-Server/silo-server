@@ -23,6 +23,15 @@ func WithTransferClient(ctx context.Context, profileID, key string) context.Cont
 	return context.WithValue(ctx, transferClientContextKey{}, transferClient{profileID: profileID, key: key})
 }
 
+type unlimitedTransfersContextKey struct{}
+
+// WithoutTransferLimits exempts the downloads ctx serves from the account's
+// download limits. It is for a book, whose many files are one download to its
+// app.
+func WithoutTransferLimits(ctx context.Context) context.Context {
+	return context.WithValue(ctx, unlimitedTransfersContextKey{}, true)
+}
+
 // directTransferKey is the key of the download ctx names the client of.
 func directTransferKey(ctx context.Context, userID, fileID int) TransferKey {
 	client, _ := ctx.Value(transferClientContextKey{}).(transferClient)
@@ -82,6 +91,9 @@ func (s serviceSlots) Release(ctx context.Context, id string, end TransferEnd) e
 }
 
 func (s *Service) sendHeld(ctx context.Context, w http.ResponseWriter, r *http.Request, key TransferKey, send func(http.ResponseWriter) error) error {
+	if ctx.Value(unlimitedTransfersContextKey{}) != nil {
+		return send(w)
+	}
 	return SendHeld(ctx, w, r, serviceSlots{s, key}, send)
 }
 
