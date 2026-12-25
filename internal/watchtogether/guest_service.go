@@ -331,14 +331,13 @@ func (s *Service) attachGuestSession(ctx context.Context, reg *Registration, p G
 // GuestInvitesAvailable reports whether the account may invite guests to the
 // parties it hosts, and how many per party.
 func (s *Service) GuestInvitesAvailable(ctx context.Context, userID int) (allowed bool, maxGuests int, err error) {
-	store, err := s.guestStore()
-	if err != nil {
+	if s == nil || s.guests == nil {
 		return false, 0, nil
 	}
-	if allowed, err = store.featureAllowed(ctx, userID); err != nil || !allowed {
+	if allowed, err = s.guests.featureAllowed(ctx, userID); err != nil || !allowed {
 		return false, 0, err
 	}
-	maxGuests, err = store.maxGuests(ctx)
+	maxGuests, err = s.guests.maxGuests(ctx)
 	return err == nil, maxGuests, err
 }
 
