@@ -82,35 +82,51 @@ A corrected match renames a title or merges it into another
 ([deterministic-content-id.md](deterministic-content-id.md)), and its issues
 follow in the same transaction. No foreign key does this, so code that
 replaces a content ID calls `issues.MoveContentIDs`, and a file split calls
-`issues.MoveSplitFiles`. The columns are deliberately not among those
-`silo_rename_content_ids` moves: that function deletes a row that collides on
-the new ID, and an issue's reports would go with it.
+`issues.MoveSplitFiles`. `silo_rename_content_ids` deliberately skips these
+columns: it deletes any row that collides on the new ID, which would drop an
+issue's reports.
 
 - A season follows its series by number, and so does an episode with no known
-  new ID. When the new series doesn't have it yet, the issue waits on the ID it
-  gets once a scan finds its files there, and reads as a receipt until then.
+  new ID. When the new series lacks that season or episode, the issue waits on
+  the ID for those numbers and reads as a receipt until a scan finds its files
+  there. For an episode, a scan produces that ID only when the file is named
+  with the same numbers the series displayed when the problem was reported. An
+  episode issue keeps its old ID and stays a receipt when the new series has no
+  provider match or another episode already has the ID it would get.
 - When both titles have an open issue for the same version and category, the
-  reports and the timeline of one move to the other, as if everyone had
-  reported it on one title. The one with a live copy in the tracker survives,
-  since nothing is filed for it again. Otherwise one that stays in Silo (never
-  bound for a tracker, or detached) survives over one still to be filed, which
-  would send its oldest report: joining never sends a report to a tracker it
-  wasn't bound for. Of two still to be filed, one whose create is unanswered
-  gives way: once dismissed, it looks for the copy that create may have left and
-  closes it. To keep reports from the wrong tracker, two that wait for different
-  trackers leave the survivor detached; if both have an unanswered create, a
-  copy the survivor's left is not looked for. The other is deleted, or, when a
-  tracker may hold a copy of it too, dismissed with a note, which closes a copy
-  still mirrored. Words queued for a deleted issue's tracker, and the reports
-  that joined, stay in Silo.
+  reports and timeline of one move to the other, as if everyone had reported on
+  one title. An issue with a live tracker copy survives, since nothing is filed
+  for it again. Otherwise, an issue that stays in Silo (never bound for a
+  tracker, or detached) survives over one waiting to be filed, which would send
+  its oldest report. Merging never sends a report to a tracker it was not bound
+  for. Between two issues waiting to be filed, one with an unanswered create
+  gives way. Once dismissed, it looks for and closes any copy that create may
+  have left. If the two wait for different trackers, the survivor is detached
+  so reports do not go to the wrong tracker. If both also had an unanswered
+  create, Silo does not look for a copy the survivor's create may have left.
+  The other issue is deleted, or dismissed with a note when a tracker may hold
+  a copy of it, which closes a copy still mirrored. Words queued for a deleted
+  issue's tracker stay in Silo. Reports that joined an issue already filed, or
+  one that stays in Silo, are not sent. When both issues still wait for the
+  same tracker, the survivor files its oldest report, which can be one that
+  joined.
 - In a split, an issue that names a moved file goes with it, and so does an
   issue on an episode left without a file. Other issues stay on the source. So
-  do episode issues when Silo can't tell which target episode is meant: the
-  target show has no provider match, or an order change gave the episode's ID to
-  another one.
+  do episode issues when Silo cannot tell which target episode is meant: the
+  target series has no provider match, or an order change gave the episode's ID
+  to another one.
 
-The snapshots keep what was recorded when the problem was reported, so an
-issue still shows the title as it was matched then.
+When a correction separates one library from a series shared by several
+libraries, series and season issues stay with the source series, so a reporter
+who can open only the separated library sees a receipt. When a rescan or
+refresh links files to a different title without replacing a content ID, issues
+stay on the old title, as watch progress does.
+
+An issue's snapshot (title, year, numbers, provider IDs) keeps what was
+recorded when the problem was reported until another report joins the issue,
+directly or through a merge. Then it updates to the title as the catalog has it
+now: the earlier title may be one the person joining could never open, and
+showing it would tell them that someone else reported first.
 
 ## Versions
 

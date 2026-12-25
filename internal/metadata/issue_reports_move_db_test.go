@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -142,6 +143,15 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 		reporters.readable(t, 0, laterEpisode, oldEpisode)
 	})
 
+	// Someone who reports the same problem later joins an issue recorded under
+	// the wrong title, which they may never have been able to open.
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET title = 'Corrected show' WHERE content_id = $1`, right); err != nil {
+		t.Fatal(err)
+	}
+	if joined := reporters.report(t, 1, issues.KindEpisode, rightEpisode); joined.Issue.ID != episode.Issue.ID || joined.Issue.Title != "Corrected show" {
+		t.Errorf("later report is on issue %s, titled %q; want %s, titled as the show is now", joined.Issue.ID, joined.Issue.Title, episode.Issue.ID)
+	}
+
 	// Corrected again, to a show that is in the library already, has only season
 	// 1, and has the same problem reported by someone else.
 	t.Run("merged into a show with the same open issue", func(t *testing.T) {
@@ -179,6 +189,34 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 	})
 }
 
+// A refresh folds a duplicate episode into the row of the same episode. Both
+// have the same open issue, and the duplicate's still names a series that merged
+// away before issues followed their title: neither reporter may lose their words.
+func TestMergedDuplicateEpisodeKeepsIssueReportsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	series, _, _ := insertRenumberTestSeries(t, pool, 610_000_000, "Show")
+	duplicate, kept := "duplicate-episode-"+uuid.NewString(), "kept-episode-"+uuid.NewString()
+	insertIssueTestEpisode(t, pool, series, "duplicate-season-"+uuid.NewString(), duplicate, 1, 1)
+	insertIssueTestEpisode(t, pool, series, "kept-season-"+uuid.NewString(), kept, 2, 1)
+	mine, theirs := reporters.report(t, 0, issues.KindEpisode, duplicate), reporters.report(t, 1, issues.KindEpisode, kept)
+	if _, err := pool.Exec(ctx, `UPDATE media_issues SET series_content_id = 'gone' WHERE id = $1`, mine.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return applyEpisodeMerges(ctx, tx, series, []episodeMerge{{From: duplicate, Into: kept}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	joined := reporters.readable(t, 0, mine, kept)
+	reporters.readable(t, 1, theirs, kept)
+	if joined.Issue.ReportCount != 2 {
+		t.Errorf("reports on the surviving issue = %d, want both", joined.Issue.ReportCount)
+	}
+}
+
 // insertIssueTestMovies adds two copies of a movie that can merge.
 func insertIssueTestMovies(t *testing.T, pool *pgxpool.Pool) (source, canonical string) {
 	t.Helper()
@@ -187,8 +225,8 @@ func insertIssueTestMovies(t *testing.T, pool *pgxpool.Pool) (source, canonical 
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, canonical})
 	})
-	for _, id := range []string{source, canonical} {
-		if err := catalog.NewItemRepository(pool).Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Title: "Movie", Status: "matched"}); err != nil {
+	for id, title := range map[string]string{source: "Wrong movie", canonical: "Movie"} {
+		if err := catalog.NewItemRepository(pool).Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Title: title, Status: "matched"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -258,6 +296,10 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 				if got.ID != survivor || got.Status != issues.StatusOpen || got.Tracker.State != tc.state {
 					t.Errorf("report %d is on issue %s (%s, tracker %s), want it on %s (open, tracker %s)",
 						viewer, got.ID, got.Status, got.Tracker.State, survivor, tc.state)
+				}
+				// The canonical's reporter may not have been able to open the other title.
+				if got.Title != "Movie" {
+					t.Errorf("report %d is titled %q, want the title it is on now", viewer, got.Title)
 				}
 			}
 			var left, closing int

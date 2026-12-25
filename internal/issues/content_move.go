@@ -45,7 +45,13 @@ func MoveContentIDs(ctx context.Context, tx pgx.Tx, pairs []reattribute.IDPair) 
 			series = to
 		}
 		if to, ok := moved[it.contentID]; ok {
-			return to, series, nil
+			var err error
+			if it.kind == KindEpisode {
+				// The issue may still name a series that merged away before
+				// issues followed their title.
+				err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT series_id FROM episodes WHERE content_id = $1), $2)`, to, series).Scan(&series)
+			}
+			return to, series, err
 		}
 		if series == it.seriesID {
 			return it.contentID, series, nil
@@ -245,7 +251,14 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 			return err
 		}
 	}
-	// holder may still name a series that is gone.
+	switch snap, err := resolveTarget(ctx, tx, Target{Kind: it.kind, ContentID: it.contentID}); {
+	case err == nil:
+		return refreshSnapshot(ctx, tx, keep.id, snap)
+	case !errors.Is(err, ErrNotFound):
+		return err
+	}
+	// A season or episode no scan has found yet reads as a receipt. holder may
+	// still name a series that is gone.
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET series_content_id = NULLIF($2, ''), revision = revision + 1, updated_at = now()
 		WHERE id = $1`, keep.id, it.seriesID); err != nil {
 		return fmt.Errorf("issues: update merged issue: %w", err)
@@ -255,7 +268,8 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 
 // childUnder is the content ID of a season or episode issue whose series is
 // now series, when its own ID was not replaced: the ID it has while that row
-// still exists, else the season or episode with the same number.
+// still exists, else the season with the same number, or the ID composed from
+// the episode's numbers.
 func childUnder(ctx context.Context, tx pgx.Tx, it movingIssue, series string) (string, error) {
 	contentID := it.contentID
 	var err error
@@ -268,9 +282,9 @@ func childUnder(ctx context.Context, tx pgx.Tx, it movingIssue, series string) (
 			(SELECT content_id FROM seasons WHERE series_id = $2 AND season_number = $3 LIMIT 1), $4)`,
 			it.contentID, series, it.season, fmt.Sprintf("%s-S%02d", series, it.season)).Scan(&contentID)
 	case KindEpisode:
-		// The ID a scan gives the episode once it finds the file under the
-		// series, unless some episode already has it: then it isn't known to
-		// be the same one.
+		// The ID a scan gives the episode once it finds a file named with these
+		// numbers under the series, unless some episode already has it: then it
+		// isn't known to be the same one.
 		if composed, ok := contentid.ForEpisode(series, it.season, it.episode); ok {
 			err = tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM episodes WHERE content_id IN ($1::text, $2::text))
 				THEN $1::text ELSE $2::text END`, it.contentID, composed).Scan(&contentID)

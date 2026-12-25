@@ -13,6 +13,9 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Folding a duplicate episode into the real one turns the problems people
+# reported with either into blank receipts.
+./internal/metadata TestMergedDuplicateEpisodeKeepsIssueReportsDB
 # Merging two copies of a movie drops the notice of an administrator's reply that
 # was about to go out.
 ./internal/metadata TestMergeKeepsQueuedReplyNoticeDB

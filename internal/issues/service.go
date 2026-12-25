@@ -106,7 +106,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, in CreateInput) (ReportV
 	if err := s.ensureEnabled(ctx); err != nil {
 		return ReportView{}, err
 	}
-	snap, err := s.store.resolveTarget(ctx, in.Target)
+	snap, err := resolveTarget(ctx, s.store.pool, in.Target)
 	if err != nil {
 		return ReportView{}, err
 	}
