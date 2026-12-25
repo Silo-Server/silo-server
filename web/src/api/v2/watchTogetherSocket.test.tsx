@@ -327,8 +327,8 @@ it("reconnects with a refreshed login when the access token expires during the p
       if (expired && headers.get("Authorization") !== "Bearer renewed") {
         return new Response(
           JSON.stringify({
-            type: "https://siloserver.org/docs/api/v2/problems/authentication_required",
-            title: "Authentication required",
+            type: "https://siloserver.org/docs/api/v2/problems/invalid_token",
+            title: "Invalid token",
             status: 401,
           }),
           { status: 401, headers: { "Content-Type": "application/problem+json" } },
