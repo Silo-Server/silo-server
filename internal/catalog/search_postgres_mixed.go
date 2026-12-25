@@ -308,6 +308,10 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		}
 	}
 
+	// A viewer with limits has the matches ranked by the titles that they are shown. The
+	// count does not rank, so it takes only the arguments that are bound so far.
+	var shown *shownBooks
+	countArgs := len(args)
 	if includeMediaItems {
 		mediaAliasArms := mixedSearchAliasArms{
 			exactArm:        "COALESCE(search_alias.exact_title_match, 0) > 0",
@@ -315,20 +319,24 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			prefixRank:      "COALESCE(search_alias.title_prefix_rank, 0)",
 			contiguousWords: "search_alias.contiguous_title_words",
 		}
+		shown = newShownBooks(filter, mediaTypes, true, &args, &argIdx).forSearch()
+		title, year, titleVector := shown.text("mi.title"), shown.text("mi.year"), shown.text(mediaSearchTitleVector)
+		normalized := shown.text("mi.title_normalized")
+		titles := []string{normalized, shown.text("mi.original_title_normalized"), shown.text("mi.sort_title_normalized")}
 		titleBranches = append(titleBranches, buildMixedSearchCandidateBranch(
-			"mi.content_id", "mi.type", "mi.title", "mi.year",
-			mediaSearchTitleVector, mediaSearchOverviewVector,
-			[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
-			"media_items mi LEFT JOIN alias_scores search_alias ON search_alias.content_id = mi.content_id",
+			"mi.content_id", "mi.type", title, year,
+			titleVector, mediaSearchOverviewVector,
+			titles, normalized,
+			"media_items mi"+shown.join()+" LEFT JOIN alias_scores search_alias ON search_alias.content_id = mi.content_id",
 			mediaTitleConditions, exactIdx, yearIdx, phraseIdx,
 			&mediaAliasArms, false, false,
 		))
 		for _, source := range mediaOverviews {
 			overviewBranches = append(overviewBranches, buildMixedSearchCandidateBranch(
-				"mi.content_id", "mi.type", "mi.title", "mi.year",
-				mediaSearchTitleVector, source.vector,
-				[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
-				source.from, source.conditions, exactIdx, yearIdx, phraseIdx,
+				"mi.content_id", "mi.type", title, year,
+				titleVector, source.vector,
+				titles, normalized,
+				source.from+shown.join(), source.conditions, exactIdx, yearIdx, phraseIdx,
 				nil, true, false,
 			))
 		}
@@ -378,8 +386,9 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		prefixIdx := argIdx
 		argIdx++
 		args = append(args, nil)
-		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, prefixIdx, newShownBooks(filter, mediaTypes, true, &args, &argIdx))
+		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, prefixIdx, shown)
 		args[prefixIdx-1] = arg
+		countArgs = len(args)
 	}
 	postFilter := `FROM scored`
 	if narrowTitleLookup {
@@ -406,7 +415,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	}
 	countPostFilter := postFilter
 	if cursor != nil {
-		cursor.countArgs = append([]any(nil), args...)
+		cursor.countArgs = append([]any(nil), args[:countArgs]...)
 		if cursor.after != nil && len(cursor.after.Keys) > 0 {
 			seek, seekArgs, err := cursorSeekSQL(searchFTSTerms(), &QueryCursor{Keys: cursor.after.Keys}, argIdx)
 			if err != nil {
@@ -464,7 +473,8 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		JOIN %s ON true
 		ORDER BY %s`, qualifiedItemColumns("hydrated"), finalTotalColumn, hydratedRelation, mixedSearchOrder("page."))
 	countSQL = scoredCTE + fmt.Sprintf("\nSELECT COUNT(*)\n%s", countPostFilter)
-	if prefixCondition == "" {
+	// A page without a cursor counts with all arguments of its query.
+	if prefixCondition == "" && (cursor != nil || shown == nil) {
 		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviews, includeMediaItems, aliasMatches,
 			episodeTitle, episodeOverview, lookup, yearIdx, phraseIdx)
 	}

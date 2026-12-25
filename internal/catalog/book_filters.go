@@ -31,9 +31,9 @@ const (
 )
 
 // seenEditionsSQL selects the editions that the viewer may see, each with its book, its
-// place in the order, its format and its text.
-func seenEditionsSQL(viewer AccessFilter, args *[]any, argIdx *int) string {
-	return "SELECT be.work_content_id, be.edition_content_id, be.shown_order, edition.type AS format, edition." + strings.Join(bookTextColumns, ", edition.") +
+// place in the order, its format, its text and more of its columns.
+func seenEditionsSQL(viewer AccessFilter, more []string, args *[]any, argIdx *int) string {
+	return "SELECT be.work_content_id, be.edition_content_id, be.shown_order, edition.type AS format, edition." + strings.Join(slices.Concat(bookTextColumns, more), ", edition.") +
 		" FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id" +
 		" WHERE " + editionConditions(viewer, false, args, argIdx)
 }
@@ -76,6 +76,8 @@ type shownBooks struct {
 	// byKey says that the query finds its items by a key, or finds few. It then looks up
 	// the edition of each book.
 	byKey bool
+	// more are columns that the query reads beside bookTextColumns.
+	more []string
 	// used is set once a fragment reads the editions, and usesText once one reads their
 	// text, for which the query needs the join.
 	used, usesText bool
@@ -110,7 +112,7 @@ func newShownBooks(filter AccessFilter, types []string, byKey bool, args *[]any,
 func (s *shownBooks) relation() string {
 	s.used = true
 	if s.seen == "" {
-		s.seen = "(" + seenEditionsSQL(s.viewer, s.args, s.argIdx) + ")"
+		s.seen = "(" + seenEditionsSQL(s.viewer, s.more, s.args, s.argIdx) + ")"
 	}
 	return s.seen
 }
@@ -134,10 +136,22 @@ func (s *shownBooks) ofItem(relation string, few bool) string {
 	return "LATERAL (SELECT * FROM " + relation + " of_item WHERE of_item.content_id = mi.content_id OFFSET 0)"
 }
 
-// bookTextLocks are the columns of a book that filters test and that hold text of its
-// source edition, each with the lock that keeps it as an admin wrote it.
+// searchedTitleColumns hold the titles of an item as a search compares them.
+var searchedTitleColumns = []string{"title_normalized", "original_title_normalized", "sort_title_normalized", "search_title_vector"}
+
+// forSearch is s for a query that compares searchedTitleColumns.
+func (s *shownBooks) forSearch() *shownBooks {
+	if s != nil {
+		s.more = searchedTitleColumns
+	}
+	return s
+}
+
+// bookTextLocks are the columns of a book that filters and searches test and that hold
+// text of its source edition, each with the lock that keeps it as an admin wrote it.
 var bookTextLocks = map[string]int{
 	"title": fieldNameLocked, "sort_title": fieldNameLocked, "original_title": fieldNameLocked,
+	"title_normalized": fieldNameLocked, "original_title_normalized": fieldNameLocked, "sort_title_normalized": fieldNameLocked, "search_title_vector": fieldNameLocked,
 	"overview": fieldOverviewLocked, "tagline": fieldOverviewLocked, "genres": fieldGenresLocked,
 	"year": fieldReleaseDatesLocked, "release_date": fieldReleaseDatesLocked,
 }

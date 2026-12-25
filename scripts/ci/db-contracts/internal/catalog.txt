@@ -43,6 +43,8 @@
 ./internal/catalog TestSearchPagesLeaveOutBooksOfHiddenTitlesDB
 # By the results of a search, a viewer finds out which words a hidden edition has.
 ./internal/catalog TestLimitedSearchAsIfHiddenEditionsDidNotExistDB
+# The order or total of a PostgreSQL search tells of the title of a hidden edition.
+./internal/catalog TestPostgresSearchRanksBooksByShownTitlesDB
 # After books and editions are linked, parted or locked, the search index keeps documents
 # of before, or finds a hidden book by them.
 ./internal/catalog TestSearchDocumentsFollowBooksAndEditionsDB

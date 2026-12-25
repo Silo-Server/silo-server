@@ -1561,7 +1561,7 @@ func (r *ItemRepository) searchWithFuzzyFallback(
 	// prefix/title matches, so a second trigram scan can only add latency and
 	// noisy near-matches. Misspellings and alias-only hits still take the fuzzy
 	// path because their hydrated title does not equal the query.
-	if searchBlockHasExactTitle(ftsBlock, parsed.ExactTitleHint) {
+	if searchBlockHasExactTitle(r.ShowBooksTo(ctx, ftsBlock, filter), parsed.ExactTitleHint) {
 		fuzzyLimit = 0
 	}
 	minSimilarity := 0.0
@@ -1618,7 +1618,8 @@ func (r *ItemRepository) searchWithFuzzyFallback(
 }
 
 // searchBlockHasExactTitle mirrors exact_title_match for a block's titles,
-// including yearSuffixedTitleSQL for non-episode items.
+// including yearSuffixedTitleSQL for non-episode items. The titles must be those that the
+// viewer reads (ShowBooksTo): whether one is exact decides if typo matches follow.
 func searchBlockHasExactTitle(items []*models.MediaItem, normalizedTitle string) bool {
 	if normalizedTitle == "" {
 		return false
@@ -2477,6 +2478,14 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 	books := newBookSearch(compactNonEmptyStrings(itemTypes), filter, &args, &argIdx)
 	names := books.names("$2 <<% edition.title_normalized", "$2 <<% mia.normalized_title")
 	ownTitle := strings.Join(append([]string{"$2 <<% mi.title_normalized"}, books.ownText("mi", fieldNameLocked)...), " AND ")
+	// Matches that rank alike follow each other by title, for a viewer with limits by the
+	// one that they are shown.
+	titleOrder, shownTitle := searchLowerTitleExpression, ""
+	if shown := newShownBooks(filter, compactNonEmptyStrings(itemTypes), true, &args, &argIdx); shown != nil {
+		shownTitle = ", " + shown.text("mi.title") + " AS shown_title"
+		fromClause += shown.join()
+		titleOrder = "LOWER(shown_title)"
+	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
 			SELECT
@@ -2507,25 +2516,25 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			SELECT
 				%s,
 				cs.fuzzy_rank,
-				cs.fuzzy_full_rank
+				cs.fuzzy_full_rank%s
 			FROM %s
 			JOIN candidate_scores cs ON cs.content_id = mi.content_id
 			%s
 		)
-	`, names, ownTitle, qualifiedCols, fromClause, whereClause)
+	`, names, ownTitle, qualifiedCols, shownTitle, fromClause, whereClause)
 
 	totalColumn := ""
 	if includeTotal {
 		totalColumn = ", COUNT(*) OVER () AS total_count"
 	}
 	if cursor != nil {
-		totalColumn += ", fuzzy_rank::text, fuzzy_full_rank::text, LOWER(title)::text, content_id::text"
+		totalColumn += ", fuzzy_rank::text, fuzzy_full_rank::text, " + titleOrder + "::text, content_id::text"
 	}
 	dataSQL = scoredCTE + fmt.Sprintf(`
 		SELECT %s%s
 		FROM scored
-		ORDER BY fuzzy_rank DESC, fuzzy_full_rank DESC, LOWER(title) ASC, content_id ASC
-		LIMIT $%d OFFSET $%d`, itemColumns, totalColumn, argIdx, argIdx+1)
+		ORDER BY fuzzy_rank DESC, fuzzy_full_rank DESC, %s ASC, content_id ASC
+		LIMIT $%d OFFSET $%d`, itemColumns, totalColumn, titleOrder, argIdx, argIdx+1)
 	countSQL = scoredCTE + `SELECT COUNT(*) FROM scored`
 	args = append(args, limit, offset)
 	return dataSQL, countSQL, args

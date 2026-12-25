@@ -310,7 +310,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 	for i, item := range fts {
 		candidates = append(candidates, searchCandidate{item: item, cursor: &SearchCursor{Mode: searchCursorCombined, Phase: searchCursorFTS, Keys: ftsKeys[i].Keys}})
 	}
-	if searchBlockHasExactTitle(fts, parsed.ExactTitleHint) {
+	if searchBlockHasExactTitle(r.ShowBooksTo(ctx, fts, filter), parsed.ExactTitleHint) {
 		return r.filterSearchCandidatesNamePrefix(ctx, candidates, filter), false, nil
 	}
 	floor := 0.0

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,8 +46,20 @@ func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, titles []str
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Hits that match alike come in the order in which they were added.
-	slices.SortFunc(docs, func(a, b catalogSearchDocument) int { return strings.Compare(a.ContentID, b.ContentID) })
+	// Hits that match alike come in the order in which they were added, here by their books.
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	books, err := indexer.pool.Query(ctx, `SELECT edition_content_id, work_content_id FROM book_editions WHERE work_content_id = ANY($1)`, titles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := map[string]string{}
+	var edition, book string
+	if _, err := pgx.ForEachRow(books, []any{&edition, &book}, func() error { key[edition] = book + " " + edition; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(docs, func(a, b catalogSearchDocument) int {
+		return strings.Compare(cmp.Or(key[a.ContentID], a.ContentID), cmp.Or(key[b.ContentID], b.ContentID))
+	})
 	index := &testSearchIndex{repo: NewItemRepository(pool), docs: docs, url: os.Getenv("SILO_TEST_MEILISEARCH_URL"), uid: uid}
 	for _, doc := range docs {
 		index.ids = append(index.ids, doc.ContentID)
