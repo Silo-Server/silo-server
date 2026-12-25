@@ -448,7 +448,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	if s.stoppedBeforeResumePoint(ctx, event) {
 		result.Outcome = OutcomeSkipped
-		result.Summary = "Skipped because playback position is before the minimum resume point"
+		result.Summary = "Skipped progress before the minimum resume point"
 		return result, nil
 	}
 
