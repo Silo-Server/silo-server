@@ -45,9 +45,9 @@ type TransferHold struct {
 	// Charged reports that this admission charged the period quota, so a
 	// request that then sends nothing can give the charge back.
 	Charged bool
-	// expires is the slot's end on the database clock. It names this
+	// Expires is the slot's end on the database clock. It names this
 	// admission: every later one moves it.
-	expires time.Time
+	Expires time.Time
 }
 
 // AdmitTransfer takes or renews key's concurrent slot. It returns
@@ -107,6 +107,21 @@ func LimitRetryAfter(err error) int {
 	return 0
 }
 
+// ContinueTransfer renews the slot of the transfer id names, whose key only the
+// database keeps. It returns ErrTransferSlotLost when there is none any more.
+func (l *QuantityLimiter) ContinueTransfer(ctx context.Context, id string) (TransferHold, error) {
+	var key TransferKey
+	err := l.repo.pool.QueryRow(ctx, `SELECT user_id, profile_id, client_key, media_file_id, download_id
+		FROM download_transfers WHERE id = $1`, id).Scan(&key.UserID, &key.ProfileID, &key.ClientKey, &key.MediaFileID, &key.DownloadID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TransferHold{}, ErrTransferSlotLost
+	}
+	if err != nil {
+		return TransferHold{}, fmt.Errorf("read download transfer: %w", err)
+	}
+	return l.AdmitTransfer(ctx, key)
+}
+
 // errQuotaBusy reports that another request holds the account's quota lock.
 var errQuotaBusy = errors.New("download quota lock is busy")
 
@@ -159,9 +174,14 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 				download_id = excluded.download_id, expires_at = excluded.expires_at,
 				charged_at = COALESCE(excluded.charged_at, download_transfers.charged_at)
 			RETURNING expires_at`,
-			hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, hold.Charged, transferHold).Scan(&hold.expires)
+			hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, hold.Charged, transferHold).Scan(&hold.Expires)
 		if err != nil {
 			return fmt.Errorf("save download transfer: %w", err)
+		}
+		// An ended transfer is kept only while its file counts as paid for.
+		if _, err := tx.Exec(ctx, `DELETE FROM download_transfers WHERE user_id = $1 AND expires_at < now() - interval '1 hour'
+				AND (charged_at IS NULL OR charged_at < now() - $2::interval)`, key.UserID, limits.period); err != nil {
+			return fmt.Errorf("delete ended transfers: %w", err)
 		}
 		return nil
 	})
@@ -203,7 +223,7 @@ func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transf
 func (r *Repository) ReleaseTransfer(ctx context.Context, hold TransferHold, sent bool) error {
 	if _, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now(),
 			charged_at = CASE WHEN $2 THEN NULL ELSE charged_at END
-		WHERE id = $1 AND expires_at = $3`, hold.ID, hold.Charged && !sent, hold.expires); err != nil {
+		WHERE id = $1 AND expires_at = $3`, hold.ID, hold.Charged && !sent, hold.Expires); err != nil {
 		return fmt.Errorf("release download transfer: %w", err)
 	}
 	return nil

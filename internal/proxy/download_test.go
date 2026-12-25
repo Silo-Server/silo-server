@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -178,5 +180,48 @@ func TestProxyBoundTokensServeOnlyOnTheirProxy(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type fakeSlot struct{ err error }
+
+func (s fakeSlot) Hold(context.Context) (downloads.TransferHold, error) {
+	return downloads.TransferHold{ID: "transfer", Until: time.Now().Add(time.Minute)}, s.err
+}
+func (fakeSlot) Release(context.Context, downloads.TransferHold, bool) error { return nil }
+
+// A download under the account's limits leaves this proxy only with a slot.
+func TestProxyHeldDownloadNeedsASlot(t *testing.T) {
+	const secret = "download-proxy-secret"
+	path := filepath.Join(t.TempDir(), "movie.mp4")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token := signToken(t, streamtoken.Claims{SessionID: "download-1", MediaPath: path, PlayMethod: streamtoken.PlayMethodHeldDownload, UserID: 7, MediaFileID: 42}, secret, time.Minute)
+	slots := func(err error) func(string) downloads.TransferSlot {
+		return func(string) downloads.TransferSlot { return fakeSlot{err} }
+	}
+	for name, tc := range map[string]struct {
+		method     string
+		slots      func(string) downloads.TransferSlot
+		status     int
+		body       bool
+		retryAfter bool
+	}{
+		"held":                    {http.MethodGet, slots(nil), http.StatusOK, true, false},
+		"limit reached":           {http.MethodGet, slots(downloads.ErrConcurrentLimitReached), http.StatusTooManyRequests, false, true},
+		"core unreachable":        {http.MethodGet, slots(io.ErrUnexpectedEOF), http.StatusServiceUnavailable, false, true},
+		"no core":                 {http.MethodGet, nil, http.StatusServiceUnavailable, false, false},
+		"preflight takes no slot": {http.MethodHead, slots(downloads.ErrConcurrentLimitReached), http.StatusOK, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newDownloadProxyServer(t, secret)
+			srv.SetDownloadSlots(tc.slots)
+			rr := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rr, httptest.NewRequest(tc.method, "/downloads/file/"+token, nil))
+			if rr.Code != tc.status || strings.Contains(rr.Body.String(), "0123456789") != tc.body || (rr.Header().Get("Retry-After") != "") != tc.retryAfter {
+				t.Fatalf("status = %d, Retry-After = %q, body = %q", rr.Code, rr.Header().Get("Retry-After"), rr.Body)
+			}
+		})
 	}
 }

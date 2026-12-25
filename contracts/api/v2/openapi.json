@@ -316135,6 +316135,117 @@
             "description": "Service Unavailable"
           }
         }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Take, renew or give back the slot of the account's download limits that a download the calling proxy sends must hold. download_token, the client's token as presented, takes it before the first byte; the account, client and file come from the token, which must be bound to the calling proxy. transfer_id renews it while the response is open, or gives it back with release. The answer gives the transfer and hold_ms, how long the proxy may send without renewing; an empty transfer_id means nothing limits the download any more. 409 concurrent_limit or period_limit with Retry-After: the account has no slot, and the proxy sends nothing more. 404 not_found: the transfer is gone, with the same effect. 403 invalid_token or wrong_proxy. 400: neither a token nor a transfer. 429: the proxy exceeded its download-budget request budget on this server. 501: this server serves no downloads. 503 is transient, and the proxy may go on sending until hold_ms has passed.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/download-transfers",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadTransfers",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferResponse"
+                }
+              }
+            },
+            "description": "The slot."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
       }
     ],
     "schemas": {
@@ -317097,6 +317208,60 @@
           "artifact_dir",
           "artifact_max_bytes"
         ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferRelease": {
+        "additionalProperties": false,
+        "properties": {
+          "charged": {
+            "type": "boolean"
+          },
+          "sent": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "download_token": {
+            "type": "string"
+          },
+          "release": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferRelease"
+          },
+          "transfer_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "charged": {
+            "type": "boolean"
+          },
+          "hold_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "transfer_id": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "nodecontrol_LogBatch": {

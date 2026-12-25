@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	if _, err := admit(key("phone", held)); err == nil {
 		t.Fatal("a second client got in on the first one's slot")
 	}
-	if err := f.repo.ReleaseTransfer(ctx, TransferHold{ID: renewed.ID, expires: renewed.expires.Add(-time.Second)}, true); err != nil {
+	if err := f.repo.ReleaseTransfer(ctx, TransferHold{ID: renewed.ID, Expires: renewed.Expires.Add(-time.Second)}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := admit(key("phone", held)); err == nil {
@@ -125,6 +126,22 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	}
 	if err := limiter.Check(ctx, f.userID, 1); !errors.Is(err, ErrPeriodLimitReached) {
 		t.Fatalf("creating a download = %v; it must see the direct download's charge", err)
+	}
+
+	// Ended transfers go once nothing counts them; a paid one still counts.
+	if _, err := f.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now() - interval '2 hours', charged_at = charged_at - interval '30 minutes' WHERE user_id = $1`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	limiter.Reload(5, 5, time.Hour)
+	if _, err := admit(key("tv", 103)); err != nil {
+		t.Fatal(err)
+	}
+	var kept []int
+	if err := f.pool.QueryRow(ctx, `SELECT array_agg(media_file_id ORDER BY media_file_id) FROM download_transfers WHERE user_id = $1`, f.userID).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(kept, []int{102, 103}) {
+		t.Fatalf("kept transfers of files %v, want the paid 102 and the new 103", kept)
 	}
 }
 
@@ -172,7 +189,7 @@ func TestSendingAFileHoldsASlotUntilItIsDeliveredDB(t *testing.T) {
 
 	// The slot runs out unrenewed, as when the database is gone.
 	expired := &heldResponse{observedDownloadResponse: observedDownloadResponse{ResponseWriter: httptest.NewRecorder()}, hold: TransferHold{ID: "x", Until: time.Now()}}
-	if n, err := expired.Write([]byte("film")); n != 0 || !errors.Is(err, errTransferSlotLost) {
+	if n, err := expired.Write([]byte("film")); n != 0 || !errors.Is(err, ErrTransferSlotLost) {
 		t.Fatalf("sent %d bytes without a slot: %v", n, err)
 	}
 }

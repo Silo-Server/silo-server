@@ -3958,6 +3958,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		deps.wireNodeSources(&nodeControlOptions)
 		nodeControlOptions.Proxy = deps.proxyControlOptions()
+		if downloadSvc != nil {
+			nodeControlOptions.Proxy.Transfers = &proxyDownloadTransfers{tokens: deps.downloadTokenVerifier(), transfers: downloadSvc}
+		}
 		if nodePairings != nil {
 			nodeControlOptions.Pairing = nodePairings
 		}
@@ -4037,6 +4040,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				// capped downloads never refuse the relays.
 				r.With(nodeControl.LimitNodePlayback).Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
 				r.With(nodeControl.LimitProxyDownloadBudget).Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
+				r.With(nodeControl.LimitProxyDownloadBudget).Post("/proxy/download-transfers", nodeControl.HandleProxyDownloadTransfers)
 				r.Group(func(r chi.Router) {
 					r.Use(nodeControl.LimitNode)
 					r.Post("/proxy/artifact-missing", nodeControl.HandleProxyArtifactMissing)

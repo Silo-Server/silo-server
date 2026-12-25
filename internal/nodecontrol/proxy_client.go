@@ -32,6 +32,8 @@ type ProxyCore interface {
 	ReportArtifactMissing(ctx context.Context, downloadToken string) error
 	// LeaseDownloadBudget reserves download bytes.
 	LeaseDownloadBudget(ctx context.Context, req DownloadBudgetRequest) (*DownloadBudgetResponse, error)
+	// HoldDownloadTransfer takes, renews or gives back a download's slot.
+	HoldDownloadTransfer(ctx context.Context, req DownloadTransferRequest) (*DownloadTransferResponse, error)
 }
 
 var _ ProxyCore = (*Client)(nil)
@@ -122,4 +124,13 @@ func (c *Client) LeaseDownloadBudget(ctx context.Context, req DownloadBudgetRequ
 		return nil, err
 	}
 	return &lease, nil
+}
+
+// HoldDownloadTransfer implements ProxyCore.
+func (c *Client) HoldDownloadTransfer(ctx context.Context, req DownloadTransferRequest) (*DownloadTransferResponse, error) {
+	var held DownloadTransferResponse
+	if err := c.postProxy(ctx, PathProxyDownloadTransfers, req, &held); err != nil {
+		return nil, err
+	}
+	return &held, nil
 }

@@ -174,21 +174,34 @@ type directTransferChecker interface {
 	CheckDirectTransfer(ctx context.Context, userID, fileID int) error
 }
 
-var _ directTransferChecker = (*downloads.Service)(nil)
+// transferLimiter tells whether a proxy must hold a slot for what it sends.
+type transferLimiter interface {
+	LimitsTransfers(ctx context.Context) bool
+}
+
+var (
+	_ directTransferChecker = (*downloads.Service)(nil)
+	_ transferLimiter       = (*downloads.Service)(nil)
+)
 
 // withTransferClient names the client a direct or account-level download is
 // for: its device, or else its login session, which a download link carries.
 func withTransferClient(r *http.Request) context.Context {
-	key := deviceMetadataFromRequest(r).DeviceID
-	if key == "" {
-		if claims := apimw.GetClaims(r.Context()); claims != nil {
-			key = claims.SessionID
-			if key == "" && claims.APIKeyID > 0 {
-				key = "api-key-" + strconv.FormatInt(claims.APIKeyID, 10)
-			}
-		}
+	return downloads.WithTransferClient(r.Context(), apimw.GetProfileID(r.Context()), transferClientKey(r))
+}
+
+func transferClientKey(r *http.Request) string {
+	if device := deviceMetadataFromRequest(r).DeviceID; device != "" {
+		return device
 	}
-	return downloads.WithTransferClient(r.Context(), apimw.GetProfileID(r.Context()), key)
+	claims := apimw.GetClaims(r.Context())
+	if claims == nil {
+		return ""
+	}
+	if claims.SessionID == "" && claims.APIKeyID > 0 {
+		return "api-key-" + strconv.FormatInt(claims.APIKeyID, 10)
+	}
+	return claims.SessionID
 }
 
 const (
@@ -361,6 +374,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		}
 		playMethod = streamtoken.PlayMethodToneMapDownload
 	}
+	if limiter, ok := h.svc.(transferLimiter); ok && limiter.LimitsTransfers(r.Context()) {
+		playMethod = streamtoken.PlayMethodHeldDownload
+	}
 	// pxnid binds the HS256 token to the proxy; an Ed25519 token is bound by
 	// renid as well, which the signer sets for the same proxy.
 	token, err := auth.SignStreamTokenFor(h.streamTokens, secret, plan.ProxyNode, streamtoken.Claims{
@@ -373,6 +389,8 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		DownloadArtifactSize:         target.ExpectedArtifactSize,
 		DownloadExecutionFingerprint: target.ExpectedExecutionFingerprint,
 		DownloadFilename:             downloadFilename,
+		DownloadID:                   target.DownloadID,
+		DownloadClient:               transferClientKey(r),
 		UserID:                       userID,
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
@@ -403,7 +421,8 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		targetKey = target.OriginNodeURL + "\x00" + target.OriginArtifactID
 	}
 	backendBase := strings.TrimRight(plan.ProxyNode.URL, "/")
-	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + targetKey
+	// An older proxy refuses a held download's token and serves the other.
+	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + playMethod + "\x00" + targetKey
 	if !h.proxyCanServe(r.Context(), cacheKey, backendBase+tokenPath) {
 		releaseReservation()
 		return false, nil
