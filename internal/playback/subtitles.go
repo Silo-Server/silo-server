@@ -139,7 +139,7 @@ func firstFFmpegPath(ffmpegPath []string) string {
 // runSubtitleExtract runs ffmpeg with args, feeding it in when set, and
 // returns its whole output.
 func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *SubtitlePacketInput, trackIndex int) ([]byte, error) {
-	cmd := fspath.CommandContext(ctx, ffmpeg, args...)
+	cmd := fspath.CommandContext(ctx, ffmpeg, append(extractLogLevelArgs(), args...)...)
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -175,12 +175,31 @@ func runSubtitleExtract(ctx context.Context, ffmpeg string, args []string, in *S
 // the whole file, so this output must not be stored as the track.
 var errSourceCutOff = errors.New("ffmpeg could not read the whole source")
 
-// subtitleDemuxErrorLog matches FFmpeg's log line for a demux error, such as
-// "[in#0/mov,mp4 @ 0x1] Error during demuxing: Input/output error", from the
-// start of the line, and captures the reason. At its default log level FFmpeg
-// also prints the input's path and tags, which can hold the same words. Its
-// progress line ends in a carriage return, so a log line can follow one.
-var subtitleDemuxErrorLog = regexp.MustCompile(`(?m)(?:^|\r)(?:\[[^\]\r\n]*\] ?)+` + ffmpegDemuxErrorLine + `: ([^\r\n]*)`)
+// ffmpegLogLineStart matches the start of an FFmpeg log line up to its
+// message, such as "[in#0/mov,mp4 @ 0x1] ". At its default log level FFmpeg
+// also prints the input's path and tags, which can hold the same words as a
+// message. Its progress line ends in a carriage return, so a log line can
+// follow one.
+const ffmpegLogLineStart = `(?m)(?:^|\r)(?:\[[^\]\r\n]*\] ?)+`
+
+var (
+	// subtitleDemuxErrorLog matches FFmpeg's log line for a demux error, such
+	// as "Error during demuxing: Input/output error", and captures the reason.
+	subtitleDemuxErrorLog = regexp.MustCompile(ffmpegLogLineStart + ffmpegDemuxErrorLine + `: ([^\r\n]*)`)
+	// contentErrorLog matches the lines that explain an "Invalid argument"
+	// demux error by the file's content: Ogg files joined into one, and a
+	// damaged FLV tag.
+	contentErrorLog = regexp.MustCompile(ffmpegLogLineStart +
+		`(?:failed to create or replace stream|ModEx size larger than remaining data!)`)
+)
+
+// extractLogLevelArgs make a buffered extract log warnings and errors only. At
+// the default level FFmpeg prints tags from another thread, and a demux error
+// can land in the middle of one, where subtitleDemuxErrorLog can't match it.
+// contentErrorLog needs the warnings.
+func extractLogLevelArgs() []string {
+	return []string{ffmpegHideBannerArg, ffmpegLogLevelArg, "warning"}
+}
 
 // sourceDemuxStopped looks in the stderr of an FFmpeg run that exited 0 for a
 // demux error (subtitleDemuxErrorLog). err wraps errSourceCutOff unless the
@@ -197,12 +216,12 @@ func sourceDemuxStopped(stderr string) (stopped bool, err error) {
 		// An MP4 whose sample table gives one sample an absurd size. A host
 		// short of memory logs the same, which can't be told apart.
 		reason == "Cannot allocate memory" ||
-		// Ogg files joined into one stop where the next file starts, for one
-		// of two reasons. A failed read can also give the second, but rarely
-		// in a file that logs this line. FFmpeg may log the line on opening
-		// the file, so it says nothing about any other reason.
+		// Ogg files joined into one can stop where the next file starts.
 		reason == "Not yet implemented in FFmpeg, patches welcome" ||
-		(reason == "Invalid argument" && strings.Contains(stderr, "] failed to create or replace stream"))
+		// A failed read can give this reason too, but rarely in a file that
+		// logs one of these lines. FFmpeg can log them on opening the file,
+		// so they say nothing about any other reason.
+		(reason == "Invalid argument" && contentErrorLog.MatchString(stderr))
 	if damaged {
 		return true, nil
 	}

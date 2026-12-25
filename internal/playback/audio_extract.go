@@ -184,7 +184,7 @@ func audioChunkExtractionArgs(
 	startSec float64,
 	chunkSeconds int,
 ) []string {
-	args := []string{}
+	args := extractLogLevelArgs()
 	if startSec > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(startSec, 'f', 3, 64))
 	}
