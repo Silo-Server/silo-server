@@ -6,7 +6,15 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
+
+func TestPostgresCollectionUpdateRefusalsDB(t *testing.T) {
+	storetest.RunCollectionUpdateRefusals(t, func(t *testing.T) userstore.UserStore {
+		pool, userID := newConstraintTestUser(t)
+		return newStore(pool, userID)
+	})
+}
 
 // An update that waits behind a delete of the same collection reports the
 // collection gone. A poster upload relies on it to remove the objects it wrote:

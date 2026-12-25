@@ -58,6 +58,10 @@ func TestSQLiteProfileExcludedTags(t *testing.T) {
 	storetest.RunProfileExcludedTags(t, newConformanceStore)
 }
 
+func TestSQLiteCollectionUpdateRefusals(t *testing.T) {
+	storetest.RunCollectionUpdateRefusals(t, newConformanceStore)
+}
+
 func TestSQLiteDeleteProfileRemovesProfileState(t *testing.T) {
 	storetest.RunDeleteProfileRemovesProfileState(t, newConformanceStore, false)
 }

@@ -8,6 +8,10 @@ import (
 // ErrCollectionNotFound means no collection exists in the requested account.
 var ErrCollectionNotFound = errors.New("collection not found")
 
+// ErrCollectionNotCreator means the requesting profile did not create the
+// collection it asked to change.
+var ErrCollectionNotCreator = errors.New("only the creator can update this collection")
+
 // ErrCollectionChanged means that a continuation belongs to an older membership
 // or definition. Clients must restart the listing instead of silently skipping rows.
 var ErrCollectionChanged = errors.New("collection changed during pagination")

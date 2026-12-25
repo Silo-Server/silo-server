@@ -192,27 +192,39 @@ func seedPersonalPoster(t *testing.T, artwork blobstore.Store) string {
 
 // A replacement whose upload succeeds but whose update fails must leave the
 // stored poster readable: the row still points at the old key. The client
-// gets a 500 that repeats none of the store's own words.
+// gets a 500 that repeats none of the store's own words, or a 403 when the
+// store says the profile is not the creator.
 func TestUploadPersonalCollectionPoster_FailedUpdateKeepsStoredPoster(t *testing.T) {
-	artwork, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatalf("NewFilesystem: %v", err)
-	}
-	oldPath := seedPersonalPoster(t, artwork)
 	const storeWords = "bucket silo-private refused the write"
-	store := &posterUpdateStore{posterURL: oldPath, updateErr: errors.New(storeWords)}
-	h := NewCollectionHandler(testUserStoreProvider{store: store})
-	h.ArtworkStore = artwork
-	h.ArtworkReservations = &fakeCollectionReserver{}
+	for _, tc := range []struct {
+		name      string
+		updateErr error
+		want      int
+	}{
+		{"store failure", errors.New(storeWords), http.StatusInternalServerError},
+		{"not the creator", userstore.ErrCollectionNotCreator, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			artwork, err := blobstore.NewFilesystem(t.TempDir())
+			if err != nil {
+				t.Fatalf("NewFilesystem: %v", err)
+			}
+			oldPath := seedPersonalPoster(t, artwork)
+			store := &posterUpdateStore{posterURL: oldPath, updateErr: tc.updateErr}
+			h := NewCollectionHandler(testUserStoreProvider{store: store})
+			h.ArtworkStore = artwork
+			h.ArtworkReservations = &fakeCollectionReserver{}
 
-	_, err = h.UploadPersonalCollectionPoster(t.Context(), 1, "p1", "c1", testCollectionSolidJPEG(t))
-	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != http.StatusInternalServerError || strings.Contains(apiErr.Message, storeWords) {
-		t.Fatalf("err = %v, want a 500 without the store's error text", err)
-	}
-	for _, key := range []string{oldPath, cardThumbnailPath(oldPath)} {
-		if _, err := artwork.Stat(t.Context(), key); err != nil {
-			t.Fatalf("stored poster %q is gone after a failed update: %v", key, err)
-		}
+			_, err = h.UploadPersonalCollectionPoster(t.Context(), 1, "p1", "c1", testCollectionSolidJPEG(t))
+			if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != tc.want || strings.Contains(apiErr.Message, storeWords) {
+				t.Fatalf("err = %v, want a %d without the store's error text", err, tc.want)
+			}
+			for _, key := range []string{oldPath, cardThumbnailPath(oldPath)} {
+				if _, err := artwork.Stat(t.Context(), key); err != nil {
+					t.Fatalf("stored poster %q is gone after a failed update: %v", key, err)
+				}
+			}
+		})
 	}
 }
 

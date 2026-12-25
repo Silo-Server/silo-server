@@ -217,7 +217,7 @@ func (s *PostgresUserStore) updateCollectionAttempt(ctx context.Context, input u
 		return fmt.Errorf("loading collection creator: %w", err)
 	}
 	if creatorProfileID != input.RequestProfileID {
-		return fmt.Errorf("only the creator can update this collection")
+		return userstore.ErrCollectionNotCreator
 	}
 
 	now := nowUTC()

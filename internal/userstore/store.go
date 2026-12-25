@@ -265,6 +265,10 @@ type UserStore interface {
 	CreateCollection(ctx context.Context, input CreateCollectionInput) (*Collection, error)
 	GetCollection(ctx context.Context, id string) (*Collection, error)
 	ListCollections(ctx context.Context, profileID string) ([]Collection, error)
+	// UpdateCollection answers ErrCollectionNotCreator when RequestProfileID
+	// did not create the collection, and ErrCollectionNotFound when it does not
+	// exist. With ExpectedRevision set, a missing collection may answer
+	// ErrCollectionRevisionMismatch instead.
 	UpdateCollection(ctx context.Context, input UpdateCollectionInput) error
 	DeleteCollection(ctx context.Context, id string) error
 	AddCollectionItem(ctx context.Context, collectionID, mediaItemID string, position int) error

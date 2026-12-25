@@ -422,7 +422,7 @@ func personalCollectionUpdateRefusal(err error) *APIError {
 	switch {
 	case errors.Is(err, userstore.ErrCollectionNotFound):
 		return apiError(http.StatusNotFound, "not_found", "Collection not found")
-	case strings.Contains(err.Error(), "creator"):
+	case errors.Is(err, userstore.ErrCollectionNotCreator):
 		return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
 	}
 	return nil
