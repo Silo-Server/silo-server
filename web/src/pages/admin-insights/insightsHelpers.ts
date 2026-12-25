@@ -249,6 +249,40 @@ export function formatShortTimestamp(iso: string | null | undefined): string {
   return formatDateTime(parsed);
 }
 
+/** formatShortTimestamp on the clock of `tz`, the time zone the window's days are counted in. */
+export function formatShortTimestampInTz(iso: string, tz: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime()) || tz === detectBrowserTimezone())
+    return formatShortTimestamp(iso);
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((p) => p.type === type)?.value);
+    // The date and clock preferences format local fields, so give them tz's.
+    return formatDateTime(
+      new Date(
+        part("year"),
+        part("month") - 1,
+        part("day"),
+        part("hour"),
+        part("minute"),
+        part("second"),
+      ),
+    );
+  } catch {
+    return formatShortTimestamp(iso);
+  }
+}
+
 /** Enumerates every UTC calendar day YYYY-MM-DD between `firstDate` and `lastDate` inclusive. */
 export function buildDailyUtcGrid(firstDate: string, lastDate: string): string[] {
   const start = Date.parse(`${firstDate}T00:00:00Z`);

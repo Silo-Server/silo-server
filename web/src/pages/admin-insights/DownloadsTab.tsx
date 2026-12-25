@@ -26,7 +26,7 @@ import { formatHistoryDuration } from "../admin-history/historyFormat";
 import {
   buildInsightsWindowQueryParams,
   formatInsightsCount,
-  formatShortTimestamp,
+  formatShortTimestampInTz,
   insightRefreshProps,
   type InsightsFilterState,
 } from "./insightsHelpers";
@@ -90,7 +90,7 @@ function StackedCell({
   );
 }
 
-function DownloadRow({ row }: { row: AdminInsightsDownload }) {
+function DownloadRow({ row, tz }: { row: AdminInsightsDownload; tz: string }) {
   const t = useT();
   const title =
     row.series_title ||
@@ -102,7 +102,7 @@ function DownloadRow({ row }: { row: AdminInsightsDownload }) {
   return (
     <TableRow>
       <TableCell className="text-xs whitespace-nowrap tabular-nums">
-        <div>{formatShortTimestamp(row.started_at)}</div>
+        <div>{formatShortTimestampInTz(row.started_at, tz)}</div>
         <div className="text-muted-foreground mt-0.5 text-[0.6875rem]">
           {row.active ? (
             <Badge variant="outline" className="text-[0.625rem]">
@@ -236,7 +236,7 @@ export function DownloadsTab({ filters }: { filters: InsightsFilterState }) {
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <DownloadRow key={row.id} row={row} />
+                  <DownloadRow key={row.id} row={row} tz={filters.tz} />
                 ))}
               </TableBody>
             </Table>

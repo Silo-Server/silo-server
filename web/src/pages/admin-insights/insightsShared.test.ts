@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildProblemTimeline } from "./problemTimeline";
-import { buildActivityBucketGrid } from "./insightsHelpers";
+import {
+  buildActivityBucketGrid,
+  formatShortTimestamp,
+  formatShortTimestampInTz,
+} from "./insightsHelpers";
 
 describe("buildActivityBucketGrid & formatActivityBucketLabel", () => {
   it("zero-fills daily buckets in a non-UTC timezone across DST without skipping or duplicating days", () => {
@@ -41,4 +45,12 @@ it("keeps quiet local days across DST and counts attempts separately from sessio
     [0, 0, 0],
     [0, 1, 8],
   ]);
+});
+
+it("shows a time on the clock of the chosen time zone, whatever the browser's is", () => {
+  const instant = "2026-12-25T01:00:00Z";
+  const clock = (day: number, hour: number) =>
+    formatShortTimestamp(new Date(2026, 11, day, hour).toISOString());
+  expect(formatShortTimestampInTz(instant, "America/Los_Angeles")).toBe(clock(24, 17));
+  expect(formatShortTimestampInTz(instant, "Asia/Tokyo")).toBe(clock(25, 10));
 });

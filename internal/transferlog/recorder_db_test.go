@@ -119,6 +119,20 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	keep()
 	expect("abandoned transfers close", 2, 0, 650)
 
+	// Telemetry keeps a finished transfer for minutes. Saving it again, on this
+	// server or one that has not seen it yet, must not reopen its row.
+	started = started.Add(-30 * time.Minute)
+	finished = transfer(user, 250, viewer)
+	finished.OpenObservations = 0
+	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET open_requests = 0 WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	record(finished)
+	r = NewRecorder(pool, nil)
+	record(finished)
+	expect("a finished transfer stays closed", 2, 0, 650)
+	started = started.Add(30 * time.Minute)
+
 	record(transfer(user, 500, viewer))
 	expect("a transfer back after an outage continues its row", 2, 1, 750)
 

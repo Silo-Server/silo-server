@@ -15,6 +15,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,6 +56,23 @@ type View interface {
 type Recorder struct {
 	pool *pgxpool.Pool
 	view View
+
+	mu sync.Mutex
+	// saved is what the last round saved, so that a round writes only the
+	// transfers that moved: telemetry keeps a finished one for minutes.
+	saved map[transferID]savedCounts
+}
+
+type transferID struct {
+	publisher streamtelemetry.PublisherRef
+	id        string
+	started   time.Time
+}
+
+type savedCounts struct {
+	bytes, requests int64
+	open            int
+	at              time.Time
 }
 
 // NewRecorder returns a Recorder over view.
@@ -174,6 +192,33 @@ func (r *Recorder) Flush(ctx context.Context, last streamtelemetry.Snapshot) err
 // callers pass them sorted by publisher and ID, so those servers lock the rows
 // in the same order.
 func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, sequences map[streamtelemetry.PublisherRef]uint64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	last, now := r.saved, time.Now()
+	r.saved = make(map[transferID]savedCounts, len(transfers))
+	moved := make([]streamtelemetry.GlobalTransferView, 0, len(transfers))
+	for _, t := range transfers {
+		id := transferID{t.Publisher, t.ID, t.StartedAt}
+		before, ok := last[id]
+		same := ok && before.bytes == t.BytesAccepted && before.requests == t.RequestCount && before.open == t.OpenObservations
+		// An open transfer that sends nothing is saved now and then, or its
+		// row would close.
+		if same && (t.OpenObservations == 0 || now.Sub(before.at) < unseenGrace/2) {
+			r.saved[id] = before
+			continue
+		}
+		moved = append(moved, t)
+	}
+	if err := r.write(ctx, moved, sequences); err != nil {
+		return err
+	}
+	for _, t := range moved {
+		r.saved[transferID{t.Publisher, t.ID, t.StartedAt}] = savedCounts{t.BytesAccepted, t.RequestCount, t.OpenObservations, now}
+	}
+	return nil
+}
+
+func (r *Recorder) write(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, sequences map[streamtelemetry.PublisherRef]uint64) error {
 	for chunk := range slices.Chunk(transfers, saveBatch) {
 		batch := &pgx.Batch{}
 		for _, t := range chunk {
@@ -237,14 +282,14 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, s
 			device_id = excluded.device_id, seen_at = now(), sequence = excluded.sequence, ended_at = NULL
 		-- An older snapshot saved late changes nothing, and neither does a newer
 		-- one with lower counts, which telemetry can hold for a moment after a
-		-- Redis failover. One that says nothing new is written only often
-		-- enough to keep the row from closing.
+		-- Redis failover. One that says nothing new is written only while the
+		-- transfer is open, and often enough to keep the row from closing.
 		WHERE excluded.sequence >= media_transfers.sequence
 			AND excluded.bytes_sent >= media_transfers.bytes_sent
 			AND excluded.request_count >= media_transfers.request_count AND (
 			(excluded.bytes_sent, excluded.request_count, excluded.open_requests)
 				IS DISTINCT FROM (media_transfers.bytes_sent, media_transfers.request_count, media_transfers.open_requests)
-			OR media_transfers.seen_at < now() - $19::interval)`,
+			OR (excluded.open_requests > 0 AND media_transfers.seen_at < now() - $19::interval))`,
 		t.Publisher.PublisherID, key, userID, t.ProfileID, t.MediaFileID,
 		t.Pattern, t.Publisher.NodeID, t.ViewerIP, t.Client.Name, t.Client.Version, t.UserAgent,
 		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt, int64(sequence), unseenGrace/2) //nolint:gosec // one snapshot a second never reaches the sign bit
