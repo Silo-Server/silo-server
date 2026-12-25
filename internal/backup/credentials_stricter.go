@@ -53,6 +53,10 @@ const whyAccountsRollBack = "accounts roll back whole, as the restore reports be
 // columnEnabled is the switch column most flagged tables name.
 const columnEnabled = "enabled"
 
+// columnDialogueProcessing is the library switch that lets the library's
+// subtitle text go to the server's text provider.
+const columnDialogueProcessing = "dialogue_processing_enabled"
+
 // Tables more than one flag names.
 const (
 	tableLibraries           = "media_folders"
@@ -115,6 +119,10 @@ var stricterFlags = func() []stricterFlag {
 		{table: tableLibraries, column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
 			describe: `format('library %s kept disabled', t.name)`, absentOff: true,
 			describeAbsent: `format('library %s restored disabled: removed after the backup', t.name)`},
+		// A library sends its subtitle text to the text provider when this is
+		// on: one an admin turned off since stays off.
+		{table: tableLibraries, column: columnDialogueProcessing, stricter: false, key: noKey, scope: everyRow,
+			describe: `format('library %s kept without dialogue processing', t.name)`},
 		// Autoscan accepts webhooks with a carried token: off, globally or
 		// for one source, stays off.
 		{table: "autoscan_settings", column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
@@ -382,6 +390,25 @@ func keepStricterFlags(ctx context.Context, tx pgx.Tx, live []liveFlags, result 
 			result.pluginProvisionRestricted = true
 		}
 	}
+	return nil
+}
+
+// turnOffDialogueProcessing turns the switch off on every restored library and
+// records which were on. It runs when no live server's flags are kept
+// (stricterFlags): a foreign full restore or a separate restore keeps the
+// destination's own AI settings, so a library's consent to the backed-up
+// server's text provider does not move with it.
+func turnOffDialogueProcessing(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
+	// A backup taken before the column existed has nothing to turn off.
+	has, err := columnExists(ctx, tx, tableLibraries, columnDialogueProcessing)
+	if err != nil || !has {
+		return err
+	}
+	names, err := collectKept(ctx, tx, fmt.Sprintf(`UPDATE %[1]s SET %[2]s = false WHERE %[2]s RETURNING name`, tableLibraries, columnDialogueProcessing))
+	if err != nil {
+		return fmt.Errorf("%s.%s: %w", tableLibraries, columnDialogueProcessing, err)
+	}
+	result.DialogueOff = append(result.DialogueOff, names...)
 	return nil
 }
 
