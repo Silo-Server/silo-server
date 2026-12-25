@@ -152,7 +152,7 @@ func mixedSearchOrder(prefix string) string {
 // media title vector, which concatenates title, original title, and sort title.
 const titleRankNormalization = 2
 
-// titlePrefixQuery is the word-prefix title query bound to $2.
+// titlePrefixQuery is the title query bound to $2 (buildTitlePrefixTsQuery).
 const titlePrefixQuery = `to_tsquery('simple', $2)`
 
 // titleRankSQL ranks a simple title vector against a tsquery expression.
@@ -197,7 +197,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	var titleBranches []string
 	var overviewBranches []string
 	lookup := searchTitleLookup{exactShort: useExactShortTitleSearch(parsed), leadingShort: useLeadingShortTitleSearch(parsed)}
-	narrowTitleLookup := lookup.exactShort || lookup.leadingShort
+	narrowTitleLookup := lookup.exactShort || lookup.leadingShort || useShortWordTitleSearch(parsed)
 
 	mediaConditions := []string{}
 	if includeMediaItems {
@@ -266,7 +266,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	if includeMediaItems {
 		titleMatch := lookup.condition("title_mi.title_normalized", "title_mi.search_title_vector")
 		if lookup.exactShort {
-			// A short word admits only whole titles, so also admit the title
+			// This lookup admits only whole titles, so also admit the title
 			// followed by its year. A positive year's text starts with a digit,
 			// so the arm reads only the byte range "<word> 0" to "<word> :" (':'
 			// follows '9') of the text_pattern_ops title_normalized index. A
@@ -525,8 +525,8 @@ func searchOverviewMatchCondition(overviewVector string) string {
 }
 
 // searchTitleLookup selects title admission for every search source: equality
-// for one short word, a leading-title lookup while the final word is short, and
-// word-prefix FTS otherwise. titleLookupIdx equals exactIdx unless leadingShort.
+// for one very short or common word, a leading-title lookup while the final word
+// is short, and FTS on $2 otherwise. titleLookupIdx equals exactIdx unless leadingShort.
 type searchTitleLookup struct {
 	exactShort, leadingShort bool
 	exactIdx, titleLookupIdx int
@@ -712,8 +712,8 @@ func titleWordsSQL(titles []string, exactIdx int) string {
 	return fmt.Sprintf("CASE WHEN $%d <> '' THEN LEAST(%s) END", exactIdx, strings.Join(counts, ", "))
 }
 
-// titlePrefixRankSQL is title_prefix_rank: 0 without a prefix query ($2), so
-// short single words rank by the other keys. Otherwise it orders titles
+// titlePrefixRankSQL is title_prefix_rank: 0 without a title query ($2), so
+// whole-title and leading-title lookups rank by the other keys. Otherwise it orders titles
 // containing the query by length alone: the shortest title containing it ranks
 // first. Cover density adds a cover for each repeat of a query word, so even
 // length-normalized it ranked the alias "The Godfather & the Lady" above "The

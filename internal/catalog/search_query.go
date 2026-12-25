@@ -55,12 +55,29 @@ func parseSearchQuery(raw string) parsedSearchQuery {
 // short token ("a vengers") is judged on "vengers", not "a".
 const fuzzyMinTokenLen = 4
 
-// Single-token inputs shorter than this stay on the exact whole-title path.
-// Even a non-prefix FTS lexeme such as "la" or "the" can match a large share
-// of a multilingual catalog; ranking that set while the user is still typing
-// is both wasteful and visibly slow. Multi-word input with a short final token
-// uses the separate leading-title B-tree transition path below.
+// Single-token inputs shorter than this never match as a prefix. One of
+// shortWordLen characters matches as a complete word unless it is in
+// commonShortWords; anything else stays on the exact whole-title path. Even a
+// non-prefix FTS lexeme such as "la" or "the" can match a large share of a
+// multilingual catalog; ranking that set while the user is still typing is both
+// wasteful and visibly slow. Multi-word input with a short final token uses the
+// separate leading-title B-tree transition path below.
 const searchPrefixMinTokenLen = 4
+
+// shortWordLen is the length of a single short word that also matches titles
+// containing it ("bts" in "BTS Break the Silence").
+const shortWordLen = 3
+
+// commonShortWords are articles of shortWordLen characters. Each can occur in
+// a tenth or more of the titles in its language, so alone they match only whole
+// titles. Leave out words that also name works in another language, such as
+// "die": a listed word finds no title that merely contains it.
+var commonShortWords = map[string]bool{
+	"the": true,
+	"das": true, "der": true,
+	"las": true, "les": true, "los": true, "del": true, "una": true,
+	"een": true, "het": true,
+}
 
 // eligibleForFuzzy reports whether a parsed query should use the trigram fuzzy
 // title fallback. A quoted phrase with a short remainder stays exclusively on
@@ -81,7 +98,17 @@ func eligibleForFuzzy(parsed parsedSearchQuery) bool {
 
 func useExactShortTitleSearch(parsed parsedSearchQuery) bool {
 	fields := strings.Fields(parsed.NormalizedText)
-	return len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen
+	return len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen && !matchesShortWord(fields)
+}
+
+// useShortWordTitleSearch reports whether the query is one short word matched
+// as a complete word of a title or alias.
+func useShortWordTitleSearch(parsed parsedSearchQuery) bool {
+	return matchesShortWord(strings.Fields(parsed.NormalizedText))
+}
+
+func matchesShortWord(fields []string) bool {
+	return len(fields) == 1 && len([]rune(fields[0])) == shortWordLen && !commonShortWords[fields[0]]
 }
 
 // useLeadingShortTitleSearch handles the brief typeahead state where the user
@@ -151,6 +178,9 @@ func parseYearToken(token string) (int, bool) {
 	return year, true
 }
 
+// buildTitlePrefixTsQuery returns the title tsquery bound to $2: the completed
+// words and a prefix of the final one, a lone short word without the prefix, or
+// "" when the query matches titles without full text.
 func buildTitlePrefixTsQuery(input string) string {
 	normalized := normalizeTitleForComparison(input)
 	if normalized == "" {
@@ -163,11 +193,14 @@ func buildTitlePrefixTsQuery(input string) string {
 	}
 	// A one- to three-character prefix over the whole catalog is not selective:
 	// it can expand to a large fraction of episode titles and aliases while the
-	// user is still typing. Keep exact FTS available for genuinely short titles,
+	// user is still typing. Match a complete short word where that is selective,
 	// but wait for four characters before enabling an unconstrained prefix.
 	// Multi-word queries remain safe because their completed terms constrain the
 	// final partial token (for example, "star w:*").
 	if len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen {
+		if matchesShortWord(fields) {
+			return fields[0]
+		}
 		return ""
 	}
 
