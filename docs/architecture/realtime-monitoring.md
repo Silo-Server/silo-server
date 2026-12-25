@@ -324,13 +324,19 @@ Every 2 seconds the monitor flushes reported changes:
    `ResolveVanishedFile` queues nothing while the library's root is missing.
    The scan of a vanished folder counts the folder as empty only while its
    parent is still a directory, and then marks its files missing in a movie,
-   series, mixed or audiobook library. In an ebook or manga library the
-   folder's files stay cataloged, and the library shows a partial-scan
-   warning, until the next full library scan. After a rename, the scan of the
-   new folder moves the ebooks it recognizes to their new paths, but no manga.
-   A deleted podcast show also stays until the next full scan, without the
-   warning, and so does a deleted podcast episode. Other deleted media files
-   whose folder still exists are reconciled at once.
+   series, mixed or audiobook library. The scan of a deleted audiobook disc
+   folder widens to its book folder (for example, `Book/CD1` to `Book`). If the
+   book still has other audio, the deleted disc's files are marked missing at
+   once. If the book folder still exists with no audio, its files stay cataloged
+   until the next full library scan, without a partial-scan warning. In an ebook
+   or manga library the folder's files stay cataloged, and the library shows a
+   partial-scan warning, until the next full library scan. After a rename, the
+   scan of the new folder moves the ebooks it recognizes to their new paths, but
+   no manga. A deleted podcast show also stays until the next full scan, without
+   the warning. A deleted podcast episode starts no scan, so it stays until the
+   next full scan, or until a scan of its show while another episode remains
+   (any folder change inside the show scans the whole show). Other deleted media
+   files whose folder still exists are reconciled at once.
    These scans never mark files missing under a library root that is
    unreachable or now empty: that looks like a lost mount, so they stay listed
    ([Missing files](missing-files.md)).

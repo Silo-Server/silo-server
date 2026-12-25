@@ -626,7 +626,6 @@ evolution:
   ([stream tokens](proxy-nodes.md#stream-tokens)). A `/stream/v3` request
   carries the viewer's own API access token instead, so whoever controls a proxy
   can replay the access tokens sent to it and call the API as those viewers
-  until each token expires or its login is ended
   ([residual risk](proxy-nodes.md#known-limits-and-residual-risk)). A transcode node verifies no
   token and passes the one it receives to the API's resolve. The API signs its
   calls to a node with that node's own key
