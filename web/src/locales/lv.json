@@ -31273,6 +31273,18 @@
       "value": "Tulkot"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiogrāmatas"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "E-grāmatas"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -112763,6 +112775,55 @@
       "value": "Turpināt"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lasījumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lasījums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lasījumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "Nezināms lasītājs"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -130838,6 +130899,18 @@
       "value": "Darbs neizdevās"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiogrāmatas"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "E-grāmatas"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -133974,6 +134047,12 @@
     {
       "type": 0,
       "value": "”"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "Šajā sērijā"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -145979,6 +146058,12 @@
     {
       "type": 0,
       "value": "Ieslēgt"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "Turpināt lasīt"
     }
   ],
   "web.home.rows.variants.controls.format": [

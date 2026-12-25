@@ -25971,6 +25971,18 @@
       "value": "แปล"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียง"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -95299,6 +95311,37 @@
       "value": "เล่นต่อ"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การบรรยาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " แบบ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "ไม่ทราบผู้บรรยาย"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -109728,6 +109771,18 @@
       "value": "งานล้มเหลว"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "หนังสือเสียง"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "อีบุ๊ก"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -112276,6 +112331,12 @@
     {
       "type": 1,
       "value": "series"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "ในชุดนี้"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -122636,6 +122697,12 @@
     {
       "type": 0,
       "value": "เปิด"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "อ่านต่อ"
     }
   ],
   "web.home.rows.variants.controls.format": [

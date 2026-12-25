@@ -25827,6 +25827,18 @@
       "value": "翻譯"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "有聲書"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -94905,6 +94917,33 @@
       "value": "繼續收聽"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個朗讀版本"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "未知朗讀者"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -109504,6 +109543,18 @@
       "value": "作業失敗"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "有聲書"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -112068,6 +112119,12 @@
     {
       "type": 0,
       "value": " 系列作品"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "此系列作品"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -122594,6 +122651,12 @@
     {
       "type": 0,
       "value": "開啟"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "繼續閱讀"
     }
   ],
   "web.home.rows.variants.controls.format": [

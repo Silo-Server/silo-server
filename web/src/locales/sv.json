@@ -27994,6 +27994,18 @@
       "value": "Översätt"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "Ljudböcker"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "E-böcker"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -102432,6 +102444,44 @@
       "value": "Fortsätt"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " inläsning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " inläsningar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "Okänd uppläsare"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -118627,6 +118677,18 @@
       "value": "Jobbet misslyckades"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "Ljudböcker"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "E-böcker"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -121437,6 +121499,12 @@
     {
       "type": 1,
       "value": "series"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "I den här serien"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -132406,6 +132474,12 @@
     {
       "type": 0,
       "value": "Slå på"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "Fortsätt läsa"
     }
   ],
   "web.home.rows.variants.controls.format": [

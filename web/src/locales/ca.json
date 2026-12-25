@@ -30609,6 +30609,18 @@
       "value": "Tradueix"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiollibres"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "Llibres electrònics"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -111450,6 +111462,55 @@
       "value": "Reprèn"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " narració"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de narracions"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " narracions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "Narrador desconegut"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -129276,6 +129337,18 @@
       "value": "El treball ha fallat"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiollibres"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "Llibres electrònics"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -132436,6 +132509,12 @@
     {
       "type": 1,
       "value": "series"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "En aquesta sèrie"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -144150,6 +144229,12 @@
     {
       "type": 0,
       "value": "Activa"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "Continua llegint"
     }
   ],
   "web.home.rows.variants.controls.format": [

@@ -25547,6 +25547,18 @@
       "value": "Terjemahkan"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "Buku audio"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "Ebook"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -93963,6 +93975,33 @@
       "value": "Lanjutkan"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " narasi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "Narator tidak dikenal"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -108432,6 +108471,18 @@
       "value": "Pekerjaan gagal"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "Buku audio"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "E-book"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -110968,6 +111019,12 @@
     {
       "type": 1,
       "value": "series"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "Dalam seri ini"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -121244,6 +121301,12 @@
     {
       "type": 0,
       "value": "Aktifkan"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "Lanjutkan membaca"
     }
   ],
   "web.home.rows.variants.controls.format": [

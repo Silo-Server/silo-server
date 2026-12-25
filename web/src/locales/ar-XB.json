@@ -3020,7 +3020,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EShow audiobook libraries in navigation.\u202C"
+      "value": "\u200F\u202EShow audiobooks in navigation.\u202C"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -28763,7 +28763,7 @@
   "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis library holds files, so it can't change to or from Books. Create a new library instead.\u202C"
+      "value": "\u200F\u202EThis library has files, so it can't be changed to or from Books. Create a new library instead.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
@@ -28853,7 +28853,7 @@
   "web.admin.common.libraryEditor.general.booksTypeWarning": [
     {
       "type": 0,
-      "value": "\u200F\u202EOnly an empty library can change to or from Books. If this library already holds files, create a new one instead.\u202C"
+      "value": "\u200F\u202EOnly an empty library can be changed to or from Books. If this library already has files, create a new one instead.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -29736,6 +29736,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranslate\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudiobooks\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEbooks\u202C"
     }
   ],
   "web.admin.common.libraryEditor.type.manga": [
@@ -107840,6 +107852,52 @@
       "value": "\u200F\u202EResume\u202C"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E narration\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E narrations\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnknown narrator\u202C"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -124719,10 +124777,22 @@
       "value": "\u200F\u202EJob failed\u202C"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudiobooks\u202C"
+    }
+  ],
   "web.common.libraryType.books": [
     {
       "type": 0,
       "value": "\u200F\u202EBooks\u202C"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEbooks\u202C"
     }
   ],
   "web.common.libraryType.manga": [
@@ -127685,6 +127755,12 @@
       "value": "series"
     }
   ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn this series\u202C"
+    }
+  ],
   "web.detail.books.link.allEditions": [
     {
       "type": 6,
@@ -127728,7 +127804,7 @@
   "web.detail.books.link.chosen": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis book now uses the metadata and cover of “\u202C"
+      "value": "\u200F\u202EThis book now uses “\u202C"
     },
     {
       "type": 1,
@@ -127736,7 +127812,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E”.\u202C"
+      "value": "\u202E” for its metadata and cover.\u202C"
     }
   ],
   "web.detail.books.link.confirm": [
@@ -127844,37 +127920,37 @@
   "web.detail.books.link.nothingFound": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo other book found.\u202C"
+      "value": "\u200F\u202ENo other books found.\u202C"
     }
   ],
   "web.detail.books.link.refused.busy": [
     {
       "type": 0,
-      "value": "\u200F\u202ESilo is changing this book right now. Try again in a moment.\u202C"
+      "value": "\u200F\u202EThis book is being updated right now. Try again in a moment.\u202C"
     }
   ],
   "web.detail.books.link.refused.changedSince": [
     {
       "type": 0,
-      "value": "\u200F\u202EAn edition changed since, so this can no longer be undone.\u202C"
+      "value": "\u200F\u202EAn edition has changed since then, so this can no longer be undone.\u202C"
     }
   ],
   "web.detail.books.link.refused.gone": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis book or edition is no longer there.\u202C"
+      "value": "\u200F\u202EThis book or edition is no longer available.\u202C"
     }
   ],
   "web.detail.books.link.refused.libraries": [
     {
       "type": 0,
-      "value": "\u200F\u202EYou need access to every library that holds one of the editions.\u202C"
+      "value": "\u200F\u202EYou need access to all libraries that hold these editions.\u202C"
     }
   ],
   "web.detail.books.link.refused.noAnswer": [
     {
       "type": 0,
-      "value": "\u200F\u202ESilo didn't answer, so the book may not have changed. Check your connection, and then try again.\u202C"
+      "value": "\u200F\u202EThe server didn't respond, so the book may not have changed. Check your connection and try again.\u202C"
     }
   ],
   "web.detail.books.link.refused.notABook": [
@@ -127886,7 +127962,7 @@
   "web.detail.books.link.refused.notInLibrary": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis edition is in no library now, so it cannot be linked.\u202C"
+      "value": "\u200F\u202EThis edition is no longer in a library, so it can't be linked.\u202C"
     }
   ],
   "web.detail.books.link.refused.onlyEdition": [
@@ -127898,31 +127974,31 @@
   "web.detail.books.link.refused.outdated": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe editions of this book changed since you opened it. Check them, and then try again.\u202C"
+      "value": "\u200F\u202EThis book's editions changed since you opened it. Check them and try again.\u202C"
     }
   ],
   "web.detail.books.link.refused.separated": [
     {
       "type": 0,
-      "value": "\u200F\u202ESomebody recorded that these are different books. Link them anyway to replace that.\u202C"
+      "value": "\u200F\u202EThese were previously separated as different books. Link them anyway to override this.\u202C"
     }
   ],
   "web.detail.books.link.refused.separatedChoose": [
     {
       "type": 0,
-      "value": "\u200F\u202ESomebody recorded that these are different books. To link one anyway, choose the edition.\u202C"
+      "value": "\u200F\u202EThese were previously separated as different books. Choose an edition to link it anyway.\u202C"
     }
   ],
   "web.detail.books.link.refused.sqliteUserStore": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis linked two books, and this server cannot separate their favorites and ratings again. Move the edition to its own book instead.\u202C"
+      "value": "\u200F\u202EThis server can't separate favorites and ratings after linking two books. Move the edition to its own book instead.\u202C"
     }
   ],
   "web.detail.books.link.refused.undoGone": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis was undone already, or it is too old to undo.\u202C"
+      "value": "\u200F\u202EThis change was already undone, or it is too old to undo.\u202C"
     }
   ],
   "web.detail.books.link.results": [
@@ -139660,6 +139736,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ETurn on\u202C"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Reading\u202C"
     }
   ],
   "web.home.rows.variants.controls.format": [
@@ -154235,13 +154317,13 @@
   "web.reader.error.unsupportedFormat": [
     {
       "type": 0,
-      "value": "\u200F\u202EUnsupported book format\u202C"
+      "value": "\u200F\u202EUnsupported ebook format\u202C"
     }
   ],
   "web.reader.error.unsupportedOrCorrupted": [
     {
       "type": 0,
-      "value": "\u200F\u202EUnsupported or corrupted book file\u202C"
+      "value": "\u200F\u202EUnsupported or corrupted ebook file\u202C"
     }
   ],
   "web.reader.fileOption.unnamed": [

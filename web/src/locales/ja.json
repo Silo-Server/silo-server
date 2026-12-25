@@ -25667,6 +25667,18 @@
       "value": "翻訳"
     }
   ],
+  "web.admin.common.libraryEditor.type.audiobooks": [
+    {
+      "type": 0,
+      "value": "オーディオブック"
+    }
+  ],
+  "web.admin.common.libraryEditor.type.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書籍"
+    }
+  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -94027,6 +94039,37 @@
       "value": "再開"
     }
   ],
+  "web.audiobooks.narrator.narrationCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ナレーション"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.audiobooks.narrator.unknown": [
+    {
+      "type": 0,
+      "value": "不明なナレーター"
+    }
+  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -108212,6 +108255,18 @@
       "value": "ジョブが失敗しました"
     }
   ],
+  "web.common.libraryType.audiobooks": [
+    {
+      "type": 0,
+      "value": "オーディオブック"
+    }
+  ],
+  "web.common.libraryType.ebooks": [
+    {
+      "type": 0,
+      "value": "電子書籍"
+    }
+  ],
   "web.common.libraryType.manga": [
     {
       "type": 0,
@@ -110716,6 +110771,12 @@
     {
       "type": 0,
       "value": "シリーズ"
+    }
+  ],
+  "web.detail.books.inThisSeries": [
+    {
+      "type": 0,
+      "value": "このシリーズの作品"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -120860,6 +120921,12 @@
     {
       "type": 0,
       "value": "オンにする"
+    }
+  ],
+  "web.home.rows.variants.continueReading": [
+    {
+      "type": 0,
+      "value": "続きを読む"
     }
   ],
   "web.home.rows.variants.controls.format": [
