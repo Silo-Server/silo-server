@@ -1,3 +1,10 @@
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# A device still in use is offered for removal as signed out.
+./internal/downloads TestDeviceSignedOutStateDB
+# Removing a device drops the downloads of one that is signed in.
+./internal/downloads TestRemoveSignedOutDeviceDB
+# The hourly clean-up stops the downloads of a device still in use, or touches
+# finished ones, which a returning device then fetches again.
+./internal/downloads TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB

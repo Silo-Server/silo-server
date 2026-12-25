@@ -1983,7 +1983,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. */
+    /** Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device. */
     post: operations["revokeAdminDownloads"];
     delete?: never;
     options?: never;
@@ -21582,6 +21582,8 @@ export interface components {
        * @description Revoked and waiting for the device to delete its copy
        */
       revoked: number;
+      /** @description No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again. A device that syncs with an API key also counts as signed out, and can confirm */
+      signed_out?: boolean;
       /** @description Not seen within stale_device_days */
       stale: boolean;
       /**
@@ -21912,6 +21914,8 @@ export interface components {
       profile_id?: string;
       /** @description Kept in the clean-up history */
       reason?: string;
+      /** @description Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there. */
+      remove?: boolean;
       user_id?: string;
     };
     AdminDownloadRevokeOutputBody: {
@@ -21980,6 +21984,8 @@ export interface components {
       revision: string;
       /** @description Device copies can be revoked */
       revocation: boolean;
+      /** @description Device copies carry and filter on signed_out, and a revoke of a signed-out device accepts remove */
+      signed_out_devices?: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
@@ -66215,6 +66221,8 @@ export interface operations {
         platform?: string;
         /** @description Account, profile or device name */
         q?: string;
+        /** @description Only devices that are signed out */
+        signed_out?: boolean;
         /** @description last_seen: longest unseen first. size: most bytes on the device first. */
         sort?: "last_seen" | "size";
         /** @description Only devices not seen within stale_device_days */
@@ -67163,6 +67171,15 @@ export interface operations {
       };
       /** @description Request Timeout */
       408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -67,7 +67,9 @@ follows its series.
 Ephemeral rows are one-shot convenience records: the server prunes them
 automatically about 7 days after their last update. Managed device entries are
 not auto-pruned, except a `revoked` entry whose device has not confirmed the
-deletion within 90 days of the revocation (§9.3).
+deletion within 90 days of the revocation (§9.3). On a device that is signed out and
+has not been seen for 14 days, an unfinished entry that needs a prepared file becomes
+`failed`. An administrator can remove all of a signed-out device's entries at once.
 
 ### Quality vs delivery format
 
@@ -1028,11 +1030,13 @@ prepared again:        completed -> preparing -> ready -> downloading -> complet
 server file lost:      ready | downloading -> preparing -> ready -> downloading -> completed
 late completion:       preparing -> completed (same revision, after a lost file)
 failed artifact job:   preparing -> failed
+device signed out:     preparing | ready | downloading -> failed (14 days unseen, prepared files only)
 ```
 
 Direct original rows are `ready` immediately; remux and transcode rows start at
 `preparing` and become `ready` when the artifact completes. `failed` means the
-artifact job exhausted its retries. `revoked` means an administrator revoked the
+artifact job exhausted its retries, or the server stopped keeping the file for a device
+that was signed out. Create the download again to restart it. `revoked` means an administrator revoked the
 entry (§9.3). `completed` returns to `preparing` only when the device asks for an
 expired file again (§4.12). An entry still `ready` or `downloading` returns to
 `preparing` when the server finds its prepared file missing and prepares it again.

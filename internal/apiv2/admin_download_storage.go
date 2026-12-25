@@ -228,6 +228,7 @@ type AdminDownloadDevice struct {
 	Platform      string   `json:"platform"`
 	LastSeenAt    *Instant `json:"last_seen_at,omitempty" doc:"Last registry sync or download request"`
 	Stale         bool     `json:"stale" doc:"Not seen within stale_device_days"`
+	SignedOut     bool     `json:"signed_out" required:"false" doc:"No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again. A device that syncs with an API key also counts as signed out, and can confirm"`
 	Copies        int      `json:"copies" minimum:"0" doc:"Downloads that are not revoked"`
 	Finished      int      `json:"finished" minimum:"0"`
 	Waiting       int      `json:"waiting" minimum:"0" doc:"Preparing, ready or downloading"`
@@ -242,6 +243,7 @@ type AdminDownloadDevicesInput struct {
 	Cursor    string `query:"cursor" maxLength:"8192"`
 	Query     string `query:"q" maxLength:"200" doc:"Account, profile or device name"`
 	StaleOnly bool   `query:"stale" doc:"Only devices not seen within stale_device_days"`
+	SignedOut bool   `query:"signed_out" doc:"Only devices that are signed out"`
 	Platform  string `query:"platform" maxLength:"64"`
 	Sort      string `query:"sort" enum:"last_seen,size" default:"last_seen" doc:"last_seen: longest unseen first. size: most bytes on the device first."`
 }
@@ -282,6 +284,7 @@ type AdminDownloadRevokeInput struct {
 		ProfileID     string   `json:"profile_id,omitempty" maxLength:"1024"`
 		DeviceID      string   `json:"device_id,omitempty" maxLength:"128"`
 		PauseMonitors bool     `json:"pause_monitors,omitempty" doc:"Whole-device revoke only: also pause the device's series monitors"`
+		Remove        bool     `json:"remove,omitempty" doc:"Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there."`
 		Reason        string   `json:"reason,omitempty" maxLength:"500" doc:"Kept in the clean-up history"`
 	}
 }
@@ -308,6 +311,7 @@ type AdminDownloadStorageCapabilitiesOutputBody struct {
 	RealtimeChannel string `json:"realtime_channel" doc:"Admin realtime channel carrying download_storage.changed"`
 	Devices         bool   `json:"devices" doc:"Device copies can be listed"`
 	Revocation      bool   `json:"revocation" doc:"Device copies can be revoked"`
+	SignedOut       bool   `json:"signed_out_devices" required:"false" doc:"Device copies carry and filter on signed_out, and a revoke of a signed-out device accepts remove"`
 	ClientIP        bool   `json:"client_ip" doc:"Download rows carry created_client_ip and last_client_ip"`
 	ChangeEvents    bool   `json:"change_events" doc:"download.changed on the v2 events socket's admin downloads channel reports a managed download being created, changing status or revision, moving to another title in a catalog merge, or being removed. Delivery is at most once, so re-read the admin download routes on subscribe and reconnect"`
 }
@@ -369,6 +373,7 @@ func registerAdminDownloadStorage(reg *Registry) {
 		out.Body.RealtimeChannel = string(evt.ChannelDownloadPreparations)
 		out.Body.Devices = reg.deps.AdminDownloadDevices != nil
 		out.Body.Revocation = out.Body.Devices
+		out.Body.SignedOut = out.Body.Devices
 		out.Body.ClientIP = out.Body.Devices
 		out.Body.ChangeEvents = out.Body.Devices
 		return out, nil
@@ -546,8 +551,8 @@ func registerAdminDownloadStorage(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		filter := downloads.AdminDeviceFilter{Query: strings.TrimSpace(in.Query), StaleOnly: in.StaleOnly, Platform: strings.TrimSpace(in.Platform), Sort: in.Sort}
-		scope := adminScope(ctx, "listAdminDownloadDevices", fmt.Sprintf("%q/%t/%q/%d", filter.Query, filter.StaleOnly, filter.Platform, in.Limit), in.Sort)
+		filter := downloads.AdminDeviceFilter{Query: strings.TrimSpace(in.Query), StaleOnly: in.StaleOnly, SignedOutOnly: in.SignedOut, Platform: strings.TrimSpace(in.Platform), Sort: in.Sort}
+		scope := adminScope(ctx, "listAdminDownloadDevices", fmt.Sprintf("%q/%t/%t/%q/%d", filter.Query, filter.StaleOnly, filter.SignedOutOnly, filter.Platform, in.Limit), in.Sort)
 		var after *downloads.AdminDevicePosition
 		if in.Cursor != "" {
 			after = new(downloads.AdminDevicePosition)
@@ -614,13 +619,15 @@ func registerAdminDownloadStorage(reg *Registry) {
 		return &AdminDownloadEntriesOutput{Body: Paginated(items, next)}, nil
 	})
 
-	Register(reg, post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent), func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
+	revoke := post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device.", RetrySafetyNaturalIdempotent)
+	revoke.Errors = []int{http.StatusConflict}
+	Register(reg, revoke, func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
 		svc, p := devices()
 		if p != nil {
 			return nil, p
 		}
 		req := downloads.RevokeRequest{IDs: in.Body.IDs, ProfileID: strings.TrimSpace(in.Body.ProfileID), DeviceID: strings.TrimSpace(in.Body.DeviceID),
-			PauseMonitors: in.Body.PauseMonitors, Reason: in.Body.Reason, Actor: claimsFrom(ctx).UserID}
+			PauseMonitors: in.Body.PauseMonitors, Remove: in.Body.Remove, Reason: in.Body.Reason, Actor: claimsFrom(ctx).UserID}
 		if req.UserID, p = int32Param(in.Body.UserID, "account ID"); p != nil {
 			return nil, p
 		}
@@ -630,7 +637,10 @@ func registerAdminDownloadStorage(reg *Registry) {
 		result, err := svc.RevokeDeviceDownloads(ctx, req)
 		if err != nil {
 			if errors.Is(err, downloads.ErrInvalidRevoke) {
-				return nil, NewProblem(TypeValidationFailed, "Send download ids, or user_id, profile_id and device_id.")
+				return nil, NewProblem(TypeValidationFailed, "Send download ids, or user_id, profile_id and device_id. remove needs a device.")
+			}
+			if errors.Is(err, downloads.ErrDeviceSignedIn) {
+				return nil, NewProblem(TypeConflict, "The device is signed in; revoke its downloads instead.")
 			}
 			return nil, downloadProblem(err)
 		}
@@ -721,7 +731,7 @@ func adminDownloadStorageEventOf(b downloads.StorageEventBatch) AdminDownloadSto
 func adminDownloadDeviceOf(r downloads.AdminDeviceRow) AdminDownloadDevice {
 	return AdminDownloadDevice{
 		UserID: IDFromInt(int64(r.UserID)), Username: r.Username, ProfileID: ID(r.ProfileID), ProfileName: r.ProfileName,
-		DeviceID: r.DeviceID, DeviceName: r.DeviceName, Platform: r.Platform, LastSeenAt: instantPtr(r.LastSeenAt), Stale: r.Stale,
+		DeviceID: r.DeviceID, DeviceName: r.DeviceName, Platform: r.Platform, LastSeenAt: instantPtr(r.LastSeenAt), Stale: r.Stale, SignedOut: r.SignedOut,
 		Copies: r.Copies, Finished: r.Finished, Waiting: r.Waiting, Failed: r.Failed, Revoked: r.Revoked,
 		BytesOnDevice: max(r.BytesOnDevice, 0), Monitors: r.Monitors,
 	}

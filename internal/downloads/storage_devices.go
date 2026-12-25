@@ -13,13 +13,32 @@ const (
 	DeviceSortSize     = "size"      // most bytes on the device first
 )
 
+// signedOutDeviceSQL is true for a row of table alias %[1]s, which has user_id
+// and device_id, when nothing on the account signs its device in: no live login
+// session names it, and it stands for no enrolled app key (such a device is
+// named after its key). A live session that names no device and is older than
+// the record of how sessions were opened may be this device, so the device then
+// counts as signed in. A newer one is not: Silo's apps name their device when
+// they sign in, and Jellyfin apps, Audiobookshelf apps, approved apps and an
+// administrator viewing as the account do not.
+const signedOutDeviceSQL = `NOT EXISTS (
+	SELECT 1 FROM auth_sessions live
+	WHERE live.user_id = %[1]s.user_id AND live.revoked_at IS NULL AND live.expires_at > now()
+	  AND (live.device_id = %[1]s.device_id OR (COALESCE(live.device_id, '') = '' AND live.opened_via IS NULL))
+) AND NOT EXISTS (
+	SELECT 1 FROM auth_device_keys k
+	WHERE k.user_id = %[1]s.user_id AND k.revoked_at IS NULL AND 'silo-app-' || k.id::text = %[1]s.device_id
+)`
+
 // AdminDeviceFilter narrows the server-wide device listing.
 type AdminDeviceFilter struct {
 	Query string // account, profile, or device name
 	// StaleOnly keeps devices not seen within the stale-device age.
 	StaleOnly bool
-	Platform  string
-	Sort      string
+	// SignedOutOnly keeps devices with no live session on the account.
+	SignedOutOnly bool
+	Platform      string
+	Sort          string
 }
 
 // AdminDevicePosition is a keyset position in the device listing.
@@ -49,6 +68,9 @@ type AdminDeviceRow struct {
 	BytesOnDevice int64
 	Monitors      int
 	Stale         bool
+	// SignedOut says the device has no live session, so it cannot confirm a
+	// revoke until someone signs in on it again.
+	SignedOut bool
 }
 
 // AdminListDevicesPage lists every device that holds managed downloads.
@@ -108,16 +130,18 @@ func (r *Repository) listDevicesPage(ctx context.Context, f AdminDeviceFilter, a
 		 SELECT g.user_id, g.username, g.profile_id, g.profile_name, g.device_id, g.device_name, g.platform, g.last_seen_at,
 		        g.copies, g.finished, g.waiting, g.failed, g.revoked, g.bytes_on_device,
 		        (SELECT count(*) FROM download_subscriptions s
-		         WHERE s.user_id = g.user_id AND s.profile_id = g.profile_id AND s.device_id = g.device_id AND s.active)::int
-		 FROM g
+		         WHERE s.user_id = g.user_id AND s.profile_id = g.profile_id AND s.device_id = g.device_id AND s.active)::int,
+		        g.signed_out
+		 FROM (SELECT g.*, `+fmt.Sprintf(signedOutDeviceSQL, "g")+` AS signed_out FROM g) g
 		 WHERE ($1 = '' OR g.username ILIKE '%' || $1 || '%' OR g.profile_name ILIKE '%' || $1 || '%' OR g.device_name ILIKE '%' || $1 || '%')
 		   AND (NOT $2 OR g.last_seen_at IS NULL OR g.last_seen_at < now() - make_interval(secs => $3))
 		   AND ($4 = '' OR lower(g.platform) = lower($4))
+		   AND (NOT $11 OR g.signed_out)
 		   AND `+cursor+`
 		 ORDER BY `+order+`
 		 LIMIT $5`,
 		escapeLike(strings.TrimSpace(f.Query)), f.StaleOnly, staleDeviceAge.Seconds(), f.Platform, limit,
-		afterSeen, afterBytes, afterUser, afterProfile, afterDevice)
+		afterSeen, afterBytes, afterUser, afterProfile, afterDevice, f.SignedOutOnly)
 	if err != nil {
 		return nil, fmt.Errorf("listing download devices: %w", err)
 	}
@@ -128,7 +152,7 @@ func (r *Repository) listDevicesPage(ctx context.Context, f AdminDeviceFilter, a
 		var row AdminDeviceRow
 		if err := rows.Scan(&row.UserID, &row.Username, &row.ProfileID, &row.ProfileName, &row.DeviceID, &row.DeviceName,
 			&row.Platform, &row.LastSeenAt, &row.Copies, &row.Finished, &row.Waiting, &row.Failed, &row.Revoked,
-			&row.BytesOnDevice, &row.Monitors); err != nil {
+			&row.BytesOnDevice, &row.Monitors, &row.SignedOut); err != nil {
 			return nil, fmt.Errorf("scanning download device: %w", err)
 		}
 		row.Stale = row.LastSeenAt == nil || row.LastSeenAt.Before(staleBefore)

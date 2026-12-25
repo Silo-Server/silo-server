@@ -24,8 +24,12 @@ type RevokeRequest struct {
 	// to a whole-device revoke; revoking single episodes already keeps a
 	// monitor from adding them back.
 	PauseMonitors bool
-	Reason        string
-	Actor         int
+	// Remove deletes every row of the device at once, revoked ones included,
+	// instead of keeping them until the device confirms. It applies only to a
+	// whole device that is signed out, which cannot confirm.
+	Remove bool
+	Reason string
+	Actor  int
 }
 
 // RevokeResult reports what a revoke changed.
@@ -38,6 +42,10 @@ type RevokeResult struct {
 // ErrInvalidRevoke reports a revoke request that selects nothing.
 var ErrInvalidRevoke = errors.New("revoke needs download ids or one device")
 
+// ErrDeviceSignedIn refuses to remove the downloads of a device that can still
+// confirm a revoke.
+var ErrDeviceSignedIn = errors.New("the device is signed in")
+
 // RevokeDeviceDownloads revokes device copies for an administrator. The app
 // deletes its local copy at its next sync and confirms with DELETE; until then
 // the row stays revoked, and the server refuses its file. A revoked episode of
@@ -46,6 +54,9 @@ var ErrInvalidRevoke = errors.New("revoke needs download ids or one device")
 // stopped.
 func (s *Service) RevokeDeviceDownloads(ctx context.Context, req RevokeRequest) (*RevokeResult, error) {
 	req.IDs = uniqueIDs(req.IDs)
+	if req.Remove && len(req.IDs) > 0 {
+		return nil, ErrInvalidRevoke
+	}
 	if len(req.IDs) == 0 && (req.UserID <= 0 || req.ProfileID == "" || req.DeviceID == "") {
 		return nil, ErrInvalidRevoke
 	}
@@ -68,6 +79,9 @@ func (s *Service) RevokeDeviceDownloads(ctx context.Context, req RevokeRequest) 
 	}
 	if len(result.Revoked) > 0 {
 		slog.InfoContext(ctx, "device downloads revoked", "component", "downloads", "count", len(result.Revoked), "actor", req.Actor)
+	}
+	if req.Remove {
+		slog.InfoContext(ctx, "signed-out device removed from device copies", "component", "downloads", "user_id", req.UserID, "device_id", req.DeviceID, "actor", req.Actor)
 	}
 	return result, nil
 }
@@ -149,6 +163,24 @@ func (r *Repository) RevokeManaged(ctx context.Context, req RevokeRequest, batch
 		}
 		result.PausedMonitors = int(tag.RowsAffected())
 	}
+	if req.Remove {
+		// Checked after the revoke, not before: if the revoke caught a download
+		// the device registered after signing in again, that session is visible
+		// here, and refusing rolls everything back.
+		var signedOut bool
+		if err := tx.QueryRow(ctx, `SELECT `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
+			FROM (SELECT $1::int AS user_id, $2::text AS device_id) d`, req.UserID, req.DeviceID).Scan(&signedOut); err != nil {
+			return nil, fmt.Errorf("checking the device's sessions: %w", err)
+		}
+		if !signedOut {
+			return nil, ErrDeviceSignedIn
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM downloads
+			WHERE user_id = $1 AND profile_id = $2 AND device_id = $3 AND status = 'revoked'`,
+			req.UserID, req.ProfileID, req.DeviceID); err != nil {
+			return nil, fmt.Errorf("removing the device's downloads: %w", err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing revoke: %w", err)
 	}
@@ -163,6 +195,32 @@ func (r *Repository) PruneRevokedOlderThan(ctx context.Context, cutoff time.Time
 		return 0, fmt.Errorf("pruning revoked downloads: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// signedOutDownloadMessage is stored on a download the server stopped preparing
+// or keeping a file for because its device is signed out.
+const signedOutDownloadMessage = "Stopped because the device is signed out"
+
+// FailUnfinishedOnSignedOutDevices fails the unfinished downloads that need a
+// prepared file, on devices that are signed out and were last seen before
+// cutoff, and returns them. They keep server files, or a download slot, for
+// nobody. They fail rather than go, because a device that signs in again can
+// create a failed download again, and a series monitor registers an episode whose row
+// is gone a second time.
+func (r *Repository) FailUnfinishedOnSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
+	rows, err := r.pool.Query(ctx, `UPDATE downloads d
+		SET status = 'failed', error_message = '`+signedOutDownloadMessage+`', updated_at = now()
+		WHERE d.device_id IS NOT NULL AND d.artifact_id IS NOT NULL AND `+inFlightLinkPredicate+` AND d.updated_at < $1
+		  AND NOT EXISTS (SELECT 1 FROM user_devices u
+		                  WHERE u.user_id = d.user_id AND u.profile_id = d.profile_id AND u.device_id = d.device_id
+		                    AND u.last_seen_at >= $1)
+		  AND `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
+		RETURNING `+downloadColumns, cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("failing unfinished downloads of signed-out devices: %w", err)
+	}
+	defer rows.Close()
+	return scanDownloads(rows)
 }
 
 // TouchDeviceSeen records that a device synced its download registry. It

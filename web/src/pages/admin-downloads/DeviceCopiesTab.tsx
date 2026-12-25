@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { AdminDownloadDevice, AdminDownloadEntry } from "@/api/v2/adminDownloadStorage";
@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -61,10 +62,16 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
   const staleDays = storage.data?.stale_device_days ?? 14;
   const [query, setQuery] = useState("");
   const [stale, setStale] = useState(initialStale);
+  const [signedOut, setSignedOut] = useState(false);
   const [sort, setSort] = useState<Sort>("last_seen");
   const filters = useMemo(
-    () => ({ q: query || undefined, stale: stale || undefined, sort }),
-    [query, stale, sort],
+    () => ({
+      q: query || undefined,
+      stale: stale || undefined,
+      signed_out: signedOut || undefined,
+      sort,
+    }),
+    [query, stale, signedOut, sort],
   );
   const devices = useAdminDownloadDevices(filters);
   const rows = useMemo(
@@ -73,6 +80,8 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
   );
   const [expanded, setExpanded] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<RevokeIntent | null>(null);
+  const [removing, setRemoving] = useState<AdminDownloadDevice | null>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
 
   return (
     <div className="space-y-4">
@@ -93,6 +102,17 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
             days: staleDays,
             days_text: staleDays,
           })}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-pressed={signedOut}
+          className={cn(
+            signedOut && "border-warning/50 bg-warning/10 text-warning hover:text-warning",
+          )}
+          onClick={() => setSignedOut((value) => !value)}
+        >
+          {t("web.admin.downloads.deviceCopies.signedOut")}
         </Button>
         <Select value={sort} onValueChange={(value) => setSort(value as Sort)}>
           <SelectTrigger
@@ -142,9 +162,11 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
                 <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
                   {devices.isError
                     ? t("web.admin.downloads.deviceCopies.loadError")
-                    : stale
-                      ? t("web.admin.downloads.deviceCopies.emptyStale")
-                      : t("web.admin.downloads.deviceCopies.empty")}
+                    : signedOut
+                      ? t("web.admin.downloads.deviceCopies.emptySignedOut")
+                      : stale
+                        ? t("web.admin.downloads.deviceCopies.emptyStale")
+                        : t("web.admin.downloads.deviceCopies.empty")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -178,7 +200,14 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
                         </button>
                       </TableCell>
                       <TableCell>
-                        <div className="font-medium">{device.device_name || device.device_id}</div>
+                        <div className="flex flex-wrap items-center gap-2 font-medium">
+                          {device.device_name || device.device_id}
+                          {device.signed_out ? (
+                            <span className="bg-warning/10 text-warning rounded-full px-2 py-0.5 text-xs">
+                              {t("web.admin.downloads.deviceCopies.signedOut")}
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="text-muted-foreground text-xs">
                           {device.platform || t("web.admin.downloads.deviceCopies.unknownPlatform")}
                         </div>
@@ -242,17 +271,36 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
                         {formatStorageBytes(device.bytes_on_device)}
                       </TableCell>
                       <TableCell className="text-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={device.copies === 0}
-                          aria-label={t("web.admin.downloads.deviceCopies.revokeAllLabel", {
-                            device: device.device_name || device.device_id,
-                          })}
-                          onClick={() => setRevoking({ kind: "device", device })}
-                        >
-                          {t("web.admin.downloads.deviceCopies.revokeAll")}
-                        </Button>
+                        <div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+                          {device.copies > 0 || !device.signed_out ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={device.copies === 0}
+                              aria-label={t("web.admin.downloads.deviceCopies.revokeAllLabel", {
+                                device: device.device_name || device.device_id,
+                              })}
+                              onClick={() => setRevoking({ kind: "device", device })}
+                            >
+                              {t("web.admin.downloads.deviceCopies.revokeAll")}
+                            </Button>
+                          ) : null}
+                          {device.signed_out ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={t("web.admin.downloads.deviceCopies.removeLabel", {
+                                device: device.device_name || device.device_id,
+                              })}
+                              onClick={(event) => {
+                                removeButton.current = event.currentTarget;
+                                setRemoving(device);
+                              }}
+                            >
+                              {t("web.admin.downloads.deviceCopies.remove")}
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                     {open ? (
@@ -281,6 +329,7 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
         cacheHours={storage.data?.cache_hours}
         onClose={() => setRevoking(null)}
       />
+      <RemoveDialog device={removing} opener={removeButton} onClose={() => setRemoving(null)} />
     </div>
   );
 }
@@ -602,5 +651,64 @@ function RevokeDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** Drops a signed-out device's downloads from the server without waiting for it. */
+function RemoveDialog({
+  device,
+  opener,
+  onClose,
+}: {
+  device: AdminDownloadDevice | null;
+  /** The button that opened the dialog, which takes focus back. */
+  opener: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const revoke = useRevokeAdminDownloads();
+  // The last device stays on screen while the dialog animates closed.
+  const [shown, setShown] = useState(device);
+  if (device !== null && device !== shown) setShown(device);
+  const name = shown?.device_name || shown?.device_id;
+
+  function confirm() {
+    if (!shown) return;
+    revoke.mutate(
+      {
+        target: {
+          userId: shown.user_id,
+          profileId: shown.profile_id,
+          deviceId: shown.device_id,
+          pauseMonitors: false,
+          remove: true,
+        },
+        reason: "",
+      },
+      {
+        onSuccess: () =>
+          toast.success(
+            t("web.admin.downloads.deviceCopies.removeDialog.removed", { device: name }),
+          ),
+        onError: () => toast.error(t("web.admin.downloads.deviceCopies.removeDialog.failed")),
+      },
+    );
+  }
+
+  return (
+    <ConfirmDialog
+      open={device !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={t("web.admin.downloads.deviceCopies.removeDialog.title", { device: name })}
+      description={t("web.admin.downloads.deviceCopies.removeDialog.description")}
+      confirmLabel={t("web.admin.downloads.deviceCopies.removeDialog.confirm")}
+      variant="destructive"
+      isPending={revoke.isPending}
+      onConfirm={confirm}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        opener.current?.focus();
+      }}
+    />
   );
 }

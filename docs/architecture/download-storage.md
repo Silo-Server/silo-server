@@ -169,6 +169,23 @@ copy at its next registry sync and then deletes the row, which records a
 days. Registry syncs update the device's last-seen time, which the admin views use to
 flag devices not seen in 14 days.
 
+A device counts as signed out when no live login session on the account names it and it
+stands for no enrolled app key. A session opened before Silo recorded how sessions are
+opened may name no device, and then keeps every device of the account signed in until it
+ends. Newer sessions without a device don't: they come from Jellyfin and Audiobookshelf
+apps, approved apps, and an administrator viewing as the account. A device that syncs with
+an API key counts as signed out.
+
+A signed-out device cannot confirm a revocation, so an administrator can remove its rows
+outright. Files still on the device stay there, and after a new sign-in the server doesn't
+know about them.
+
+Once a signed-out device is also unseen for 14 days, the stale sweep fails its unfinished
+downloads that need a prepared file, which releases the file and the download slot. It
+deletes nothing: a device that signs in again can create a failed download again, still
+deletes its revoked copies, and doesn't get finished episodes a second time from a series
+monitor.
+
 ## Metrics
 
 - `silo_download_storage_freed_bytes_total{location,reason}`

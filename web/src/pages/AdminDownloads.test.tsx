@@ -3,7 +3,11 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamNode } from "@/api/types";
 import type { AdminDownloadPreparationList } from "@/api/v2/adminDownloadPreparations";
-import type { AdminDownloadStorage, AdminDownloadStorageFile } from "@/api/v2/adminDownloadStorage";
+import type {
+  AdminDownloadDevice,
+  AdminDownloadStorage,
+  AdminDownloadStorageFile,
+} from "@/api/v2/adminDownloadStorage";
 import { makePreparation, makePreparationList } from "@/test/downloadPreparations";
 import {
   makeDownloadDevice,
@@ -16,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   storage: undefined as AdminDownloadStorage | undefined,
   files: [] as AdminDownloadStorageFile[],
   deleteFiles: vi.fn(),
+  devices: [] as AdminDownloadDevice[],
+  revoke: vi.fn(),
   nodes: [] as StreamNode[],
   preparations: undefined as AdminDownloadPreparationList | undefined,
   preparationAction: vi.fn(),
@@ -41,7 +47,7 @@ vi.mock("@/hooks/queries/admin/downloadStorage", () => ({
   }),
   useAdminDownloadStorageFiles: () => page(mocks.files),
   useAdminDownloadStorageEvents: () => page([]),
-  useAdminDownloadDevices: () => page([makeDownloadDevice()]),
+  useAdminDownloadDevices: () => page(mocks.devices),
   useAdminDownloadDeviceEntries: () => page([]),
   useDeleteAdminDownloadStorageFiles: () => ({ mutate: mocks.deleteFiles, isPending: false }),
   useCleanUpAdminDownloadStorageLocation: () => ({
@@ -53,7 +59,7 @@ vi.mock("@/hooks/queries/admin/downloadStorage", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
-  useRevokeAdminDownloads: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevokeAdminDownloads: () => ({ mutate: mocks.revoke, isPending: false }),
 }));
 vi.mock("@/hooks/queries/admin/nodes", () => ({
   useAdminNodes: () => ({ data: mocks.nodes, isLoading: false }),
@@ -112,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.storage = makeStorage({ locations: [makeStorageLocation(), scratchNode] });
   mocks.files = [];
+  mocks.devices = [makeDownloadDevice()];
   mocks.nodes = [];
   mocks.preparations = undefined;
 });
@@ -171,6 +178,28 @@ describe("AdminDownloads preparation tab", () => {
     fireEvent.click(within(toolbar).getByRole("button", { name: /Pause 1/ }));
     expect(mocks.preparationAction).toHaveBeenLastCalledWith(
       { action: "pause", ids: ["art-q"] },
+      expect.anything(),
+    );
+  });
+});
+
+describe("AdminDownloads device copies tab", () => {
+  it("removes a signed-out device whose downloads are all revoked", () => {
+    mocks.devices = [
+      makeDownloadDevice({ device_id: "dev-tab", device_name: "Tablet" }),
+      makeDownloadDevice({ signed_out: true, copies: 0, finished: 0, waiting: 0, revoked: 12 }),
+    ];
+    renderAt("/admin/downloads?tab=devices");
+
+    expect(screen.queryByRole("button", { name: "Remove Tablet from the list" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Pixel 8 from the list" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+    );
+    expect(mocks.revoke).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        target: expect.objectContaining({ deviceId: "dev-pixel", remove: true }),
+      }),
       expect.anything(),
     );
   });

@@ -11064,6 +11064,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "signed_out": {
+            "description": "No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again. A device that syncs with an API key also counts as signed out, and can confirm",
+            "type": "boolean"
+          },
           "stale": {
             "description": "Not seen within stale_device_days",
             "type": "boolean"
@@ -11880,6 +11884,10 @@
             "maxLength": 500,
             "type": "string"
           },
+          "remove": {
+            "description": "Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there.",
+            "type": "boolean"
+          },
           "user_id": {
             "maxLength": 10,
             "pattern": "^([1-9][0-9]*)?$",
@@ -12015,6 +12023,10 @@
           },
           "revocation": {
             "description": "Device copies can be revoked",
+            "type": "boolean"
+          },
+          "signed_out_devices": {
+            "description": "Device copies carry and filter on signed_out, and a revoke of a signed-out device accepts remove",
             "type": "boolean"
           },
           "state": {
@@ -101908,6 +101920,16 @@
             }
           },
           {
+            "description": "Only devices that are signed out",
+            "explode": false,
+            "in": "query",
+            "name": "signed_out",
+            "schema": {
+              "description": "Only devices that are signed out",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "platform",
@@ -103268,6 +103290,16 @@
             },
             "description": "Request Timeout"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "413": {
             "content": {
               "application/problem+json": {
@@ -103334,7 +103366,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.",
+        "summary": "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device.",
         "tags": [
           "admin"
         ],
