@@ -163,7 +163,7 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	sent := func(route string, minutes int, bytes int64) {
 		t.Helper()
 		v := transfer(user, bytes, viewer)
-		v.ID, v.MediaFileID, v.Pattern = uuid.NewString(), film, route
+		v.ID, v.MediaFileID, v.Pattern, v.OpenObservations = uuid.NewString(), film, route, 0
 		v.StartedAt, v.LastByteAccepted = year, year.Add(time.Duration(minutes)*time.Minute)
 		record(v)
 	}
@@ -176,6 +176,9 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 		}
 		if (got[0].Pace == nil) != (pace == 0) || got[0].Pace != nil && math.Abs(*got[0].Pace-pace) > 0.01 || got[0].AtPlaybackSpeed != atPlaybackSpeed {
 			t.Fatalf("%s: got %+v, want pace %v and playback speed %v", step, got[0], pace, atPlaybackSpeed)
+		}
+		if whole := got[0].FileSize > 0 && got[0].BytesSent >= got[0].FileSize; (got[0].EndedAt != nil) != whole {
+			t.Fatalf("%s: ended = %v with the whole file sent = %v", step, got[0].EndedAt, whole)
 		}
 		if window.AtPlaybackSpeed = true; len(list(window)) == 1 != atPlaybackSpeed {
 			t.Fatalf("%s: the playback-speed filter disagrees with the row", step)

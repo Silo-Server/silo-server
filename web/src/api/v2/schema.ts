@@ -25615,7 +25615,7 @@ export interface components {
       url: string;
     };
     AdminMediaTransfer: {
-      /** @description The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume */
+      /** @description The transfer has not ended. One whose client went quiet before it had the whole file stays active for some minutes, because the client may resume */
       active: boolean;
       /** @description The transfer ran for at least five minutes with a playback_pace from 0.5 to 2, as streaming the file does. A download over a connection about as fast as the file's bitrate looks the same */
       at_playback_speed: boolean;
@@ -25676,7 +25676,7 @@ export interface components {
       open_requests: number;
       /**
        * Format: double
-       * @description How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a minute
+       * @description How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a second
        */
       playback_pace: number | null;
       profile_id?: string;

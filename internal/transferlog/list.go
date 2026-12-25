@@ -74,7 +74,7 @@ func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 // paceSQL compares the time the file took to send with the time that much of it
 // plays for.
-const paceSQL = `CASE WHEN f.duration > 0 AND m.file_size > 0 AND m.last_byte_at >= m.started_at + interval '1 minute'
+const paceSQL = `CASE WHEN f.duration > 0 AND m.file_size > 0 AND m.last_byte_at >= m.started_at + interval '1 second'
 	THEN m.bytes_sent::float8 / m.file_size * f.duration / extract(epoch FROM m.last_byte_at - m.started_at)::float8 END`
 
 // List returns up to q.Limit transfers.
@@ -83,7 +83,7 @@ func (s *Store) List(ctx context.Context, q Query) ([]Transfer, error) {
 		SELECT m.id, m.user_id, COALESCE(u.username, ''), m.profile_id, m.media_file_id, m.content_id, m.episode_id,
 			COALESCE(NULLIF(e.title, ''), i.title, ''), CASE WHEN e.content_id IS NULL THEN '' ELSE COALESCE(i.title, '') END,
 			m.file_size, m.route, m.node_id, m.client_ip, m.client_name, m.client_version, m.user_agent, m.device_id,
-			m.bytes_sent, m.request_count, m.open_requests, m.started_at, m.last_byte_at, m.ended_at,
+			m.bytes_sent, m.request_count, m.open_requests, m.started_at, m.last_byte_at, s.ended_at,
 			p.pace, s.at_playback_speed
 		FROM media_transfers m
 		JOIN users u ON u.id = m.user_id
@@ -91,8 +91,10 @@ func (s *Store) List(ctx context.Context, q Query) ([]Transfer, error) {
 		LEFT JOIN media_items i ON i.content_id = COALESCE(e.series_id, NULLIF(m.content_id, ''))
 		LEFT JOIN media_files f ON f.id = m.media_file_id
 		CROSS JOIN LATERAL (SELECT `+paceSQL+` AS pace) p
-		CROSS JOIN LATERAL (SELECT COALESCE(p.pace BETWEEN 0.5 AND 2 AND m.last_byte_at >= m.started_at + interval '5 minutes', false) AS at_playback_speed) s
-		WHERE ($1 = 0 OR m.user_id = $1) AND (NOT $2 OR m.ended_at IS NULL) AND ($3::bigint = 0 OR (m.started_at, m.id) < ($4::timestamptz, $3::bigint))
+		-- A row stays open for a client that resumes; one that has the whole file has nothing to resume.
+		CROSS JOIN LATERAL (SELECT CASE WHEN m.ended_at IS NULL AND m.open_requests = 0 AND m.file_size > 0 AND m.bytes_sent >= m.file_size
+				THEN m.last_byte_at ELSE m.ended_at END AS ended_at, COALESCE(p.pace BETWEEN 0.5 AND 2 AND m.last_byte_at >= m.started_at + interval '5 minutes', false) AS at_playback_speed) s
+		WHERE ($1 = 0 OR m.user_id = $1) AND (NOT $2 OR s.ended_at IS NULL) AND ($3::bigint = 0 OR (m.started_at, m.id) < ($4::timestamptz, $3::bigint))
 			AND ($6::timestamptz IS NULL OR m.started_at >= $6) AND ($7::timestamptz IS NULL OR m.started_at < $7) AND (NOT $8 OR s.at_playback_speed)
 		ORDER BY m.started_at DESC, m.id DESC LIMIT $5`, q.UserID, q.Active, q.After.ID, q.After.StartedAt, q.Limit,
 		optionalTime(q.From), optionalTime(q.To), q.AtPlaybackSpeed)

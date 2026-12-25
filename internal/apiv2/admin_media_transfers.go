@@ -29,12 +29,12 @@ type AdminMediaTransfer struct {
 	FileSize      *int64          `json:"file_size" minimum:"1" doc:"Size of the library file in bytes when the transfer started; null when unknown or when the transfer may have been a converted copy, which has a size of its own"`
 	BytesSent     int64           `json:"bytes_sent" minimum:"0" doc:"Bytes the server measured itself sending. It exceeds the file's size when a client asks for parts of it again"`
 	RequestCount  int64           `json:"request_count" minimum:"0" doc:"HTTP requests the transfer took; a client that seeks or resumes makes many"`
-	Active        bool            `json:"active" doc:"The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume"`
+	Active        bool            `json:"active" doc:"The transfer has not ended. One whose client went quiet before it had the whole file stays active for some minutes, because the client may resume"`
 	OpenRequests  int             `json:"open_requests" minimum:"0" doc:"Requests being answered when the transfer was last saved"`
 	StartedAt     Instant         `json:"started_at" doc:"When the first request of the transfer arrived"`
 	LastByteAt    NullableInstant `json:"last_byte_at" doc:"When bytes last reached the client"`
 	EndedAt       NullableInstant `json:"ended_at" doc:"When the last byte was sent, once the transfer has ended; null while it is active"`
-	PlaybackPace  *float64        `json:"playback_pace" minimum:"0" doc:"How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a minute"`
+	PlaybackPace  *float64        `json:"playback_pace" minimum:"0" doc:"How fast the file was sent compared with how fast it plays, from the first request to the last byte: about 1 is the speed of watching it. Null when the file's size or length is unknown or the transfer ran for under a second"`
 	PlaybackSpeed bool            `json:"at_playback_speed" doc:"The transfer ran for at least five minutes with a playback_pace from 0.5 to 2, as streaming the file does. A download over a connection about as fast as the file's bitrate looks the same"`
 	NodeID        string          `json:"node_id,omitempty" doc:"Server or proxy that sent the bytes"`
 	ClientIP      string          `json:"client_ip,omitempty"`
