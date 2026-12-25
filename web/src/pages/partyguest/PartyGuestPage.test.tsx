@@ -102,8 +102,8 @@ function guestSession() {
       year: 2024,
       duration_seconds: 3600,
       audio_tracks: [
-        { id: "a0", index: 0, language: "en", label: "English", codec: "aac", channels: 2 },
-        { id: "a1", index: 1, language: "de", label: "German", codec: "aac", channels: 2 },
+        { index: 0, language: "en", label: "English", codec: "aac", channels: 2 },
+        { index: 1, language: "de", label: "German", codec: "aac", channels: 2 },
       ],
     },
   };

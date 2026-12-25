@@ -3,10 +3,10 @@
  * guest pass and nothing of an account that may be signed in here, so they
  * must not go through the session client.
  */
-import type { WatchTogetherPlaybackState, WatchTogetherRoomPhase } from "@/lib/watchTogether";
 import { getDeviceHeaders } from "../deviceIdentity";
 import { V2_CLIENT_HEADERS } from "./clientHeaders";
 import { problemId } from "./problemId";
+import type { components } from "./schema";
 
 const BASE = "/api/v2/watch-party-guest";
 const TIMEOUT_MS = 15_000;
@@ -14,75 +14,10 @@ const TIMEOUT_MS = 15_000;
 export const GUEST_SOCKET_PROTOCOL = "silo.room.guest.v1";
 export const GUEST_PLAYBACK_PATH = `${BASE}/playback`;
 
-export interface PartyInvite {
-  host_name: string;
-  server_name: string;
-  expires_at: string;
-}
-
-export interface PartyGuest {
-  id: string;
-  display_name: string;
-}
-
-export interface PartyGuestMember {
-  display_name: string;
-  is_host: boolean;
-  is_self: boolean;
-  is_guest: boolean;
-  is_ready?: boolean;
-  is_buffering?: boolean;
-}
-
-export interface PartyGuestRoom {
-  room_id: string;
-  phase: WatchTogetherRoomPhase;
-  playback_state: WatchTogetherPlaybackState;
-  selection_revision: number;
-  is_paused: boolean;
-  anchor_position_seconds: number;
-  anchor_updated_at: string;
-  generation: number;
-  host_name: string;
-  host_connected: boolean;
-  can_start: boolean;
-  up_next?: { starts_at: string };
-  self_ignore_wait: boolean;
-  attached_session_id?: string;
-  members: PartyGuestMember[];
-}
-
-export interface PartyGuestAudioTrack {
-  id: string;
-  index: number;
-  language?: string;
-  label?: string;
-  codec?: string;
-  channels?: number;
-  default?: boolean;
-}
-
-export interface PartyGuestTitle {
-  selection_revision: number;
-  type: "movie" | "episode";
-  title: string;
-  series_title?: string;
-  season_number?: number;
-  episode_number?: number;
-  year?: number;
-  duration_seconds?: number;
-  poster_url?: string;
-  poster_thumbhash?: string;
-  backdrop_url?: string;
-  backdrop_thumbhash?: string;
-  audio_tracks?: PartyGuestAudioTrack[];
-}
-
-export interface PartyGuestSession {
-  guest: PartyGuest;
-  room: PartyGuestRoom;
-  title?: PartyGuestTitle;
-}
+type Schemas = components["schemas"];
+export type PartyInvite = Schemas["WatchPartyGuestLookupOutputBody"];
+export type PartyGuestRoom = Schemas["GuestSnapshot"];
+export type PartyGuestTitle = Schemas["WatchPartyGuestTitle"];
 
 /** Why a guest's place in the party ended. */
 export type PartyGuestEndReason =
@@ -175,15 +110,13 @@ export function lookupInvite(inviteToken: string) {
 
 /** Uses the invitation. Repeating it with the same pass returns the same seat. */
 export function claimInvite(inviteToken: string, pass: string, displayName: string) {
-  return request<{ guest: PartyGuest; room_id: string; socket_protocol: string }>(
-    "POST",
-    "/claim",
-    { body: { invite_token: inviteToken, guest_pass: pass, display_name: displayName } },
-  );
+  return request<Schemas["WatchPartyGuestClaimOutputBody"]>("POST", "/claim", {
+    body: { invite_token: inviteToken, guest_pass: pass, display_name: displayName },
+  });
 }
 
 export function readGuestSession(pass: string) {
-  return request<PartyGuestSession>("GET", "/session", { pass });
+  return request<Schemas["WatchPartyGuestSessionOutputBody"]>("GET", "/session", { pass });
 }
 
 export function leaveParty(pass: string) {
@@ -191,7 +124,7 @@ export function leaveParty(pass: string) {
 }
 
 export function mintGuestSocketTicket(pass: string) {
-  return request<{ ticket: string; expires_at: string; protocol: string }>("POST", "/ws-ticket", {
+  return request<Schemas["WatchPartyGuestTicketOutputBody"]>("POST", "/ws-ticket", {
     pass,
   });
 }
