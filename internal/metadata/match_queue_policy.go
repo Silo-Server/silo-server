@@ -16,7 +16,7 @@ var (
 
 const (
 	movieMatcherRevision       = 14
-	seriesMatcherRevision      = 13
+	seriesMatcherRevision      = 14
 	movieQueueRetryDelay       = 15 * time.Second
 	seriesRootQueueQuietWindow = 10 * time.Second
 	seriesRootQueueRetryDelay  = 30 * time.Second
