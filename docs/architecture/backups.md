@@ -671,9 +671,9 @@ lock still held through `Up`, when:
   It suits an install whose database is protected another way (filesystem
   snapshots, managed point-in-time recovery). Without it, a failed migration
   goes back to the last nightly or manual backup;
-- the user store is SQLite (backups refuse there, and the upgrade that imports
-  it must not be blocked; the warning tells the admin to back up the database
-  and the SQLite file themselves);
+- the user store is SQLite: backups refuse to run on it, and that must not block
+  the upgrade. The warning tells the admin to back up the database and the
+  SQLite file themselves;
 - there is no destination: no operational store, or `backup.destination=s3`
   without a bucket and endpoint;
 - the destination is a bucket, where backups are encrypted, and this
