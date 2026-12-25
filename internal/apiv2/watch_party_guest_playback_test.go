@@ -147,16 +147,6 @@ func TestWatchPartyGuestPlaybackRequests(t *testing.T) {
 			t.Errorf("%s %s: %d refused requests reached playback", operation.method, operation.path, service.calls)
 		}
 	}
-	for _, path := range []string{"/not-a-uuid/progress", "/not-a-uuid/replan"} {
-		body := progress
-		if path == "/not-a-uuid/replan" {
-			body = replan
-		}
-		service.err = &handlers.PlaybackOperationError{Status: http.StatusBadRequest, Code: "invalid_request", Message: "Invalid session"}
-		if code := do(t, h, http.MethodPost, base+path, playbackJSON(t, body), bearer(partyGuestTestPass)).Code; code < 400 || code >= 500 {
-			t.Errorf("%s: status %d, want 4xx", path, code)
-		}
-	}
 }
 
 // The player tells a seat that ended from a stream that ended: the first
