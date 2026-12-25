@@ -7,6 +7,7 @@ import {
 } from "@/api/types";
 import type { ProgressList } from "./progress";
 import { progressKeys } from "./keys";
+import { isItemDetailQueryKey } from "./mediaSurfaceRefresh";
 
 export interface PlaybackProgressSnapshot {
   contentId: string;
@@ -71,6 +72,17 @@ function applySnapshotToWatchDetail(
     ...existing,
     user_data: mergeLeafProgress(existing.user_data, snapshot),
   };
+}
+
+/**
+ * Marks an item's shown progress stale, for a position only the server can work
+ * out. The watch detail stays: it belongs to a player that may still be open.
+ */
+export function invalidatePlaybackProgress(queryClient: QueryClient, contentId: string) {
+  void queryClient.invalidateQueries({
+    predicate: (query) => isItemDetailQueryKey(query.queryKey, contentId),
+  });
+  void queryClient.invalidateQueries({ queryKey: progressKeys.all });
 }
 
 export function applyPlaybackProgressToCache(

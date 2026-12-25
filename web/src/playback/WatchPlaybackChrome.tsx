@@ -46,7 +46,10 @@ import {
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useWatchDetail } from "@/hooks/queries/items";
 import { catalogKeys } from "@/hooks/queries/keys";
-import { applyPlaybackProgressToCache } from "@/hooks/queries/playbackProgressCache";
+import {
+  applyPlaybackProgressToCache,
+  invalidatePlaybackProgress,
+} from "@/hooks/queries/playbackProgressCache";
 import {
   invalidatePlaybackSurfaceQueries,
   refreshPlaybackSurfaceQueries,
@@ -89,7 +92,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
-import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
+import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -861,17 +864,17 @@ function WatchPlaybackHostContent() {
         return;
       }
 
-      // The item keeps one position for all of its parts.
-      const variants = activeItem?.playback_variants;
-      const isPart = mayPlayAPart(variants, exitState.lastFileId);
-      const itemPosition = isPart
-        ? multipartItemPosition(variants, exitState.lastFileId, exitState.positionSeconds)
-        : { position: exitState.positionSeconds, duration: exitState.durationSeconds };
-      if (!itemPosition) return;
+      // The item keeps one position for all of its parts, and only the server can
+      // place a part in it. The player reported where it is before it left, so
+      // read the item again. A minimized player has no stop to do that later.
+      if (mayPlayAPart(activeItem?.playback_variants, exitState.lastFileId)) {
+        invalidatePlaybackProgress(queryClient, contentId);
+        return;
+      }
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: itemPosition.position,
-        durationSeconds: itemPosition.duration,
+        positionSeconds: exitState.positionSeconds,
+        durationSeconds: exitState.durationSeconds,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
