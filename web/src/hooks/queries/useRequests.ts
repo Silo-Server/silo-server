@@ -28,7 +28,9 @@ import {
   listMyMediaRequestsV2,
   searchRequestMediaV2,
 } from "@/api/v2/requests";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { personId } from "@/lib/pageOwner";
 import type {
   CreateMediaRequestInput,
   DiscoverBrowseKind,
@@ -105,15 +107,26 @@ export function useRequestDiscovery() {
   });
 }
 
+/**
+ * Who the request status and own requests are cached for, so nobody is shown
+ * the last person's answers while their own load.
+ */
+export function useRequestsPerson(): string | null {
+  const auth = useOptionalAuth();
+  return personId(auth?.user ?? null, auth?.profile ?? null);
+}
+
 export function useRequestFeatureStatus(
-  options: { enabled?: boolean; refetchOnMount?: boolean } = {},
+  options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
+  const person = useRequestsPerson();
+  const { enabled = true, ...refetch } = options;
   return useQuery({
-    queryKey: requestKeys.status(),
+    queryKey: requestKeys.statusFor(person),
     queryFn: () => v2("GET /api/v2/requests/status"),
     staleTime: REQUESTS_STALE_TIME,
-    enabled: options.enabled ?? true,
-    ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
+    enabled,
+    ...refetch,
   });
 }
 
@@ -398,10 +411,11 @@ export function useMyMediaRequests(
   params: RequestListParams = {},
   options: { enabled?: boolean; pollDownloads?: boolean } = {},
 ) {
+  const person = useRequestsPerson();
   const key = listParamsKey(params);
   const pollDownloads = options.pollDownloads ?? true;
   return useQuery({
-    queryKey: requestKeys.mine(key),
+    queryKey: requestKeys.mine(person, key),
     queryFn: () => listMyMediaRequestsV2(params),
     enabled: options.enabled ?? true,
     staleTime: REQUESTS_STALE_TIME,

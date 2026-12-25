@@ -161,7 +161,9 @@ export const collectionKeys = {
 
 export const requestKeys = {
   all: ["requests"] as const,
+  /** Prefix for refreshing the status; it is cached per person (see personId). */
   status: () => ["requests", "status"] as const,
+  statusFor: (person: string | null) => ["requests", "status", person] as const,
   discovery: () => ["requests", "discovery"] as const,
   discoverySection: (section: string) => ["requests", "discovery", section] as const,
   discoverStudios: () => ["requests", "discover", "studios"] as const,
@@ -176,7 +178,8 @@ export const requestKeys = {
   search: (mediaType: string, query: string, page: number, viewerKey: string) =>
     ["requests", "search", viewerKey, mediaType, query, page] as const,
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,
-  mine: (params: Record<string, unknown>) => ["requests", "mine", params] as const,
+  mine: (person: string | null, params: Record<string, unknown>) =>
+    ["requests", "mine", person, params] as const,
   one: (id: string) => ["requests", "one", id] as const,
   /** A season's request state (getCatalogItemRequestState), grouped by series so one request re-reads the title's seasons. */
   seasonState: (seriesId: string, seasonId: string, libraryId?: number) =>

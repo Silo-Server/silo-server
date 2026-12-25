@@ -27,7 +27,7 @@ import {
   useRemoveFailedMediaRequest,
   useRequestDiscovery,
 } from "@/hooks/queries/useRequests";
-import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
+import { useRequestsAccess } from "@/hooks/useCanRequest";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -104,8 +104,7 @@ export default function Requests() {
 function RequestsHub() {
   const t = useT();
   useDocumentTitle(t("web.requests.title"));
-  const profileRequestsAllowed = useProfileRequestsAllowed();
-  if (!profileRequestsAllowed) return <BlockedProfileRequests />;
+  if (useRequestsAccess() === "blocked") return <BlockedProfileRequests />;
   return <RequestsTabs />;
 }
 

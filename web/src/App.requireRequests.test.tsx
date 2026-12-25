@@ -4,7 +4,7 @@
  * and nothing behind it mounts before access is confirmed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,29 +32,44 @@ vi.mock("@/api/v2/request", async () => ({
 }));
 
 import { RequireRequestsEnabled } from "@/App";
-import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { invalidateAccessDependentState } from "@/components/realtimeCatalogInvalidation";
+import { profileKeys } from "@/hooks/queries/keys";
+import { useProfiles } from "@/hooks/queries/profiles";
 import { useRequestsEntryShown } from "@/hooks/useCanRequest";
+import Requests from "@/pages/Requests";
 
 const STATUS = "GET /api/v2/requests/status";
 const PROFILES = "GET /api/v2/profiles";
 const MINE = "GET /api/v2/requests/mine";
 
-const allowed = requestStatusOk;
-const refused = { ...allowed, allowed: false };
-const off = { ...refused, state: "disabled", requests_enabled: false };
+const allowed = { ...requestStatusOk, watchlist_titles_supported: true };
+/** The account may not request; discovery stays open to it. */
+const accountRefused = { ...allowed, allowed: false };
+/** The household manager blocked the profile, which closes discovery too. */
+const profileBlocked = { ...accountRefused, watchlist_titles_supported: false };
+const off = { ...profileBlocked, state: "disabled", requests_enabled: false };
 const household = (requestsAllowed: boolean) => ({
   ...listProfilesOk,
   items: [{ ...listProfilesOk.items[0], id: "p-1", requests_allowed: requestsAllowed }],
 });
 
-function person(userId: number, profileId: string, impersonatorId?: number): Person {
+function person(
+  userId: number,
+  profileId: string,
+  impersonatorId?: number,
+  savedRequestsAllowed = true,
+): Person {
   return {
     user: {
       id: userId,
       impersonation: impersonatorId && { active: true, impersonator_user_id: impersonatorId },
     } as User,
-    // As saved when the profile was chosen, before any block.
-    profile: { id: profileId, name: profileId, requests_allowed: true } as Profile,
+    // As saved when the profile was chosen, before any later change.
+    profile: {
+      id: profileId,
+      name: profileId,
+      requests_allowed: savedRequestsAllowed,
+    } as Profile,
   };
 }
 
@@ -73,15 +88,10 @@ function hold(operation: string) {
   return { answer: answerHeld, fail: () => fail(new Error("offline")) };
 }
 
+/** The sidebar's entry, next to the household list the sidebar also reads. */
 function Entry() {
-  const shown = useRequestsEntryShown();
-  const answered = useRequestFeatureStatus().data !== undefined;
-  return (
-    <>
-      {shown && <a href="/requests">Requests entry</a>}
-      {answered && <p>status answered</p>}
-    </>
-  );
+  useProfiles();
+  return useRequestsEntryShown() && <a href="/requests">Requests entry</a>;
 }
 
 /** A page load: nothing cached, only what this browser stored. */
@@ -101,6 +111,14 @@ function load(path: string) {
             }
           />
           <Route
+            path="/real-hub"
+            element={
+              <RequireRequestsEnabled allowBlockedProfile>
+                <Requests />
+              </RequireRequestsEnabled>
+            }
+          />
+          <Route
             path="/title"
             element={
               <RequireRequestsEnabled>
@@ -116,16 +134,17 @@ function load(path: string) {
   const view = render(tree());
   return {
     unmount: view.unmount,
-    /** Changes the person in place, as choosing a profile or signing in does. */
+    queryClient,
+    /** Changes the person in place, leaving the last one's answers cached. */
     become: (next: Person) => {
       mocks.auth = next;
-      queryClient.clear();
       view.rerender(tree());
     },
   };
 }
 
 const entry = () => screen.queryByText("Requests entry");
+const tryAgain = () => screen.findByRole("button", { name: "Try again" });
 
 describe("Requests while access is checked", () => {
   beforeEach(async () => {
@@ -165,51 +184,118 @@ describe("Requests while access is checked", () => {
     expect(entry()).not.toBeInTheDocument();
   });
 
-  it("keeps the entry and offers a retry when the check fails", async () => {
+  it.each([
+    ["opens the page when it allows", allowed, "title page", true],
+    ["goes home when it denies", off, "home", false],
+  ])("retries a failed check, and %s", async (_, body, page, listed) => {
     const status = hold(STATUS);
-    load("/requests");
+    load("/title");
     status.fail();
-    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    const button = await tryAgain();
     expect(entry()).toBeInTheDocument();
+    expect(screen.queryByText("title page")).not.toBeInTheDocument();
+
+    answer(STATUS, body);
+    fireEvent.click(button);
+    expect(await screen.findByText(page)).toBeInTheDocument();
+    await waitFor(() => expect(entry() !== null).toBe(listed));
   });
 
   it.each([
     ["another profile of the account", person(1, "p-2")],
     ["another account", person(2, "p-1")],
     ["an administrator viewing as the account", person(1, "p-1", 9)],
-  ])("gives %s no entry before the server answers", async (_, next) => {
-    const app = load("/");
-    await screen.findByText("Requests entry");
+  ])("gives %s nothing of the last person's before the server answers", async (_, next) => {
+    const app = load("/title");
+    await screen.findByText("title page");
+    const stored = { ...localStorage };
 
     hold(STATUS);
     app.become(next);
     expect(entry()).not.toBeInTheDocument();
+    expect(screen.queryByText("title page")).not.toBeInTheDocument();
+    expect({ ...localStorage }).toEqual(stored);
 
     // Nor does the visit take the entry from the person who had it.
     app.become(person(1, "p-1"));
     expect(entry()).toBeInTheDocument();
   });
 
-  it("waits for the household list before trusting a profile saved before its block", async () => {
-    answer(STATUS, refused);
-    const profiles = hold(PROFILES);
+  it("does not list the entry for another blocked profile's requests", async () => {
+    answer(STATUS, profileBlocked);
+    answer(PROFILES, household(false));
+    answer(MINE, { items: listMyRequestsOk.items });
+    const app = load("/requests");
+    await screen.findByText("hub");
+    await waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
+    const stored = { ...localStorage };
+
     const mine = hold(MINE);
-    load("/title");
-    await screen.findByText("status answered");
-    expect(screen.queryByText("title page")).not.toBeInTheDocument();
-    expect(entry()).toBeInTheDocument();
-
-    profiles.answer(household(false));
-    expect(await screen.findByText("home")).toBeInTheDocument();
-    expect(entry()).toBeInTheDocument();
-
+    app.become(person(1, "p-2", undefined, false));
+    await waitFor(() => expect(screen.getByText("hub")).toBeInTheDocument());
+    expect(entry()).not.toBeInTheDocument();
     mine.answer({ items: [] });
-    await waitFor(() => expect(entry()).not.toBeInTheDocument());
+    await waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
+    expect(entry()).not.toBeInTheDocument();
+    expect({ ...localStorage }).toEqual(stored);
+  });
+
+  describe.each(["pending", "failed"])("with the household list %s", (state) => {
+    beforeEach(() => {
+      const profiles = hold(PROFILES);
+      if (state === "failed") profiles.fail();
+    });
+
+    it("keeps out a profile blocked since it was chosen", async () => {
+      answer(STATUS, profileBlocked);
+      const mine = hold(MINE);
+      load("/title");
+      expect(await screen.findByText("home")).toBeInTheDocument();
+      expect(entry()).toBeInTheDocument();
+
+      mine.answer({ items: [] });
+      await waitFor(() => expect(entry()).not.toBeInTheDocument());
+    });
+
+    it.each([
+      ["may request", allowed],
+      ["belongs to an account that may not", accountRefused],
+    ])("lets in a profile unblocked since it was chosen that %s", async (_, body) => {
+      mocks.auth = person(1, "p-1", undefined, false);
+      answer(STATUS, body);
+      load("/title");
+      expect(await screen.findByText("title page")).toBeInTheDocument();
+      expect(entry()).toBeInTheDocument();
+    });
+  });
+
+  const BLOCKED_HUB = /Requests are turned off for this profile/;
+  it.each([
+    ["block", "/title", "title page", "home"],
+    ["block", "/real-hub", "Discover", BLOCKED_HUB],
+    ["unblock", "/real-hub", BLOCKED_HUB, "Discover"],
+  ])("follows a new %s on %s before rereading the household list", async (...row) => {
+    const [change, path, from, to] = row;
+    const blocking = change === "block";
+    answer(STATUS, blocking ? allowed : profileBlocked);
+    answer(PROFILES, household(blocking));
+    answer(MINE, { items: [] });
+    const app = load(path);
+    await screen.findByText(from);
+    await waitFor(() =>
+      expect(app.queryClient.getQueryState(profileKeys.list())?.status).toBe("success"),
+    );
+
+    answer(STATUS, blocking ? profileBlocked : allowed);
+    hold(PROFILES);
+    act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
+    expect(await screen.findByText(to)).toBeInTheDocument();
+    expect(screen.queryByText(from)).not.toBeInTheDocument();
   });
 
   it("lists the entry for a blocked profile that has requests of its own", async () => {
     localStorage.clear();
-    answer(STATUS, refused);
+    answer(STATUS, profileBlocked);
     answer(PROFILES, household(false));
     answer(MINE, { items: listMyRequestsOk.items });
     load("/requests");
