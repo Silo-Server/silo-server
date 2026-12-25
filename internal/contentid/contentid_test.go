@@ -81,17 +81,23 @@ func TestForBook(t *testing.T) {
 // The values are frozen: a changed anchor would give every local book on
 // every server a new ID.
 func TestLocalBookIDsAreFrozen(t *testing.T) {
-	got := LocalBookIDs(BookAnchors{ISBN: "9780306406157", ASIN: " b002v0qcym ", RootPath: "/books/Author/Title"})
+	got := LocalBookIDs(BookAnchors{Title: "The Title: 2nd Édition", Position: new(1.5), ISBN: "9780306406157", ASIN: " b002v0qcym ", RootPath: "/books/Author/Title"})
 	want := []string{
-		"local-869dde6dc16f816cdab5bc9ba7ec",
-		"local-635136482eab3c0ffa4713e8748b",
-		"local-79752c8e228dde57fdf5a0d57a08",
+		"local-6f8416faca127c4984df4b57e929",
+		"local-d7bdc50ae410ac44ea146eae51d2",
+		"local-e69d12b23a6474960d8812e9c360",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("LocalBookIDs = %q, want %q", got, want)
 	}
-	if got := LocalBookIDs(BookAnchors{RootPath: "/books/Author/Title"}); len(got) != 1 || got[0] != want[2] {
+	if got := LocalBookIDs(BookAnchors{Title: "the title 2nd édition", Position: new(1.5), RootPath: "/books/Author/Title"}); len(got) != 1 || got[0] != want[2] {
 		t.Fatalf("LocalBookIDs(path only) = %q, want the path ID", got)
+	}
+	// Another book under the same anchor has another ID.
+	for _, other := range []BookAnchors{{Title: "The Title: 2nd Édition"}, {Title: "The Title: 2nd Édition", Position: new(15.0)}, {Title: "Another", Position: new(1.5)}} {
+		if other.RootPath = "/books/Author/Title"; LocalBookIDs(other)[0] == want[2] {
+			t.Errorf("%+v has the ID of another book", other)
+		}
 	}
 }
 

@@ -58,7 +58,7 @@ func randomWorld(seed uint64) world {
 	for range 2 + r.IntN(5) {
 		b := worldBook{
 			kind:   pick(r, kindAudiobook, kindAudiobook, kindEbook),
-			title:  pick(r, "Roads", "Roads", "Roads Part 1", "Roads Part 2", "Roads Trilogy", "Harbor", "Lanterns"),
+			title:  pick(r, "Roads", "Roads", "Roads Part 1", "Roads Part 2", "Roads Trilogy", "Roads 1-3", "Harbor", "Harbor", "Lanterns"),
 			author: pick(r, "Ada Marsh", "Ada Marsh", "Ada Marsh", "Ben Ford", ""),
 			dir:    pick(r, "a", "a/audio", "b", "b", "c", "c/audio", "d", "e", "f"),
 		}
@@ -120,7 +120,8 @@ func randomWorld(seed uint64) world {
 // plain returns the same library without its contradictions: whatever its files
 // and providers say comes from one list of real books, and a provider only adds
 // IDs. A title stands for a real book, and another author for another spelling
-// of its title.
+// of its title. The books share folders, and two of a series can have the same
+// position, since sources number a series differently.
 func (w world) plain() world {
 	var real []string
 	number := func(b worldBook) int {
@@ -135,7 +136,7 @@ func (w world) plain() world {
 		n := number(b)
 		p.real = append(p.real, n)
 		if b.index != 0 {
-			b.index = n
+			b.index = 1 + n%2
 		}
 		if b.isbn != 0 {
 			b.isbn = n
@@ -149,7 +150,6 @@ func (w world) plain() world {
 		if b.author == "Ben Ford" {
 			b.author, b.title = "Ada Marsh", b.title+" Special"
 		}
-		b.dir = fmt.Sprint(n, b.dir)
 		openLibrary, hardcover := 0, 0
 		for _, state := range [][]worldBook{p.books, p.after, p.refreshed} {
 			if state[i].openLibrary != 0 {
@@ -328,11 +328,15 @@ func (l *memoryLibrary) tick() time.Time {
 	return l.now
 }
 
+// normalizedTitle is the title as the database stores it to compare, but for
+// numbers in words.
+func normalizedTitle(title string) string { return strings.Join(nameWords(title), " ") }
+
 func newMemoryLibrary(w world) *memoryLibrary {
 	l := &memoryLibrary{now: time.Unix(0, 0), state: map[*work][]*work{}}
 	for i, b := range w.books {
 		e := &edition{
-			id: fmt.Sprintf("e%d", i), kind: b.kind, title: strings.ToLower(b.title), author: personKey(b.author), series: strings.ToLower(b.series),
+			id: fmt.Sprintf("e%d", i), kind: b.kind, title: normalizedTitle(b.title), written: b.title, author: personKey(b.author), series: strings.ToLower(b.series),
 			createdAt: l.tick(), inLibrary: !b.later, folder: "/lib/" + b.dir, rootPath: fmt.Sprintf("/lib/%s/%d", b.dir, i), editionIDs: map[string]string{},
 		}
 		if b.index != 0 {
@@ -559,9 +563,10 @@ func (r memoryReader) folderBooks(_ context.Context, folders []string) (map[stri
 	books := make(map[string][]folderBook)
 	for _, folder := range folders {
 		for _, e := range r.memoryLibrary.editions {
-			// "/lib" is the library's root.
-			if folder != "/lib" && strings.HasPrefix(e.folder+"/", folder+"/") {
-				books[folder] = append(books[folder], folderBook{e.id, e.kind, r.missing && !e.inLibrary})
+			// "/lib" is the library's root. One without a book that is in no library has
+			// not come yet.
+			if folder != "/lib" && e.takesPart() && strings.HasPrefix(e.folder+"/", folder+"/") {
+				books[folder] = append(books[folder], folderBook{e.id, e.kind, r.missing && !e.inLibrary, e.linkSource == linkFolder})
 			}
 		}
 	}
@@ -597,6 +602,9 @@ func TestDecideGroups(t *testing.T) {
 		return func(b *worldBook) { b.openLibrary, b.hardcover = openLibrary, hardcover }
 	}
 	inSeries := func(b *worldBook) { b.series, b.index = "Roads", 1 }
+	in := func(dir, kind string) func(*worldBook) {
+		return func(b *worldBook) { b.dir, b.kind = dir, kind }
+	}
 	away := func(openLibrary int) func(*worldBook) {
 		return func(b *worldBook) { b.openLibrary, b.held = openLibrary, true }
 	}
@@ -609,9 +617,62 @@ func TestDecideGroups(t *testing.T) {
 		works         []string // checked where not empty
 	}{
 		{
-			name:   "one book cannot join the parts of another recording",
+			name:   "a book does not join the parts of a recording",
 			before: []worldBook{road("Roads", inSeries), road("Roads Part 1", inSeries), road("Roads Part 2", inSeries)},
-			groups: "0 0 2",
+			groups: "0 1 2",
+		},
+		{
+			name:   "sources number a series differently",
+			before: []worldBook{road("Harbor", inSeries), road("Lanterns", inSeries), road("Roads", inSeries), road("Roads: Harbor (Book 1)", inSeries)},
+			groups: "0 1 2 0",
+		},
+		{
+			name:   "one catalog ID on a set and on a book in it",
+			before: []worldBook{road("Harbor", work(1, 0)), road("Harbor 1-3", work(1, 0)), road("Harbor (Unabridged)", work(1, 0))},
+			groups: "0 1 0", works: []string{"book-ol-1", "", "book-ol-1"},
+		},
+		{
+			name: "a folder holds two volumes",
+			before: []worldBook{
+				road("Roads Volume 1", in("Roads", kindAudiobook)), road("Roads Volume 2", in("Roads", kindEbook)),
+				road("Harbor", func(b *worldBook) { b.dir, b.series, b.index = "Harbor", "Coast", 1 }),
+				road("Harbor Tides", func(b *worldBook) { b.dir, b.kind, b.series, b.index = "Harbor", kindEbook, "Coast", 2 }),
+			},
+			groups: "0 1 2 3",
+		},
+		{
+			name: "a folder of new files",
+			before: []worldBook{
+				road("Harbor", in("new", kindAudiobook)), road("Lanterns", in("new", kindEbook)),
+				road("Harbor", func(b *worldBook) { b.author, b.dir = "Ben Ford", "more" }),
+				road("Harbor Tides", func(b *worldBook) { b.author, b.dir, b.kind = "Cleo Hart", "more", kindEbook }),
+			},
+			groups: "0 1 2 3",
+		},
+		{
+			name: "a file without a title is what its folder says",
+			before: []worldBook{
+				road("Harbor", in("Harbor", kindAudiobook)), road("book", in("Harbor", kindEbook)),
+				road("Lanterns", in("new", kindAudiobook)), road("scan 01", in("new", kindEbook)),
+			},
+			groups: "0 0 2 3",
+		},
+		{
+			name:   "a folder holds one book",
+			before: []worldBook{road("Harbor", in("Harbor", kindAudiobook)), road("Harbor, Illustrated", in("Harbor", kindEbook))},
+			groups: "0 0",
+		},
+		{
+			// Only the third is processed when it comes.
+			name: "a third book comes to a folder that tied two",
+			before: []worldBook{
+				road("Harbor", in("Harbor", kindAudiobook)), road("Harbor, Illustrated", in("Harbor", kindEbook)),
+				road("Lanterns", func(b *worldBook) { b.dir, b.kind, b.later = "Harbor", kindEbook, true }),
+			},
+			after: []worldBook{
+				road("Harbor", in("Harbor", kindAudiobook)), road("Harbor, Illustrated", in("Harbor", kindEbook)), road("Lanterns", in("Harbor", kindEbook)),
+			},
+			groups: "0 1 2",
 		},
 		{
 			name:   "a refresh names the work of another book",
@@ -1262,8 +1323,17 @@ func (l *memoryLibrary) checkStep(before snapshot) string {
 }
 
 // checkGroups returns what is wrong with a settled library: an edition without
-// a work, a work without editions, or two that an admin said differ together.
+// a work, a work without editions, two that an admin said differ together, or a
+// set or part together with a whole book that no admin put there.
 func (l *memoryLibrary) checkGroups() string {
+	for i, e := range l.editions {
+		for _, o := range l.editions[:i] {
+			w := l.workOf(e)
+			if w != nil && w == l.workOf(o) && differentKinds(e, o) && !l.byHand(w) && len(l.confirmed) == 0 {
+				return fmt.Sprintf("editions %s and %s share a work, and one is a set or a part", o.id, e.id)
+			}
+		}
+	}
 	for _, p := range l.ignored {
 		in := l.editionsByID(p[:])
 		if to := l.workOf(in[0]); to != nil && to == l.workOf(in[1]) && (in[0].inLibrary || in[1].inLibrary) &&

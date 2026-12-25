@@ -367,6 +367,65 @@ func (s *Service) outdatedSources(ctx context.Context, limit int) ([]string, err
 	return editions, nil
 }
 
+// refreshFolderLinks lets each book choose its editions again that a folder ties
+// although it holds other books by now. Whatever adds a book to the folder calls
+// EnsureWork, which does that too. A file that comes back unchanged does not.
+// refreshed is called with the works of each batch.
+func (s *Service) refreshFolderLinks(ctx context.Context, refreshed func(works []string)) error {
+	var failed error
+	for after := ""; ; {
+		loose, last, err := s.looseFolderLinks(ctx, after)
+		if err != nil {
+			return err
+		}
+		if last == "" {
+			return failed
+		}
+		works, err := s.ensureAll(ctx, loose)
+		refreshed(works)
+		if ctx.Err() != nil {
+			return err
+		}
+		failed, after = cmp.Or(failed, err), last
+	}
+}
+
+// looseFolderLinks looks at the next works that a folder ties, in ID order from the
+// one after afterID. It returns an edition of each whose folder does not any more,
+// and the ID of the last work, or "" when there was none.
+func (s *Service) looseFolderLinks(ctx context.Context, afterID string) (loose []string, last string, err error) {
+	works, err := s.list(ctx, `
+		SELECT DISTINCT work_content_id FROM book_editions
+		WHERE link_source = 'folder' AND work_content_id > $1 ORDER BY 1 LIMIT $2`, afterID, s.batch)
+	if err != nil || len(works) == 0 {
+		return nil, "", err
+	}
+	ids, err := s.list(ctx, `
+		SELECT edition_content_id FROM book_editions be WHERE work_content_id = ANY($1::text[])
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = be.edition_content_id)`, works)
+	if err != nil {
+		return nil, "", fmt.Errorf("listing editions that a folder ties: %w", err)
+	}
+	r := dbReader{s.pool}
+	editions, err := r.editions(ctx, ids)
+	if err != nil {
+		return nil, "", err
+	}
+	st := &state{folders: make(map[pair]string)}
+	if _, err := st.followFolders(ctx, r, editions); err != nil {
+		return nil, "", err
+	}
+	found := make(map[string]bool) // by work
+	for _, e := range editions {
+		if e.linkSource == linkFolder && e.inLibrary && !found[e.workID] && !slices.ContainsFunc(editions, func(o *edition) bool {
+			return o.workID == e.workID && st.sharesTitleFolder(e, o)
+		}) {
+			loose, found[e.workID] = append(loose, e.id), true
+		}
+	}
+	return loose, works[len(works)-1], nil
+}
+
 // LinkMissing tries the editions of a library again whose link failed and that
 // are due, and links those that have no work, a bounded number of each. Later
 // scans skip these books as unchanged, so a full scan ends with this. One that
@@ -375,7 +434,7 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	due, err := s.dueRetries(ctx, folderID, s.batch)
+	due, err := s.dueRetries(ctx, folderID, "", s.batch)
 	if err != nil {
 		return err
 	}
@@ -387,21 +446,36 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	return err
 }
 
-// dueRetries returns up to limit editions in a library whose link failed and
-// that are due for another attempt. folderID 0 means every library.
-func (s *Service) dueRetries(ctx context.Context, folderID, limit int) ([]string, error) {
+// dueRetries returns up to limit editions in a library that are due for an attempt:
+// their link failed, or a server stopped before it came to that. They come in ID
+// order from the one after afterID ("" for the first). folderID 0 means every
+// library.
+func (s *Service) dueRetries(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
 	due, err := s.list(ctx, `
 		SELECT r.edition_content_id
 		FROM book_link_retries r
-		WHERE r.next_attempt_at <= now()
+		WHERE r.next_attempt_at <= now() AND r.edition_content_id > $2
 		  AND EXISTS (SELECT 1 FROM media_item_libraries mil
 		              WHERE mil.content_id = r.edition_content_id AND ($1 = 0 OR mil.media_folder_id = $1))
-		ORDER BY r.next_attempt_at, r.edition_content_id
-		LIMIT $2`, folderID, limit)
+		ORDER BY r.edition_content_id
+		LIMIT $3`, folderID, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("listing editions to link again: %w", err)
 	}
 	return due, nil
+}
+
+// waitingRetries counts the editions in a library whose link failed and that wait
+// for another attempt. folderID 0 means every library.
+func (s *Service) waitingRetries(ctx context.Context, folderID int) (count int, err error) {
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM book_link_retries r
+		WHERE r.failures > 0
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil
+		              WHERE mil.content_id = r.edition_content_id AND ($1 = 0 OR mil.media_folder_id = $1))`, folderID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting editions that wait to be linked again: %w", err)
+	}
+	return count, nil
 }
 
 // EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
@@ -419,7 +493,7 @@ type editionSet string
 const (
 	allEditions      editionSet = `true`
 	unlinkedEditions editionSet = `NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
-		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)`
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id AND r.failures > 0)`
 )
 
 // from selects the set's audiobooks and ebooks in library $1, or in any when

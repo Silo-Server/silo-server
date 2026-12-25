@@ -51,11 +51,13 @@ type SearchIndex interface {
 	SyncOutbox(ctx context.Context, progress catalog.SearchIndexProgressReporter) (catalog.CatalogSearchIndexSyncStats, error)
 }
 
-// UpgradeResult says what a run did. An edition that failed is tried again by
-// the next run and the next full scan of its library.
+// UpgradeResult says what a run did. Waiting counts the editions whose link failed,
+// in this run or before, and that are tried again by a later run or the next full
+// scan of their library.
 type UpgradeResult struct {
-	Linked int `json:"linked"`
-	Failed int `json:"failed"`
+	Linked  int `json:"linked"`
+	Failed  int `json:"failed"`
+	Waiting int `json:"waiting"`
 }
 
 // Needed reports whether Run has anything to do.
@@ -63,7 +65,7 @@ func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
 	if unlinked, err := u.Books.EditionsWithoutWork(ctx, u.Library, "", 1); err != nil || len(unlinked) > 0 {
 		return err == nil, err
 	}
-	if due, err := u.Books.dueRetries(ctx, u.Library, 1); err != nil || len(due) > 0 {
+	if due, err := u.Books.dueRetries(ctx, u.Library, "", 1); err != nil || len(due) > 0 {
 		return err == nil, err
 	}
 	if waiting, _, err := u.Books.pendingWorks(ctx, ""); err != nil || len(waiting) > 0 {
@@ -80,8 +82,16 @@ func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
 	}); err != nil || missed {
 		return err == nil, err
 	}
-	outdated, err := u.Books.outdatedSources(ctx, 1)
-	return len(outdated) > 0, err
+	if outdated, err := u.Books.outdatedSources(ctx, 1); err != nil || len(outdated) > 0 {
+		return err == nil, err
+	}
+	for after := ""; ; {
+		loose, last, err := u.Books.looseFolderLinks(ctx, after)
+		if err != nil || last == "" || len(loose) > 0 {
+			return len(loose) > 0, err
+		}
+		after = last
+	}
 }
 
 // Run links every edition that has no book. With everything set, it goes through
@@ -114,15 +124,15 @@ type upgradeRun struct {
 }
 
 func (r *upgradeRun) run(ctx context.Context) error {
-	// First what a stopped server left half done, and the books that another
-	// edition should describe by now. A book that fails is logged and waits for
+	// First what a stopped server left half done, the books that another edition
+	// should describe by now, and those that a folder does not tie any more. A book that fails is logged and waits for
 	// the next call.
 	if _, err := r.Books.pool.Exec(ctx, `DELETE FROM book_edition_changes WHERE created_at <= now() - `+undoWindow); err != nil {
 		return fmt.Errorf("dropping changes of books that can no longer be undone: %w", err)
 	}
 	var refreshed error
 	mark := func(works []string) { refreshed = errors.Join(refreshed, r.markChanged(ctx, works)) }
-	for _, refresh := range []func(context.Context, func([]string)) error{r.Books.refreshPending, r.Books.refreshOutdated} {
+	for _, refresh := range []func(context.Context, func([]string)) error{r.Books.refreshPending, r.Books.refreshOutdated, r.Books.refreshFolderLinks} {
 		if err := refresh(ctx, mark); err != nil && ctx.Err() != nil {
 			return err
 		}
@@ -149,11 +159,22 @@ func (r *upgradeRun) run(ctx context.Context) error {
 		}
 		after = editions[len(editions)-1]
 	}
-	due, err := r.Books.dueRetries(ctx, r.Library, r.Books.batch)
-	if err != nil {
-		return err
+	// In ID order, so that each is tried once, whatever fails again.
+	for after := ""; ; {
+		due, err := r.Books.dueRetries(ctx, r.Library, after, r.Books.batch)
+		if err != nil {
+			return err
+		}
+		if len(due) == 0 {
+			break
+		}
+		if err := r.link(ctx, due); err != nil {
+			return err
+		}
+		after = due[len(due)-1]
 	}
-	if err := r.link(ctx, due); err != nil {
+	var err error
+	if r.result.Waiting, err = r.Books.waitingRetries(ctx, r.Library); err != nil {
 		return err
 	}
 	return r.finishSearch(ctx)

@@ -160,3 +160,62 @@ func TestUpgradeRefreshesBooksWithABetterEditionDB(t *testing.T) {
 		}
 	}
 }
+
+// The job tries every edition that is due, however many there are, and says how
+// many others still wait.
+func TestUpgradeTriesAllThatIsDueDB(t *testing.T) {
+	s := lonelyShelf(t)
+	s.service.batch = 2
+	var due []string
+	for i, title := range []string{"Harbor", "Tides", "Lanterns", "Embers", "Coast"} {
+		id := s.add(book{title: title, author: "Ada Marsh"})
+		wait := "-1 hour"
+		if i == 4 {
+			wait = "1 hour"
+		} else {
+			due = append(due, id)
+		}
+		s.exec(`INSERT INTO book_link_retries (edition_content_id, next_attempt_at) VALUES ($1, now() + $2::interval)`, id, wait)
+	}
+	result, err := (&Upgrade{Books: s.service, Library: s.library}).Run(t.Context(), false, func(int, int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range due {
+		if s.workOf(id) == "" {
+			t.Errorf("edition %s was due and has no book", id)
+		}
+	}
+	if want := (UpgradeResult{Linked: 4, Waiting: 1}); result != want {
+		t.Errorf("result = %+v, want %+v", result, want)
+	}
+}
+
+// A file that comes back unchanged is not processed. The job sees that it shares
+// the folder of two others, which the folder tied while it was away.
+func TestUpgradeChecksFolderLinksDB(t *testing.T) {
+	s := lonelyShelf(t)
+	audio := s.add(book{title: "Harbor", author: "Ada Marsh", path: "Harbor/audio.m4b"})
+	ebook := s.add(book{kind: kindEbook, title: "Harbor, Illustrated", author: "Ada Marsh", path: "Harbor/harbor.epub"})
+	s.ensure(audio)
+	s.wantTogether(audio, ebook)
+	upgrade := &Upgrade{Books: s.service, Library: s.library}
+	run := func() {
+		t.Helper()
+		if _, err := upgrade.Run(t.Context(), true, func(int, int) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	s.wantTogether(audio, ebook)
+	third := s.add(book{kind: kindEbook, title: "Embers", author: "Cleo Hart", path: "Embers/embers.epub"})
+	s.ensure(third)
+	s.exec(`UPDATE media_files SET file_path = replace(file_path, 'Embers/', 'Harbor/') WHERE content_id = $1`, third)
+	if needed, err := upgrade.Needed(t.Context()); err != nil || !needed {
+		t.Fatalf("needed = %v, %v with a folder that ties two of three books", needed, err)
+	}
+	if _, err := upgrade.Run(t.Context(), false, func(int, int) {}); err != nil {
+		t.Fatal(err)
+	}
+	s.wantGroups([]string{audio}, []string{ebook}, []string{third})
+}

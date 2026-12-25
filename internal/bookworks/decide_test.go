@@ -16,7 +16,7 @@ func seriesPosition(n float64) *float64 { return &n }
 // franchise, box sets, and the parts of one recording.
 func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 	book := func(title, author, series string, index *float64) *edition {
-		return &edition{title: title, author: personKey(author), series: series, seriesIndex: index, inLibrary: true}
+		return &edition{title: normalizedTitle(title), written: title, author: personKey(author), series: series, seriesIndex: index, inLibrary: true}
 	}
 	isbn := func(e *edition) *edition {
 		e.editionIDs = map[string]string{"isbn": "1"}
@@ -34,6 +34,13 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 		{"no author", book("collected poems", "", "", nil), book("collected poems", "", "", nil), 0},
 		{"shared title prefix", book("roads", "Ada Marsh", "", nil), book("roads the second mile", "Ada Marsh", "", nil), 0},
 		{"numbered volumes", book("roads 1", "Ada Marsh", "", nil), book("roads 2", "Ada Marsh", "", nil), 0},
+		{"same series position, another title", book("harbor", "Ada Marsh", "Roads", one), book("tides", "Ada Marsh", "Roads", one), 0},
+		{"same series position, only the series' name", book("roads", "Ada Marsh", "Roads", one), book("roads harbor", "Ada Marsh", "Roads", one), 0},
+		{"same series position, one word after the series' name", book("Roads Special", "Ada Marsh", "Roads", one), book("Harbor Special", "Ada Marsh", "Roads", one), 0},
+		{"same series position, the series and a subtitle", book("Harbor (Roads Book 1)", "Ada Marsh", "Roads", one), book("Harbor: By the Sea", "Ada Marsh", "Roads", one), ruleSeries},
+		{"same series position, no title", book("", "Ada Marsh", "Roads", one), book("harbor", "Ada Marsh", "Roads", one), 0},
+		{"same series position, the series named after its first book", book("roads", "Ada Marsh", "Roads", one), book("Roads: A Novel (Roads Series Book 1)", "Ada Marsh", "Roads", one), ruleSeries},
+		{"same series position between two volumes", book("Roads 1.5: Harbor", "Ada Marsh", "Roads", seriesPosition(1.5)), book("harbor", "Ada Marsh", "Roads", seriesPosition(1.5)), ruleSeries},
 		{"neighbors in a series", book("the long road", "Ada Marsh", "Roads", one), book("the short road", "Ada Marsh", "Roads", two), 0},
 		{"box set at its first book's position", book("the long road", "Ada Marsh", "Roads", one), book("roads trilogy", "Ada Marsh", "Roads", one), 0},
 		{"numbered box set", book("the long road", "Ada Marsh", "Roads", one), book("roads books 1 3", "Ada Marsh", "Roads", one), 0},
@@ -49,7 +56,23 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 		{"one ISBN, another author", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("the long road", "Ben Ford", "", nil)), 0},
 		{"one ISBN on neighbors in a series", isbn(book("the long road", "Ada Marsh", "Roads", one)), isbn(book("the short road", "Ada Marsh", "Roads", two)), 0},
 		{"one ISBN on a box set and its first book", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("roads trilogy", "Ada Marsh", "", nil)), 0},
+		{"one ISBN, another spelling", isbn(book("Härbor II vs. the Sea", "Ada Marsh", "", nil)), isbn(book("harbor 2 versus the sea", "Ada Marsh", "", nil)), ruleEditionID},
+		{"one ISBN on a book and its sequel", isbn(book("harbor", "Ada Marsh", "", nil)), isbn(book("Harbor II: A Novel", "Ada Marsh", "", nil)), 0},
+		{"one ISBN on two sets", isbn(book("Roads 1-3", "Ada Marsh", "", nil)), isbn(book("Roads: Books 1-3 Box Set", "Ada Marsh", "", nil)), ruleEditionID},
+		{"one ISBN on two sets of other books", isbn(book("Roads 1-3", "Ada Marsh", "", nil)), isbn(book("Roads: Books 1-4 Box Set", "Ada Marsh", "", nil)), 0},
+		{"one ISBN, the series is a trilogy", isbn(book("Harbor (The Roads Trilogy, Book 2)", "Ada Marsh", "", nil)), isbn(book("harbor", "Ada Marsh", "", nil)), ruleEditionID},
+		{"one ISBN, a collection of stories", isbn(book("Harbor: A Collection of Stories", "Ada Marsh", "", nil)), isbn(book("harbor", "Ada Marsh", "", nil)), ruleEditionID},
 		{"one ISBN on numbered volumes", isbn(book("roads 1", "Ada Marsh", "", nil)), isbn(book("roads 2", "Ada Marsh", "", nil)), 0},
+	}
+	for _, set := range []string{
+		"Harbor 1-4", "Harbor 0.5-3", "Harbor, Volumes 1-4", "Harbor Books 1 to 3", "Harbor (Books 1, 2 & 3)", "Harbor Bundle", "Harbor: 2 Book Bundle", "Harbor Boxed Set",
+		"Harbor Omnibus", "Harbor (Complete)", "Harbor: The Complete Series", "Harbor: Publisher's Pack", "Harbor (Book 1) and Tides (Book 2)", "Harbor (1 of 5)", "Harbor, Part 1 of 2", "Harbor Part 2", "Summary of Harbor",
+	} {
+		tests = append(tests, struct {
+			name string
+			a, b *edition
+			want rule
+		}{"one ISBN on a book and " + set, isbn(book("harbor", "Ada Marsh", "Harbor", one)), isbn(book(set, "Ada Marsh", "Harbor", one)), 0})
 	}
 	match := func(a, b *edition) rule {
 		if edges := new(state).edges([]*edition{a, b}, make([]workNames, 2)); len(edges) > 0 {

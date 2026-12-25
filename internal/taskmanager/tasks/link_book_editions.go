@@ -86,8 +86,8 @@ func (t *LinkBookEditionsTask) Execute(ctx context.Context, progress taskmanager
 		return fmt.Errorf("grouping book editions: %w", err)
 	}
 	message := "All audiobooks and ebooks are grouped into books"
-	if result.Failed > 0 {
-		message = fmt.Sprintf("%d audiobooks and ebooks could not be grouped. Silo will try again later", result.Failed)
+	if result.Waiting > 0 {
+		message = fmt.Sprintf("%d audiobooks and ebooks could not be grouped. Silo will try again later", result.Waiting)
 	}
 	progress.Report(100, message)
 	return nil

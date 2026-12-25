@@ -45,6 +45,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -224,9 +225,11 @@ func ForBook(provider, workID string) (string, bool) {
 }
 
 // BookAnchors identifies the first edition of a book no catalog names yet.
-// ISBN is an ISBN-13 (bookid.CanonicalISBN), and RootPath the canonical path
-// of the edition's folder or file.
+// ISBN is an ISBN-13 (bookid.CanonicalISBN), RootPath the canonical path of the
+// edition's folder or file, and Position its place in a series, if it has one.
 type BookAnchors struct {
+	Title    string
+	Position *float64
 	ISBN     string
 	ASIN     string
 	RootPath string
@@ -235,18 +238,32 @@ type BookAnchors struct {
 // LocalBookIDs returns the local content_ids the anchors derive, the preferred
 // one first: ISBN, then ASIN, then path. A book takes the first one no other
 // item holds. The prefixes keep the three apart from each other and from the
-// bare paths other local items hash. A title or author is never hashed: they
-// are evidence that two editions belong together, not an identity.
+// bare paths other local items hash.
+//
+// Each hash covers the title and the position too. The volumes of a series can
+// carry one ISBN, and a path can hold another book later. Without the title, the
+// next one would get the ID of a deleted book, and with it that book's favorites.
 func LocalBookIDs(anchors BookAnchors) []string {
+	// Neither part can hold the colon that ends it.
+	which := ":"
+	if anchors.Position != nil {
+		which += strconv.FormatFloat(*anchors.Position, 'f', -1, 64)
+	}
+	which += ":" + strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, anchors.Title)
 	var ids []string
 	if isbn := strings.TrimSpace(anchors.ISBN); isbn != "" {
-		ids = append(ids, ForLocal("book:isbn:"+isbn))
+		ids = append(ids, ForLocal("book:isbn:"+isbn+which))
 	}
 	if asin := strings.ToUpper(strings.TrimSpace(anchors.ASIN)); asin != "" {
-		ids = append(ids, ForLocal("book:asin:"+asin))
+		ids = append(ids, ForLocal("book:asin:"+asin+which))
 	}
 	if path := strings.TrimSpace(anchors.RootPath); path != "" {
-		ids = append(ids, ForLocal("book:path:"+path))
+		ids = append(ids, ForLocal("book:path:"+path+which))
 	}
 	return ids
 }

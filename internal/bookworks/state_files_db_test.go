@@ -220,10 +220,10 @@ func TestFileStateKnowsWhichBookHadAnIDDB(t *testing.T) {
 	named := s.ensure(first)
 	v.must(v.ListFavorites(t.Context(), fileProfile, 10, 0))
 
-	// A second recording with the same ISBN, of what its file says is another
-	// book, is alone and has no catalog ID: it takes the free one.
+	// A second recording with the same title and ISBN, by what its file says is
+	// another author, is alone and has no catalog ID: it takes the free one.
 	s.exec(`UPDATE media_item_provider_ids SET provider_id = $2 WHERE content_id = $1`, first, s.isbn(2))
-	second := s.add(book{title: "Harbor", author: "Tom Hale", ids: map[string]string{"isbn": s.isbn(1)}})
+	second := s.add(book{title: "The Long Road", author: "Tom Hale", ids: map[string]string{"isbn": s.isbn(1)}})
 	if again := s.ensure(second); again != local {
 		t.Fatalf("the second book is %s, want the free ID %s", again, local)
 	}

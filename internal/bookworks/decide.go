@@ -26,7 +26,10 @@ const (
 	ruleSingle
 )
 
-const linkManual = "manual"
+const (
+	linkManual = "manual"
+	linkFolder = "folder"
+)
 
 // link returns the link_source and confidence stored for a link made by r.
 // The confidence only orders links for a reader; nothing decides on it.
@@ -39,7 +42,7 @@ func (r rule) link() (string, float64) {
 	case ruleEditionID:
 		return "edition_id", 0.97
 	case ruleFolder:
-		return "folder", 0.93
+		return linkFolder, 0.93
 	case ruleSeries:
 		return "series", 0.92
 	case ruleTitleAuthor:
@@ -61,10 +64,12 @@ type claim struct {
 }
 
 type edition struct {
-	id    string
-	kind  string
-	title string // normalized by the database, which writes "one" as "1"
-	parts titleParts
+	id   string
+	kind string
+	// title is normalized by the database, which writes "one" as "1", and written
+	// is the title as it is.
+	title, written string
+	parts          *titleParts
 	// author is the personKey of the first author, series the lower-case name.
 	author      string
 	series      string
@@ -420,7 +425,8 @@ func (st *state) edges(editions []*edition, names []workNames) []edge {
 
 // sharesTitleFolder holds for an audiobook and an ebook that are the only
 // books in a folder, one directly in it and the other there too or one folder
-// down. A folder named after the author says nothing about a title.
+// down, when nothing speaks against it and their titles agree. A folder named
+// after the author says nothing about a title.
 func (st *state) sharesTitleFolder(a, b *edition) bool {
 	folder := st.folders[pairOf(a.id, b.id)]
 	if folder == "" || a.kind == b.kind || a.folder != folder && b.folder != folder {
@@ -431,7 +437,8 @@ func (st *state) sharesTitleFolder(a, b *edition) bool {
 			return false
 		}
 	}
-	return true
+	a, b = a.namedIn(filepath.Base(folder)), b.namedIn(filepath.Base(folder))
+	return !tellsApart(ruleFolder, a, b) && titlesAgree(a, b)
 }
 
 // apart reports whether two editions may not share a book that r would make.
@@ -442,67 +449,41 @@ func (st *state) apart(a, b *edition, r rule) bool {
 // tellsApart reports whether the metadata of two editions outweighs r.
 func tellsApart(r rule, a, b *edition) bool {
 	switch r {
+	case ruleWorkID:
+		return differentKinds(a, b)
 	case ruleEditionID:
 		// Files often repeat the ISBN of a box set, or of its first book, on every
 		// volume.
-		return differentBooks(a, b) || a.author != "" && b.author != "" && a.author != b.author || unrelatedTitles(a, b)
-	case ruleSeries, ruleTitleAuthor:
+		return differentBooks(a, b) || differentAuthors(a, b) || unrelatedTitles(a, b)
+	case ruleFolder:
+		return differentBooks(a, b) || differentAuthors(a, b)
+	case ruleSeries:
+		// Sources number one series differently, so a position alone says little.
+		return differentBooks(a, b) || !titlesAgree(a, b)
+	case ruleTitleAuthor:
 		return differentBooks(a, b)
 	}
 	return false
 }
 
 // differentBooks reports whether the metadata of two editions says that they
-// are not the same book: another position, a box set and one of its books, or
-// two titles that differ only in their numbers. "Part 1" and "Part 2" of one
-// recording carry the same series position but are not two editions of the book.
+// are not the same book: another position, a set or a part of a book and a whole
+// one, or two titles that differ only in their numbers. "Part 1" and "Part 2" of
+// one recording carry the same series position but are not two editions of the
+// book.
 func differentBooks(a, b *edition) bool {
-	if differentPositions(a.seriesIndex, b.seriesIndex) {
-		return true
-	}
-	if a.title == b.title {
-		return false
-	}
+	return differentPositions(a.seriesIndex, b.seriesIndex) || a.title != b.title && (differentKinds(a, b) || differentVolumes(a, b))
+}
+
+// differentKinds reports whether one title is that of a set, a part of a book or
+// a text about one, and the other is not, or covers other books or parts.
+func differentKinds(a, b *edition) bool {
 	x, y := a.titleParts(), b.titleParts()
-	return x.boxSet != y.boxSet || x.words == y.words && x.numbers != y.numbers
+	return x.kind != y.kind || x.extent != "" && y.extent != "" && x.extent != y.extent
 }
 
-// unrelatedTitles reports whether each of two titles has a word that the other
-// lacks, which an empty one does not. The titles of one book differ by a
-// subtitle, the name of its series or a word such as "unabridged"; a translation
-// has an ISBN of its own.
-func unrelatedTitles(a, b *edition) bool {
-	lacksOne := func(title, other []string) bool {
-		return slices.ContainsFunc(title, func(word string) bool { return !slices.Contains(other, word) })
-	}
-	x, y := a.titleParts().telling, b.titleParts().telling
-	return lacksOne(x, y) && lacksOne(y, x)
-}
-
-// emptyWords say nothing about which book a title names.
-var emptyWords = []string{"the", "a", "an", "unabridged", "abridged", "audiobook", "ebook"}
-
-// titleParts is what two titles are compared by. An edition keeps it, since
-// thousands can share an ID and each pair of them is compared.
-type titleParts struct {
-	of             string
-	boxSet         bool
-	words, numbers string
-	// telling holds all words but emptyWords, unless the title has no others.
-	telling []string
-}
-
-func (e *edition) titleParts() *titleParts {
-	if e.parts.of != e.title {
-		words, numbers := splitNumbers(e.title)
-		all := strings.Fields(e.title)
-		telling := slices.DeleteFunc(slices.Clone(all), func(word string) bool { return slices.Contains(emptyWords, word) })
-		if len(telling) == 0 {
-			telling = all
-		}
-		e.parts = titleParts{of: e.title, boxSet: isBoxSet(e.title), words: strings.Join(words, " "), numbers: strings.Join(numbers, " "), telling: telling}
-	}
-	return &e.parts
+func differentAuthors(a, b *edition) bool {
+	return a.author != "" && b.author != "" && a.author != b.author
 }
 
 func differentPositions(a, b *float64) bool { return a != nil && b != nil && *a != *b }
