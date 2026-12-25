@@ -274,6 +274,9 @@ type CompatPlaybackStore interface {
 	GetFinalizable(id, compatToken string) (*PlaybackSession, bool)
 	// Update modifies a session in place under the store's lock.
 	Update(id string, fn func(*PlaybackSession) error) error
+	// TouchActiveForToken records activity on the caller's live play. A failed
+	// touch changes nothing and is not retried by the store.
+	TouchActiveForToken(ctx context.Context, id, token string) error
 	// FindByRoute resolves a route item / media-source id to a session.
 	FindByRoute(compatToken, routeID string) (*PlaybackSession, *PlaybackMediaSource, bool)
 	// LookupByRoute is FindByRoute for callers that grant access by route: it

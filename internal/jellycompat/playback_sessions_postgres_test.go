@@ -430,6 +430,54 @@ func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
 	}
 }
 
+// A refresh the database refuses is only a missed refresh. This server must
+// still follow the play when another one moves it to a new native session, or
+// it sends progress to the one that was replaced.
+func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	impatient := pool.Config()
+	impatient.ConnConfig.RuntimeParams["lock_timeout"] = "50ms"
+	herePool, err := pgxpool.NewWithConfig(t.Context(), impatient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(herePool.Close)
+	// touchStaticStreamGrant reads the real clock, so the report happens now.
+	reported := time.Now()
+	clock := reported.Add(-staticStreamGrantTouchInterval - time.Minute)
+	now := func() time.Time { return clock }
+	here, there := NewDurableCompatPlaybackStore(herePool, 24*time.Hour, now), NewDurableCompatPlaybackStore(pool, 24*time.Hour, now)
+	id := t.Name()
+	there.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: "replaced", RouteItemID: id, ClientIP: "198.51.100.80"})
+	t.Cleanup(func() { there.Delete(id) })
+
+	clock = reported
+	play, ok := here.Get(id)
+	if !ok {
+		t.Fatal("the reported play is gone")
+	}
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM jellycompat_playback_sessions WHERE id = $1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	touchStaticStreamGrant(here, play, false)
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := there.Update(id, func(s *PlaybackSession) error { s.UpstreamSessionID = "current"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(compatCacheRevalidationInterval)
+	if play, ok = here.Get(id); !ok || play.UpstreamSessionID != "current" {
+		t.Fatalf("play = %+v, want the session the other server moved it to", play)
+	}
+}
+
 // Two accounts can play one item from the same address. A request without a
 // credential gets the play that was active last, also on a server whose cache
 // has not seen that activity yet.
@@ -462,8 +510,8 @@ func TestStreamGrantsFollowStoredActivityDB(t *testing.T) {
 }
 
 // Many people can share one address, behind a proxy or carrier NAT. Their newer
-// plays of other titles must not hide a play that still grants its stream,
-// however each request spells the item's id.
+// plays of other titles must not hide a play that still grants its stream, also
+// when the request spells the item's id with dashes and the play without.
 func TestStreamGrantsSurviveBusyAddressDB(t *testing.T) {
 	pool := newCompatTestPool(t)
 	const client = "198.51.100.79"
@@ -478,12 +526,12 @@ func TestStreamGrantsSurviveBusyAddressDB(t *testing.T) {
 		t.Cleanup(func() { store.Delete(id) })
 	}
 	wanted := t.Name()
-	put(wanted, strings.ToUpper(strings.ReplaceAll(item, "-", "")))
+	put(wanted, strings.ReplaceAll(item, "-", ""))
 	clock = clock.Add(time.Second)
 	for i := range 32 {
 		put(fmt.Sprintf("%s-%d", wanted, i), uuid.NewString())
 	}
-	grants := store.FindStreamGrants("urn:uuid:"+item, "source", client, client, staticStreamGrantIdle)
+	grants := store.FindStreamGrants(item, "source", client, client, staticStreamGrantIdle)
 	if len(grants) != 1 || grants[0].ID != wanted {
 		t.Fatalf("grants = %+v, want only the play of the requested item", grants)
 	}

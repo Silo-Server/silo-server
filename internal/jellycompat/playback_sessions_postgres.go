@@ -232,7 +232,7 @@ func (d *DurableCompatPlaybackStore) Put(session PlaybackSession) {
 	}
 }
 
-// putRow caches a session as its durable row holds it. Unlike Put it keeps the
+// putRow caches a session read from its durable row. Unlike Put it keeps the
 // row's UpdatedAt: reading a row is not activity, and a copy stamped on every
 // read would hide from touchStaticStreamGrant that the row needs refreshing.
 func (s *PlaybackSessionStore) putRow(session PlaybackSession) {
@@ -1344,8 +1344,7 @@ func (d *DurableCompatPlaybackStore) FindFinalizableByClientPlaySessionID(
 // FindStreamGrants finds candidate rows by client address and item across
 // replicas, then validates each through Get so cached and pending state stay
 // authoritative. The item is part of the query so that other plays behind a
-// shared address can't use up the limit; like mediaSourceIDsEqual, it ignores
-// an id's case and dashes, and takes any UUID form in the request.
+// shared address can't use up the limit.
 func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer string, maxIdle time.Duration) []*PlaybackSession {
 	if d.pool == nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
@@ -1361,12 +1360,12 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 		FROM jellycompat_playback_sessions
 		WHERE expires_at > $1
 			AND data->>'ClientIP' = $2
-			AND replace(lower(data->>'RouteItemID'), '-', '') = replace(lower($4::text), '-', '')
+			AND data->>'RouteItemID' = ANY($4::text[])
 			AND COALESCE((data->>'Terminal')::boolean, false) = false
 			AND (data->>'UpdatedAt')::timestamptz >= $3
 		ORDER BY (data->>'UpdatedAt')::timestamptz DESC
 		LIMIT 32
-	`, d.now(), clientIP, activeSince, canonicalCompatID(routeItemID))
+	`, d.now(), clientIP, activeSince, compatIDSpellings(routeItemID))
 	if err != nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
 	}
