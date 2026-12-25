@@ -251,6 +251,24 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 		t.Fatalf("the retry's file costs %d, %v; want 1", n, err)
 	}
 
+	// A server that died may have sent the file, so a retry that gets nothing
+	// doesn't take the charge back.
+	reset()
+	if _, err := admit(key("tv", 106)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now() WHERE user_id = $1`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := admit(key("tv", 106))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(after, TransferEnd{})
+	if n, err := f.repo.CountByUserSince(ctx, f.userID, time.Now().Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("a file whose sender died costs %d, %v; want 1", n, err)
+	}
+
 	// Asking again for a file that was delivered, and getting none of it, neither
 	// keeps a slot nor takes the charge back.
 	reset()

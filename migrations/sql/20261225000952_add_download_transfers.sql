@@ -24,7 +24,7 @@ COMMENT ON COLUMN download_transfers.open_responses IS
 COMMENT ON COLUMN download_transfers.sent IS
     'Whether the client got any of the file since it last took the slot.';
 COMMENT ON COLUMN download_transfers.settled IS
-    'Whether the client got any of the file under the same charge before that, so that the charge stays.';
+    'Whether the client got, or may have got, any of the file under the same charge before that, so that the charge stays.';
 
 -- +goose Down
 DROP TABLE download_transfers;

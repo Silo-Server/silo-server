@@ -156,15 +156,19 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 			return nil
 		}
 		if live {
-			_, err = tx.Exec(ctx, `UPDATE download_transfers SET open_responses = open_responses + 1, expires_at = now() + $2::interval WHERE id = $1`,
+			// Not now(): a renewal may have committed since this transaction
+			// began, and its response may send until then.
+			_, err = tx.Exec(ctx, `UPDATE download_transfers SET open_responses = open_responses + 1, expires_at = clock_timestamp() + $2::interval WHERE id = $1`,
 				hold.ID, transferHold)
 		} else {
+			// A response that never reported its end may have sent the file, so
+			// the charge stays.
 			_, err = tx.Exec(ctx, `INSERT INTO download_transfers (id, user_id, profile_id, client_key, media_file_id, download_id, charged_at, expires_at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8::interval)
 				ON CONFLICT (user_id, profile_id, client_key, media_file_id) DO UPDATE SET
 					id = excluded.id, download_id = excluded.download_id, charged_at = excluded.charged_at,
 					expires_at = excluded.expires_at, open_responses = 1, sent = false,
-					settled = (download_transfers.settled OR download_transfers.sent) AND excluded.charged_at IS NOT DISTINCT FROM download_transfers.charged_at`,
+					settled = (download_transfers.settled OR download_transfers.sent OR download_transfers.open_responses > 0) AND excluded.charged_at IS NOT DISTINCT FROM download_transfers.charged_at`,
 				hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, chargedAt, transferHold)
 		}
 		if err != nil {
