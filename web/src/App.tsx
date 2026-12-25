@@ -61,7 +61,7 @@ import { useIssueStatus } from "@/hooks/queries/issues";
 import { canReportIssues } from "@/api/v2/issues";
 import { Button } from "@/components/ui/button";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
-import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
+import { useRequestsAccess } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import {
   WatchPlaybackBar,
@@ -411,9 +411,11 @@ function RequirePrimaryOrAdmin({ children }: { children: ReactNode }) {
  * Guards a request page on the server's requests switch, and on the active
  * profile not being blocked from requests. `allowBlockedProfile` keeps the
  * hub open to a blocked profile, which may still list and cancel the
- * requests it made before the block.
+ * requests it made before the block. The sidebar can list Requests before the
+ * server has answered, so nothing of the page mounts until it has, and a
+ * status that failed to load offers a retry instead of leaving for Home.
  */
-function RequireRequestsEnabled({
+export function RequireRequestsEnabled({
   children,
   allowBlockedProfile = false,
 }: {
@@ -422,8 +424,18 @@ function RequireRequestsEnabled({
 }) {
   const t = useT();
   const status = useRequestFeatureStatus();
-  const profileRequestsAllowed = useProfileRequestsAllowed() || allowBlockedProfile;
-  if (status.isLoading) {
+  const access = useRequestsAccess();
+  if (status.isError && !status.data) {
+    return (
+      <div className="flex flex-col items-start gap-3 p-8" role="alert">
+        <p className="text-sm">{loadErrorDescription(status.error)}</p>
+        <Button variant="outline" size="sm" onClick={() => void status.refetch()}>
+          {t("common.tryAgain")}
+        </Button>
+      </div>
+    );
+  }
+  if (access === "unknown") {
     return (
       <div className="p-8" role="status" aria-live="polite">
         <span className="sr-only">{t("web.common.shell.loadingRequestAvailability")}</span>
@@ -431,7 +443,7 @@ function RequireRequestsEnabled({
       </div>
     );
   }
-  if (status.data?.requests_enabled !== true || !profileRequestsAllowed) {
+  if (access === "off" || (access === "blocked" && !allowBlockedProfile)) {
     return <Navigate to="/" replace />;
   }
   return <>{children}</>;
