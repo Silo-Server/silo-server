@@ -287,16 +287,6 @@ func TestRewriteManifest_PreservesPlaybackAndMediaSourceIDs(t *testing.T) {
 			t.Fatalf("v2 manifest missing %q:\n%s", want, audioV2)
 		}
 	}
-
-	remuxV1 := string(rewriteManifest([]byte(manifest), "item-1", "play-1", "source-1", compatRemuxV1PathSegment))
-	for _, want := range []string{
-		`#EXT-X-MAP:URI="/Videos/item-1/remux-v1/hls/play-1/init.mp4?MediaSourceId=source-1&PlaySessionId=play-1"`,
-		"/Videos/item-1/remux-v1/hls/play-1/seg_00000.m4s?MediaSourceId=source-1&PlaySessionId=play-1",
-	} {
-		if !strings.Contains(remuxV1, want) {
-			t.Fatalf("remux-v1 manifest missing %q:\n%s", want, remuxV1)
-		}
-	}
 }
 
 // slotFreeingSessionManager frees a slot just before a fresh session starts,

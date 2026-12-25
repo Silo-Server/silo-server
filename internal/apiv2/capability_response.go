@@ -53,36 +53,55 @@ type capabilityDocument interface{ commonCapability() *Capability }
 // capability never reports as allowed an action every one of whose
 // operations is refused to the session asking (capabilityPermitted).
 func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Context, *I) (*O, error), permitted func(context.Context) bool) func(context.Context, *I) (*O, error) {
-	output := reflect.TypeFor[O]()
-	if output.Kind() != reflect.Struct {
+	finish := capabilityFinisher(op, reflect.TypeFor[I](), reflect.TypeFor[O](), permitted)
+	if finish == nil {
 		return handler
+	}
+	return func(ctx context.Context, in *I) (*O, error) {
+		out, err := handler(ctx, in)
+		if err != nil || out == nil {
+			return out, err
+		}
+		unchanged, tag, err := finish(ctx, reflect.ValueOf(in).Elem(), reflect.ValueOf(out).Elem())
+		if err != nil {
+			return nil, err
+		}
+		if unchanged {
+			return NotModified(out, tag), nil
+		}
+		return out, nil
+	}
+}
+
+// capabilityFinisher does the work of prepareCapabilityOperation that does not
+// depend on the operation's types. The compiler copies a generic function for
+// every operation, and there are more than a thousand. It returns nil when the
+// output is not a capability document.
+func capabilityFinisher(op *Operation, input, output reflect.Type, permitted func(context.Context) bool) func(ctx context.Context, in, out reflect.Value) (unchanged bool, tag EntityTag, err error) {
+	if output.Kind() != reflect.Struct {
+		return nil
 	}
 	body, ok := output.FieldByName("Body")
 	if !ok || !reflect.PointerTo(body.Type).Implements(reflect.TypeFor[capabilityDocument]()) {
-		return handler
+		return nil
 	}
 	if op.Method != http.MethodGet {
 		panic("apiv2: capability documents must be GET operations")
 	}
 	op.Conditional = true
 	op.WeakValidator = true
-	if err := checkConcurrencyShape(*op, reflect.TypeFor[I](), output); err != nil {
+	if err := checkConcurrencyShape(*op, input, output); err != nil {
 		panic(fmt.Sprintf("apiv2: %s: %v", op.OperationID, err))
 	}
 	etagField := capabilityHeaderField(output, "ETag", op.OperationID)
 	cacheField := capabilityHeaderField(output, "Cache-Control", op.OperationID)
-	matchField := capabilityHeaderField(reflect.TypeFor[I](), "If-Match", op.OperationID)
-	noneField := capabilityHeaderField(reflect.TypeFor[I](), "If-None-Match", op.OperationID)
+	matchField := capabilityHeaderField(input, "If-Match", op.OperationID)
+	noneField := capabilityHeaderField(input, "If-None-Match", op.OperationID)
 	operationID, scoped := op.OperationID, op.Class != ClassPublic
-	return func(ctx context.Context, in *I) (*O, error) {
-		out, err := handler(ctx, in)
-		if err != nil || out == nil {
-			return out, err
-		}
-		v := reflect.ValueOf(out).Elem()
+	return func(ctx context.Context, in, v reflect.Value) (bool, EntityTag, error) {
 		document, ok := v.FieldByIndex(body.Index).Addr().Interface().(capabilityDocument)
 		if !ok {
-			return nil, NewProblem(TypeInternalError, "The capability document has an invalid type.")
+			return false, EntityTag{}, NewProblem(TypeInternalError, "The capability document has an invalid type.")
 		}
 		head := document.commonCapability()
 		if head.State == "" {
@@ -93,7 +112,7 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 		switch head.State {
 		case StateAvailable, StateDisabled, StateNotConfigured, StateUnsupported:
 		default:
-			return nil, NewProblem(TypeInternalError, "The capability document has no valid support state.")
+			return false, EntityTag{}, NewProblem(TypeInternalError, "The capability document has no valid support state.")
 		}
 		if scoped {
 			allowed := head.State == StateAvailable && (head.Allowed == nil || *head.Allowed) && (permitted == nil || permitted(ctx))
@@ -105,30 +124,26 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 		head.Revision = ""
 		data, err := json.Marshal(v.FieldByIndex(body.Index).Interface())
 		if err != nil {
-			return nil, NewProblem(TypeInternalError, "The capability document could not be encoded.")
+			return false, EntityTag{}, NewProblem(TypeInternalError, "The capability document could not be encoded.")
 		}
 		digest := sha256.Sum256(append([]byte(operationID+"\x00"), data...))
 		head.Revision = hex.EncodeToString(digest[:])
 		// The entity tag describes the final representation, including its revision.
 		data, err = json.Marshal(v.FieldByIndex(body.Index).Interface())
 		if err != nil {
-			return nil, NewProblem(TypeInternalError, "The capability document could not be encoded.")
+			return false, EntityTag{}, NewProblem(TypeInternalError, "The capability document could not be encoded.")
 		}
 		digest = sha256.Sum256(append([]byte(operationID+"\x00"), data...))
 		// The tag is weak so the document compresses (IdentityEncoded).
 		tag := EntityTag{Opaque: hex.EncodeToString(digest[:]), Weak: true}
 		v.FieldByIndex(etagField).SetString(tag.String())
 		v.FieldByIndex(cacheField).SetString(cachePrivateNoCache)
-		input := reflect.ValueOf(in).Elem()
-		match, none := input.FieldByIndex(matchField), input.FieldByIndex(noneField)
+		match, none := in.FieldByIndex(matchField), in.FieldByIndex(noneField)
 		unchanged, problem := EvaluateReadPreconditions(match.String(), none.String(), tag)
 		if problem != nil {
-			return nil, problem
+			return false, EntityTag{}, problem
 		}
-		if unchanged {
-			return NotModified(out, tag), nil
-		}
-		return out, nil
+		return unchanged, tag, nil
 	}
 }
 

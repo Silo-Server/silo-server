@@ -4,6 +4,8 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
+./internal/catalog TestRecapEpisodeQueriesDB
 # Two scans saving new people at once deadlock, or store one person twice.
 ./internal/catalog TestPersonBatchConcurrentNameLockedPostgres
 # A title's cast, ratings and episode edits stop saving because a credit names

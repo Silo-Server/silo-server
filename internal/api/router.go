@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
+	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -298,6 +301,8 @@ type Dependencies struct {
 	TrickplayAdmin    *trickplay.Admin               // seek preview status and regeneration for administrators (nil when not configured)
 	KeptSubtitles     *keptsub.Store                 // embedded subtitle tracks kept in the assets store, read before demuxing a source (nil without a database or blob storage)
 	SubtitlePrefetch  *keptsub.Prefetcher            // reads the subtitle tracks a playback will likely want, at playback start (nil without KeptSubtitles)
+	DialogueEnabled   bool                           // SILO_DIALOGUE_ENABLED, read once at startup: builds and reads dialogue transcripts on this node
+	DialogueIndex     *keptsub.IndexReader           // reads embedded subtitle tracks for dialogue transcripts without a kept-track store (set on every API server)
 	LibraryMonitoring apiv2.LibraryMonitoringService // real-time monitoring status for the v2 admin read (may be nil)
 	ActivityLogWriter activitylog.Writer
 	// ProfileEditsWaker tells an account's apps that a profile from its
@@ -472,6 +477,33 @@ type Dependencies struct {
 // Using an interface avoids a direct import of the abs sub-package from router.go.
 type absHandler interface {
 	Mount(r chi.Router)
+}
+
+// newDialogueService builds this node's dialogue transcripts: the builder that
+// reads subtitle sources into transcripts, its queue of at most 512 files and
+// the service that reads them. The queue's workers live as long as the server.
+// A source the server has no reader for (no kept-track store, no subtitle
+// manager) is left out and counts as a failed source when a file needs it.
+func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
+	store := dialogue.NewStore(deps.DB)
+	lister := &dialogue.Lister{Reads: repo}
+	cfg := dialogue.BuilderConfig{
+		Node:       deps.NodeID,
+		Store:      store,
+		Lister:     lister,
+		FFmpegPath: func() string { return deps.CurrentConfig().Playback.FFmpegPath },
+	}
+	if deps.KeptSubtitles != nil {
+		cfg.Kept = deps.KeptSubtitles
+	}
+	if deps.DialogueIndex != nil {
+		cfg.Index = deps.DialogueIndex
+	}
+	if manager != nil {
+		cfg.Downloads = manager
+	}
+	queue := dialogue.NewNodeQueue(deps.AppContext, dialogue.NewBuilder(cfg))
+	return dialogue.NewService(store, lister, queue), store, lister
 }
 
 // CurrentConfig returns the live config when hot reload is wired, falling
@@ -1784,11 +1816,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// transcodes from after a restart. Same nil-safety: without Redis such a
 		// session replans instead of recovering, as it did before.
 		playbackHandler.NodeRecipeStore = noderecipe.NewStore(deps.RedisClient, 0)
-		// Keep the recipe of a header-authenticated session server-side, the only
-		// place it exists, so a restarted or different API process can rebuild the
-		// playback session. Same nil-safety: without Redis such a session answers
-		// 404 after a restart and the client starts a new attempt.
-		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(deps.RedisClient, 0)
+		// Keep every native session's recipe server-side, so a restarted or
+		// different API process can rebuild the playback session from a request
+		// that carries no stream token. Same nil-safety: without Redis a
+		// header-authenticated session answers 404 after a restart and the client
+		// starts a new attempt. Every start waits for this write, so it uses the
+		// client whose sockets honor the write's deadline.
+		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(cmp.Or(deps.PlaybackControlRedisClient, deps.RedisClient), 0)
 		if streamHandler != nil {
 			streamHandler.SessionRecipeStore = playbackHandler.SessionRecipeStore
 		}
@@ -1932,6 +1966,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				relayCtx = context.Background()
 			}
 			adminPlaybackControlHandler.UseControlRelay(relay)
+			if playbackSessionsLoader != nil {
+				playbackSessionsLoader.ConnectedPlayers = relay.ConnectedPlayers
+			}
 			if err := relay.Start(relayCtx, publish, subscribe); err != nil {
 				slog.Warn("playback control relay unavailable; retrying subscription; administrator commands reach only sessions on this replica", "component", "api", "error", err)
 			}
@@ -2311,6 +2348,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminSubtitleHandler.SetDownloadedSubtitleDeps(deps.DB, subtitleManager)
 	}
 
+	// Dialogue transcripts are built, stored and read only when the operator
+	// turned them on; off, nothing below runs and the v2 operations answer 409.
+	dialogueOn := false
+	var (
+		dialogueService *dialogue.Service
+		dialogueStore   *dialogue.Store
+		dialogueLister  *dialogue.Lister
+	)
+	if deps.DialogueEnabled && catalogResourceHandler != nil && subtitleRepo != nil && deps.DB != nil {
+		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager)
+		catalogResourceHandler.SetWatchCompanion(companion.NewLines(dialogueService, dialogueLister))
+		dialogueOn = true
+	}
+
 	// Build the AI subtitle handler (on-demand translation). Generated tracks are
 	// stored as ordinary downloaded subtitles, so they reach every client through
 	// the existing subtitle pipeline with no client changes.
@@ -2354,6 +2405,36 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				clientForReload.UpdateConfig(aiConfig(updated))
 			})
+		}
+	}
+
+	// The Watch Companion's recaps write through the shared AI client and
+	// semaphore, so they are wired once both exist, and only where there is a
+	// playback attempt store to bind a request to.
+	var watchCompanionHandler *handlers.WatchCompanionHandler
+	if dialogueOn && aiClient != nil && aiSem != nil && playbackHandler != nil && playbackHandler.PlanStoreV3 != nil &&
+		deps.FolderRepo != nil && deps.FileRepo != nil {
+		var recapLimiter ratelimit.RateLimiter = ratelimit.NewMemoryLimiter()
+		if deps.RedisClient != nil {
+			recapLimiter = ratelimit.NewRedisLimiter(deps.RedisClient)
+		}
+		recaps := companion.NewService(companion.Config{
+			Node:        deps.NodeID,
+			Stop:        deps.AppContext.Done(),
+			Store:       companion.NewStore(deps.DB),
+			Status:      dialogueStore,
+			Sources:     dialogueLister,
+			Transcripts: dialogueService,
+			Chat:        aiClient,
+			Consent:     companion.Consent{Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Slots:       companion.NewSlots(deps.AppContext, aiSem),
+		})
+		watchCompanionHandler = &handlers.WatchCompanionHandler{
+			CatalogResourceHandler: catalogResourceHandler,
+			Recaps:                 recaps,
+			Lister:                 dialogueLister,
+			Attempts:               playbackHandler.PlanStoreV3,
+			Limiter:                recapLimiter,
 		}
 	}
 
@@ -3655,6 +3736,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if catalogResourceHandler != nil {
 		v2deps.CatalogItems = catalogResourceHandler
+	}
+	v2deps.DialogueEnabled = deps.DialogueEnabled
+	if dialogueOn {
+		v2deps.WatchCompanion = catalogResourceHandler
+		if watchCompanionHandler != nil {
+			v2deps.WatchCompanion = watchCompanionHandler
+			v2deps.WatchRecaps = watchCompanionHandler
+		}
 	}
 	if shuffleService != nil {
 		v2deps.Shuffles = shuffleService

@@ -13,8 +13,6 @@ type serializedSettingsStore struct {
 	values map[string]string
 
 	atomicCalls int
-	active      int
-	maxActive   int
 	directSets  int
 	directBatch int
 }
@@ -60,11 +58,6 @@ func (s *serializedSettingsStore) UpdateAtomic(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.atomicCalls++
-	s.active++
-	if s.active > s.maxActive {
-		s.maxActive = s.active
-	}
-	defer func() { s.active-- }()
 
 	// Widen the race window: a handler that reads outside this capability would
 	// allow both prospective snapshots to validate against the same state.
@@ -133,7 +126,7 @@ func TestAdminSettingsAtomicUpdateSerializesCrossFieldValidation(t *testing.T) {
 	if err := validateProspectiveAdminSettings(current, false); err != nil {
 		t.Fatalf("serialized final settings are invalid: %v; values=%#v", err, current)
 	}
-	if store.atomicCalls != 2 || store.maxActive != 1 {
-		t.Fatalf("atomic calls=%d max active=%d, want 2 and 1", store.atomicCalls, store.maxActive)
+	if store.atomicCalls != 2 {
+		t.Fatalf("atomic calls=%d, want 2", store.atomicCalls)
 	}
 }

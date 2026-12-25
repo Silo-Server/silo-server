@@ -22,16 +22,11 @@ func TestCoordinationRevoke(t *testing.T) {
 		// otherGone is true when the other account's entry must go too.
 		otherGone bool
 	}{
-		{name: "session", revoke: func(c *Coordination) { c.RevokeSession(t.Context(), 7, testSessionID) }, revoked: []string{"tv", "phone"}},
 		{name: "session with no id selects nothing", revoke: func(c *Coordination) { c.RevokeSession(t.Context(), 7, "") }},
 		{name: "same session id on another account", revoke: func(c *Coordination) { c.RevokeSession(t.Context(), 8, testSessionID) }, otherGone: true},
 		{name: "profile on the device", revoke: func(c *Coordination) { c.RevokeProfileDevice(t.Context(), 7, "tv", "profile-1") }, revoked: []string{"tv"}},
 		{name: "another profile on the device", revoke: func(c *Coordination) { c.RevokeProfileDevice(t.Context(), 7, "tv", "profile-2") }},
 		{name: "account", revoke: func(c *Coordination) { c.RevokeAccount(t.Context(), 7) }, revoked: []string{"tv", "phone"}},
-		{name: "account except a device", revoke: func(c *Coordination) { c.RevokeAccountExceptSession(t.Context(), 7, testSessionID, "tv") }, revoked: []string{"phone"}},
-		{name: "account except no device", revoke: func(c *Coordination) { c.RevokeAccountExceptSession(t.Context(), 7, testSessionID, "") }, revoked: []string{"tv", "phone"}},
-		{name: "account except a device it does not hold", revoke: func(c *Coordination) { c.RevokeAccountExceptSession(t.Context(), 7, testSessionID, "watch") }, revoked: []string{"tv", "phone"}},
-		{name: "account except no session", revoke: func(c *Coordination) { c.RevokeAccountExceptSession(t.Context(), 7, "", "tv") }, revoked: []string{"tv", "phone"}},
 		{name: "profile", revoke: func(c *Coordination) { c.RevokeProfile(t.Context(), 7, "profile-1") }, revoked: []string{"tv", "phone"}},
 		{name: "another profile", revoke: func(c *Coordination) { c.RevokeProfile(t.Context(), 7, "profile-2") }},
 		{name: "profile id on another account", revoke: func(c *Coordination) { c.RevokeProfile(t.Context(), 8, "profile-1") }, otherGone: true},

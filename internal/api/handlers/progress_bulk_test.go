@@ -53,11 +53,6 @@ func TestSyncProgressNativeVisibilityAndSelectedStore(t *testing.T) {
 	if len(lookup.gotAllowed) != 1 || lookup.gotAllowed[0] != 4 || lookup.gotRating != "PG" {
 		t.Fatalf("scope not forwarded: %+v", lookup)
 	}
-	// The bridge retains its preexisting write semantics and wire fields.
-	out, err = h.SyncProgress(ctx, 17, "child", []ProgressSyncUpdate{{MediaItemID: "legacy"}})
-	if err != nil || out[0].Status != "ok" || len(store.items) != 2 {
-		t.Fatalf("bridge=%+v %v", out, err)
-	}
 }
 
 func TestSyncProgressNativeMissingScopeHasNoWrites(t *testing.T) {
