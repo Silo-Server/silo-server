@@ -64,7 +64,8 @@ export function normalizeRoomResponse(
         room.selected_library_id === undefined ? undefined : numericID(room.selected_library_id),
       members: room.members?.map((member) => ({
         ...member,
-        user_id: numericID(member.user_id),
+        // A guest has no account, so theirs is always 0.
+        user_id: member.is_guest && member.user_id === "0" ? 0 : numericID(member.user_id),
         lobby_ready: member.lobby_ready === true,
       })),
     },

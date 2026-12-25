@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "@/App";
 import { setAccessToken } from "@/api/client";
 import { moveLinkTokenOutOfAddress } from "@/lib/linkToken";
-import { loadSeat, saveSeat } from "@/lib/partyGuestSeat";
+import { loadSeat } from "@/lib/partyGuestSeat";
 import { fixturePlanV3, fixtureSubtitleInventoryItemV3 } from "@/player/protocol-v3.fixtures";
 import { storage } from "@/utils/storage";
 
@@ -102,8 +102,8 @@ function guestSession() {
       year: 2024,
       duration_seconds: 3600,
       audio_tracks: [
-        { id: "a0", index: 0, language: "en", label: "English", codec: "aac", channels: 2 },
-        { id: "a1", index: 1, language: "de", label: "German", codec: "aac", channels: 2 },
+        { index: 0, language: "en", label: "English", codec: "aac", channels: 2 },
+        { index: 1, language: "de", label: "German", codec: "aac", channels: 2 },
       ],
     },
   };
@@ -145,6 +145,20 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       return json({});
   }
 }
+
+/** This browser is already a guest in a party. */
+const holdSeat = () =>
+  localStorage.setItem(
+    "silo.partyGuest",
+    JSON.stringify({ pass: PASS, guestId: "g1", name: "Alex" }),
+  );
+const passes = (operation: string) =>
+  sent
+    .filter((entry) => entry.operation === operation)
+    .map((entry) => entry.headers.get("Authorization")?.replace("Bearer ", ""));
+const ended = () => problem(410, "watch_party_guest_ended", { reason: "room_ended" });
+const down = () => problem(503, "service_unavailable");
+const usedLink = () => problem(404, "watch_party_invite_invalid");
 
 const count = (operation: string) => sent.filter((entry) => entry.operation === operation).length;
 
@@ -275,7 +289,7 @@ it("sends nothing of the signed-in account, and keeps the pass out of every addr
 });
 
 it("offers tracks but no way to control playback", async () => {
-  saveSeat({ pass: PASS, guestId: "g1", name: "Alex" });
+  holdSeat();
   room = { ...room, phase: "playing", playback_state: "playing", can_start: true };
   open("/party-guest");
   await screen.findByRole("button", { name: /^Subtitles/ }, { timeout: 5000 });
@@ -302,7 +316,7 @@ it("offers tracks but no way to control playback", async () => {
 });
 
 it("follows the host out of playback and keeps the place until it is taken away", async () => {
-  saveSeat({ pass: PASS, guestId: "g1", name: "Alex" });
+  holdSeat();
   room = { ...room, phase: "playing", playback_state: "playing", can_start: true };
   answers["POST /playback/start"] = () =>
     problem(410, "playback_session_ended", { reason: "watch_party" });
@@ -330,6 +344,33 @@ it("follows the host out of playback and keeps the place until it is taken away"
   expect(loadSeat()).toBeNull();
 }, 15_000);
 
+it("shows the title the host stages next, and none while the party votes", async () => {
+  holdSeat();
+  let title: string | undefined = "Harbour Lights";
+  answers["GET /session"] = () => {
+    const session = guestSession();
+    return json({ ...session, title: title && { ...session.title, title } });
+  };
+  open("/party-guest");
+  await screen.findByRole("heading", { name: /Harbour Lights/ }, { timeout: 5000 });
+
+  // Staging and voting keep the revision; only the generation moves.
+  title = "Paper Moon";
+  await roomBecomes({});
+  await screen.findByRole("heading", { name: /Paper Moon/ });
+  title = undefined;
+  await roomBecomes({});
+  await waitFor(() => expect(screen.queryByRole("heading", { name: /Paper Moon/ })).toBeNull());
+
+  // A pause is no new title.
+  await roomBecomes({ phase: "playing", selection_revision: 2 });
+  await waitFor(() => expect(count("GET /session")).toBeGreaterThan(3));
+  const reads = count("GET /session");
+  await roomBecomes({ is_paused: true });
+  await roomBecomes({ is_paused: false });
+  expect(count("GET /session")).toBe(reads);
+});
+
 it.each([
   [
     "the party is over",
@@ -347,7 +388,7 @@ it.each([
     "Guest access is no longer available",
   ],
 ])("says why when %s", async (_name, refuse, text) => {
-  saveSeat({ pass: PASS, guestId: "g1", name: "Alex" });
+  holdSeat();
   answers["GET /session"] = refuse;
   open("/party-guest");
   await screen.findByText(text, {}, { timeout: 5000 });
@@ -384,7 +425,7 @@ it("refuses an empty or overlong name without using the link, and lets it be cor
 });
 
 it("asks before giving up a place in another party", async () => {
-  saveSeat({ pass: PASS, guestId: "g0", name: "Alex" });
+  holdSeat();
   open(`/party-guest#${INVITE}`);
   await join();
   await screen.findByText("Leave your current party?");
@@ -399,7 +440,120 @@ it("asks before giving up a place in another party", async () => {
 });
 
 it("says so when the link no longer works", async () => {
-  answers["POST /lookup"] = () => problem(404, "watch_party_invite_invalid");
+  answers["POST /lookup"] = usedLink;
   open(`/party-guest#${INVITE}`);
   await screen.findByText("This link doesn't work", {}, { timeout: 5000 });
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it.each([
+  ["live", undefined],
+  ["not known to have ended", down],
+])("offers the way back from a dead link while another place is %s", async (_state, session) => {
+  holdSeat();
+  answers["POST /lookup"] = usedLink;
+  if (session) answers["GET /session"] = session;
+  open(`/party-guest#${INVITE}`);
+  const back = await screen.findByRole(
+    "button",
+    { name: "Return to your party" },
+    { timeout: 4000 },
+  );
+  expect(screen.getByText("This link doesn't work")).toBeInTheDocument();
+  expect(sockets).toHaveLength(0);
+  delete answers["GET /session"];
+  fireEvent.click(back);
+  await screen.findByText("Waiting for Sam to start");
+  expect(passes("POST /ws-ticket")).toEqual([PASS]);
+});
+
+it("offers no way back to a place that has ended", async () => {
+  holdSeat();
+  answers["POST /lookup"] = usedLink;
+  answers["GET /session"] = ended;
+  open(`/party-guest#${INVITE}`);
+  await screen.findByText("This link doesn't work", {}, { timeout: 5000 });
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("opens the party again from the link that was used to join it", async () => {
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText("Waiting for Sam to start");
+  const { pass } = loadSeat()!;
+  cleanup();
+  answers["POST /lookup"] = usedLink;
+  open(`/party-guest#${INVITE}`);
+  await screen.findByText("Waiting for Sam to start", {}, { timeout: 5000 });
+  expect(loadSeat()?.pass).toBe(pass);
+  expect(count("DELETE /session")).toBe(0);
+});
+
+it("finds the place again after a reload when the answer to joining was lost", async () => {
+  answers["POST /claim"] = () => Promise.reject(new TypeError("offline"));
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText("Couldn't join. Check your connection and try again.");
+  cleanup();
+
+  answers["POST /lookup"] = usedLink;
+  answers["GET /session"] = down;
+  open(`/party-guest#${INVITE}`);
+  await screen.findByText("Couldn't open the party", {}, { timeout: 4000 });
+  delete answers["GET /session"];
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("Waiting for Sam to start");
+  expect(loadSeat()?.pass).toBe(
+    sent.find((entry) => entry.operation === "POST /claim")!.body!.guest_pass,
+  );
+});
+
+it("says the link is dead when the claim behind it never took", async () => {
+  answers["POST /claim"] = () => Promise.reject(new TypeError("offline"));
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText("Couldn't join. Check your connection and try again.");
+  cleanup();
+  answers["POST /lookup"] = usedLink;
+  answers["GET /session"] = () => problem(401, "invalid_token");
+  open(`/party-guest#${INVITE}`);
+  await screen.findByText("This link doesn't work", {}, { timeout: 5000 });
+  expect(loadSeat()).toBeNull();
+});
+
+it.each([
+  ["is busy", () => problem(429, "rate_limited"), /^Too many attempts/],
+  ["fails", down, /^Couldn't join/],
+  ["does not answer", () => Promise.reject(new TypeError("offline")), /^Couldn't join/],
+])("keeps the current place when the server %s", async (_name, refuse, text) => {
+  holdSeat();
+  answers["GET /session"] = refuse;
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText(text);
+  expect(count("POST /claim")).toBe(0);
+  expect(loadSeat()?.pass).toBe(PASS);
+
+  // The place is still there, and the new one is refused the same way.
+  delete answers["GET /session"];
+  answers["POST /claim"] = refuse;
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await screen.findByText("Leave your current party?");
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await screen.findByText(text);
+  expect(count("POST /claim")).toBe(1);
+  expect(loadSeat()?.pass).toBe(PASS);
+  expect(count("DELETE /session")).toBe(0);
+});
+
+it("joins without asking once the earlier place has ended", async () => {
+  holdSeat();
+  answers["GET /session"] = () => {
+    delete answers["GET /session"];
+    return ended();
+  };
+  open(`/party-guest#${INVITE}`);
+  await join();
+  await screen.findByText("Waiting for Sam to start");
+  expect(loadSeat()?.pass).not.toBe(PASS);
 });

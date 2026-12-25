@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   claimInvite,
-  leaveParty,
   lookupInvite,
   PartyGuestError,
   readGuestSession,
+  seatEndReason,
   type PartyInvite,
 } from "@/api/v2/partyGuest";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -14,10 +14,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import {
-  clearSeat,
+  clearClaim,
+  loadClaim,
   loadSeat,
   newGuestPass,
-  saveSeat,
+  saveClaim,
   type PartyGuestSeat,
 } from "@/lib/partyGuestSeat";
 import { GuestCard } from "./GuestCard";
@@ -27,7 +28,8 @@ const NAME_MAX = 40;
 type Stage =
   | { kind: "loading" }
   | { kind: "form"; invite: PartyInvite }
-  | { kind: "invalid" }
+  /** `seat` is the place this browser still holds in another party. */
+  | { kind: "invalid"; seat: PartyGuestSeat | null }
   | { kind: "unreachable" };
 
 type FormError = "name" | "failed" | "busy";
@@ -37,14 +39,14 @@ function cleanName(name: string): string {
   return name.replace(/\p{Cc}/gu, "").trim();
 }
 
+/** Rejects when the server did not say: the place may still be there. */
 async function holdsLivePlace(seat: PartyGuestSeat): Promise<boolean> {
   try {
     await readGuestSession(seat.pass);
     return true;
   } catch (error) {
-    // Without an answer the place may still be there.
-    if (!(error instanceof PartyGuestError)) throw error;
-    return false;
+    if (seatEndReason(error)) return false;
+    throw error;
   }
 }
 
@@ -52,16 +54,19 @@ async function holdsLivePlace(seat: PartyGuestSeat): Promise<boolean> {
 export function JoinForm({
   inviteToken,
   onJoined,
+  onReturn,
 }: {
   inviteToken: string;
   onJoined: (seat: PartyGuestSeat) => void;
+  /** Back to the place already held in another party. */
+  onReturn: (seat: PartyGuestSeat) => void;
 }) {
   const t = useT();
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [name, setName] = useState(() => {
-    const seat = loadSeat();
-    return seat?.invite === inviteToken ? seat.name : "";
+    const claim = loadClaim();
+    return claim?.invite === inviteToken ? claim.name : "";
   });
   const [error, setError] = useState<FormError | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -74,35 +79,36 @@ export function JoinForm({
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      let next: Stage;
-      try {
-        next = { kind: "form", invite: await lookupInvite(inviteToken) };
-      } catch (lookupError) {
-        next =
-          lookupError instanceof PartyGuestError && lookupError.status === 404
-            ? { kind: "invalid" }
-            : { kind: "unreachable" };
-        // A used link opened again by the guest who used it leads back to
-        // their party, also when the answer to that claim never arrived.
-        const seat = next.kind === "invalid" ? loadSeat() : null;
-        if (seat) {
-          try {
-            const session = await readGuestSession(seat.pass);
-            if (cancelled) return;
-            onJoinedRef.current({
-              pass: seat.pass,
-              guestId: session.guest.id,
-              name: session.guest.display_name,
-            });
-            return;
-          } catch (seatError) {
-            if (!(seatError instanceof PartyGuestError)) next = { kind: "unreachable" };
-          }
+
+    // A used link opened again by the guest who used it leads into their
+    // party, when the answer to that claim never arrived. Any other place this
+    // browser holds is only offered.
+    async function usedInvite(): Promise<Stage | null> {
+      const claim = loadClaim();
+      if (claim?.invite === inviteToken) {
+        if (await holdsLivePlace(claim)) {
+          if (!cancelled) onJoinedRef.current(claim);
+          return null;
         }
+        clearClaim(claim.pass);
       }
-      if (!cancelled) setStage(next);
-    })();
+      const seat = loadSeat();
+      const live = seat !== null && (await holdsLivePlace(seat).catch(() => true));
+      return { kind: "invalid", seat: live ? seat : null };
+    }
+
+    void lookupInvite(inviteToken)
+      .then(
+        (invite): Stage => ({ kind: "form", invite }),
+        (error: unknown) => {
+          if (error instanceof PartyGuestError && error.status === 404) return usedInvite();
+          throw error;
+        },
+      )
+      .catch((): Stage => ({ kind: "unreachable" }))
+      .then((next) => {
+        if (!cancelled && next) setStage(next);
+      });
     return () => {
       cancelled = true;
     };
@@ -118,35 +124,28 @@ export function JoinForm({
     busy.current = true;
     setSubmitting(true);
     setError(null);
-    const stored = loadSeat();
-    const pending = stored?.invite === inviteToken ? stored : null;
-    const previous = stored && !stored.invite ? stored : null;
-    let pass = pending?.pass;
+    const seat = loadSeat();
     try {
-      if (previous && !replace && (await holdsLivePlace(previous))) {
+      if (seat && !replace && (await holdsLivePlace(seat))) {
         setAskReplace(true);
         return;
       }
-      pass ??= newGuestPass();
+      const pending = loadClaim();
+      const claim: PartyGuestSeat = {
+        pass: pending?.invite === inviteToken ? pending.pass : newGuestPass(),
+        name: displayName,
+        invite: inviteToken,
+      };
       // Kept before it is sent: a claim whose answer is lost has still used
       // the link, and only this pass can get back in.
-      saveSeat({ pass, guestId: "", name: displayName, invite: inviteToken });
-      const claimed = await claimInvite(inviteToken, pass, displayName);
-      if (previous) void leaveParty(previous.pass).catch(() => undefined);
-      onJoined({ pass, guestId: claimed.guest.id, name: claimed.guest.display_name });
+      saveClaim(claim);
+      await claimInvite(inviteToken, claim.pass, displayName);
+      onJoined(claim);
     } catch (joinError) {
-      if (!(joinError instanceof PartyGuestError)) {
-        setError("failed");
-        return;
-      }
-      // A refusal used nothing up, so an earlier place stays this browser's.
-      if (joinError.status < 500 && pass) {
-        clearSeat(pass);
-        if (previous) saveSeat(previous);
-      }
-      if (joinError.status === 404) setStage({ kind: "invalid" });
-      else if (joinError.status === 422) setError("name");
-      else if (joinError.status === 429) setError("busy");
+      const status = joinError instanceof PartyGuestError ? joinError.status : 0;
+      if (status === 404) setStage({ kind: "invalid", seat: replace ? seat : null });
+      else if (status === 422) setError("name");
+      else if (status === 429) setError("busy");
       else setError("failed");
     } finally {
       busy.current = false;
@@ -155,7 +154,10 @@ export function JoinForm({
   }
 
   if (stage.kind === "loading") return <RouteLoading />;
-  if (stage.kind === "invalid") return <InvalidInvite />;
+  if (stage.kind === "invalid") {
+    const { seat } = stage;
+    return <InvalidInvite onReturn={seat ? () => onReturn(seat) : undefined} />;
+  }
   if (stage.kind === "unreachable") {
     return (
       <GuestCard
@@ -240,12 +242,18 @@ export function JoinForm({
   );
 }
 
-export function InvalidInvite() {
+export function InvalidInvite({ onReturn }: { onReturn?: () => void }) {
   const t = useT();
   return (
     <GuestCard
       title={t("web.partyGuest.invalid.title")}
       description={t("web.partyGuest.invalid.body")}
-    />
+    >
+      {onReturn ? (
+        <Button type="button" className="w-full" onClick={onReturn}>
+          {t("web.partyGuest.invalid.return")}
+        </Button>
+      ) : null}
+    </GuestCard>
   );
 }

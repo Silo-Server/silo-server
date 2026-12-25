@@ -3,7 +3,8 @@ import { getInitial, leadingInitials } from "@/lib/text";
 
 /**
  * One colour per member, assigned by position in the room's member list
- * (host first, then by name). The same palette drives avatars, ready ticks
+ * (host first, then by name; guests after everyone with an account, so a list
+ * without them keeps the same colours). The same palette drives avatars, ready ticks
  * and the picker's per-episode dots so "who" stays learnable across surfaces.
  */
 export const MEMBER_TINTS = [
@@ -48,7 +49,10 @@ export function memberInitials(name: string) {
 /** Tint lookup keyed by member, stable for the room's member ordering. */
 export function memberTints(members: WatchTogetherRoomMember[] | undefined) {
   const map = new Map<string, MemberTint>();
-  (members ?? []).forEach((member, index) => {
+  const guestsLast = [...(members ?? [])].sort(
+    (a, b) => Number(!!a.is_guest) - Number(!!b.is_guest),
+  );
+  guestsLast.forEach((member, index) => {
     map.set(memberKey(member), MEMBER_TINTS[index % MEMBER_TINTS.length]!);
   });
   return map;

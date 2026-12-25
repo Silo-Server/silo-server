@@ -64808,7 +64808,7 @@
   "web.admin.playback.partyGuests.enabledHelp": [
     {
       "type": 0,
-      "value": "\u200F\u202EA party's host can send links that let someone watch that party only. Guest streams count toward the host's limits.\u202C"
+      "value": "\u200F\u202EA party's host can send links that let someone watch that party only. Guest streams count toward the host's limits. Once this is on, everyone can invite guests unless you turn that off for their access group or account. If Silo runs on more than one server, update them all first.\u202C"
     }
   ],
   "web.admin.playback.partyGuests.max": [
@@ -147525,6 +147525,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EIt may have expired or been used already. Ask the host for a new one.\u202C"
+    }
+  ],
+  "web.partyGuest.invalid.return": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReturn to your party\u202C"
     }
   ],
   "web.partyGuest.invalid.title": [

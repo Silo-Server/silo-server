@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Copy } from "lucide-react";
-import QRCode from "react-qr-code";
 import type { WatchTogetherGuest } from "@/api/v2/watchTogetherGuests";
 import { v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { QrCodeImage } from "@/components/QrCodeImage";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +18,6 @@ import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
-import { scanCodeLayout } from "@/lib/scanCode";
 import { buildWatchTogetherInviteUrl, type WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 import { useGuestInvites } from "../../hooks/useGuestInvites";
 
@@ -45,15 +44,19 @@ export function GuestInvites({
   const { list, create, end } = useGuestInvites(room, open);
   const [link, setLink] = useState<NewLink | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A second click can come before the button is drawn as disabled.
+  const creating = useRef(false);
+  // Counts closings, so an answer that arrives after one is dropped.
+  const closings = useRef(0);
   const [removing, setRemoving] = useState<WatchTogetherGuest | null>(null);
 
   const guests = list.data?.items ?? [];
   const limit = list.data?.limit;
   const full = limit !== undefined && guests.length >= limit;
-  const shownLink =
-    link && !guests.some((guest) => guest.id === link.guestId && guest.state === "joined")
-      ? link
-      : null;
+  // A used link is spent for good, also once the guest has left the list.
+  if (link && guests.some((guest) => guest.id === link.guestId && guest.state === "joined")) {
+    setLink(null);
+  }
 
   async function copy(url: string) {
     const copied = await copyTextToClipboard(url).then(
@@ -64,16 +67,25 @@ export function GuestInvites({
   }
 
   function handleCreate() {
-    if (create.isPending) return;
+    if (creating.current) return;
+    creating.current = true;
     setError(null);
+    const opened = closings.current;
     create.mutate(undefined, {
       onSuccess: ({ guest, invite_path }) => {
+        if (closings.current !== opened) return;
         const url = buildWatchTogetherInviteUrl(invite_path);
         if (!url) return;
         setLink({ guestId: guest.id, url, copied: false });
         void copy(url);
       },
-      onError: (cause) => setError(v2ErrorText(cause, t("web.watchTogether.guests.createFailed"))),
+      onError: (cause) => {
+        if (closings.current !== opened) return;
+        setError(v2ErrorText(cause, t("web.watchTogether.guests.createFailed")));
+      },
+      onSettled: () => {
+        creating.current = false;
+      },
     });
   }
 
@@ -99,6 +111,7 @@ export function GuestInvites({
       open={open}
       onOpenChange={(next) => {
         if (!next) {
+          closings.current += 1;
           setLink(null);
           setError(null);
         }
@@ -112,10 +125,10 @@ export function GuestInvites({
         </DialogHeader>
         <p className="text-muted-foreground text-sm">{t("web.watchTogether.guests.slots")}</p>
 
-        {shownLink ? (
+        {link ? (
           <div className="space-y-3">
             <p role="status" className="text-sm font-medium">
-              {shownLink.copied
+              {link.copied
                 ? t("web.watchTogether.guests.created")
                 : t("web.watchTogether.guests.copyFailed")}
             </p>
@@ -126,16 +139,16 @@ export function GuestInvites({
                   id={linkId}
                   dir="ltr"
                   readOnly
-                  value={shownLink.url}
+                  value={link.url}
                   onFocus={(event) => event.target.select()}
                 />
-                <Button type="button" variant="outline" onClick={() => void copy(shownLink.url)}>
+                <Button type="button" variant="outline" onClick={() => void copy(link.url)}>
                   <Copy className="size-4" />
                   {t("web.watchTogether.guests.copy")}
                 </Button>
               </div>
             </div>
-            <LinkQRCode url={shownLink.url} />
+            <QrCodeImage text={link.url} label={t("web.watchTogether.guests.qr")} />
           </div>
         ) : null}
 
@@ -143,7 +156,7 @@ export function GuestInvites({
           <Button
             type="button"
             className="w-full"
-            variant={shownLink ? "outline" : "default"}
+            variant={link ? "outline" : "default"}
             disabled={full || create.isPending}
             onClick={handleCreate}
           >
@@ -241,22 +254,5 @@ export function GuestInvites({
         />
       </DialogContent>
     </Dialog>
-  );
-}
-
-function LinkQRCode({ url }: { url: string }) {
-  const t = useT();
-  const { pixels, margin } = scanCodeLayout(url);
-  return (
-    <div className="flex justify-center">
-      <div className="shrink-0 rounded-md bg-white" style={{ padding: margin }}>
-        <QRCode
-          value={url}
-          size={pixels}
-          role="img"
-          aria-label={t("web.watchTogether.guests.qr")}
-        />
-      </div>
-    </div>
   );
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminUserWatchHistory } from "@/hooks/queries/admin/userActivity";
 import { useT } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 
 import { formatDayTime, formatPlayMethod, watchedFraction } from "../format";
 import { userDetailTabSearch } from "../userDetailTabs";
@@ -57,7 +58,11 @@ export function RecentlyWatchedCard({ user }: { user: AdminUser }) {
             <ListRow
               key={play.session_id}
               {...playRowTitle(t, play)}
-              meta={[play.profile_name, formatPlayMethod(play.play_method), progress]
+              meta={[
+                play.watch_party_guest ? sessionProfileLabel(t, play) : play.profile_name,
+                formatPlayMethod(play.play_method),
+                progress,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
               trailing={formatDayTime(play.ended_at)}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createGuestInvite, endGuest, listGuests } from "@/api/v2/watchTogetherGuests";
 import type { WatchTogetherGuest } from "@/api/v2/watchTogetherGuests";
@@ -120,4 +120,53 @@ it("stops offering links at the limit and removes a guest only after asking", as
   await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
   expect(endGuest).toHaveBeenCalledWith("room", "alex");
   expect(screen.getByRole("button", { name: "Create guest link" })).toBeEnabled();
+});
+
+it("makes one link for a double click", async () => {
+  renderDialog();
+  createLink();
+  createLink();
+  await screen.findByLabelText("Guest link");
+  expect(createGuestInvite).toHaveBeenCalledTimes(1);
+  createLink();
+  await waitFor(() => expect(createGuestInvite).toHaveBeenCalledTimes(2));
+});
+
+it("drops a link that arrives after the dialog was closed", async () => {
+  let arrive = () => {};
+  vi.mocked(createGuestInvite).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        arrive = () => resolve({ guest: invite("late"), invite_path: LINK });
+      }),
+  );
+  renderDialog();
+  createLink();
+  await waitFor(() => expect(createGuestInvite).toHaveBeenCalled());
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  guests.push(invite("late"));
+  await act(async () => arrive());
+  // The list shows it as unused, so the host can still cancel it.
+  await screen.findByText(/^Unused link/);
+  expect(screen.queryByLabelText("Guest link")).toBeNull();
+  expect(copyTextToClipboard).not.toHaveBeenCalled();
+});
+
+it("does not bring a used link back when its guest has left", async () => {
+  const { rerender } = renderDialog();
+  createLink();
+  await screen.findByLabelText("Guest link");
+  const members = (ids: string[]) =>
+    ({
+      ...room,
+      members: ids.map((id) => ({ user_id: 0, profile_id: id, is_guest: true })),
+    }) as unknown as WatchTogetherRoomSnapshot;
+  guests = [{ ...alex, id: "new" }];
+  rerender(<GuestInvites room={members(["guest:new"])} open onOpenChange={() => {}} />);
+  await screen.findByText("Alex");
+  expect(screen.queryByLabelText("Guest link")).toBeNull();
+  guests = [];
+  rerender(<GuestInvites room={members([])} open onOpenChange={() => {}} />);
+  await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
+  expect(screen.queryByLabelText("Guest link")).toBeNull();
 });

@@ -85,7 +85,7 @@ function GuestPlayback({
   const t = useT();
   const audioTracks = useMemo(
     () =>
-      (title.audio_tracks ?? []).map((track) => ({
+      title.audio_tracks.map((track) => ({
         title: track.label,
         language: track.language,
         codec: track.codec,

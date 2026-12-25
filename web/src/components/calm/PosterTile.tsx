@@ -1,16 +1,7 @@
 import { useState } from "react";
 import { ClampedText } from "@/components/ClampedText";
-import { decodeThumbhash } from "@/lib/thumbhash";
+import { thumbhashUrl } from "@/lib/thumbhash";
 import { cn } from "@/lib/utils";
-
-function thumbhashUrl(thumbhash: string | undefined): string {
-  try {
-    return thumbhash ? decodeThumbhash(thumbhash) : "";
-  } catch {
-    // A malformed thumbhash leaves the plain tile.
-    return "";
-  }
-}
 
 /**
  * A title's poster over its blurred thumbhash. Without a poster, or when the

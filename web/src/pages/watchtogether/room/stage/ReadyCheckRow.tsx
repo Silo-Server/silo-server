@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { useT } from "@/i18n";
+import { cn } from "@/lib/utils";
 import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 import { MemberAvatar } from "../MemberAvatar";
 import { memberKey, memberTints, guestReadyCount } from "../members";
@@ -22,26 +23,29 @@ export function ReadyCheckRow({ room }: { room: WatchTogetherRoomSnapshot }) {
           })}
         </div>
       </div>
-      <ul className="flex flex-wrap items-center gap-3">
+      <ul className="flex min-w-0 flex-wrap items-center gap-3">
         {members.map((member) => (
-          <li key={memberKey(member)} className="flex items-center gap-1.5 text-sm">
+          <li key={memberKey(member)} className="flex max-w-full items-center gap-1.5 text-sm">
             <MemberAvatar
               name={member.display_name}
               tint={tints.get(memberKey(member))}
               size="sm"
             />
-            <span className={member.lobby_ready ? "" : "text-muted-foreground"}>
+            <span
+              dir="auto"
+              className={cn("min-w-0 truncate", !member.lobby_ready && "text-muted-foreground")}
+            >
               {member.display_name}
             </span>
             {member.lobby_ready ? (
               <Check
-                className="size-3.5 text-emerald-400"
+                className="size-3.5 shrink-0 text-emerald-400"
                 aria-label={t("web.watchTogether.readyCheck.ready")}
               />
             ) : (
               <span
                 aria-label={t("watchParty.seat.notReady")}
-                className="inline-block size-3 rounded-full border border-white/25"
+                className="inline-block size-3 shrink-0 rounded-full border border-white/25"
               />
             )}
           </li>

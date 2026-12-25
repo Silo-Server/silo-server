@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { decodeThumbhash } from "@/lib/thumbhash";
+import { thumbhashUrl } from "@/lib/thumbhash";
 import type { PartyGuestTitle } from "@/api/v2/partyGuest";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -9,16 +9,6 @@ import { GuestBadge } from "@/components/watchtogether/GuestBadge";
 import { memberKey, memberTints } from "@/pages/watchtogether/room/members";
 import { itemHeadline } from "@/pages/watchtogether/room/stage/StagedHero";
 import type { GuestRoomConnection } from "./useGuestRoomConnection";
-
-function thumbhashImage(hash: string | undefined) {
-  if (!hash) return undefined;
-  try {
-    return { backgroundImage: `url(${decodeThumbhash(hash)})`, backgroundSize: "cover" };
-  } catch {
-    // Provider artwork is stored unchecked; without the placeholder it is plain.
-    return undefined;
-  }
-}
 
 /** Where a guest waits: what is on, who is here, and what the party waits for. */
 export function GuestLobby({
@@ -37,6 +27,7 @@ export function GuestLobby({
   const host = guestRoom?.host_name ?? "";
   const members = room?.members ?? [];
   const tints = memberTints(members);
+  const blur = thumbhashUrl(title?.poster_thumbhash);
 
   let status = t("web.partyGuest.lobby.waiting", { host });
   if (!guestRoom) status = t("web.watchTogether.room.connecting");
@@ -63,7 +54,9 @@ export function GuestLobby({
           {title ? (
             <div
               className="media-card-image hidden aspect-[2/3] w-28 shrink-0 overflow-hidden sm:block"
-              style={thumbhashImage(title.poster_thumbhash)}
+              style={
+                blur ? { backgroundImage: `url(${blur})`, backgroundSize: "cover" } : undefined
+              }
             >
               {title.poster_url ? (
                 <img src={title.poster_url} alt="" className="h-full w-full object-cover" />

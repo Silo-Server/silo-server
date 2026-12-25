@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useLinkToken } from "@/hooks/useLinkToken";
 import { useT } from "@/i18n";
-import { linkTokenSpent, markLinkTokenSpent } from "@/lib/linkToken";
-import { clearSeat, loadSeat, saveSeat, type PartyGuestSeat } from "@/lib/partyGuestSeat";
+import { clearSeat, confirmClaim, loadSeat, type PartyGuestSeat } from "@/lib/partyGuestSeat";
 import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { GuestCard } from "./GuestCard";
 import { GuestEnded } from "./GuestEnded";
@@ -17,17 +16,16 @@ import { useGuestRoomConnection } from "./useGuestRoomConnection";
 
 /**
  * A Watch Party for someone without an account. An invitation in the address
- * asks for a name first; without one, the place this browser already holds
- * opens the party again.
+ * asks for a name first; without one, or with the one it came from, the place
+ * this browser already holds opens the party again.
  */
 export default function PartyGuestPage() {
   const t = useT();
   useDocumentTitle(t("web.partyGuest.documentTitle"));
   const inviteToken = useLinkToken();
   const [seat, setSeat] = useState<PartyGuestSeat | null>(() => {
-    if (inviteToken && !linkTokenSpent()) return null;
     const stored = loadSeat();
-    return stored?.guestId ? stored : null;
+    return !inviteToken || stored?.invite === inviteToken ? stored : null;
   });
   const [ended, setEnded] = useState<PartyGuestEndReason | null>(null);
 
@@ -44,15 +42,18 @@ export default function PartyGuestPage() {
       />
     );
   }
-  if (!inviteToken || linkTokenSpent()) return <InvalidInvite />;
+  if (!inviteToken) return <InvalidInvite />;
   return (
     <JoinForm
       inviteToken={inviteToken}
       onJoined={(joined) => {
-        saveSeat(joined);
-        markLinkTokenSpent();
+        const previous = loadSeat();
+        confirmClaim(joined);
+        if (previous && previous.pass !== joined.pass)
+          void leaveParty(previous.pass).catch(() => undefined);
         setSeat(joined);
       }}
+      onReturn={setSeat}
     />
   );
 }

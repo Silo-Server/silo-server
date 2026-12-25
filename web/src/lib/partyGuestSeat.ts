@@ -5,17 +5,18 @@
 export interface PartyGuestSeat {
   /** The guest's only credential, made here. Send it in a header, never in a URL. */
   pass: string;
-  /** Empty until the server confirmed the claim. */
-  guestId: string;
   name: string;
-  /**
-   * The invitation a claim still waits on, so trying it again uses the same
-   * pass: the server may have accepted the first try and lost the answer.
-   */
-  invite?: string;
+  /** The invitation this place came from. Another one never opens it. */
+  invite: string;
 }
 
-const KEY = "silo.partyGuest";
+const SEAT_KEY = "silo.partyGuest";
+/**
+ * A place asked for but not confirmed. It is kept apart from the seat, which
+ * stays good until the server grants the new place. Trying again uses the same
+ * pass: the server may have accepted the first try and lost the answer.
+ */
+const CLAIM_KEY = "silo.partyGuestClaim";
 
 export function newGuestPass(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -26,35 +27,47 @@ export function newGuestPass(): string {
   return `wpg_${encoded}`;
 }
 
-export function loadSeat(): PartyGuestSeat | null {
+function load(key: string): PartyGuestSeat | null {
   try {
-    const seat = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<PartyGuestSeat> | null;
+    const seat = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<PartyGuestSeat> | null;
     if (typeof seat?.pass !== "string" || !/^wpg_[A-Za-z0-9_-]{43}$/.test(seat.pass)) return null;
     return {
       pass: seat.pass,
-      guestId: typeof seat.guestId === "string" ? seat.guestId : "",
       name: typeof seat.name === "string" ? seat.name : "",
-      ...(typeof seat.invite === "string" ? { invite: seat.invite } : {}),
+      invite: typeof seat.invite === "string" ? seat.invite : "",
     };
   } catch {
     return null;
   }
 }
 
-export function saveSeat(seat: PartyGuestSeat): void {
+function save(key: string, seat: PartyGuestSeat): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(seat));
+    localStorage.setItem(key, JSON.stringify(seat));
   } catch {
     // Without storage the seat lasts as long as this page.
   }
 }
 
-/** Forgets the seat with this pass. One that another tab took since is kept. */
-export function clearSeat(pass: string): void {
-  if (loadSeat()?.pass !== pass) return;
+/** Forgets the place with this pass. One that another tab took since is kept. */
+function clear(key: string, pass: string): void {
+  if (load(key)?.pass !== pass) return;
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(key);
   } catch {
     // Storage unavailable
   }
+}
+
+export const loadSeat = () => load(SEAT_KEY);
+export const clearSeat = (pass: string) => clear(SEAT_KEY, pass);
+
+export const loadClaim = () => load(CLAIM_KEY);
+export const saveClaim = (claim: PartyGuestSeat) => save(CLAIM_KEY, claim);
+export const clearClaim = (pass: string) => clear(CLAIM_KEY, pass);
+
+/** Makes a granted claim this browser's seat. */
+export function confirmClaim(claim: PartyGuestSeat): void {
+  save(SEAT_KEY, claim);
+  clearClaim(claim.pass);
 }
