@@ -121,10 +121,11 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 		if !locked {
 			return errQuotaBusy
 		}
-		// A row whose slot ran out keeps only what it was charged.
+		// A row whose slot ran out keeps only what it was charged. now() is when
+		// this transaction began, and the slot may have been given back since.
 		var live bool
 		var chargedAt *time.Time
-		err := tx.QueryRow(ctx, `SELECT id, expires_at > now(), CASE WHEN charged_at > now() - $5::interval THEN charged_at END
+		err := tx.QueryRow(ctx, `SELECT id, expires_at > clock_timestamp(), CASE WHEN charged_at > now() - $5::interval THEN charged_at END
 			FROM download_transfers WHERE user_id = $1 AND profile_id = $2 AND client_key = $3 AND media_file_id = $4
 			FOR UPDATE`,
 			key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, limits.period).Scan(&hold.ID, &live, &chargedAt)

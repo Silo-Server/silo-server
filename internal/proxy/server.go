@@ -944,7 +944,9 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "download unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	err := downloads.SendHeld(r.Context(), w, r, s.downloadSlots(chi.URLParam(r, "token")), func(w http.ResponseWriter) error {
+	// The proxy's listener has no write timeout, so without a deadline of its
+	// own a client that stopped reading would keep the slot.
+	err := downloads.SendHeld(r.Context(), httpstream.NewRollingDeadlineWriter(w), r, s.downloadSlots(chi.URLParam(r, "token")), func(w http.ResponseWriter) error {
 		s.serveDownloadClaims(w, r, claims, remoteArtifact)
 		return nil
 	})

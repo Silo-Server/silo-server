@@ -212,6 +212,45 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 		t.Fatalf("creating a download = %v; it must see the direct download's charge", err)
 	}
 
+	// A retry that was waiting when its first response ended with nothing sent
+	// is a new transfer, and pays.
+	reset()
+	empty, err := admit(key("tv", 105))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ending, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ending.Rollback(ctx) }()
+	if _, err := ending.Exec(ctx, `SELECT 1 FROM download_transfers WHERE id = $1 FOR UPDATE`, empty.ID); err != nil {
+		t.Fatal(err)
+	}
+	retried := make(chan error, 1)
+	go func() {
+		_, err := limiter.AdmitTransfer(ctx, key("tv", 105))
+		retried <- err
+	}()
+	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM download_transfers%FOR UPDATE')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ending.Exec(ctx, `UPDATE download_transfers SET open_responses = 0, expires_at = clock_timestamp(), charged_at = NULL WHERE id = $1`, empty.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := ending.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-retried; err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.repo.CountByUserSince(ctx, f.userID, time.Now().Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("the retry's file costs %d, %v; want 1", n, err)
+	}
+
 	// Asking again for a file that was delivered, and getting none of it, neither
 	// keeps a slot nor takes the charge back.
 	reset()
