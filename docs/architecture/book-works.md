@@ -301,17 +301,18 @@ to that library or the list's library.
 
 Related rows on a book's page list books: the rest of its series, more by its
 authors, and similar books. Similar books are by other authors, ranked by shared
-genres first and then by newest. An edition's page shows the same rows. A viewer
-with limits gets rows made of what they are shown (`shownBooks`), on both sides:
-the authors, series, and genres of the book on the page, and those of the books
-found.
+genres first and then by newest. An edition's page shows the same rows. For a
+restricted viewer, these rows use what the viewer is shown (`shownBooks`) on
+both sides: the authors, series, and genres of the book on the page and of the
+candidate books.
 
 The recommendation engine is separate; it compares embeddings and what people
-read together. An embedding describes the book's source edition, and it cannot be
-split by viewer. So a viewer who may not see that edition does not get the book
-as a similar title, gets no similar titles for it, and the book does not shape
-their taste (`catalog.ApplySourceShown`). The text that is embedded leaves out
-narrators, because a book has those of all its recordings.
+read together. An embedding describes the book's source edition and cannot be
+split by viewer. For a viewer who may not see that edition, the book does not
+appear as a similar title or in personal recommendations, returns no similar
+titles, and does not shape their taste (`catalog.ApplySourceShown`). The
+embedded text omits narrators, because a book combines them across all its
+recordings.
 
 ## Who may see a book
 
@@ -396,7 +397,7 @@ must not match a search, or results would leak text the viewer may not see.
   because that join slowed every search). As with other item types, PostgreSQL
   returns people only in people results.
 - **Meilisearch** holds one document per book and none for linked editions. It
-  stores the titles and aliases of all editions in `title_variants`, and the
+  stores the titles and aliases of all editions in `title_variants` and the
   people of all editions. Because Meilisearch cannot tell
   which editions a viewer may see, `dropHiddenHits` verifies each hit for a
   restricted viewer inside the access-check query. A book with a hidden edition
@@ -404,15 +405,16 @@ must not match a search, or results would leak text the viewer may not see.
   exact word, prefix, or typo match). The decision depends on visible text
   alone, because letting hidden text affect hits would leak it word by word. A
   semantic search hit is kept when the viewer may see the book's source edition.
-- **Quotes and exclusions** (`"a phrase"`, `-word`) of a restricted viewer go to
-  PostgreSQL when the search can return books (`needsDatabase`). Meilisearch
-  would test them on hidden text, and its answer could not be corrected
-  afterwards. PostgreSQL tests them on each visible title, alias, and overview
-  by itself. The first page makes the choice, and the cursor keeps it for the
-  rest. These searches do not find a book by its people or by meaning. All other
-  searches with quotes or exclusions reach Meilisearch as they were typed. On a
-  server without Meilisearch, for every viewer, a phrase only ranks, and the word
-  after a minus sign is one to find.
+- **Quotes and exclusions** (`"a phrase"`, `-word`) route a restricted viewer's
+  search to PostgreSQL when it can return books (`needsDatabase`). Meilisearch
+  would test them against hidden text, and its results could not be corrected
+  afterward. PostgreSQL tests them against each visible title, alias, and
+  overview individually. The first page chooses the engine, and the cursor
+  keeps it for later pages. These searches do not match books by people or use
+  semantic search. All other searches with quotes or exclusions reach
+  Meilisearch as typed. For any viewer on a server without Meilisearch, a quoted
+  phrase only affects ranking and a word after `-` is treated as a term to
+  match.
 
 Linking an edition removes its index document, and updating an edition reindexes
 its book.
@@ -488,8 +490,8 @@ not see, the card falls back to the edition's own title and cover.
 - Trending, Most Watched, and What Others Watched sum plays across all editions
   of a book. Reading an ebook records no play, so only audiobooks contribute.
 - Next in Your Series shows the first visible book after the ones the profile
-  finished that the profile has not opened in any edition. For a viewer with
-  limits, a book is in the series of the edition they are shown. As on cards, a
+  finished that the profile has not opened in any edition. For a restricted
+  viewer, a book's series comes from the edition they are shown. As on cards, a
   finished play in history counts even if the edition has no saved progress or
   was started again since. Plays removed from history do not count.
 - Recently Released uses `idx_media_items_book_release_date` when the row's
