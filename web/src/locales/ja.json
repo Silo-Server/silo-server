@@ -24611,6 +24611,26 @@
       "value": "クレジットのマーカーを検出（ベストエフォート）"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "）に送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -44141,6 +44161,12 @@
       "value": "この期間のAI使用量はありません。"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Watch Companionの質問"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -45298,6 +45324,202 @@
     {
       "type": 0,
       "value": "バージョン"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "再生速度相当"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "アプリ"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "ファイル"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "送信量"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "速度"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "開始日時"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "この期間のダウンロードはありません"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "この期間に一致するダウンロードはありません"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "直接ダウンロード"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Jellyfinのダウンロード"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Siloアプリのダウンロード"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "その他のファイルリクエスト"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "プロキシ経由で配信"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 0,
+      "value": "再生速度の"
+    },
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "倍"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "再生速度の0.5～2倍で5分以上続いた転送です。ストリーミングはこのようになりますが、ファイルのビットレートに近い速度の接続でダウンロードした場合も同様です。あくまで目安であり、証拠ではありません。"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "リクエスト"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": "（ファイルサイズ"
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "再生セッション以外で送信されたメディアファイルです。サーバーが各転送を計測し、履歴を90日間保持します。"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "ダウンロード"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "不明なアプリ"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "すべて"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "ダウンロードを絞り込む"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "再生速度"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -46977,6 +47199,12 @@
     {
       "type": 0,
       "value": "デバイスと品質"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "ダウンロード"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -63195,6 +63423,12 @@
     {
       "type": 0,
       "value": "字幕と説明を翻訳し、おさらいを作成"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "字幕と説明の翻訳、あらすじの作成、視聴者の質問への回答"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -129212,6 +129446,533 @@
       "value": "チャプター"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "AIの回答"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "回答を探しています…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に戻る"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "前の"
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": "話のうち"
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": "話に基づく回答です。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "前の"
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": "パートのうち"
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": "パートに基づく回答です。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "質問と"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までの字幕を、サーバーのAIプロバイダーに送信します。Siloは質問を保存しません。"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "前のエピソードと、このエピソードの"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までを使用します。"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "この映画の"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までを使用します。"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "前のパートと、このパートの"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までを使用します。"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "回答を取得できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "これまでのエピソードには答えがありません。"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までにすでに起きたことについて質問してください。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "この映画のこれまでの内容には答えがありません。"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までにすでに起きたことについて質問してください。"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "これまでのパートには答えがありません。"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "までにすでに起きたことについて質問してください。"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "現在、質問は利用できません。管理者がAIとライブラリの設定を確認できます。"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "ソース"
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": "を表示"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "これまでの出来事について質問"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": "を"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から再生：「"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "パート"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": "を"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から再生：「"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "現在の位置から質問するには、もう一度送信してください。"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "字幕はまだ準備中です"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Siloは動画内の現在の位置を特定できませんでした。もう一度質問してください。"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "AIプロバイダーにはまだ何も送信されていません。"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "秒後にもう一度お試しください。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "質問が多すぎます"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に回答 · "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": "を再生中"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "質問を送信"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "回答には、未視聴のものも含め、前のどのエピソードも使われる場合があります。"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "このエピソード · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "このエピソード · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 再生中"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "この映画 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "この映画 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 再生中"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "パート"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "パート"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 再生中"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "ソース"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "この動画の字幕を読み込めませんでした。"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に戻る"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "パート"
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に戻る"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -130072,6 +130833,12 @@
     {
       "type": 0,
       "value": "あらすじを作成中…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "質問"
     }
   ],
   "web.player.companion.tabs.justSaid": [

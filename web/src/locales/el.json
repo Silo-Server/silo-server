@@ -27006,6 +27006,26 @@
       "value": "Εντοπισμός δεικτών τίτλων τέλους (κατά προσέγγιση)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "Όταν ένας χρήστης ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Τι έχει γίνει», το Silo στέλνει κείμενο υποτίτλων από το συγκεκριμένο στοιχείο και τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI» (τώρα: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Όταν ένας θεατής κάνει μια ερώτηση στην ενότητα «Ερώτηση», το Silo στέλνει στον ίδιο πάροχο την ερώτηση και το κείμενο υποτίτλων έως το σημείο όπου βρίσκεται ο θεατής στο συγκεκριμένο στοιχείο και στα προηγούμενα επεισόδιά του. Το Silo δεν αποθηκεύει την ερώτηση ούτε την απάντηση. Η λειτουργία «Μόλις ειπώθηκε» λειτουργεί και χωρίς αυτή την επιλογή."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "Όταν ένας χρήστης ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Τι έχει γίνει», το Silo στέλνει κείμενο υποτίτλων από το συγκεκριμένο στοιχείο και τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI». Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Όταν ένας θεατής κάνει μια ερώτηση στην ενότητα «Ερώτηση», το Silo στέλνει στον ίδιο πάροχο την ερώτηση και το κείμενο υποτίτλων έως το σημείο όπου βρίσκεται ο θεατής στο συγκεκριμένο στοιχείο και στα προηγούμενα επεισόδιά του. Το Silo δεν αποθηκεύει την ερώτηση ούτε την απάντηση. Η λειτουργία «Μόλις ειπώθηκε» λειτουργεί και χωρίς αυτή την επιλογή."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -49877,6 +49897,12 @@
       "value": "Καμία χρήση AI σε αυτό το διάστημα."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "Ερώτηση (Watch Companion)"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -51189,6 +51215,206 @@
     {
       "type": 0,
       "value": "Έκδοση"
+    }
+  ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "Ενεργή"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "Με ταχύτητα αναπαραγωγής"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "Λογαριασμός"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "Αρχείο"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "Απεσταλμένα"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "Ταχύτητα"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "Έναρξη"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "Καμία λήψη σε αυτό το διάστημα"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "Καμία λήψη που να ταιριάζει σε αυτό το διάστημα"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "Άμεση λήψη"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "Λήψη από Jellyfin"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "Λήψη από εφαρμογή Silo"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "Άλλο αίτημα αρχείου"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "Μέσω διακομιστή μεσολάβησης"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× της ταχύτητας αναπαραγωγής"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "Μεταφορές που διήρκεσαν τουλάχιστον 5 λεπτά με ταχύτητα από 0.5× έως 2× της ταχύτητας αναπαραγωγής. Έτσι εμφανίζεται η αναπαραγωγή μέσω ροής, αλλά και μια λήψη μέσω σύνδεσης με ταχύτητα κοντά στον ρυθμό bit του αρχείου. Πρόκειται για ένδειξη, όχι για απόδειξη."
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αίτημα"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αιτήματα"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (αρχείο "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "Αρχεία πολυμέσων που στάλθηκαν εκτός συνεδρίας αναπαραγωγής. Ο διακομιστής μετρά κάθε μεταφορά και διατηρεί το ιστορικό για 90 ημέρες."
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "Λήψεις"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "Άγνωστη εφαρμογή"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "Ενεργές"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "Όλες"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα λήψεων"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "Ταχύτητα αναπαραγωγής"
     }
   ],
   "web.admin.insights.episodeCount": [
@@ -52947,6 +53173,12 @@
     {
       "type": 0,
       "value": "Συσκευές και ποιότητα"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "Λήψεις"
     }
   ],
   "web.admin.insights.tabs.library": [
@@ -70582,6 +70814,12 @@
     {
       "type": 0,
       "value": "Μεταφράζει υπότιτλους και περιγραφές και γράφει ανακεφαλαιώσεις"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "Μεταφράζει υπότιτλους και περιγραφές, γράφει ανακεφαλαιώσεις και απαντά στις ερωτήσεις των θεατών"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -142171,6 +142409,588 @@
       "value": "Κεφάλαια"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "Απάντηση AI"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση απάντησης…"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "Επιστροφή στο σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Με βάση "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " προηγούμενο επεισόδιο."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Με βάση "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " προηγούμενα επεισόδια."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Με βάση "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " προηγούμενο μέρος."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Με βάση "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " προηγούμενα μέρη."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "Στέλνει την ερώτησή σας και τους υπότιτλους έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " στον πάροχο AI του διακομιστή σας. Το Silo δεν αποθηκεύει τις ερωτήσεις σας."
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιεί τα προηγούμενα επεισόδια και αυτό το επεισόδιο έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιεί αυτή την ταινία έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιεί τα προηγούμενα μέρη και αυτό το μέρος έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η εύρεση απάντησης. Δοκιμάστε ξανά σε λίγο."
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "Τα επεισόδια έως τώρα δεν το αναφέρουν. Ρωτήστε για κάτι που έχει ήδη συμβεί έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "Η ταινία έως τώρα δεν το αναφέρει. Ρωτήστε για κάτι που έχει ήδη συμβεί έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "Τα μέρη έως τώρα δεν το αναφέρουν. Ρωτήστε για κάτι που έχει ήδη συμβεί έως το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "Η λειτουργία «Ερώτηση» δεν είναι διαθέσιμη αυτή τη στιγμή. Ένας διαχειριστής μπορεί να ελέγξει τις ρυθμίσεις AI και βιβλιοθήκης."
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση πηγής "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "Ρωτήστε για όσα έχουν συμβεί"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή μέρους "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "Στείλτε ξανά για να ρωτήσετε από το σημείο όπου βρίσκεστε τώρα."
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "Οι υπότιτλοι προετοιμάζονται ακόμη"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπόρεσε να εντοπίσει το σημείο όπου βρίσκεστε στο βίντεο. Δοκιμάστε να ρωτήσετε ξανά."
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "Δεν έχει σταλεί ακόμη τίποτα στον πάροχο AI."
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Δοκιμάστε ξανά σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " δευτερόλεπτο."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Δοκιμάστε ξανά σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " δευτερόλεπτα."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "Πάρα πολλές ερωτήσεις"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "Απαντήθηκε: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · αναπαραγωγή ξανά: "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "Αποστολή ερώτησης"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "Οι απαντήσεις μπορούν να βασίζονται σε οποιοδήποτε προηγούμενο επεισόδιο, ακόμη και σε όσα δεν έχετε παρακολουθήσει."
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "Αυτό το επεισόδιο · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "Αυτό το επεισόδιο · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Αναπαράγεται ξανά"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "Αυτή η ταινία · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "Αυτή η ταινία · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Αναπαράγεται ξανά"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "Μέρος "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "Μέρος "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Αναπαράγεται ξανά"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "Πηγές"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ανάγνωση των υποτίτλων αυτού του βίντεο."
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "Παράβλεψη"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "Επιστροφή: Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "Επιστροφή: Μέρος "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -143064,6 +143884,12 @@
     {
       "type": 0,
       "value": "Σύνταξη ανακεφαλαίωσης…"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "Ερώτηση"
     }
   ],
   "web.player.companion.tabs.justSaid": [
