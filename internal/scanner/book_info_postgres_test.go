@@ -1388,7 +1388,20 @@ func TestDeletedEbookFormatKeepsReadingPlaceDB(t *testing.T) {
 			other := newBookScanTestFolder(lib.t, lib.pool, "ebooks")
 			lib.exec(`UPDATE media_files SET media_folder_id = $1 WHERE file_path = $2`, other.ID, lib.path("Both.epub"))
 			lib.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, lib.id("Both.fb2"), other.ID)
-			if err := catalog.NewFolderRepository(lib.pool).Delete(lib.t.Context(), other.ID); err != nil {
+			// Another deletion, still running, holds the file that would come first.
+			lib.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, base_type, container)
+				VALUES ($1, $2, $3, 1, 'ebook', 'epub')`, lib.id("Both.fb2"), lib.folder.ID, lib.path("Going.epub"))
+			going, err := lib.pool.Begin(lib.t.Context())
+			if err != nil {
+				lib.t.Fatal(err)
+			}
+			defer func() { _ = going.Rollback(context.Background()) }()
+			if _, err := going.Exec(lib.t.Context(), `DELETE FROM media_files WHERE file_path = $1`, lib.path("Going.epub")); err != nil {
+				lib.t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(lib.t.Context(), 20*time.Second)
+			defer cancel()
+			if err := catalog.NewFolderRepository(lib.pool).Delete(ctx, other.ID); err != nil {
 				lib.t.Fatal(err)
 			}
 		}},

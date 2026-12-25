@@ -33,7 +33,8 @@ type BookCleanupScope struct {
 // without progress or in a finished book. Progress and updated_at do not
 // change. With no other file, the place goes with the deleted one. So does a
 // place saved in that file, or moved to it, while this statement waits for its
-// row.
+// row. A file that something else is deleting or renaming is skipped: waiting for it
+// would deadlock two libraries deleted at once that keep the same books.
 var KeepReadingPlacesCTE = `,
 	kept_places AS (
 		UPDATE ebook_reader_progress place
@@ -48,12 +49,12 @@ var KeepReadingPlacesCTE = `,
 			CROSS JOIN LATERAL (
 				SELECT mf.id
 				FROM media_files mf
-				LEFT JOIN deleted gone ON gone.id = mf.id
-				WHERE mf.content_id = lost.content_id AND mf.base_type = 'ebook' AND gone.id IS NULL
+				WHERE mf.content_id = lost.content_id AND mf.base_type = 'ebook'
+				  AND mf.id NOT IN (SELECT id FROM deleted)
 				ORDER BY mf.missing_since IS NOT NULL, mf.media_folder_id <> deleted.media_folder_id,
 				         lower(mf.container) <> 'epub', mf.id
 				LIMIT 1
-				FOR KEY SHARE OF mf
+				FOR KEY SHARE SKIP LOCKED
 			) other
 		) kept
 		WHERE place.user_id = kept.user_id AND place.profile_id = kept.profile_id
