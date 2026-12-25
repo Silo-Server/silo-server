@@ -137,7 +137,7 @@ func TestPrepareFileStopsWhenTheSourceCannotBeRead(t *testing.T) {
 				AudioTrackIndex:  -1,
 			}, output)
 			_, statErr := os.Stat(output)
-			if prepared := err == nil && statErr == nil; prepared != tt.wantPrepared || (err != nil && statErr == nil) {
+			if (err == nil) != tt.wantPrepared || (statErr == nil) != tt.wantPrepared {
 				t.Fatalf("PrepareFile() error = %v, artifact stat error = %v, want prepared %v", err, statErr, tt.wantPrepared)
 			}
 			encodes, readErr := os.ReadFile(logPath)
