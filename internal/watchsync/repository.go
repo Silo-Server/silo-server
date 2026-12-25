@@ -80,8 +80,8 @@ type Repository interface {
 	PrepareConfirmedScrobbleStop(ctx context.Context, event ScrobbleEvent, connectionID string, staleBefore time.Time) (confirmedStopPreparation, time.Time, error)
 	CompleteConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, stopSentAt time.Time) error
 	FailConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, lastError string) error
-	UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error
-	ListOpenScrobbleSessions(ctx context.Context) ([]ScrobbleSession, error)
+	UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, completed bool, historyID string, lastError string, stopSentAt *time.Time) error
+	scrobbleSweepStore
 	ListPendingScrobbleReconciliations(ctx context.Context) ([]ScrobbleSession, error)
 	MarkScrobbleHistoryReconciled(ctx context.Context, playbackSessionID, connectionID string, reconciledAt time.Time) error
 	ListScrobbleStops(ctx context.Context, connectionID string, mediaItemIDs []string) (map[string][]time.Time, error)
@@ -164,6 +164,9 @@ type PostgresRepository struct {
 	tokenRefreshLock connectionLock
 	// Only the session cap is needed here. Row locks order party starts.
 	partyStartLock connectionLock
+	// scrobbleSweepLock admits one server at a time to the scrobble sweep. It
+	// has a single key for all connections.
+	scrobbleSweepLock connectionLock
 }
 
 // connectionLock is one class of cluster-wide advisory lock keyed by
@@ -200,6 +203,7 @@ func (l *connectionLock) sessionLimit(pool *pgxpool.Pool) chan struct{} {
 
 func NewPostgresRepository(pool *pgxpool.Pool, cipher *secret.Cipher) *PostgresRepository {
 	r := &PostgresRepository{pool: pool, cipher: cipher, now: time.Now}
+	r.scrobbleSweepLock.class, r.scrobbleSweepLock.name = scrobbleSweepLockClass, "scrobble sweep"
 	r.ratingLock.class, r.ratingLock.name = ratingSyncLockClass, "rating sync"
 	r.tokenRefreshLock.class, r.tokenRefreshLock.name = tokenRefreshLockClass, "token refresh"
 	return r
@@ -1956,7 +1960,7 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 	return nil
 }
 
-func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error {
+func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, completed bool, historyID string, lastError string, stopSentAt *time.Time) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
 		SET last_action = $3,
@@ -1964,10 +1968,14 @@ func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playback
 			history_id = COALESCE(NULLIF($5, ''), history_id),
 			last_error = $6,
 			stop_sent_at = COALESCE($7, stop_sent_at),
+			completed = completed OR $8,
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 			AND last_action NOT IN (`+reservedScrobbleActions+`)
-	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt)
+			-- The failure of an event says nothing about a later one, which
+			-- may be a finished play's stop.
+			AND ($6 = '' OR last_action = $3)
+	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt, completed)
 	if err != nil {
 		return fmt.Errorf("update scrobble session: %w", err)
 	}
@@ -2112,59 +2120,6 @@ func (r *PostgresRepository) FailConfirmedScrobbleStop(ctx context.Context, play
 	return nil
 }
 
-func (r *PostgresRepository) ListOpenScrobbleSessions(ctx context.Context) ([]ScrobbleSession, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT playback_session_id, connection_id::text, media_item_id, provider_item_key, kind,
-			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
-			season_number, episode_number, history_id, started_at, last_progress,
-			duration_seconds, completed, last_action, stop_sent_at, last_error, party_provider_account_id
-		FROM watch_provider_scrobble_sessions
-		WHERE stop_sent_at IS NULL
-			AND last_action NOT IN ('stop_confirming', 'stop_retry', 'party_start_pending', 'party_start_sending',
-			                        'party_stop_pending', 'party_stop_sending', 'party_stop_abandoned')
-		ORDER BY started_at ASC
-	`)
-	if err != nil {
-		return nil, fmt.Errorf("list open scrobble sessions: %w", err)
-	}
-	defer rows.Close()
-	var sessions []ScrobbleSession
-	for rows.Next() {
-		var session ScrobbleSession
-		if err := rows.Scan(
-			&session.PlaybackSessionID,
-			&session.ConnectionID,
-			&session.MediaItemID,
-			&session.ProviderItemKey,
-			&session.Kind,
-			&session.IMDbID,
-			&session.TMDBID,
-			&session.TVDBID,
-			&session.SeriesIMDbID,
-			&session.SeriesTMDBID,
-			&session.SeriesTVDBID,
-			&session.SeasonNumber,
-			&session.EpisodeNumber,
-			&session.HistoryID,
-			&session.StartedAt,
-			&session.LastProgress,
-			&session.DurationSeconds,
-			&session.Completed,
-			&session.LastAction,
-			&session.StopSentAt,
-			&session.LastError,
-			&session.PartyProviderAccountID,
-		); err != nil {
-			return nil, fmt.Errorf("scan open scrobble session: %w", err)
-		}
-		sessions = append(sessions, session)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate open scrobble sessions: %w", err)
-	}
-	return sessions, nil
-}
-
 func (r *PostgresRepository) ListPendingScrobbleReconciliations(ctx context.Context) ([]ScrobbleSession, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT playback_session_id, connection_id::text, media_item_id, provider_item_key, kind,
@@ -2207,14 +2162,16 @@ func (r *PostgresRepository) ListPendingScrobbleReconciliations(ctx context.Cont
 // scrobble stop for a play Silo recorded, for each of mediaItemIDs that has
 // one. A stop still in flight counts at its attempt: the provider may already
 // hold its copy before stop_sent_at is written, and a stop it never received
-// left no copy to match.
+// left no copy to match. A stop the sweep sent counts at the play's end too,
+// which updated_at holds: the event is dated so, and the provider may file it
+// under either time. An updated_at after the stop is a later write to the row.
 func (r *PostgresRepository) ListScrobbleStops(ctx context.Context, connectionID string, mediaItemIDs []string) (map[string][]time.Time, error) {
 	stops := make(map[string][]time.Time)
 	if len(mediaItemIDs) == 0 {
 		return stops, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, COALESCE(stop_sent_at, updated_at)
+		SELECT media_item_id, stop_sent_at, updated_at
 		FROM watch_provider_scrobble_sessions
 		WHERE connection_id = $1::uuid AND media_item_id = ANY($2)
 			AND history_id <> '' AND last_action LIKE 'stop%'
@@ -2225,11 +2182,17 @@ func (r *PostgresRepository) ListScrobbleStops(ctx context.Context, connectionID
 	defer rows.Close()
 	for rows.Next() {
 		var mediaItemID string
-		var stopSentAt time.Time
-		if err := rows.Scan(&mediaItemID, &stopSentAt); err != nil {
+		var stopSentAt *time.Time
+		var updatedAt time.Time
+		if err := rows.Scan(&mediaItemID, &stopSentAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan scrobble stop: %w", err)
 		}
-		stops[mediaItemID] = append(stops[mediaItemID], stopSentAt)
+		if stopSentAt == nil || updatedAt.Before(*stopSentAt) {
+			stops[mediaItemID] = append(stops[mediaItemID], updatedAt)
+		}
+		if stopSentAt != nil {
+			stops[mediaItemID] = append(stops[mediaItemID], *stopSentAt)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate scrobble stops: %w", err)
@@ -2245,7 +2208,7 @@ func (r *PostgresRepository) MarkScrobbleHistoryReconciled(
 ) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
-		SET history_reconciled_at = $3, last_error = '', updated_at = now()
+		SET history_reconciled_at = $3, last_error = ''
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 	`, playbackSessionID, connectionID, reconciledAt)
 	if err != nil {

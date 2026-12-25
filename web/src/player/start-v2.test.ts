@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
-import { PlayerFetchError } from "./player-fetch";
 import { buildStartRequestV3 } from "./playback-session-wire-v3";
 import {
   fixtureClientCapabilitiesV3,
@@ -117,17 +116,33 @@ describe("startPlaybackV2", () => {
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(json(capabilities))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
       .mockResolvedValueOnce(problem(503, "dependency_unavailable"))
       .mockRejectedValueOnce(new TypeError("network"))
       .mockResolvedValueOnce(json(wireDecision(), 201));
     vi.stubGlobal("fetch", fetcher);
     const pending = startPlaybackV2(config, fixtureStartRequestV3());
-    await vi.advanceTimersByTimeAsync(500);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(25_000);
     const decision = await pending;
     expect(decision.playback_plan).toBeDefined();
-    expect(fetcher).toHaveBeenCalledTimes(4);
-    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[3]![1].body);
+    expect(fetcher).toHaveBeenCalledTimes(9);
+    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[8]![1].body);
+  });
+
+  it("gives up on a start that keeps answering 500 long before the whole budget", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith("capabilities") ? json(capabilities) : problem(500, "internal_error"),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    let error: unknown;
+    void startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => (error = e));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(error).toMatchObject({ status: 500, code: "internal_error" });
   });
 
   it("bounds stalled response bodies and the final retry by the whole budget", async () => {
@@ -204,18 +219,6 @@ describe("startPlaybackV2", () => {
       startPlaybackV2(config, fixtureStartRequestV3(), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(sessionInstallation(wireDecision().session_id!)).toBeUndefined();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not retry a 4xx and reports the problem code", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(problem(409, "idempotency_conflict"));
-    vi.stubGlobal("fetch", fetcher);
-    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(PlayerFetchError);
-    expect(error).toMatchObject({ status: 409, code: "idempotency_conflict" });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

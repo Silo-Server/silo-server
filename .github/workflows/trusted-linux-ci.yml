@@ -264,10 +264,63 @@ jobs:
       - &libvips-restore
         name: Restore the libvips overlay
         id: libvips-cache
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
           key: ${{ steps.libvips-cache-key.outputs.key }}
+
+      # The downloads below don't need the checkout, so they run beside it. A
+      # prefix is enough for each key: main keeps only the newest cache of each
+      # kind. Go test shard 1 builds cmd/silo, so its build cache holds almost
+      # every package. The linter needs the memory that caches on tmpfs would
+      # take, so here they stay on disk.
+      - &toolchain-restore
+        name: Restore the Go toolchain
+        id: go-toolchain
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-toolchain-cache
+          key: go-toolchain-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: go-toolchain-${{ runner.os }}-${{ runner.arch }}-
+
+      - &modules-restore
+        name: Restore the Go modules
+        id: go-modules
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-
+          restore-keys: go-mod-${{ runner.os }}-
+
+      - &shard-1-build-restore
+        name: Restore the Go build cache
+        id: go-build
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-test-1-${{ runner.os }}-
+          restore-keys: go-test-1-${{ runner.os }}-
+
+      - name: Restore the golangci-lint analysis cache
+        id: lint-analysis
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ matrix.shard }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
+          restore-keys: |
+            golangci-lint-${{ matrix.shard }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+
+      - *checkout-history
+
+      - *ci-tools
+
+      - name: Wait for the caches
+        wait: [libvips-cache, go-toolchain, go-modules, go-build, lint-analysis]
 
       - &libvips-install
         name: Install libvips
@@ -350,19 +403,16 @@ jobs:
             echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/libvips.status"
           ) > /dev/null 2>&1 &
 
-      - *checkout-history
-
-      - *ci-tools
-
-      # Go test shard 1 builds cmd/silo, so its cache holds almost every package.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
           cache-name: test-1
           read-only: 'true'
-          # The linter needs the memory that caches on tmpfs would take.
           use-tmpfs: 'false'
+          restored: 'true'
+          restored-toolchain: ${{ steps.go-toolchain.outputs.cache-matched-key }}
+          restored-modules: ${{ steps.go-modules.outputs.cache-matched-key }}
 
       # The checkout can carry an older setup action than this workflow.
       # Read the active toolchain here so both lint jobs always key on it.
@@ -396,14 +446,6 @@ jobs:
             go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
           fi
 
-      - name: Restore the golangci-lint analysis cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ matrix.shard }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
-          restore-keys: |
-            golangci-lint-${{ matrix.shard }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
-
       - name: Run Go lint
         shell: bash
         env:
@@ -433,11 +475,29 @@ jobs:
     steps:
       - *libvips-cache-key
       - *libvips-restore
-      - *libvips-install
+
+      # Caches in memory avoid ext4 metadata writes across tens of thousands of
+      # small files. Mount them before anything restores into them.
+      - &tmpfs-caches
+        name: Keep the Go caches in memory
+        run: |
+          mkdir -p ~/go/pkg/mod ~/.cache/go-build
+          sudo mount -t tmpfs -o "size=3G,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/go/pkg/mod
+          sudo mount -t tmpfs -o "size=10G,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/.cache/go-build
+
+      - *toolchain-restore
+      - *modules-restore
+      - *shard-1-build-restore
 
       - *checkout-history
 
       - *ci-tools
+
+      - &wait-for-caches
+        name: Wait for the caches
+        wait: [libvips-cache, go-toolchain, go-modules, go-build]
+
+      - *libvips-install
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
@@ -445,6 +505,10 @@ jobs:
         with:
           cache-name: test-1
           read-only: 'true'
+          use-tmpfs: 'false'
+          restored: 'true'
+          restored-toolchain: ${{ steps.go-toolchain.outputs.cache-matched-key }}
+          restored-modules: ${{ steps.go-modules.outputs.cache-matched-key }}
 
       - name: Check generated artifacts, migrations and API compatibility
         shell: bash
@@ -462,7 +526,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
@@ -471,7 +535,18 @@ jobs:
     steps:
       - *libvips-cache-key
       - *libvips-restore
-      - *libvips-install
+      - *tmpfs-caches
+      - *toolchain-restore
+      - *modules-restore
+
+      - name: Restore the Go build cache
+        id: go-build
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-test-${{ matrix.shard }}-${{ runner.os }}-
+          restore-keys: go-test-${{ matrix.shard }}-${{ runner.os }}-
 
       - name: Start Postgres
         shell: bash
@@ -528,7 +603,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          filter: blob:none
+          # Brings nearly every file along with the commit. blob:none fetches
+          # the contents in a second round, which took almost twice as long.
+          filter: blob:limit=300k
           sparse-checkout: |
             /*
             !/web/assets-source/
@@ -538,12 +615,18 @@ jobs:
           persist-credentials: false
 
       - *ci-tools
+      - *wait-for-caches
+      - *libvips-install
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
           cache-name: test-${{ matrix.shard }}
+          use-tmpfs: 'false'
+          restored: 'true'
+          restored-toolchain: ${{ steps.go-toolchain.outputs.cache-matched-key }}
+          restored-modules: ${{ steps.go-modules.outputs.cache-matched-key }}
 
       - name: Save the libvips overlay
         if: matrix.shard == 2 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
