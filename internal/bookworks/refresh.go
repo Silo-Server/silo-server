@@ -3,7 +3,6 @@ package bookworks
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -58,9 +57,28 @@ var workColumns = []struct {
 	{"default_metadata_language", nil, ""},
 }
 
-// refreshWorkSQL copies workColumns from edition $2 to work $1, dates the work
-// by its oldest edition, and writes nothing when all of it already matches.
-var refreshWorkSQL = func() string {
+// createWorksSQL inserts a work under each ID in $1 for the edition at the same place
+// in $2, with that edition's fields: mostly it stays the only one, and nothing is
+// left to refresh.
+//
+// 'matched' keeps works off the lists of titles waiting for a match, which read any
+// other status as unfinished work.
+var createWorksSQL = func() string {
+	names, values := make([]string, len(workColumns)), make([]string, len(workColumns))
+	for i, column := range workColumns {
+		names[i], values[i] = column.name, cmp.Or(column.value, "e."+column.name)
+	}
+	return `
+	INSERT INTO media_items (content_id, type, status, created_at, ` + strings.Join(names, ", ") + `)
+	SELECT k.work, 'book', 'matched', e.created_at, ` + strings.Join(values, ", ") + `
+	FROM unnest($1::text[], $2::text[]) AS k(work, edition) JOIN media_items e ON e.content_id = k.edition
+	ON CONFLICT (content_id) DO NOTHING`
+}()
+
+// refreshWorksSQL copies workColumns to each work in $1 from its edition at the same
+// place in $2, and dates the work by its oldest edition. It returns the works that
+// changed, and writes nothing to one that has all of it.
+var refreshWorksSQL = func() string {
 	names := make([]string, len(workColumns))
 	values := make([]string, len(workColumns))
 	for i, column := range workColumns {
@@ -83,133 +101,172 @@ var refreshWorkSQL = func() string {
 		SELECT w.content_id, ` + strings.Join(values, ", ") + `,
 		       (SELECT MIN(any_e.created_at) FROM book_editions be
 		        JOIN media_items any_e ON any_e.content_id = be.edition_content_id
-		        WHERE be.work_content_id = $1) AS created_at
-		FROM media_items w, media_items e
-		WHERE w.content_id = $1 AND e.content_id = $2
+		        WHERE be.work_content_id = w.content_id) AS created_at
+		FROM unnest($1::text[], $2::text[]) AS k(work, source)
+		JOIN media_items w ON w.content_id = k.work
+		JOIN media_items e ON e.content_id = k.source
 	) n
 	WHERE w.content_id = n.content_id
-	  AND (` + list("w.") + `, w.created_at) IS DISTINCT FROM (` + list("n.") + `, n.created_at)`
+	  AND (` + list("w.") + `, w.created_at) IS DISTINCT FROM (` + list("n.") + `, n.created_at)
+	RETURNING w.content_id`
 }()
 
-// refreshWork sets a work's own fields from its editions: text, cover, authors
-// and series from the source edition, and narrators from all of them.
+// refreshed is a work with the edition that describes it now.
+type refreshed struct {
+	Work, Source string
+	Locks        []int
+}
+
+func (r refreshed) locked(fields ...int) bool {
+	return slices.ContainsFunc(fields, func(field int) bool { return slices.Contains(r.Locks, field) })
+}
+
+// worksAndSources returns the works that keep reports true for, and the source of
+// each.
+func worksAndSources(all []refreshed, keep func(refreshed) bool) (works, sources []string) {
+	for _, r := range all {
+		if keep(r) {
+			works, sources = append(works, r.Work), append(sources, r.Source)
+		}
+	}
+	return works, sources
+}
+
+// refreshWorks sets the own fields of works from their editions: text, cover,
+// authors and series from the source edition, and narrators from all of them.
 //
 // The source is the first edition in catalog.BestEditionOrder.
-func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) error {
-	var sourceID, seriesTable string
-	var locks []int
-	err := tx.QueryRow(ctx, `
-		SELECT edition.content_id, CASE edition.type WHEN 'audiobook' THEN 'audiobook_series' ELSE 'ebook_series' END, w.locked_fields
+func (s *Service) refreshWorks(ctx context.Context, tx pgx.Tx, workIDs []string) error {
+	if len(workIDs) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT ON (be.work_content_id) be.work_content_id, edition.content_id, w.locked_fields
 		FROM book_editions be
 		JOIN media_items edition ON edition.content_id = be.edition_content_id
 		JOIN media_items w ON w.content_id = be.work_content_id
 		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
-		WHERE be.work_content_id = $1
-		ORDER BY `+catalog.BestEditionOrder+`
-		LIMIT 1`, workID).Scan(&sourceID, &seriesTable, &locks)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errBooksChanged
-	}
+		WHERE be.work_content_id = ANY($1::text[])
+		ORDER BY be.work_content_id, `+catalog.BestEditionOrder, workIDs)
 	if err != nil {
-		return fmt.Errorf("choosing the source edition of work %s: %w", workID, err)
+		return fmt.Errorf("choosing the source editions of works %q: %w", workIDs, err)
 	}
-	locked := func(fields ...int) bool {
-		return slices.ContainsFunc(fields, func(field int) bool { return slices.Contains(locks, field) })
-	}
-
-	tag, err := tx.Exec(ctx, refreshWorkSQL, workID, sourceID)
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[refreshed])
 	if err != nil {
-		return fmt.Errorf("refreshing work %s from edition %s: %w", workID, sourceID, err)
+		return fmt.Errorf("choosing the source editions of works %q: %w", workIDs, err)
 	}
-	if tag.RowsAffected() > 0 {
-		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, []string{workID}); err != nil {
-			return fmt.Errorf("queueing the search update of work %s: %w", workID, err)
-		}
+	if len(all) != len(workIDs) {
+		return errBooksChanged // one has no edition any more
+	}
+	works, sources := worksAndSources(all, func(refreshed) bool { return true })
+	rows, err = tx.Query(ctx, refreshWorksSQL, works, sources)
+	if err != nil {
+		return fmt.Errorf("refreshing works %q: %w", works, err)
+	}
+	changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("refreshing works %q: %w", works, err)
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)
+		INSERT INTO book_works (work_content_id, source_edition_id) SELECT * FROM unnest($1::text[], $2::text[])
 		ON CONFLICT (work_content_id) DO UPDATE SET source_edition_id = EXCLUDED.source_edition_id, updated_at = now()
-		WHERE book_works.source_edition_id IS DISTINCT FROM EXCLUDED.source_edition_id`, workID, sourceID); err != nil {
-		return fmt.Errorf("recording the source edition of work %s: %w", workID, err)
+		WHERE book_works.source_edition_id IS DISTINCT FROM EXCLUDED.source_edition_id`, works, sources); err != nil {
+		return fmt.Errorf("recording the source editions of works %q: %w", works, err)
 	}
-	if !locked(fieldSeries) {
-		if err := refreshSeries(ctx, tx, workID, sourceID, seriesTable); err != nil {
-			return err
-		}
+	if err := refreshSeries(ctx, tx, all); err != nil {
+		return err
 	}
-	// The cast and crew locks both cover a book's credits, as on an edition.
-	if locked(fieldCast, fieldCrew) {
-		return nil
+	credited, err := s.refreshPeople(ctx, tx, all)
+	if err != nil {
+		return err
 	}
-	return s.refreshPeople(ctx, tx, workID, sourceID)
-}
-
-func refreshSeries(ctx context.Context, tx pgx.Tx, workID, sourceID, seriesTable string) error {
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO book_series (content_id, series_name, series_index)
-		SELECT $1, series_name, series_index FROM `+seriesTable+` WHERE content_id = $2
-		ON CONFLICT (content_id) DO UPDATE
-		SET series_name = EXCLUDED.series_name, series_index = EXCLUDED.series_index, updated_at = now()
-		WHERE (book_series.series_name, book_series.series_index) IS DISTINCT FROM (EXCLUDED.series_name, EXCLUDED.series_index)`,
-		workID, sourceID); err != nil {
-		return fmt.Errorf("refreshing the series of work %s: %w", workID, err)
-	}
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM book_series WHERE content_id = $1
-		  AND NOT EXISTS (SELECT 1 FROM `+seriesTable+` WHERE content_id = $2)`, workID, sourceID); err != nil {
-		return fmt.Errorf("refreshing the series of work %s: %w", workID, err)
+	if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, slices.Compact(slices.Sorted(slices.Values(append(changed, credited...))))); err != nil {
+		return fmt.Errorf("queueing the search update of works %q: %w", works, err)
 	}
 	return nil
 }
 
-// refreshPeople credits a work with its source edition's authors and with the
+func refreshSeries(ctx context.Context, tx pgx.Tx, all []refreshed) error {
+	works, sources := worksAndSources(all, func(r refreshed) bool { return !r.locked(fieldSeries) })
+	if len(works) == 0 {
+		return nil
+	}
+	const series = `
+		SELECT k.work, s.series_name, s.series_index FROM unnest($1::text[], $2::text[]) AS k(work, source) JOIN audiobook_series s ON s.content_id = k.source
+		UNION ALL
+		SELECT k.work, s.series_name, s.series_index FROM unnest($1::text[], $2::text[]) AS k(work, source) JOIN ebook_series s ON s.content_id = k.source`
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO book_series (content_id, series_name, series_index)`+series+`
+		ON CONFLICT (content_id) DO UPDATE
+		SET series_name = EXCLUDED.series_name, series_index = EXCLUDED.series_index, updated_at = now()
+		WHERE (book_series.series_name, book_series.series_index) IS DISTINCT FROM (EXCLUDED.series_name, EXCLUDED.series_index)`,
+		works, sources); err != nil {
+		return fmt.Errorf("refreshing the series of works %q: %w", works, err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM book_series WHERE content_id = ANY($1::text[])
+		  AND NOT EXISTS (SELECT 1 FROM (`+series+`) named WHERE named.work = book_series.content_id)`, works, sources); err != nil {
+		return fmt.Errorf("refreshing the series of works %q: %w", works, err)
+	}
+	return nil
+}
+
+// refreshPeople credits works with their source edition's authors and with the
 // narrators of every edition, the source's first. Another edition that is in no
-// library does not count: a library that hides audiobooks names no narrators.
-func (s *Service) refreshPeople(ctx context.Context, tx pgx.Tx, workID, sourceID string) error {
-	credits := func(query string, args ...any) ([]models.ItemPerson, error) {
-		rows, err := tx.Query(ctx, query, args...)
+// library does not count: a library that hides audiobooks names no narrators. It
+// returns the works whose credits changed.
+func (s *Service) refreshPeople(ctx context.Context, tx pgx.Tx, all []refreshed) (changed []string, err error) {
+	// The cast and crew locks both cover a book's credits, as on an edition.
+	works, sources := worksAndSources(all, func(r refreshed) bool { return !r.locked(fieldCast, fieldCrew) })
+	if len(works) == 0 {
+		return nil, nil
+	}
+	credits := func(query string, args ...any) (map[string][]models.ItemPerson, error) {
+		rows, err := tx.Query(ctx, query, args...) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 		if err != nil {
-			return nil, fmt.Errorf("reading the credits of work %s: %w", workID, err)
+			return nil, fmt.Errorf("reading the credits of works %q: %w", works, err)
 		}
-		people, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ItemPerson, error) {
-			var p models.ItemPerson
-			err := row.Scan(&p.ID, &p.Kind)
-			return p, err
-		})
-		if err != nil {
-			return nil, fmt.Errorf("reading the credits of work %s: %w", workID, err)
+		people := make(map[string][]models.ItemPerson)
+		var work string
+		var p models.ItemPerson
+		if _, err := pgx.ForEachRow(rows, []any{&work, &p.ID, &p.Kind}, func() error {
+			p.SortOrder = len(people[work])
+			people[work] = append(people[work], p)
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("reading the credits of works %q: %w", works, err)
 		}
 		return people, nil
 	}
 	want, err := credits(`
-		SELECT ip.person_id, ip.kind
-		FROM book_editions be
+		SELECT k.work, ip.person_id, ip.kind
+		FROM unnest($1::text[], $2::text[]) AS k(work, source)
+		JOIN book_editions be ON be.work_content_id = k.work
 		JOIN item_people ip ON ip.content_id = be.edition_content_id
-		WHERE be.work_content_id = $1
-		  AND (ip.content_id = $2 OR (ip.kind = $4 AND `+catalog.InBooksLibraryWhere("ip.content_id")+`))
+		WHERE (ip.content_id = k.source OR (ip.kind = $4 AND `+catalog.InBooksLibraryWhere("ip.content_id")+`))
 		  AND ip.kind IN ($3, $4)
-		GROUP BY ip.person_id, ip.kind
-		ORDER BY ip.kind, bool_or(ip.content_id = $2) DESC, MIN(ip.sort_order), ip.person_id`,
-		workID, sourceID, models.PersonKindAuthor, models.PersonKindNarrator)
+		GROUP BY k.work, ip.person_id, ip.kind
+		ORDER BY k.work, ip.kind, bool_or(ip.content_id = k.source) DESC, MIN(ip.sort_order), ip.person_id`,
+		works, sources, models.PersonKindAuthor, models.PersonKindNarrator)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	have, err := credits(`
-		SELECT person_id, kind FROM item_people WHERE content_id = $1 AND kind IN ($2, $3)
-		ORDER BY kind, sort_order, person_id`, workID, models.PersonKindAuthor, models.PersonKindNarrator)
+		SELECT content_id, person_id, kind FROM item_people WHERE content_id = ANY($1::text[]) AND kind IN ($2, $3)
+		ORDER BY content_id, kind, sort_order, person_id`, works, models.PersonKindAuthor, models.PersonKindNarrator)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	same := func(a, b models.ItemPerson) bool { return a.ID == b.ID && a.Kind == b.Kind }
-	if slices.EqualFunc(want, have, same) {
-		return nil
-	}
-	for i := range want {
-		want[i].SortOrder = i
+	differs := make(map[string][]models.ItemPerson)
+	for _, work := range works {
+		if !slices.EqualFunc(want[work], have[work], same) {
+			differs[work], changed = want[work], append(changed, work)
+		}
 	}
 	kinds := []models.PersonKind{models.PersonKindAuthor, models.PersonKindNarrator}
-	if err := s.items.ReplacePeopleKindsTx(ctx, tx, workID, kinds, want); err != nil {
-		return fmt.Errorf("crediting work %s: %w", workID, err)
+	if err := s.items.ReplacePeopleKindsOfItemsTx(ctx, tx, kinds, differs); err != nil {
+		return nil, fmt.Errorf("crediting works %q: %w", changed, err)
 	}
-	return nil
+	return changed, nil
 }

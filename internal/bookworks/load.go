@@ -64,28 +64,34 @@ type folderBook struct {
 	missing, tied bool
 }
 
-// load reads the edition and every edition connected to it: by a rule, by an
-// admin's decision, or by sharing a work now. It returns nil when id is not an
+// load reads the editions and every edition connected to one of them: by a rule, by
+// an admin's decision, or by sharing a work now. It leaves out an ID that is not an
 // audiobook or ebook, or is a manga chapter.
 //
-// Every relation it follows holds both ways, so each edition of the set leads
-// to the same set, except past the bounds of related and folderBooks.
-func load(ctx context.Context, r reader, id string) (*state, error) {
-	fresh, err := r.editions(ctx, []string{id})
-	if err != nil || len(fresh) == 0 {
+// Every relation it follows holds both ways, so each edition of a connected set
+// leads to the same set, except past the bounds of related and folderBooks.
+func load(ctx context.Context, r reader, ids ...string) (*state, error) {
+	fresh, err := r.editions(ctx, ids)
+	if err != nil {
 		return nil, err
 	}
 	st := &state{
-		editions:  map[string]*edition{id: fresh[0]},
+		editions:  make(map[string]*edition),
 		works:     make(map[string]*work),
 		confirmed: make(map[pair]bool),
 		ignored:   make(map[pair]bool),
 		folders:   make(map[pair]string),
 		taken:     make(map[string]bool),
 	}
-	seen := map[string]bool{id: true}
+	seen := make(map[string]bool)
+	for _, id := range ids {
+		seen[id] = true
+	}
 	var newWorks []string
 	for {
+		for _, e := range fresh {
+			st.editions[e.id] = e
+		}
 		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.takesPart() })
 		if len(fresh) == 0 && len(newWorks) == 0 {
 			return st, nil
@@ -118,9 +124,6 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 		}
 		if fresh, err = r.editions(ctx, wanted); err != nil {
 			return nil, err
-		}
-		for _, e := range fresh {
-			st.editions[e.id] = e
 		}
 	}
 }

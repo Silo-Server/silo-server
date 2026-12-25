@@ -529,14 +529,15 @@ func (e *edit) ownBook(ctx context.Context, editionID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if st == nil {
+	own := st.editions[editionID]
+	if own == nil {
 		return "", errBooksChanged
 	}
-	own := st.editions[editionID]
-	id, err := createWork(ctx, e.tx, editionID, st.free(append(catalogIDs([]*edition{own}), localIDs(own)...)))
+	ids, err := createWorks(ctx, e.tx, []string{editionID}, []string{st.free(append(catalogIDs([]*edition{own}), localIDs(own)...))})
 	if err != nil {
 		return "", err
 	}
+	id := ids[0]
 	e.touched[id] = true
 	return id, e.link(ctx, []string{editionID}, id, "single")
 }
@@ -548,10 +549,8 @@ func (e *edit) refresh(ctx context.Context) error {
 	if _, err := e.tx.Exec(ctx, `SELECT sync_book_work_libraries($1)`, works); err != nil {
 		return fmt.Errorf("updating the libraries of books %q: %w", works, err)
 	}
-	for _, id := range works {
-		if err := e.s.refreshWork(ctx, e.tx, id); err != nil {
-			return err
-		}
+	if err := e.s.refreshWorks(ctx, e.tx, works); err != nil {
+		return err
 	}
 	if _, err := e.tx.Exec(ctx, `
 		INSERT INTO book_link_retries (edition_content_id, failures, next_attempt_at)

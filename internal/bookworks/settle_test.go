@@ -229,8 +229,9 @@ func settle(r *rand.Rand, count int, ensure func(int), works func() []string) (s
 
 // settleOnShelf builds the world in a library of its own, settles it, changes
 // it, and settles it again. Then it takes one type away and brings back
-// everything, which must change nothing. It returns the groups after each.
-func settleOnShelf(t *testing.T, w world, order uint64) (outcome string) {
+// everything, which must change nothing. It returns the groups after each. together
+// links the editions in one transaction first, as the grouping job does.
+func settleOnShelf(t *testing.T, w world, order uint64, together bool) (outcome string) {
 	s := openShelf(t)
 	r := rand.New(rand.NewPCG(order, 2))
 	ids := make([]string, len(w.books))
@@ -257,6 +258,11 @@ func settleOnShelf(t *testing.T, w world, order uint64) (outcome string) {
 	}
 	settled := func() string {
 		t.Helper()
+		if together {
+			if _, err := s.service.ensureOnce(t.Context(), ids...); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if ok, passes := settle(r, len(ids), ensure, works); !ok {
 			t.Fatalf("still changing after %d passes: %q\n%s", passes, works(), w)
 		}
@@ -467,14 +473,16 @@ func (l *memoryLibrary) editionsByID(ids []string) (found []*edition) {
 	return found
 }
 
-func (l *memoryLibrary) ensure(t *testing.T, id string) {
+// ensure does what one transaction of ensureOnce does for the editions.
+func (l *memoryLibrary) ensure(t *testing.T, ids ...string) {
 	t.Helper()
-	st, err := load(t.Context(), memoryReader{l}, id)
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !l.editionsByID([]string{id})[0].inLibrary })
+	if len(ids) == 0 {
+		return
+	}
+	st, err := load(t.Context(), memoryReader{l}, ids...)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !st.editions[id].inLibrary {
-		return
 	}
 	groups := st.decide()
 	now := l.tick()
@@ -933,6 +941,19 @@ func settleWorld(t *testing.T, seed uint64, w world, oneByOne, more bool) (outco
 	}
 	settled := func() {
 		t.Helper()
+		if !oneByOne {
+			// The grouping job links several in one transaction.
+			for some := range slices.Chunk(r.Perm(len(l.editions)), 3) {
+				before, ids := l.snapshot(), make([]string, len(some))
+				for i, n := range some {
+					ids[i] = l.editions[n].id
+				}
+				l.ensure(t, ids...)
+				if problem := l.checkStep(before); problem != "" {
+					fail(problem)
+				}
+			}
+		}
 		if ok, passes := settle(r, len(l.editions), ensure, l.workIDs); !ok {
 			fail(fmt.Sprintf("still changing after %d passes: %q", passes, l.workIDs()))
 		}
@@ -1362,9 +1383,9 @@ func TestEnsureWorkSettlesDB(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			w := randomWorld(seed)
-			settleOnShelf(t, w, 1)
+			settleOnShelf(t, w, 1, true)
 			w = w.plain()
-			if a, b := settleOnShelf(t, w, 1), settleOnShelf(t, w, 2); a != b {
+			if a, b := settleOnShelf(t, w, 1, false), settleOnShelf(t, w, 2, true); a != b {
 				t.Fatalf("groups differ by order: %q and %q\n%s", a, b, w)
 			}
 		})

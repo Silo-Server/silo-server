@@ -38,6 +38,10 @@ const (
 	lockWait       = 250 * time.Millisecond
 	// noteWait bounds how long a failure may take to be noted.
 	noteWait = 2 * time.Second
+	// linkTogether is how many editions ensureAll links in one transaction. Nearly
+	// every statement of one takes as long for a single edition. Other writers wait
+	// for as long as the transaction holds their books, so there are not many more.
+	linkTogether = 25
 )
 
 // errBooksChanged means another transaction changed the books between reading
@@ -104,8 +108,11 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 }
 
 func (s *Service) ensureRetrying(ctx context.Context, editionID string) (workID string, err error) {
-	err = retrying(ctx, func() (err error) {
-		workID, err = s.ensureOnce(ctx, editionID)
+	err = retrying(ctx, func() error {
+		works, err := s.ensureOnce(ctx, editionID)
+		if err == nil {
+			workID = works[0]
+		}
 		return err
 	})
 	return workID, err
@@ -157,19 +164,21 @@ func retryable(err error) bool {
 	return ok && slices.Contains([]string{"55P03", "40P01", "40001", "23503", "23505"}, pgErr.Code)
 }
 
-func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID string, err error) {
+// ensureOnce does the work of EnsureWork for several editions in one transaction,
+// and returns the work of each.
+func (s *Service) ensureOnce(ctx context.Context, editionIDs ...string) (works []string, err error) {
 	// The second read must see what other transactions committed while this
 	// one waited for its locks.
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		if workID, err = s.ensureTx(ctx, tx, editionID); err != nil {
+		if works, err = s.ensureTx(ctx, tx, editionIDs...); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM book_link_retries WHERE edition_content_id = $1`, editionID); err != nil {
-			return fmt.Errorf("clearing the retry of edition %s: %w", editionID, err)
+		if _, err := tx.Exec(ctx, `DELETE FROM book_link_retries WHERE edition_content_id = ANY($1::text[])`, editionIDs); err != nil {
+			return fmt.Errorf("clearing the retries of editions %q: %w", editionIDs, err)
 		}
 		return nil
 	})
-	return workID, err
+	return works, err
 }
 
 // prepare sets up a transaction that changes works.
@@ -186,28 +195,45 @@ func prepare(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionIDs ...string) (works []string, err error) {
 	if err := prepare(ctx, tx); err != nil {
-		return "", err
+		return nil, err
 	}
-	before, err := load(ctx, dbReader{tx}, editionID)
-	if err != nil || before == nil {
-		return "", err
-	}
-	if e := before.editions[editionID]; !e.inLibrary {
-		return e.workID, nil
-	}
-	if err := before.lock(ctx, tx); err != nil {
-		return "", err
-	}
-	st, err := load(ctx, dbReader{tx}, editionID)
+	before, err := load(ctx, dbReader{tx}, editionIDs...)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if st == nil || !st.editions[editionID].inLibrary || !before.locked(st) {
-		return "", errBooksChanged
+	workOf := make(map[string]string)
+	var here []string
+	for _, id := range editionIDs {
+		if e := before.editions[id]; e != nil && e.inLibrary {
+			here = append(here, id)
+		} else if e != nil {
+			workOf[id] = e.workID
+		}
 	}
-	return s.apply(ctx, tx, st, st.decide(), editionID)
+	if len(here) > 0 {
+		if err := before.lock(ctx, tx); err != nil {
+			return nil, err
+		}
+		st, err := load(ctx, dbReader{tx}, here...)
+		if err != nil {
+			return nil, err
+		}
+		if !before.locked(st) || slices.ContainsFunc(here, func(id string) bool { return st.editions[id] == nil || !st.editions[id].inLibrary }) {
+			return nil, errBooksChanged
+		}
+		linked, err := s.apply(ctx, tx, st, st.decide(), here)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(workOf, linked)
+	}
+	works = make([]string, len(editionIDs))
+	for i, id := range editionIDs {
+		works[i] = workOf[id]
+	}
+	return works, nil
 }
 
 // lock takes the works, the editions and their library memberships, in that
@@ -275,7 +301,7 @@ func (s *Service) refreshPending(ctx context.Context, refreshed func(works []str
 		if err != nil {
 			return err
 		}
-		works, err := s.ensureAll(ctx, editions)
+		works, _, err := s.ensureAll(ctx, editions)
 		refreshed(works)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -333,7 +359,7 @@ func (s *Service) refreshOutdated(ctx context.Context, refreshed func(works []st
 	}
 	var failed error
 	for batch := range slices.Chunk(editions, s.batch) {
-		works, err := s.ensureAll(ctx, batch)
+		works, _, err := s.ensureAll(ctx, batch)
 		refreshed(works)
 		if ctx.Err() != nil {
 			return err
@@ -381,7 +407,7 @@ func (s *Service) refreshFolderLinks(ctx context.Context, refreshed func(works [
 		if last == "" {
 			return failed
 		}
-		works, err := s.ensureAll(ctx, loose)
+		works, _, err := s.ensureAll(ctx, loose)
 		refreshed(works)
 		if ctx.Err() != nil {
 			return err
@@ -442,7 +468,7 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.ensureAll(ctx, append(due, missing...))
+	_, _, err = s.ensureAll(ctx, append(due, missing...))
 	return err
 }
 
@@ -533,20 +559,37 @@ func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// ensureAll runs EnsureWork for each edition and returns their works. A failure
-// is logged and does not stop the others; the first one is returned.
-func (s *Service) ensureAll(ctx context.Context, editions []string) (works []string, failed error) {
-	for _, id := range editions {
-		work, err := s.EnsureWork(ctx, id)
-		switch {
-		case err == nil && work != "":
-			works = append(works, work)
-		case err != nil && ctx.Err() != nil:
-			return works, ctx.Err()
-		case err != nil:
-			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
-			failed = cmp.Or(failed, err)
+// ensureAll does what EnsureWork does for each edition. It returns the work of each
+// that has one, and how many failed. A failure is logged and does not stop the
+// others; the first one is returned.
+func (s *Service) ensureAll(ctx context.Context, editions []string) (works []string, failures int, failed error) {
+	for some := range slices.Chunk(editions, linkTogether) {
+		linked, err := s.ensureOnce(ctx, some...)
+		if ctx.Err() != nil && err != nil {
+			return works, failures, ctx.Err()
+		}
+		if err != nil {
+			// Another writer has one of the books, or one of them fails. Alone, each
+			// waits for its own book only.
+			linked = nil
+			for _, id := range some {
+				work, err := s.EnsureWork(ctx, id)
+				switch {
+				case err == nil:
+					linked = append(linked, work)
+				case ctx.Err() != nil:
+					return append(works, linked...), failures, ctx.Err()
+				default:
+					slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
+					failures, failed = failures+1, cmp.Or(failed, err)
+				}
+			}
+		}
+		for _, work := range linked {
+			if work != "" {
+				works = append(works, work)
+			}
 		}
 	}
-	return works, failed
+	return works, failures, failed
 }

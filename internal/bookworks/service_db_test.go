@@ -721,7 +721,10 @@ func (x *txn) ensure(id string) (workID string, err error) {
 	ctx := context.Background()
 	err = retrying(ctx, func() error {
 		return pgx.BeginFunc(ctx, x, func(tx pgx.Tx) (err error) {
-			workID, err = x.s.service.ensureTx(ctx, tx, id)
+			works, err := x.s.service.ensureTx(ctx, tx, id)
+			if err == nil {
+				workID = works[0]
+			}
 			return err
 		})
 	})

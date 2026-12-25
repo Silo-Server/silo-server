@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -2830,11 +2831,35 @@ func (r *ItemRepository) ReplacePeopleKindsTx(ctx context.Context, tx pgx.Tx, co
 	if len(kinds) == 0 {
 		return nil
 	}
-	kindValues := make([]int, len(kinds))
+	return r.writePeople(ctx, tx, contentID, kindValues(kinds), people)
+}
+
+func kindValues(kinds []models.PersonKind) []int {
+	values := make([]int, len(kinds))
 	for i, k := range kinds {
-		kindValues[i] = int(k)
+		values[i] = int(k)
 	}
-	return r.writePeople(ctx, tx, contentID, kindValues, people)
+	return values
+}
+
+// ReplacePeopleKindsOfItemsTx does what ReplacePeopleKindsTx does for each item in
+// people, in one round trip. It leaves the search-index updates to the caller.
+func (r *ItemRepository) ReplacePeopleKindsOfItemsTx(ctx context.Context, tx pgx.Tx, kinds []models.PersonKind, people map[string][]models.ItemPerson) error {
+	if len(kinds) == 0 || len(people) == 0 {
+		return nil
+	}
+	var batch pgx.Batch
+	for _, contentID := range slices.Sorted(maps.Keys(people)) {
+		args, err := replacePeopleArgs(contentID, kindValues(kinds), people[contentID])
+		if err != nil {
+			return err
+		}
+		batch.Queue(replaceItemPeopleSQL, args...)
+	}
+	if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+		return fmt.Errorf("replace people: %w", err)
+	}
+	return nil
 }
 
 // replaceItemPeopleSQL replaces an item's credits in one statement.
@@ -2867,6 +2892,21 @@ const replaceItemPeopleSQL = `
 // writePeople replaces the credits of kinds (all kinds when nil) with people
 // and queues the item's search-index update.
 func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, contentID string, kinds []int, people []models.ItemPerson) error {
+	args, err := replacePeopleArgs(contentID, kinds, people)
+	if err != nil {
+		return err
+	}
+	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, args...); err != nil {
+		return fmt.Errorf("replace people: %w", err)
+	}
+	if err := r.searchIndexEvents.EnqueueUpsert(ctx, execer, contentID); err != nil {
+		return fmt.Errorf("enqueueing catalog search people update: %w", err)
+	}
+	return nil
+}
+
+// replacePeopleArgs returns the arguments of replaceItemPeopleSQL.
+func replacePeopleArgs(contentID string, kinds []int, people []models.ItemPerson) ([]any, error) {
 	// Deduplicate by (person_id, kind, character) — PostgreSQL's ON CONFLICT
 	// cannot handle the same row appearing twice in a single INSERT.
 	type dedupKey struct {
@@ -2889,7 +2929,7 @@ func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, con
 		seen[key] = struct{}{}
 		rowIDStr, err := idgen.NextID()
 		if err != nil {
-			return fmt.Errorf("generate content-person id: %w", err)
+			return nil, fmt.Errorf("generate content-person id: %w", err)
 		}
 		rowID, _ := strconv.ParseInt(rowIDStr, 10, 64)
 		ids = append(ids, rowID)
@@ -2899,13 +2939,7 @@ func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, con
 		sortOrders = append(sortOrders, p.SortOrder)
 	}
 
-	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, contentID, ids, personIDs, personKinds, characters, sortOrders, kinds); err != nil {
-		return fmt.Errorf("replace people: %w", err)
-	}
-	if err := r.searchIndexEvents.EnqueueUpsert(ctx, execer, contentID); err != nil {
-		return fmt.Errorf("enqueueing catalog search people update: %w", err)
-	}
-	return nil
+	return []any{contentID, ids, personIDs, personKinds, characters, sortOrders, kinds}, nil
 }
 
 // ClearPeopleTx removes every credit on a media item in the caller's

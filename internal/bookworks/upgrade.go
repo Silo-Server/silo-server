@@ -157,6 +157,9 @@ func (r *upgradeRun) run(ctx context.Context) error {
 		if err := r.link(ctx, editions); err != nil {
 			return err
 		}
+		if after == "" && len(editions) == r.Books.batch {
+			r.Books.analyze(ctx)
+		}
 		after = editions[len(editions)-1]
 	}
 	// In ID order, so that each is tried once, whatever fails again.
@@ -180,6 +183,16 @@ func (r *upgradeRun) run(ctx context.Context) error {
 	return r.finishSearch(ctx)
 }
 
+// analyze tells PostgreSQL that the tables of books are no longer empty. After the
+// update that brings them, each connection has planned its statements for empty
+// tables, and reads whole ones for each book until the statistics change. That
+// takes the autovacuum some minutes.
+func (s *Service) analyze(ctx context.Context) {
+	if _, err := s.pool.Exec(ctx, `ANALYZE book_editions, book_works, book_series`); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "bookworks: analyzing the tables of books failed", "component", "bookworks", "error", err)
+	}
+}
+
 // progress counts what is left rather than what was done: linking one edition
 // links the others of its book too.
 func (r *upgradeRun) progress(ctx context.Context, after string) error {
@@ -198,24 +211,14 @@ func (r *upgradeRun) progress(ctx context.Context, after string) error {
 // link gives a batch of editions their books, and then does for the whole batch
 // what does not belong in the transactions that hold books.
 func (r *upgradeRun) link(ctx context.Context, editions []string) error {
-	works := make(map[string]bool, len(editions))
-	for _, id := range editions {
-		work, err := r.Books.EnsureWork(ctx, id)
-		switch {
-		case err != nil && ctx.Err() != nil:
-			return ctx.Err()
-		case err != nil:
-			r.result.Failed++
-			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
-		case work != "":
-			r.result.Linked++
-			works[work] = true
-		}
+	works, failures, _ := r.Books.ensureAll(ctx, editions)
+	r.result.Linked += len(works)
+	r.result.Failed += failures
+	if ctx.Err() != nil || len(works) == 0 {
+		return ctx.Err()
 	}
-	if len(works) == 0 {
-		return nil
-	}
-	ids := slices.Sorted(maps.Keys(works))
+	slices.Sort(works)
+	ids := slices.Compact(works)
 	if err := r.markChanged(ctx, ids); err != nil {
 		return err
 	}
