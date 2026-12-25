@@ -68,7 +68,15 @@ it("opens only the file holding the saved place when the link names none", async
     ],
   });
   mocks.fetchProgress.mockResolvedValue({ file_id: 8, location: "here", progress: 0.4 });
-  const queryClient = new QueryClient();
+  // This device cached a place in the other file a moment ago.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 2 * 60_000 } },
+  });
+  queryClient.setQueryData(ebookKeys.readerProgress("book-1"), {
+    file_id: 7,
+    location: "earlier",
+    progress: 0.3,
+  });
 
   const { container } = render(
     <QueryClientProvider client={queryClient}>

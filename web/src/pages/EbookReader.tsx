@@ -257,9 +257,10 @@ export default function EbookReader() {
     [item?.versions],
   );
   // Links such as Home cards name no file; the book then opens in the file that
-  // holds the saved place, or in the default file if that read fails. The choice
+  // holds the saved place, or in the default file if none is known. The choice
   // is made once per book, so a later refetch of the item or of the progress
-  // cannot swap the open file.
+  // cannot swap the open file. It waits for a new read, because another device may
+  // have saved a place in a different file since this one cached it.
   const [openingFile, setOpeningFile] = useState<{
     contentId: string;
     fileID: number | null;
@@ -271,6 +272,7 @@ export default function EbookReader() {
     !readerFiles.some((file) => file.file_id === requestedFileID);
   const { data: savedProgress, isFetching: savedProgressFetching } = useEbookReaderProgress(
     awaitingSavedFile ? contentId : undefined,
+    { staleTime: 0 },
   );
   if (undecided && !(awaitingSavedFile && savedProgressFetching)) {
     const file = chooseReaderFile(
