@@ -298,24 +298,24 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			var loggedDrop, damaged bool
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop), watchInvalidData(&damaged))
+			loggedDrop := false
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop))
 			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
 			// H.264 can lose open-GOP keyframes without a message (see
 			// above), and a keyframes-only window loses the same ones, so
 			// the window decodes the reference pictures. Damage to the file
-			// empties a list too, so the window also checks what it decoded
-			// against the packets it read (verifyKeyframes), unless the list
-			// only logged dropped keyframes. Such a file is taken to be
-			// whole, and the check would refuse one whose keyframe flags or
-			// packet times are a little off.
+			// empties a list too, so after a silent loss the window also
+			// checks what it decoded against the packets it read
+			// (verifyKeyframes). A logged drop explains the loss, and the
+			// check would refuse a file whose keyframe flags or packet times
+			// are a little off.
 			h264 := header.info.VideoCodec == "h264"
 			if !loggedDrop && !h264 {
 				return result, failure
 			}
-			window.verifyKeyframes = h264 && (!loggedDrop || damaged)
+			window.verifyKeyframes = h264 && !loggedDrop
 			window.referencePictures = h264
 			listFailure = failure
 		}
@@ -434,18 +434,6 @@ func droppedKeyframe(line string) bool {
 	return strings.Contains(line, duplicatePOCMessage) || strings.Contains(line, illegalShortTermMessage)
 }
 
-// invalidDataMessage is what ffmpeg logs when a demuxer or decoder refuses a
-// packet, such as a keyframe whose data was lost.
-const invalidDataMessage = "Invalid data found when processing input"
-
-// watchInvalidData returns a log handler that sets *seen once ffmpeg logs
-// invalidDataMessage.
-func watchInvalidData(seen *bool) func(string) {
-	return func(line string) {
-		*seen = *seen || strings.Contains(line, invalidDataMessage)
-	}
-}
-
 // watchDuplicatePOC returns a log handler that sets *seen once ffmpeg logs
 // a dropped keyframe (see droppedKeyframe).
 func watchDuplicatePOC(seen *bool) func(string) {
@@ -538,9 +526,7 @@ func (a attemptRun) readSheets(req Request, times []float64, plan listPlan, onDi
 		offset = req.Window.StartSeconds
 	}
 	assembler := newSheetAssembler(*req.Sheets, times, req.Samples != nil, offset, sampledSheetsList.span)
-	if req.Window != nil && req.Window.verifyKeyframes {
-		assembler.verifyKeyframes = true
-	}
+	assembler.verifyKeyframes = req.Window != nil && req.Window.verifyKeyframes
 	if req.Samples != nil {
 		assembler.plan = plan
 		assembler.onDisorder = onDisorder

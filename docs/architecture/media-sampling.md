@@ -510,16 +510,16 @@ must use the returned height and reject chunks whose geometry differs.
   packed-bitstream AVI showed the keyframe a GOP before its own.
   Keyframes-only and reference-only reads decode no B-frames, so low delay
   changes no picture. The repeat repair keeps its own `noref`.
-- A window also copies the same input's video packets to a `framecrc` timing
-  file in a private temporary directory, separate from stderr and removed
-  when the attempt ends. Their presentation times and durations bound the
-  final keyframe's coverage without decoding extra frames or reading the
-  file again. Samples beyond that observed extent remain missing, so
-  premature EOF cannot turn every trailing cell into a decoded preview. The
-  timing file also holds the packets of every audio stream the probe found a
-  sample rate for; the muxer refuses a stream without one, such as an
-  MPEG-TS track that is declared but never carried. A file whose audio runs
-  on after its video ends has packets past the video's extent, while a
+- A window also copies the same input's video packets to a `framecrc`
+  timing file in a private temporary directory, separate from stderr and
+  removed when the attempt ends. Their presentation times and durations
+  bound the final keyframe's coverage without decoding extra frames or
+  reading the file again. Samples beyond that observed extent remain missing, so
+  premature EOF cannot turn every trailing cell into a decoded preview.
+  The timing file also holds the packets of every audio stream the probe
+  found a sample rate for; the muxer refuses a stream without one, such as
+  an MPEG-TS track that is declared but never carried. A file whose audio
+  runs on after its video ends has packets past the video's extent, while a
   truncated file's streams stop together, so samples after the video but
   within the audio show the window's last decoded keyframe and count as
   decoded, as samples between keyframes do. That keyframe can come before
@@ -568,24 +568,24 @@ must use the returned height and reject chunks whose geometry differs.
   closed-GOP encodes, and open-GOP ones without B-frames, decoded every
   keyframe either way. So every H.264 list that fails as `empty` takes the
   reference-picture window, with or without a message. Damage empties a list
-  too, so that window checks its own result: a sample whose keyframe packet
-  did not decode, or after whose keyframe a stretch of more than 2 seconds
-  without video packets starts before the sample (the demuxer skipping a
-  zeroed region of a damaged file, which may hide the sample's own
-  keyframe), counts as filled, against the normal 10 % limit. The window
-  fails if every sample is filled, or if a keyframe packet has no time,
-  since that leaves those samples unknown. It demuxes with `+noparse`,
+  too, so after a silent loss that window checks its own result: a sample
+  whose keyframe packet did not decode, or after whose keyframe a stretch of
+  more than 2 seconds without video packets starts before the sample (the
+  demuxer skipping a zeroed region of a damaged file, which may hide the
+  sample's own keyframe), counts as filled, against the normal 10 % limit.
+  The window fails if every sample is filled, or if a keyframe packet has no
+  time, since that leaves those samples unknown. It demuxes with `+noparse`,
   because FFmpeg's parser clears the keyframe flag of a packet it cannot
   read, and a lost keyframe would then not count. A list that logged a
-  dropped keyframe but no "Invalid data found when processing input" skips
-  the check: such a file is taken to be whole, and the check would refuse
-  one that flags ordinary pictures as keyframes or whose packet times sit a
-  little off its frames', such as an AVI remuxed without presentation times.
-  Damage that failed a file before this read mostly still fails it, after
-  one extra read of the failing chunk's span. It can publish within the fill
-  limit, when a keyframe is damaged but still decodes, or when a gap of
-  under 2 seconds swallows a Matroska keyframe whole. Direct window reads
-  and other codecs still need a dropped-keyframe message for an extra read.
+  dropped keyframe skips the check, damaged or not: the message explains the
+  loss, and the check would refuse a file that flags ordinary pictures as
+  keyframes or whose packet times sit a little off its frames', such as an
+  AVI remuxed without presentation times. Damage that failed a file before
+  this read mostly still fails it, after one extra read of the failing
+  chunk's span. It can publish within the fill limit, when a keyframe is
+  damaged but still decodes, or when a gap of under 2 seconds swallows a
+  Matroska keyframe whole. Direct window reads and other codecs still need a
+  dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists
@@ -594,7 +594,8 @@ must use the returned height and reject chunks whose geometry differs.
   file; a sample whose own keyframe was not decoded shows an earlier one and
   counts as filled. Such a window may fill up to 15 % of its cells instead
   of 10 %, since the file is whole and a preview a keyframe early is still
-  usable; a list keeps 10 %, so too many drops still send it to the window.
+  usable; a list keeps 10 %, so too many drops still send it to the window,
+  and so does a verified window, which skips no reference picture.
   A window that fills more, or that logged a drop and has a keyframe packet
   without a time, which leaves the stale samples unknown, is read once more
   with `-skip_frame:v noref` and `select=key` ahead of the sheets chain:

@@ -278,7 +278,7 @@ func TestRunSheetsRejectsBrokenOutput(t *testing.T) {
 
 // TestRunSheetsRereadsAnEmptyH264List reads an H.264 file whose list decodes
 // one sample in four again as a window. The window's previews count only if
-// their own keyframes decoded, unless the list says the file is whole.
+// their own keyframes decoded, unless the list logged that it dropped some.
 func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
 	const dropped = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
 	const invalid = "[in#0/concat @ 0x55d0] Error during demuxing: Invalid data found when processing input\n"
@@ -294,9 +294,10 @@ func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
 		{"keyframes lost without a message", "", whole, keys, packets, []int{10, 40, 70, 100}},
 		// The demuxer skips a zeroed stretch and the keyframes in it.
 		{"hole in the file", "", whole[:2], keys[:2], packets[:13], nil},
-		{"damaged keyframes", dropped + invalid, whole[:1], keys, packets, nil},
-		// A remuxed AVI can time its frames after their packets.
-		{"whole file with late frames", dropped, []fakeSheetFrame{timed(10, "0.1"), timed(40, "10.1"), timed(70, "20.1"), timed(100, "30.1")}, keys, packets, []int{10, 40, 70, 100}},
+		{"damaged keyframes", invalid, whole[:1], keys, packets, nil},
+		// A remuxed AVI can time its frames after their packets. A damaged
+		// packet elsewhere does not make it worth refusing.
+		{"logged drop with late frames", dropped + invalid, []fakeSheetFrame{timed(10, "0.1"), timed(40, "10.1"), timed(70, "20.1"), timed(100, "30.1")}, keys, packets, []int{10, 40, 70, 100}},
 	} {
 		list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
 		window := &fakeSheets{frames: tc.frames, keyPackets: tc.keys, packets: tc.packets, packetEnd: 36}
