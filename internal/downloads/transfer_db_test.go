@@ -180,6 +180,11 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	if n, err := f.repo.CountByUserSince(ctx, f.userID, time.Now().Add(-time.Hour)); err != nil || n != 1 {
 		t.Fatalf("a registered file that was sent costs %d, %v; want 1", n, err)
 	}
+	replaced := key("tv", 107)
+	replaced.DownloadID = id
+	if _, err := admit(replaced); !errors.Is(err, ErrPeriodLimitReached) {
+		t.Fatalf("a link to a file its registration no longer names = %v, want it charged", err)
+	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -215,6 +220,7 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	// A retry that was waiting when its first response ended with nothing sent
 	// is a new transfer, and pays.
 	reset()
+	limiter.Reload(1, 1, time.Hour)
 	empty, err := admit(key("tv", 105))
 	if err != nil {
 		t.Fatal(err)

@@ -197,11 +197,11 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transferLimits) (*time.Time, error) {
 	var paidAt *time.Time
 	if key.DownloadID != "" {
-		if err := tx.QueryRow(ctx, `SELECT min(created_at) FROM downloads WHERE id = $1`, key.DownloadID).Scan(&paidAt); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT min(created_at) FROM downloads WHERE id = $1 AND media_file_id = $2`, key.DownloadID, key.MediaFileID).Scan(&paidAt); err != nil {
 			return nil, fmt.Errorf("read registration charge: %w", err)
 		}
-		// A proxy's link outlives a deleted registration, which then pays for
-		// nothing.
+		// A proxy's link outlives a registration that was deleted, or that now
+		// names another file. Neither pays for the link's file.
 		if paidAt != nil {
 			return paidAt, nil
 		}

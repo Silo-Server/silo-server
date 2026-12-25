@@ -155,13 +155,14 @@ func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except .
 // countActive counts the files being sent (download_transfers), except those
 // of the downloads exceptSent, and the download rows that slotPredicate says hold
 // a slot of their own, except exceptRows. A row whose file is being sent counts once.
+// In a transaction, now() would still count a transfer that ended since it began.
 func countActive(ctx context.Context, q rowQuerier, userID int, slotPredicate string, exceptRows, exceptSent []string) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
 		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+slotPredicate+`
 		     AND id <> ALL($2::text[])
-		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > now()))
-		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > now()
+		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > statement_timestamp()))
+		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > statement_timestamp()
 		     AND (download_id = '' OR download_id <> ALL($3::text[])))`,
 		// Never nil: a NULL array would match no row.
 		userID, append([]string{}, exceptRows...), append([]string{}, exceptSent...),
