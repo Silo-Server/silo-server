@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -24,8 +26,9 @@ import (
 // *PGEbookReaderProgressStore implements it.
 type EbookReadStateStore interface {
 	Get(ctx context.Context, userID int, profileID string, contentID string) (*EbookReaderProgress, error)
-	Upsert(ctx context.Context, progress EbookReaderProgress) error
-	Delete(ctx context.Context, userID int, profileID string, contentID string) error
+	// WriteMarks stores all of marks or none: in tx, or in a transaction of its own
+	// when that is nil.
+	WriteMarks(ctx context.Context, tx pgx.Tx, marks []EbookMark) error
 }
 
 // EbookReaderProgressReadWriter is the full progress-store surface the items
@@ -75,11 +78,11 @@ func finishedEbookProgress(
 	return progress, nil
 }
 
-// ebookMark is a checked change of an ebook's read state: the finished progress
-// to store, or nil to clear it.
-type ebookMark struct {
-	contentID string
-	finished  *EbookReaderProgress
+// EbookMark is a checked change of an ebook's read state.
+type EbookMark struct {
+	// Progress is the finished progress to store. A cleared mark uses only its keys.
+	Progress EbookReaderProgress
+	Cleared  bool
 }
 
 // setEbookReadState applies the watched toggle for an ebook target resolved by
@@ -97,36 +100,27 @@ func (h *ItemsHandler) setEbookReadState(
 	if err != nil {
 		return err
 	}
-	return h.writeEbookMark(ctx, userID, profileID, mark)
+	if err := h.ebookReadStateStore.WriteMarks(ctx, nil, []EbookMark{mark}); err != nil {
+		return err
+	}
+	if read && h.watchState != nil {
+		h.watchState.NotifyCompleted(ctx, userID, profileID, contentID)
+	}
+	return nil
 }
 
 // prepareEbookMark finds out all that can refuse a mark and writes nothing.
-func (h *ItemsHandler) prepareEbookMark(ctx context.Context, userID int, profileID, contentID string, read bool, filter catalog.AccessFilter) (ebookMark, error) {
-	mark := ebookMark{contentID: contentID}
+func (h *ItemsHandler) prepareEbookMark(ctx context.Context, userID int, profileID, contentID string, read bool, filter catalog.AccessFilter) (EbookMark, error) {
 	if h.ebookReadStateStore == nil {
-		return mark, fmt.Errorf("ebook reader progress store is not configured")
+		return EbookMark{}, fmt.Errorf("ebook reader progress store is not configured")
 	}
 	if !read {
-		return mark, nil
+		return EbookMark{Cleared: true, Progress: EbookReaderProgress{UserID: userID, ProfileID: profileID, ContentID: contentID}}, nil
 	}
 	progress, err := finishedEbookProgress(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
 		return h.defaultEbookFileID(ctx, contentID, filter)
 	})
-	mark.finished = &progress
-	return mark, err
-}
-
-func (h *ItemsHandler) writeEbookMark(ctx context.Context, userID int, profileID string, mark ebookMark) error {
-	if mark.finished == nil {
-		return h.ebookReadStateStore.Delete(ctx, userID, profileID, mark.contentID)
-	}
-	if err := h.ebookReadStateStore.Upsert(ctx, *mark.finished); err != nil {
-		return err
-	}
-	if h.watchState != nil {
-		h.watchState.NotifyCompleted(ctx, userID, profileID, mark.contentID)
-	}
-	return nil
+	return EbookMark{Progress: progress}, err
 }
 
 // defaultEbookFileID resolves the file a fresh mark-read progress row should

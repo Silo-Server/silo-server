@@ -32,6 +32,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 // bookFixture is a book with a recording and an ebook in one library, and a
@@ -307,6 +308,154 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 	}
 	if progress, err := f.store.GetProgress(t.Context(), f.profile, f.movie); err != nil || progress != nil {
 		t.Fatalf("the movie of a refused batch = %+v, %v; want it unmarked", progress, err)
+	}
+}
+
+// Marking a book finished in a library that keeps versions to itself marks the edition
+// its page opens there, one by one and in a batch.
+func TestBookMarkFollowsItsLibraryDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.addRecordings()
+	library, elsewhere := f.viewer.AllowedLibraryIDs[0], 0
+	f.scan(&elsewhere, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, f.away)
+	f.exec(`UPDATE media_item_libraries SET media_folder_id = $1 WHERE content_id = $2`, elsewhere, f.audiobook)
+	f.exec(`UPDATE media_files SET media_folder_id = $1 WHERE content_id = $2`, elsewhere, f.audiobook)
+	open := catalog.AccessFilter{PresentationLibraryID: &library}
+	scoped, nowhere := open, open
+	scoped.ScopeFilesToLibrary = true
+	nowhere.ScopeFilesToLibrary, nowhere.PresentationLibraryID = true, &f.outsider.AllowedLibraryIDs[0]
+	marks := map[string]func(played bool, filter catalog.AccessFilter) error{
+		"one": func(played bool, filter catalog.AccessFilter) error {
+			_, err := f.items.SetWatchedState(t.Context(), f.user, f.profile, f.book, played, played, filter)
+			return err
+		},
+		"a batch": func(played bool, filter catalog.AccessFilter) error {
+			watched, unwatched := []string{f.book, f.movie}, []string(nil)
+			if !played {
+				watched, unwatched = unwatched, watched
+			}
+			return f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, watched, unwatched, filter)
+		},
+	}
+	for name, mark := range marks {
+		for _, opened := range []struct {
+			when   string
+			filter catalog.AccessFilter
+			want   string
+		}{
+			{"in the library of the ebook", scoped, f.ebook},
+			{"there, with versions of all libraries", open, f.away},
+			{"in a library without the book", nowhere, f.away},
+		} {
+			if err := mark(true, opened.filter); err != nil {
+				t.Fatalf("%s, opened %s: %v", name, opened.when, err)
+			}
+			f.wantFinished(name+", opened "+opened.when, opened.want)
+			if err := mark(false, opened.filter); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A batch is refused when it marks a book one way and an edition the other, finished
+// or not.
+func TestBatchRefusesABookAgainstItsEditionDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.addRecordings()
+	for _, finished := range []bool{false, true} {
+		f.mark(f.audiobook, finished)
+		before, _ := f.finished()
+		for _, lists := range [][2]string{{f.audiobook, f.book}, {f.book, f.audiobook}} {
+			var refused *APIError
+			err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{lists[0]}, []string{lists[1]}, f.viewer)
+			if !errors.As(err, &refused) || refused.Status != http.StatusUnprocessableEntity {
+				t.Errorf("watched %s and unwatched %s = %v, want 422", lists[0], lists[1], err)
+			}
+		}
+		f.wantFinished("after refused batches", before...)
+	}
+}
+
+// completions records the items that a completion observer hears about.
+type completions struct{ ids []string }
+
+func (c *completions) HandleWatchedCompleted(_ context.Context, _ int, _ string, ids []string) {
+	c.ids = append(c.ids, ids...)
+}
+
+// The ebook of a book is part of the batch: it counts toward the limit, a batch that
+// fails leaves it as it was, and one sent again does not finish it again.
+func TestBatchWritesEbooksWithTheRestDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	heard := &completions{}
+	batch := func(pool *pgxpool.Pool, watched, unwatched []string) error {
+		provider := pgstore.NewPostgresProvider(pool)
+		items := *f.items
+		items.watchState = watchstate.NewService(provider).WithCompletionObserver(heard)
+		return items.ApplyWatchedBatch(ctx, f.user, f.profile, watched, unwatched, f.viewer)
+	}
+
+	series := f.profile + "-series"
+	f.exec(`INSERT INTO media_items (content_id, type, title, genres, default_metadata_language) VALUES ($1, 'series', 'The Long Show', '{}', 'en')`, series)
+	f.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, f.viewer.AllowedLibraryIDs[0])
+	f.exec(`INSERT INTO seasons (content_id, series_id, season_number, title, default_metadata_language) VALUES ($1 || '-1', $1, 1, 'Season 1', 'en')`, series)
+	f.exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, default_metadata_language)
+		SELECT $1 || '-1-' || n, $1, $1 || '-1', 1, n, 'Episode', 'en' FROM generate_series(1, $2::int) n`, series, MaxWatchedBatchExpandedLeaves)
+	// The triggers for so many rows take half a minute, and nothing here reads what they
+	// write.
+	if err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`)
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $2 FROM episodes WHERE series_id = $1`, series, f.viewer.AllowedLibraryIDs[0])
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	refusedByLimit := func(when string, err error) {
+		t.Helper()
+		var refused *APIError
+		if !errors.As(err, &refused) || refused.Status != http.StatusUnprocessableEntity {
+			t.Errorf("%s, the batch = %v, want 422", when, err)
+		}
+		f.wantFinished(when)
+	}
+	refusedByLimit("with an ebook and as many episodes as the limit", batch(f.pool, []string{f.book}, []string{series}))
+
+	// Two episodes without a file count only once they are watched, which happens right
+	// before the transaction.
+	f.exec(`DELETE FROM episode_libraries WHERE episode_id IN ($1 || '-1-1', $1 || '-1-2')`, series)
+	refusedByLimit("with two episodes watched meanwhile", batch(interleavedBatchPool(t, f.pool, func() {
+		for _, episode := range []string{series + "-1-1", series + "-1-2"} {
+			if err := f.store.MarkWatched(ctx, f.profile, episode, 60); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}), []string{f.book}, []string{series}))
+
+	// The ebook cannot be finished once its file is gone.
+	if err := batch(interleavedBatchPool(t, f.pool, func() { f.exec(`DELETE FROM media_files WHERE content_id = $1`, f.ebook) }), []string{f.book, f.movie}, nil); err == nil {
+		t.Error("a batch finished an ebook without a file")
+	}
+	if progress, err := f.store.GetProgress(ctx, f.profile, f.movie); err != nil || progress != nil {
+		t.Errorf("the movie of a failed batch = %+v, %v; want it unmarked", progress, err)
+	}
+	f.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, container) VALUES ($1, $2, $1 || '.epub', 'epub')`, f.ebook, f.viewer.AllowedLibraryIDs[0])
+	if len(heard.ids) != 0 {
+		t.Errorf("failed batches finished %q", heard.ids)
+	}
+
+	var first, again time.Time
+	for _, at := range []*time.Time{&first, &again} {
+		if err := batch(f.pool, []string{f.book, f.movie}, nil); err != nil {
+			t.Fatal(err)
+		}
+		f.scan(at, `SELECT updated_at FROM ebook_reader_progress WHERE content_id = $1`, f.ebook)
+	}
+	if !again.Equal(first) || !slices.Equal(slices.Sorted(slices.Values(heard.ids)), []string{f.ebook, f.movie}) {
+		t.Errorf("the ebook was finished at %v, then at %v; observers heard of %q, want each title once", first, again, heard.ids)
 	}
 }
 

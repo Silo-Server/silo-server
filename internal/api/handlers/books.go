@@ -7,12 +7,15 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 // itemTypeBook is a book, whose editions are audiobooks and ebooks. A favorite,
@@ -88,7 +91,10 @@ func (b *BookEditions) withBooks(ctx context.Context, ids ...string) []string {
 // see, which it leaves out: no event may name them.
 func (b *BookEditions) withVisibleBooks(ctx context.Context, ids []string, filter catalog.AccessFilter) []string {
 	state, err := b.stateOf(ctx, ids)
-	if err != nil || len(state) == 0 {
+	if err != nil {
+		return nil // Nothing says which are editions. Clients refresh when they next open the item.
+	}
+	if len(state) == 0 {
 		return ids
 	}
 	books := slices.Compact(slices.Sorted(maps.Values(state)))
@@ -170,17 +176,36 @@ type bookTarget struct {
 type bookEdition struct {
 	*models.MediaItem
 	visible bool
+	// finished is set on the changed edition of a mark that it already has.
+	finished bool
 }
 
 // loadBookTargets resolves the books among ids. Access is decided on each
-// edition by itself: a book's own rating and age say nothing.
+// edition by itself: a book's own rating and age say nothing. As on its page, a book
+// opened from a library offers the editions there, when files are kept to the library
+// and it has any.
 func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter catalog.AccessFilter) (map[string]*bookTarget, error) {
 	if h.books == nil {
 		return nil, nil
 	}
 	offered, err := catalog.PageEditions(ctx, h.books.pool, ids, filter)
-	if err != nil || len(offered) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if filter.PresentationLibraryID != nil && filter.ScopeFilesToLibrary {
+		elsewhere := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return len(offered[id]) > 0 })
+		others, err := catalog.PageEditions(ctx, h.books.pool, elsewhere, filter.WithoutPresentationLibrary())
+		if err != nil {
+			return nil, err
+		}
+		if offered == nil {
+			offered = others
+		} else {
+			maps.Copy(offered, others)
+		}
+	}
+	if len(offered) == 0 {
+		return nil, nil
 	}
 	bookIDs := slices.Collect(maps.Keys(offered))
 	editions, err := h.books.editionsOf(ctx, bookIDs)
@@ -211,7 +236,7 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 		for _, edition := range of {
 			if item := byID[edition.ContentID]; item != nil {
 				visible := slices.ContainsFunc(target.offered, func(offered catalog.CardEdition) bool { return offered.ContentID == edition.ContentID })
-				target.editions = append(target.editions, bookEdition{item, visible})
+				target.editions = append(target.editions, bookEdition{MediaItem: item, visible: visible})
 			}
 		}
 		if len(target.offered) > 0 {
@@ -313,6 +338,9 @@ func (t *bookTarget) choose(played bool, progress map[string]editionProgress) {
 	if played {
 		described := catalog.DescribedEdition(t.offered, lastUses(progress))
 		t.changed = slices.DeleteFunc(slices.Clone(t.editions), func(edition bookEdition) bool { return edition.ContentID != described.ContentID })
+		for i := range t.changed {
+			t.changed[i].finished = progress[described.ContentID].finished()
+		}
 		return
 	}
 	for _, edition := range t.editions {
@@ -349,29 +377,79 @@ func (h *ItemsHandler) setBookWatchedState(ctx context.Context, userID int, prof
 		return err
 	}
 	book.choose(played, progress)
-	var audiobooks []watchedLeafTarget
+	ebooks, err := h.prepareBookEbooks(ctx, userID, profileID, book, filter)
+	if err != nil {
+		return err
+	}
+	var listened []watchstate.LeafWatchTarget
+	var cleared []string
 	for _, edition := range book.changed {
-		if edition.Type == itemTypeEbook {
-			if err := h.setEbookReadState(ctx, userID, profileID, edition.ContentID, played, filter); err != nil {
+		switch {
+		case edition.Type == itemTypeEbook:
+		case played:
+			duration, err := h.audiobookDurationSeconds(ctx, edition.ContentID, edition.Runtime, filter)
+			if err != nil {
 				return err
 			}
+			listened = append(listened, watchstate.LeafWatchTarget{MediaItemID: edition.ContentID, DurationSeconds: duration, RecordRewatch: recordRewatch})
+		default:
+			cleared = append(cleared, edition.ContentID)
+		}
+	}
+	var unwatched userstore.ResolveUnwatched
+	if len(cleared) > 0 {
+		unwatched = userstore.UnwatchIDs(cleared...)
+	}
+	return h.applyWatchedMarks(ctx, userID, profileID, listened, unwatched, ebooks)
+}
+
+// prepareBookEbooks returns the marks of the ebooks that choose chose, and finds out
+// all that can refuse one. An ebook that is finished already stays as it is, with the
+// time it was finished.
+func (h *ItemsHandler) prepareBookEbooks(ctx context.Context, userID int, profileID string, book *bookTarget, filter catalog.AccessFilter) ([]EbookMark, error) {
+	var marks []EbookMark
+	for _, edition := range book.changed {
+		if edition.Type != itemTypeEbook || edition.finished {
 			continue
 		}
-		leaf := watchedLeafTarget{ContentID: edition.ContentID}
-		if played {
-			if leaf.DurationSeconds, err = h.audiobookDurationSeconds(ctx, edition.ContentID, edition.Runtime, filter); err != nil {
-				return err
+		mark, err := h.prepareEbookMark(ctx, userID, profileID, edition.ContentID, book.played, filter)
+		if err != nil {
+			return nil, err
+		}
+		marks = append(marks, mark)
+	}
+	return marks, nil
+}
+
+// applyWatchedMarks writes the marks of a request together (see userstore.AlsoWrite for
+// the ebooks), and then tells who follows them.
+func (h *ItemsHandler) applyWatchedMarks(ctx context.Context, userID int, profileID string, watched []watchstate.LeafWatchTarget, unwatched userstore.ResolveUnwatched, ebooks []EbookMark) error {
+	var also userstore.AlsoWrite
+	ebooksStored := false
+	if len(ebooks) > 0 {
+		also = func(ctx context.Context, tx pgx.Tx) error {
+			err := h.ebookReadStateStore.WriteMarks(ctx, tx, ebooks)
+			ebooksStored = err == nil && tx == nil
+			return err
+		}
+	}
+	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watched, unwatched, time.Now().UTC(), also)
+	if err == nil || ebooksStored {
+		var read []string
+		for _, mark := range ebooks {
+			if !mark.Cleared {
+				read = append(read, mark.Progress.ContentID)
 			}
 		}
-		audiobooks = append(audiobooks, leaf)
+		h.watchState.NotifyCompleted(ctx, userID, profileID, read...)
 	}
-	if len(audiobooks) == 0 {
-		return nil
+	if err != nil {
+		return err
 	}
-	if played {
-		return h.markLeafTargetsWatched(ctx, userID, profileID, audiobooks, recordRewatch)
+	if len(result.Entries) > 0 {
+		h.dispatchLocalWatchEvent(ctx, watchsync.LocalWatchEventMarkedWatched, userID, profileID, result)
 	}
-	return h.markLeafTargetsUnwatched(ctx, userID, profileID, audiobooks)
+	return nil
 }
 
 // bookUserData is the profile's progress on a book. It is finished when any

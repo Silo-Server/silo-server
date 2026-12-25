@@ -1,5 +1,11 @@
+# A batch that marks a book one way and its edition the other succeeds, and says both.
+./internal/api/handlers TestBatchRefusesABookAgainstItsEditionDB
+# A refused or failed batch finishes the ebook of a book, or ebooks escape its limit.
+./internal/api/handlers TestBatchWritesEbooksWithTheRestDB
 # A book's card offers a format out of reach, or the position of another edition.
 ./internal/api/handlers TestBookCardsDescribeTheEditionUsedLastDB
+# Marking a book finished in one library marks an edition of another library.
+./internal/api/handlers TestBookMarkFollowsItsLibraryDB
 # A row or list shows a limited viewer the title or cover of an edition they may not see.
 ./internal/api/handlers TestCardsSayNothingOfAHiddenEditionDB
 # A book that got its catalog ID cannot be added to a collection from a page

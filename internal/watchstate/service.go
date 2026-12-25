@@ -81,10 +81,10 @@ func (s *Service) notifyWatchedCompleted(ctx context.Context, userID int, profil
 	s.completionObserver.HandleWatchedCompleted(ctx, userID, profileID, mediaItemIDs)
 }
 
-// NotifyCompleted tells the completion observer about an ebook the profile
-// finished, whose read state is recorded outside this service.
-func (s *Service) NotifyCompleted(ctx context.Context, userID int, profileID, mediaItemID string) {
-	s.notifyWatchedCompleted(ctx, userID, profileID, []string{mediaItemID})
+// NotifyCompleted tells the completion observer about ebooks the profile finished,
+// whose read state is recorded outside this service.
+func (s *Service) NotifyCompleted(ctx context.Context, userID int, profileID string, mediaItemIDs ...string) {
+	s.notifyWatchedCompleted(ctx, userID, profileID, mediaItemIDs)
 }
 
 func (s *Service) RecordManualMarkWatched(ctx context.Context, userID int, profileID string, targets []LeafWatchTarget, watchedAt time.Time) error {

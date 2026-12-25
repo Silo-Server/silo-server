@@ -697,12 +697,13 @@ func (s *interestTrackingStore) ApplyWatchedBatch(
 	watchedEntries []userstore.WatchHistoryEntry,
 	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
+	also userstore.AlsoWrite,
 ) (userstore.WatchedBatchResult, error) {
 	applier, ok := s.UserStore.(userstore.WatchedBatchApplier)
 	if !ok {
 		return userstore.WatchedBatchResult{}, errors.New("wrapped user store does not support atomic mixed watched batches")
 	}
-	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
+	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt, also)
 	if err == nil {
 		if len(result.Entries) > 0 {
 			s.queueItemMutations(profileID, result.Entries)

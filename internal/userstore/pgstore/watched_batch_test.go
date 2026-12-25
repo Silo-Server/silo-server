@@ -33,7 +33,7 @@ func TestPostgresApplyWatchedBatchAtomicAndConcurrent(t *testing.T) {
 		[]userstore.MarkWatchedTarget{{MediaItemID: "movie-1", DurationSeconds: 7200, RecordRewatch: true}},
 		[]userstore.WatchHistoryEntry{{ID: generateUUID(), ProfileID: profileID, MediaItemID: "movie-1", WatchedAt: now.Format(time.RFC3339), DurationSeconds: 7200, Completed: true, Source: userstore.WatchHistorySourceManual}},
 		userstore.UnwatchIDs("movie-2"),
-		now,
+		now, nil,
 	)
 	if err != nil {
 		t.Fatalf("ApplyWatchedBatch: %v", err)
@@ -76,7 +76,7 @@ func assertConcurrentReversedWatchedBatches(t *testing.T, ctx context.Context, s
 				[]userstore.MarkWatchedTarget{{MediaItemID: "movie-a", DurationSeconds: 600}},
 				[]userstore.WatchHistoryEntry{{ID: generateUUID(), ProfileID: profileID, MediaItemID: "movie-a", WatchedAt: ts.Format(time.RFC3339), DurationSeconds: 600, Completed: true, Source: userstore.WatchHistorySourceManual}},
 				userstore.UnwatchIDs("movie-b"),
-				ts,
+				ts, nil,
 			)
 			if err != nil {
 				errs <- err
@@ -89,7 +89,7 @@ func assertConcurrentReversedWatchedBatches(t *testing.T, ctx context.Context, s
 				[]userstore.MarkWatchedTarget{{MediaItemID: "movie-b", DurationSeconds: 600}},
 				[]userstore.WatchHistoryEntry{{ID: generateUUID(), ProfileID: profileID, MediaItemID: "movie-b", WatchedAt: ts.Format(time.RFC3339), DurationSeconds: 600, Completed: true, Source: userstore.WatchHistorySourceManual}},
 				userstore.UnwatchIDs("movie-a"),
-				ts,
+				ts, nil,
 			)
 			if err != nil {
 				errs <- err
