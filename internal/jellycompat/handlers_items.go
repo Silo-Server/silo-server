@@ -4104,6 +4104,11 @@ func (h *ItemsHandler) fetchProgressRows(ctx context.Context, session *Session, 
 }
 
 func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, status string, query itemsQuery, typeSet map[string]bool, libraryID *int) ([]baseItemDTO, int, error) {
+	if status == progressStatusCompleted {
+		if page, total, ok, err := h.loadPlayedPage(ctx, session, query, typeSet, libraryID); ok || err != nil {
+			return page, total, err
+		}
+	}
 	// Resume views hide dismissed and superseded entries, so the visible list
 	// is sparser than the raw store list. The raw-offset fast path below is
 	// only safe for the first page; deeper StartIndex values must go through
@@ -4170,11 +4175,11 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		batchSize = 48
 	}
 
-	// Push the type/library predicate into SQL for the completed (watched-items)
-	// path: the store filters before paging, so the scan reads only matching
-	// rows instead of the profile's entire completed history. The in-memory type
-	// check below and the library-scoped hydration stay as a correctness
-	// backstop (access/parental exclusions still apply). The in_progress path is
+	// The completed (watched-items) path names its types and library to the
+	// store, which may filter by them before paging. The per-user SQLite store,
+	// the one that walks here, has no catalog tables and returns every completed
+	// row, so the in-memory type check below and the library-scoped hydration
+	// decide (access/parental exclusions still apply). The in_progress path is
 	// deliberately left on ListProgress — its FilterResumeProgress hiding makes
 	// the visible set sparser than any SQL pre-filter could express.
 	useFilteredFetch := status == "completed" && (len(typeSet) > 0 || libraryID != nil)
