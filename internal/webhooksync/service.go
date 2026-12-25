@@ -41,6 +41,9 @@ type Service struct {
 	// signals hears about applied events that change a profile's
 	// recommendation signals. Nil reports nothing.
 	signals SignalsChangedNotifier
+
+	// settings holds the admin's watch thresholds. Nil keeps the defaults.
+	settings userstore.SettingsReader
 }
 
 func NewService(repo *Repository, importRepo *historyimport.Repository, storeProvider userstore.UserStoreProvider) *Service {
@@ -70,6 +73,13 @@ func (s *Service) SetLocalNetworkAccess(access *historyimport.LocalNetworkAccess
 func (s *Service) SetSignalsChangedNotifier(notifier SignalsChangedNotifier) {
 	if s != nil {
 		s.signals = notifier
+	}
+}
+
+// SetSettings installs where the admin's watch thresholds are read.
+func (s *Service) SetSettings(settings userstore.SettingsReader) {
+	if s != nil {
+		s.settings = settings
 	}
 }
 
@@ -436,6 +446,12 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return result, nil
 	}
 
+	if s.stoppedBeforeResumePoint(ctx, event) {
+		result.Outcome = OutcomeSkipped
+		result.Summary = "Skipped because playback stopped before the minimum resume point"
+		return result, nil
+	}
+
 	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 	if err != nil {
 		return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
@@ -494,6 +510,21 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	result.Outcome = OutcomeApplied
 	result.Summary = "Applied watch progress event"
 	return result, nil
+}
+
+// stoppedBeforeResumePoint reports whether a progress event that does not
+// complete its item is too early in it to record, by the rule native playback
+// stops follow. An event at the very start counts too: ResolveProgressState
+// accepts position 0, which would erase the profile's resume point.
+func (s *Service) stoppedBeforeResumePoint(ctx context.Context, event *CanonicalEvent) bool {
+	if event.Completed {
+		return false
+	}
+	if event.PositionSeconds <= 0 {
+		return true
+	}
+	_, _, skip := userstore.ResolveProgressState(event.PositionSeconds, event.DurationSeconds, userstore.ThresholdsFromSettings(ctx, s.settings))
+	return skip
 }
 
 // localProgressIsNewer reports whether the profile's Silo watch progress for

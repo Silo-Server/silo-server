@@ -659,6 +659,11 @@ Watch-state rules:
   `UserDataSaved` with save reason `TogglePlayed` marks the item played or
   unplayed by its `played` boolean, and is malformed without one; other save
   reasons are ignored. The payload `timestamp` orders events and must parse.
+- A stop or pause that doesn't complete the item is skipped at position 0 or
+  before the admin's minimum resume point: `playback.min_resume_threshold`, 5% of
+  the runtime by default, or `playback.min_resume_minutes`. It changes neither
+  the resume point nor watch history, and doesn't count as an applied event.
+  With the percentage, an event without a runtime is skipped only at position 0.
 - For one external user and item, an event older than the last applied one is
   dropped, and an event with the same timestamp applies only if it completes the
   item or advances the position by at least five seconds. A replayed delivery

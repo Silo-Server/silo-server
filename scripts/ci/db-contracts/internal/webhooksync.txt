@@ -1,0 +1,2 @@
+# A few seconds of playback on a connected server replaces a profile's resume point.
+./internal/webhooksync TestShortWebhookStopKeepsResumePointDB

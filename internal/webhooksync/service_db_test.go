@@ -156,3 +156,35 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 		t.Errorf("completed history after the redelivery: %+v, err %v; want one play", history, err)
 	}
 }
+
+// A few seconds of playback on the other server, or a stop at its very start,
+// leaves the profile's resume point and watch history alone.
+func TestShortWebhookStopKeepsResumePointDB(t *testing.T) {
+	f := newOrderFixture(t, 1)
+	svc := f.node(t, f.pool, nil)
+	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
+	for i, stop := range []struct {
+		seconds int
+		want    string
+	}{
+		{3600, OutcomeApplied},
+		{5, OutcomeSkipped},
+		{0, OutcomeSkipped},
+	} {
+		result, err := f.deliver(t.Context(), svc, f.stop(0, at.Add(time.Duration(i)*time.Hour), stop.seconds))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Outcome != stop.want {
+			t.Errorf("stop at %d seconds: outcome %q (%s), want %q", stop.seconds, result.Outcome, result.Summary, stop.want)
+		}
+		f.requireState(t, 0, "3600", at)
+	}
+	var plays int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1 AND media_item_id = $2`, f.userID, f.item(0)).Scan(&plays); err != nil {
+		t.Fatal(err)
+	}
+	if plays != 1 {
+		t.Errorf("watch history has %d plays, want only the stop at 3600 seconds", plays)
+	}
+}
