@@ -329,7 +329,8 @@ Every 2 seconds the monitor flushes reported changes:
    warning, until the next full library scan. After a rename, the scan of the
    new folder moves the ebooks it recognizes to their new paths, but no manga.
    A deleted podcast show also stays until the next full scan, without the
-   warning. Deleted files whose folder still exists are reconciled at once.
+   warning, and so does a deleted podcast episode. Other deleted media files
+   whose folder still exists are reconciled at once.
    These scans never mark files missing under a library root that is
    unreachable or now empty: that looks like a lost mount, so they stay listed
    ([Missing files](missing-files.md)).
