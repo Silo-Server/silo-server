@@ -194,7 +194,10 @@ func sourceDemuxStopped(stderr string) (stopped bool, err error) {
 	}
 	switch reason := strings.TrimSpace(line[1]); reason {
 	case "Invalid data found when processing input",
-		// An MP4 whose sample table gives one sample an absurd size.
+		// Ogg files with video joined into one, at the start of the next.
+		"Not yet implemented in FFmpeg, patches welcome",
+		// An MP4 whose sample table gives one sample an absurd size. A host
+		// short of memory logs the same, which can't be told apart.
 		"Cannot allocate memory":
 		return true, nil
 	default:

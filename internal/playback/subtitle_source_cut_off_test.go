@@ -63,6 +63,7 @@ func TestServeExtractOfASourceTheDemuxerStoppedIn(t *testing.T) {
 		{name: "read error", reason: "Input/output error"},
 		{name: "damaged file", reason: "Invalid data found when processing input", served: true},
 		{name: "damaged sample size", reason: "Cannot allocate memory", served: true},
+		{name: "joined Ogg files", reason: "Not yet implemented in FFmpeg, patches welcome", served: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, source := newTestCache(t)
