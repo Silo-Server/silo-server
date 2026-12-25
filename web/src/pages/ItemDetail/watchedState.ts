@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { EpisodesResponse, ItemDetail, SeasonsResponse } from "@/api/types";
-import { catalogKeys, ebookKeys, episodeKeys, itemKeys, progressKeys } from "@/hooks/queries/keys";
+import { catalogKeys, episodeKeys, itemKeys, progressKeys } from "@/hooks/queries/keys";
 import { t } from "@/i18n";
 
 type WatchedStateItem = Pick<
@@ -100,10 +100,6 @@ export function getWatchedInvalidationKeys(item: WatchedStateItem) {
   if (item.type === "season") {
     keys.push(catalogKeys.itemEpisodes(item.content_id));
     keys.push(episodeKeys.byItem(item.content_id));
-  }
-
-  if (item.type === "ebook") {
-    keys.push(ebookKeys.readerProgress(item.content_id));
   }
 
   // A book's mark is kept on its editions.

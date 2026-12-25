@@ -14,6 +14,7 @@ import {
   useSetLibraryProviders,
   useUpdateLibrary,
 } from "@/hooks/queries/admin/libraries";
+import { isDefinitiveSettingMutationRejection } from "@/hooks/queries/settingValues";
 import { t as translate, useT, type MessageKey } from "@/i18n";
 import { BOOK_FORMATS, holdsBookFormat, isBooksLibraryType } from "@/lib/bookFormats";
 import { PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
@@ -247,6 +248,10 @@ export function useLibraryForm({
     Record<string, Record<string, LevelChainItem[]> | undefined>
   >({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  // What was sent since `saved` without an answer: the server can have either. The next save sends
+  // the form's choice for all of it, also where that is what `saved` has.
+  const unanswered = useRef<Array<Partial<LibraryValues>>>([]);
+  const unansweredLevels = useRef(new Set<string>());
   const saving = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -407,13 +412,14 @@ export function useLibraryForm({
     };
   }
 
-  /** The settings that the admin changed, or that the new type turns off. */
+  /** The settings that the admin changed, that the new type turns off, or that lost their answer. */
   function changedSettings(): Partial<ReturnType<typeof settingsToSave>> {
     return Object.fromEntries(
       Object.entries(settingsToSave()).filter(
         ([key, value]) =>
-          (typeChanged || key in edits) &&
-          !sameValue(value, savedValues[key as keyof LibraryValues]),
+          unanswered.current.some((sent) => key in sent) ||
+          ((typeChanged || key in edits) &&
+            !sameValue(value, savedValues[key as keyof LibraryValues])),
       ),
     );
   }
@@ -439,7 +445,9 @@ export function useLibraryForm({
     return Object.fromEntries(
       Object.entries(chains).filter(
         ([level, chain]) =>
-          contentLevels.includes(level) && !sameProviderChain(chain, savedChains[level] ?? []),
+          contentLevels.includes(level) &&
+          (unansweredLevels.current.has(level) ||
+            !sameProviderChain(chain, savedChains[level] ?? [])),
       ),
     );
   }
@@ -449,11 +457,16 @@ export function useLibraryForm({
     const body = changedSettings();
     const chains = await changedChains();
     if (Object.keys(body).length > 0) {
-      const updated = await updateMutation.mutateAsync({
-        id,
-        body,
-        pathsBefore: savedValues.paths,
-      });
+      const lists = [savedValues, ...unanswered.current].flatMap(({ paths }) =>
+        paths ? [paths] : [],
+      );
+      const updated = await updateMutation
+        .mutateAsync({ id, body, pathsBefore: lists })
+        .catch((error: unknown) => {
+          if (!isDefinitiveSettingMutationRejection(error)) unanswered.current.push(body);
+          throw error;
+        });
+      unanswered.current = [];
       setSaved(updated);
       // What was sent is what is saved now, or was joined there with somebody else's change.
       setEdits((now) =>
@@ -463,7 +476,13 @@ export function useLibraryForm({
       );
     }
     if (Object.keys(chains).length > 0) {
-      await setChainMutation.mutateAsync({ id, body: buildProviderChainBody(chains) });
+      await setChainMutation
+        .mutateAsync({ id, body: buildProviderChainBody(chains) })
+        .catch((error: unknown) => {
+          for (const level of Object.keys(chains)) unansweredLevels.current.add(level);
+          throw error;
+        });
+      unansweredLevels.current.clear();
     }
   }
 

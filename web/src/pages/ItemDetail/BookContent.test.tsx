@@ -62,6 +62,17 @@ function problem(status: number, code?: string) {
 /** The page's book with other editions. */
 const withEditions = (editions: unknown[]) => ({ ...book, book: { ...book.book, editions } });
 
+/** Holds the answers to an item's page until the test gives one. */
+function holdAnswers(itemId: string) {
+  let finish = (_item: unknown) => {};
+  const held = new Promise((resolve) => (finish = resolve));
+  v2Recorder.answer(ITEM, ({ path }: RecordedCall) => {
+    if (path.endsWith(itemId)) return held;
+    return path.endsWith(OTHER.content_id) ? OTHER : book;
+  });
+  return (item: unknown) => act(async () => finish(item));
+}
+
 /** What a refresh of an item's page brings while it is open. */
 async function refreshed(id: string, item: unknown) {
   await act(async () => {
@@ -169,6 +180,43 @@ describe("the page of a book", () => {
     expect(startPlayback.mock.calls[0]![0].initialPositionSeconds).toBe(12790);
   });
 
+  // An answer that comes too late would move the player back, or start a book that was left.
+  it.each(["starts from the beginning", "opens another book"])(
+    "drops a waiting Resume when the person %s",
+    async (wish) => {
+      const router = openPage(`/item/${book.content_id}`);
+      const resume = await screen.findByRole("button", { name: "Resume · Chapter 2" });
+      const answer = holdAnswers(book.content_id);
+      act(() => expireEditionProgress(client, narrated!.content_id, "none"));
+      fireEvent.click(resume);
+      await waitFor(() => expect(v2Recorder.callsOf(ITEM)).toHaveLength(2));
+      if (wish === "opens another book") {
+        await act(() => router.navigate(`/item/${OTHER.content_id}`));
+        await screen.findByRole("heading", { level: 1, name: OTHER.title });
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Listen from Start" }));
+      }
+      await answer(book);
+      expect(startPlayback.mock.calls.map(([request]) => request.initialPositionSeconds)).toEqual(
+        wish === "opens another book" ? [] : [0],
+      );
+    },
+  );
+
+  it("shows the edition used last elsewhere, once the server says so", async () => {
+    const router = openPage(`/item/${OTHER.content_id}`);
+    await screen.findByRole("heading", { level: 1, name: OTHER.title });
+    await refreshed(book.content_id, book);
+    act(() => expireEditionProgress(client, second!.content_id, "none"));
+    const answer = holdAnswers(book.content_id);
+    await act(() => router.navigate(`/item/${book.content_id}`));
+    await screen.findByRole("heading", { level: 1, name: book.title });
+    await answer({ ...book, play_content_id: second!.content_id });
+    await waitFor(() => expect(selected()).toEqual([expect.stringContaining("Sam Okoro")]));
+    fireEvent.click(screen.getByRole("button", { name: /^Resume/ }));
+    expect(startPlayback.mock.calls[0]![0].contentId).toBe(second!.content_id);
+  });
+
   it("marks the ebook of the click when the connection comes back", async () => {
     const MARK = "POST /api/v2/watched/{id}";
     v2Recorder.answer(MARK, undefined);
@@ -229,6 +277,13 @@ describe("the page of a book", () => {
     return dialog;
   }
 
+  /** The dialog's button, once the picked book is looked up. */
+  async function linkButton(dialog: Awaited<ReturnType<typeof openLinkDialog>>, name: string) {
+    const button = await dialog.findByRole("button", { name });
+    await waitFor(() => expect(button).toBeEnabled());
+    return button;
+  }
+
   it("links nothing in place of a chosen edition that went away", async () => {
     const [first, second, third] = ["first", "second", "third"].map((id) => ({
       ...ebook,
@@ -248,6 +303,17 @@ describe("the page of a book", () => {
     expect(link).toBeEnabled();
   });
 
+  // The ID of a whole book links all of its editions, also those that the dialog has not shown.
+  it("links nothing while the picked book is being looked up", async () => {
+    v2Recorder.answer(LINK, adminBook);
+    const answer = holdAnswers(OTHER.content_id);
+    const dialog = await openLinkDialog();
+    await waitFor(() => expect(v2Recorder.callsOf(ITEM)).toHaveLength(2));
+    expect(dialog.getByRole("button", { name: "Link Book" })).toBeDisabled();
+    await answer({ ...OTHER, book: { ...OTHER.book, editions: [ebook, second] } });
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Link Book" })).toBeEnabled());
+  });
+
   // Undo in an answer can be an earlier change, or another curator's.
   it("offers to undo the change of its message, and no other", async () => {
     const UNDO = "POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo";
@@ -257,7 +323,7 @@ describe("the page of a book", () => {
 
     v2Recorder.answer(LINK, { ...adminBook, change });
     const dialog = await openLinkDialog();
-    fireEvent.click(dialog.getByRole("button", { name: "Link Book" }));
+    fireEvent.click(await linkButton(dialog, "Link Book"));
     await waitFor(() => expect(offered()).toBeDefined());
     act(() => (offered() as Action).onClick({} as Parameters<Action["onClick"]>[0]));
     await waitFor(() => expect(v2Recorder.callsOf(UNDO)).toHaveLength(1));
@@ -274,14 +340,46 @@ describe("the page of a book", () => {
     expect(offered()).toBeUndefined();
   });
 
+  it("asks again when the edition of a refusal was replaced by another", async () => {
+    v2Recorder.answer(LINK, () => {
+      throw problem(409, "separated");
+    });
+    const dialog = await openLinkDialog();
+    fireEvent.click(await linkButton(dialog, "Link Book"));
+    await linkButton(dialog, "Link Anyway");
+    const replaced = { ...ebook, content_id: "replacement", publisher: "South Press" };
+    await refreshed(OTHER.content_id, {
+      ...OTHER,
+      book: { ...OTHER.book, editions: [replaced] },
+    });
+    const link = dialog.getByRole("button", { name: "Link Anyway" });
+    await waitFor(() => expect(link).toBeDisabled());
+    fireEvent.click(dialog.getByRole("radio", { name: /South Press/ }));
+    expect(link).toBeEnabled();
+  });
+
+  // The message asks to check the editions, which the page then has to show.
+  it("reads the page of a book in one library again when the book has changed", async () => {
+    v2Recorder.answer(MOVE_OUT, () => {
+      throw problem(412);
+    });
+    openPage(`/item/${book.content_id}?libraryId=2`);
+    fireEvent.keyDown(await screen.findByRole("button", { name: "More actions for Sam Okoro" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move to Its Own Book" }));
+    await waitFor(() => expect(v2Recorder.callsOf(EDITIONS)).toHaveLength(2));
+    expect(v2Recorder.callsOf(ITEM)).toHaveLength(2);
+  });
+
   it("links an edition by its own ID when somebody recorded the books as different", async () => {
     v2Recorder.answer(LINK, ({ path }: RecordedCall) => {
       if (path.endsWith("/other-ebook")) return adminBook;
       throw problem(409, "separated");
     });
     const dialog = await openLinkDialog();
-    fireEvent.click(dialog.getByRole("button", { name: "Link Book" }));
-    fireEvent.click(await dialog.findByRole("button", { name: "Link Anyway" }));
+    fireEvent.click(await linkButton(dialog, "Link Book"));
+    fireEvent.click(await linkButton(dialog, "Link Anyway"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(v2Recorder.callsOf(LINK).map(({ path }) => path.split("/").pop())).toEqual([
       "book-other",

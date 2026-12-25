@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import type { BookDetail, BookEdition, ItemDetail } from "@/api/types";
@@ -47,13 +47,10 @@ function filteredBrowseHref(field: "series" | "genre", value: string, libraryId?
 function useSelectedEdition(item: ItemDetail, book: BookDetail) {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  // Stays while the page is open, though playing another edition makes that one the last used.
-  const [first] = useState(item.play_content_id);
   const byId = (id: string | null | undefined) =>
     book.editions.find((edition) => edition.content_id === id);
   const selected =
     byId(new URLSearchParams(search).get("edition")) ??
-    byId(first) ??
     byId(item.play_content_id) ??
     book.editions[0];
 
@@ -89,12 +86,12 @@ function usePlayFromAddress(book: BookDetail, shown: BookEdition | undefined, pl
     function play(edition: BookEdition | undefined) {
       if (edition?.format !== "audiobook" || edition.files.length === 0) return;
       if (restart) player.playAt(edition, 0);
-      else if (!player.isPlaying(edition)) void player.toggle(edition);
+      else if (!player.isPlaying(edition)) player.toggle(edition);
     }
     const edition = book.editions.find(({ content_id: id }) => id === editionId);
     if (edition || !editionId) play(edition);
     // It can be newer than this copy of the page.
-    else player.readAgain(editionId).then(play, () => undefined);
+    else void player.playAsReadAgain(editionId, play);
   }, [book, key, navigate, pathname, player, search, shown, state]);
 }
 

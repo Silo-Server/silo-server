@@ -38,6 +38,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { FileVersion } from "@/api/types";
 import PageBack from "@/components/PageBack";
+import PageUnavailable from "@/components/PageUnavailable";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { Button } from "@/components/ui/button";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useTTS } from "@/hooks/useTTS";
@@ -249,9 +251,9 @@ export default function EbookReader() {
     return flat[index + 1];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the chapter label follows the language
   }, [contentId, mangaSeries?.manga?.chapters, language]);
-  // Without a file in the address, the one the reader was left in opens.
-  const savedFile = useEbookReaderProgress(requestedFileID ? undefined : contentId);
-  const wantedFileID = requestedFileID || savedFile.data?.file_id || null;
+  // Without a file in the address, the one the reader was left in opens, where it was left.
+  const savedPlace = useEbookReaderProgress(requestedFileID ? undefined : contentId);
+  const wantedFileID = requestedFileID || savedPlace.data?.file_id || null;
   const selectedFile = useMemo(
     () => chooseReaderFile(item?.versions ?? [], wantedFileID),
     [item?.versions, wantedFileID],
@@ -637,7 +639,7 @@ export default function EbookReader() {
       if (annotationSessionRef.current === session) annotationSessionRef.current = null;
     };
   }, [contentId]);
-  if (isLoading || savedFile.isLoading) {
+  if (isLoading || savedPlace.fetchStatus !== "idle") {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <Loader2 className="text-muted-foreground size-8 animate-spin" />
@@ -651,6 +653,17 @@ export default function EbookReader() {
         <PageBack />
         <div className="text-muted-foreground mt-10 text-sm">{t("web.reader.page.notFound")}</div>
       </div>
+    );
+  }
+
+  // The next page turn would save another file or place over the one that could not be read.
+  if (savedPlace.isError) {
+    return (
+      <PageUnavailable
+        title={t("web.reader.error.openFailed")}
+        description={loadErrorDescription(savedPlace.error)}
+        onRetry={() => void savedPlace.refetch()}
+      />
     );
   }
 
@@ -880,6 +893,7 @@ export default function EbookReader() {
               ref={readerRef}
               contentID={contentId}
               file={selectedFile}
+              place={savedPlace.data}
               title={item.title}
               settings={readerSettings}
               annotations={annotations}

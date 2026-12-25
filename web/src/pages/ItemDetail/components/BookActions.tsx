@@ -211,7 +211,7 @@ function ListenButton({ edition, player }: { edition: BookEdition; player: BookP
   const Icon = playing ? Pause : Play;
   return (
     <Button
-      onClick={() => void player.toggle(edition)}
+      onClick={() => player.toggle(edition)}
       size="lg"
       className="w-full gap-2 rounded-full max-md:h-11"
     >
@@ -348,7 +348,7 @@ function OtherFormatButton({
       variant="outline"
       className={className}
       onClick={() => {
-        void player.toggle(other);
+        player.toggle(other);
         onSelect(other);
       }}
     >

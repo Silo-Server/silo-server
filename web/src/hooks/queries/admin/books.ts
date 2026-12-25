@@ -6,6 +6,7 @@ import { v2, v2ErrorText, V2ProblemError } from "@/api/v2/request";
 import { t, type MessageKey } from "@/i18n";
 
 import { adminKeys, catalogKeys } from "../keys";
+import { isItemDetailQueryKey } from "../mediaSurfaceRefresh";
 
 type BookEditions = components["schemas"]["AdminBookEditions"];
 type UndoableChange = NonNullable<BookEditions["undo"]>;
@@ -176,7 +177,10 @@ export function useChangeBook(bookId: string) {
     },
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.bookEditions(bookId) });
-      void queryClient.invalidateQueries({ queryKey: catalogKeys.itemDetail(bookId) });
+      // The page can show the book as one library has it.
+      void queryClient.invalidateQueries({
+        predicate: (query) => isItemDetailQueryKey(query.queryKey, bookId),
+      });
     },
   });
 }

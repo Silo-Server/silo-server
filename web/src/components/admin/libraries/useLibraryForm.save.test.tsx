@@ -107,6 +107,31 @@ describe("saving a library", () => {
     expect(bodies(UPDATE)).toEqual([{ paths: ["/media", "/added", "/new"] }]);
   });
 
+  // The form compares with what it last heard, which is then older than what the server has.
+  it("takes back what a save without an answer may have changed", async () => {
+    server = { ...books, book_formats: ["audiobook"] };
+    const { form, onClose, edit, submit } = await openForm(server);
+    v2Recorder.answer(UPDATE, ({ body }: RecordedCall) => {
+      server = { ...server, ...(body as Partial<Library>), paths: ["/media", "/wrong", "/added"] };
+      throw new TypeError("Failed to fetch");
+    });
+    edit((current) => current.setBookFormats(["audiobook", "ebook"]));
+    edit((current) => current.mergeBrowsedPaths(["/wrong"]));
+    submit();
+    await waitFor(() => expect(bodies(UPDATE)).toHaveLength(1));
+    await waitFor(() => expect(form.current.isPending).toBe(false));
+
+    v2Recorder.answer(UPDATE, ({ body }: RecordedCall) => {
+      server = { ...server, ...(body as Partial<Library>) };
+      return wire(server);
+    });
+    edit((current) => current.setBookFormats(["audiobook"]));
+    edit((current) => current.removePath(1));
+    submit();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server).toMatchObject({ book_formats: ["audiobook"], paths: ["/media", "/added"] });
+  });
+
   it.each(["books", "podcasts"])("turns off video settings after a change to %s", async (type) => {
     const { onClose, edit, submit, ready } = await openForm({
       ...books,
