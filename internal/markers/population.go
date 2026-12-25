@@ -115,10 +115,20 @@ func ParseOnlineStorage(raw string) (OnlineStorage, error) {
 	return OnlineStorage(normalized), err
 }
 
+// Reasons a sync run is skipped. The admin API sends them as skip_reason.
+const (
+	SyncSkipSetupIncomplete = "setup_incomplete"
+	SyncSkipDisabled        = "disabled"
+	SyncSkipNotStored       = "not_stored"
+	SyncSkipNoProviders     = "no_providers"
+)
+
 // populationPolicy is what the marker settings allow a lookup to do.
 type populationPolicy struct {
 	enabled bool
-	storage OnlineStorage
+	// offReason is why lookups are off, or "" when enabled.
+	offReason string
+	storage   OnlineStorage
 	// lazy allows a viewer's read, not only a sync or an explicit refresh, to
 	// look a file up in stored mode.
 	lazy bool
@@ -148,27 +158,29 @@ func (s *PopulationService) settings(ctx context.Context) (map[string]string, er
 
 func (s *PopulationService) policy(ctx context.Context) (populationPolicy, error) {
 	if s == nil || s.opts.Registry == nil || s.opts.Resolver == nil || s.opts.Store == nil || s.opts.Settings == nil {
-		return populationPolicy{storage: OnlineStorageStored}, nil
+		return populationPolicy{offReason: SyncSkipDisabled, storage: OnlineStorageStored}, nil
 	}
 	values, err := s.settings(ctx)
 	if err != nil {
 		return populationPolicy{}, err
 	}
-	enabled := s.lookupsOn(ctx, values[SettingMode], values[settingSetupCompleted])
+	offReason := s.lookupsOffReason(ctx, values[SettingMode], values[settingSetupCompleted])
+	enabled := offReason == ""
 	storage, err := ParseOnlineStorage(values[SettingOnlineStorage])
 	if err != nil && enabled {
 		return populationPolicy{}, err
 	}
 	return populationPolicy{
-		enabled: enabled, storage: storage,
+		enabled: enabled, offReason: offReason, storage: storage,
 		lazy: strings.TrimSpace(values[SettingLazyPlayback]) == settingEnabled,
 	}, nil
 }
 
-// lookupsOn reports whether the mode and setup settings allow online lookups.
-func (s *PopulationService) lookupsOn(ctx context.Context, rawMode, complete string) bool {
+// lookupsOffReason is why the mode and setup settings turn online lookups off,
+// or "" when they allow them.
+func (s *PopulationService) lookupsOffReason(ctx context.Context, rawMode, complete string) string {
 	if mode := NormalizeMode(rawMode); mode != ModeOnline && mode != ModeBoth {
-		return false
+		return SyncSkipDisabled
 	}
 	if strings.TrimSpace(complete) != settingEnabled {
 		// Online lookups wait for the setup wizard, which lets the admin turn
@@ -180,9 +192,9 @@ func (s *PopulationService) lookupsOn(ctx context.Context, rawMode, complete str
 				"online markers: lookups are paused until the setup wizard is finished",
 				"setting", settingSetupCompleted, "value", complete)
 		}
-		return false
+		return SyncSkipSetupIncomplete
 	}
-	return true
+	return ""
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
@@ -771,6 +783,8 @@ type SyncSummary struct {
 	Updated    int  `json:"updated"`
 	Failed     int  `json:"failed"`
 	Skipped    bool `json:"skipped,omitempty"`
+	// SkipReason is why a skipped run did nothing, one of the SyncSkip reasons.
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 // waitForProviders reports whether a sync run should continue after a rate
@@ -812,12 +826,20 @@ func (s *PopulationService) Sync(ctx context.Context, progress func(float64, str
 	if err != nil {
 		return summary, err
 	}
-	if !policy.enabled || policy.storage != OnlineStorageStored || s.opts.LoadFile == nil {
-		summary.Skipped = true
+	skip := func(reason string) (SyncSummary, error) {
+		summary.Skipped, summary.SkipReason = true, reason
 		if progress != nil {
-			progress(100, "Online marker sync is disabled")
+			progress(100, "Online marker sync skipped: "+reason)
 		}
 		return summary, nil
+	}
+	switch {
+	case !policy.enabled:
+		return skip(policy.offReason)
+	case policy.storage != OnlineStorageStored:
+		return skip(SyncSkipNotStored)
+	case s.opts.LoadFile == nil:
+		return skip(SyncSkipDisabled)
 	}
 	if s.opts.RefreshProviders != nil {
 		if err := s.opts.RefreshProviders(ctx); err != nil {
@@ -830,11 +852,7 @@ func (s *PopulationService) Sync(ctx context.Context, progress func(float64, str
 		providers[entry.provider.ID()] = providerRevision(entry.provider)
 	}
 	if len(providers) == 0 {
-		summary.Skipped = true
-		if progress != nil {
-			progress(100, "No online marker providers are enabled")
-		}
-		return summary, nil
+		return skip(SyncSkipNoProviders)
 	}
 	limited := func(err error) (SyncSummary, error) {
 		if progress != nil {

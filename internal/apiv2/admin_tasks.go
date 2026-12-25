@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
@@ -67,6 +68,7 @@ type AdminTaskExecutionSummary struct {
 	Status       string                 `json:"status" enum:"completed,failed,cancelled"` //nolint:misspell // Existing task state vocabulary.
 	DurationMs   int64                  `json:"duration_ms"`
 	ErrorMessage string                 `json:"error_message,omitempty"`
+	SkipReason   string                 `json:"skip_reason,omitempty" enum:"setup_incomplete,disabled,not_stored,no_providers" doc:"Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it."`
 }
 type AdminTask struct {
 	Key            string                     `json:"key"`
@@ -142,6 +144,12 @@ func taskExecutionOf(e taskmanager.ExecutionResult) AdminTaskExecution {
 		}
 		if json.Unmarshal(e.ResultData, &result) == nil {
 			out.Steps = result.Steps
+		}
+	}
+	if e.TaskKey == "sync_markers" && e.Status == adminjob.StatusCompleted && len(e.ResultData) > 0 {
+		var result markers.SyncSummary
+		if json.Unmarshal(e.ResultData, &result) == nil && result.Skipped {
+			out.SkipReason = result.SkipReason
 		}
 	}
 	switch e.Status {

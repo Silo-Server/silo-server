@@ -332,3 +332,28 @@ func TestPopulationCanceledLookupIsNotAProviderFailure(t *testing.T) {
 		})
 	}
 }
+
+// An administrator learns from the reason why a sync did nothing, so a pause
+// for setup must not read as lookups being off, or as an ordinary run (#5479).
+func TestPopulationSyncSaysWhyItWasSkipped(t *testing.T) {
+	for want, change := range map[string]map[string]string{
+		SyncSkipSetupIncomplete: {"setup.completed": ""},
+		SyncSkipDisabled:        {SettingMode: "local", "setup.completed": ""},
+		SyncSkipNotStored:       {SettingOnlineStorage: string(OnlineStorageOnDemand)},
+		SyncSkipNoProviders:     {},
+	} {
+		provider := &populationProvider{id: "provider", fetch: func() (Result, error) { t.Error("a skipped sync contacted a provider"); return Result{}, nil }}
+		service, _ := populationFixture(t, OnlineStorageStored, provider)
+		service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { return &models.MediaFile{ID: 1}, nil }
+		for key, value := range change {
+			service.opts.Settings.(populationSettings)[key] = value
+		}
+		if want == SyncSkipNoProviders {
+			service.opts.Registry = NewRegistry(nil)
+		}
+		summary, err := service.Sync(t.Context(), nil)
+		if err != nil || !summary.Skipped || summary.SkipReason != want {
+			t.Errorf("summary = %+v, err = %v, want skipped for %s", summary, err, want)
+		}
+	}
+}

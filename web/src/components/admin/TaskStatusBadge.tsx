@@ -2,10 +2,14 @@ import type { ExecutionResult } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
+import { taskSkipText } from "@/lib/taskText";
 import { cn } from "@/lib/utils";
 
 interface TaskStatusBadgeProps {
-  result: Pick<ExecutionResult, "status" | "error_message" | "task_key" | "result_data">;
+  result: Pick<
+    ExecutionResult,
+    "status" | "error_message" | "skip_reason" | "task_key" | "result_data"
+  >;
   className?: string;
 }
 
@@ -27,10 +31,12 @@ export function TaskStatusBadge({ result, className }: TaskStatusBadgeProps) {
   const variant =
     result.status === "failed" || completedWithErrors
       ? "destructive"
-      : result.status === "cancelled"
+      : result.status === "cancelled" || result.skip_reason
         ? "outline"
         : "secondary";
-  const statusKey = STATUS_LABELS[result.status] as MessageKey | undefined;
+  const statusKey = result.skip_reason
+    ? "web.admin.common.taskStatus.skipped"
+    : (STATUS_LABELS[result.status] as MessageKey | undefined);
   // A status this build does not know yet shows as the server sent it.
   const statusLabel = statusKey ? t(statusKey) : result.status;
   const badge = (
@@ -40,12 +46,12 @@ export function TaskStatusBadge({ result, className }: TaskStatusBadgeProps) {
   );
   // The server sends a fixed English sentence for every failed run and keeps
   // the cause in its diagnostics, so the status says it here.
-  const errorMessage =
+  const detail =
     result.status === "failed"
       ? t("web.admin.common.taskStatus.failedDetails")
-      : result.error_message?.trim();
+      : (taskSkipText(t, result) ?? result.error_message?.trim());
 
-  if (!errorMessage) {
+  if (!detail) {
     return badge;
   }
 
@@ -58,7 +64,7 @@ export function TaskStatusBadge({ result, className }: TaskStatusBadgeProps) {
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[min(28rem,80vw)] whitespace-pre-wrap">
-          {errorMessage}
+          {detail}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

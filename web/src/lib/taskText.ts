@@ -1,5 +1,5 @@
-import type { TaskCategory } from "@/api/types";
-import type { MessageKey, useServerText } from "@/i18n";
+import type { ExecutionResult, TaskCategory } from "@/api/types";
+import type { MessageKey, Translate, useServerText } from "@/i18n";
 
 type ServerText = ReturnType<typeof useServerText>;
 
@@ -9,6 +9,19 @@ export const TASK_CATEGORY_LABELS: Record<TaskCategory, MessageKey> = {
   metadata: "web.admin.tasks.category.metadata",
   system: "web.admin.tasks.category.system",
 };
+
+const SKIP_REASONS: Record<NonNullable<ExecutionResult["skip_reason"]>, MessageKey> = {
+  setup_incomplete: "web.admin.common.taskStatus.skipReason.setup_incomplete",
+  disabled: "web.admin.common.taskStatus.skipReason.disabled",
+  not_stored: "web.admin.common.taskStatus.skipReason.not_stored",
+  no_providers: "web.admin.common.taskStatus.skipReason.no_providers",
+};
+
+/** Why a run did nothing, or undefined when it ran or this build doesn't know the reason. */
+export function taskSkipText(t: Translate, result: Pick<ExecutionResult, "skip_reason">) {
+  const key = result.skip_reason && (SKIP_REASONS[result.skip_reason] as MessageKey | undefined);
+  return key && t(key);
+}
 
 /**
  * A scheduled task's name or description in the interface language. Silo's own

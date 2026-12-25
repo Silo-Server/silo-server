@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -157,5 +158,14 @@ func TestJobPollsFollowActingProfile(t *testing.T) {
 		if rec := do(t, h, http.MethodGet, path, "", primary); rec.Code != http.StatusOK {
 			t.Fatalf("%s as the primary profile: %d %s", path, rec.Code, rec.Body)
 		}
+	}
+}
+
+// Without its reason, a marker sync that did nothing reads as an ordinary
+// completed run (#5479).
+func TestTaskExecutionCarriesMarkerSyncSkipReason(t *testing.T) {
+	got := taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "sync_markers", Status: "completed", ResultData: json.RawMessage(`{"skipped":true,"skip_reason":"setup_incomplete"}`)})
+	if got.SkipReason != markers.SyncSkipSetupIncomplete || got.ErrorMessage != "" {
+		t.Fatalf("skip_reason = %q, error_message = %q, want the reason and no error", got.SkipReason, got.ErrorMessage)
 	}
 }

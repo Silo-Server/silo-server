@@ -29,7 +29,7 @@ import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { clampTaskProgress, formatTaskProgress } from "@/lib/taskProgress";
 import { useServerText, useT, type MessageKey, type Translate } from "@/i18n";
-import { TASK_CATEGORY_LABELS, taskText } from "@/lib/taskText";
+import { TASK_CATEGORY_LABELS, taskSkipText, taskText } from "@/lib/taskText";
 import { TriggerFormRow } from "./AdminTaskTriggerForm";
 import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
@@ -485,12 +485,12 @@ function HistoryRow({
   const failedSteps = (result.steps ?? [])
     .filter((step) => step.status === "failed")
     .map((step) => taskText(serverText, step, "name"));
-  const errorText =
+  const detailText =
     failedSteps.length > 0
       ? t("web.admin.tasks.detail.history.failedSteps", { steps: joinList(failedSteps) })
       : result.status === "failed"
         ? t("web.admin.common.taskStatus.failedDetails")
-        : result.error_message || EM_DASH;
+        : (taskSkipText(t, result) ?? (result.error_message || EM_DASH));
 
   return (
     <>
@@ -517,13 +517,13 @@ function HistoryRow({
         </td>
         {/* Wraps at every width, since translated step names run long; the table
             scrolls sideways when it is wider than its panel. The minimum width
-            applies only to text, so a history without errors still fits a phone. */}
+            applies only to text, so a history without details still fits a phone. */}
         <td
           className={`text-muted-foreground max-w-xs px-4 py-2 text-pretty wrap-anywhere ${
-            errorText === EM_DASH ? "" : "min-w-48"
+            detailText === EM_DASH ? "" : "min-w-48"
           }`}
         >
-          {errorText}
+          {detailText}
         </td>
       </tr>
       {expanded && hasResultData && (
@@ -743,7 +743,7 @@ export default function AdminTaskDetail() {
                   {t("web.admin.tasks.detail.history.columns.status")}
                 </th>
                 <th className="px-4 py-2 text-start font-medium">
-                  {t("web.admin.tasks.detail.history.columns.error")}
+                  {t("web.admin.tasks.detail.history.columns.details")}
                 </th>
               </tr>
             </thead>
