@@ -304,6 +304,33 @@ and `lifecycle_seq`, later ends record that reason, and only the first is announ
 with the history entry as stored. A teardown the client recovers from (an encoder
 exit) is not an end: it records its stretch and announces nothing.
 
+### Watch Party guests
+
+A guest without an account plays under the host's account with the profile ID
+`guest:<guest id>` and no login session. Whether such a stream may run is decided by
+the party, in SQL (`watchtogether.GuestStreamAuthoritySQL`), on every media request,
+progress report and replan.
+
+`watch_together_guest_streams` has a row for each start. The row is written before the
+session exists, gets the session ID before the attempt is saved, and has no foreign keys:
+when the host's account or the file is deleted, it is the only record of a session whose
+stream token still has to be refused. `revoked_at` takes the authority for good.
+`ended_at` closes the row, only after the attempt is stopped or gone and Redis has
+confirmed the deny marker.
+
+Everything that starts or ends a guest's stream holds an advisory lock on the guest. A
+start revokes the earlier stream when it reserves its row, then takes the lock, ends what
+is already revoked, and only then asks for a stream of the host's account. An older start
+that resumes late finds its own row revoked and never asks. So two starts of one guest
+cannot compete for the host's last stream.
+
+Every end is committed to the database first: the seat, the room, the setting, the
+permission or the host's login. Each API server sweeps every two seconds: it ends the
+seats of ended rooms, revokes streams that lost their authority, and ends the open rows
+that are revoked or whose attempt is over. A server that stops halfway through an end
+leaves a row the next sweep picks up. An administrator's end of a guest's session ends the
+seat first; otherwise the guest's player would start again.
+
 ## Sessions no server holds
 
 A purge of a live row is not an end: the client may continue on another server.
@@ -511,6 +538,10 @@ start row at the attempt's position. An open Audiobookshelf reported play is lis
 same way, at its row's position. The events socket's `sessions` subscribe snapshot
 and `sessions.replaced` frames carry no rows; monitors re-read this list, as
 [the realtime API](../realtime-api.md) describes.
+
+A Watch Party guest's session is listed for administrators under the host's account, with
+`watch_party_guest` and the guest's name. The household's list leaves it out, and the
+host's own credential does not open it.
 
 `worker.SessionSyncRowJSON` renders a session exactly as a sync stores its row, so a
 start event and the start row read through `jsonb_populate_record` match the live list.

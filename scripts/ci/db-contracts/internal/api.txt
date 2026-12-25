@@ -1,0 +1,2 @@
+# A Watch Party guest's pass opens the guest routes and no other route of the server, and those routes take no other credential.
+./internal/api TestPartyGuestPassOpensOnlyGuestRoutesDB

@@ -52,6 +52,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 const (
@@ -2786,6 +2787,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		}
 		if errors.Is(statusErr.cause, playback.ErrPartyPreparationExists) {
 			return playback.DecisionResponseV3{}, preparationConflict()
+		}
+		if errors.Is(statusErr.cause, watchtogether.ErrGuestStreamRevoked) {
+			return playback.DecisionResponseV3{}, partyGuestEndedError()
 		}
 		if statusErr.reason == "playback_attempt_reused" {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "playback_attempt_reused", statusErr.message)

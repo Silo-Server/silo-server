@@ -312,6 +312,61 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 		}
 	})
 
+	run("the host's lists leave the guest out", func(t *testing.T, w *partyGuestWorld) {
+		session := w.mustStart(w.server(nil), "attempt-played")
+		w.exec(`INSERT INTO playback_sessions_sync(session_id,user_id,profile_id,media_file_id,play_method,reporting_node,started_at,updated_at,last_sync_at,is_paused)
+			VALUES($1,$2,$3,$4,'direct_play','node-1',now(),now(),now(),false)`, session, w.user, w.guest.ProfileID(), w.file.ID)
+		loader := NewPlaybackSessionsLoader(pool, nil, nil)
+		loader.PartyGuestNames = w.rooms.GuestNames
+		listed, err := loader.Load(t.Context(), PlaybackSessionsQuery{UserID: w.user, Lifecycle: true})
+		if err != nil || len(listed) != 1 || listed[0].SessionID != session || !listed[0].WatchPartyGuest || listed[0].ProfileName != "Ada" {
+			t.Fatalf("an administrator sees %+v, %v, want the guest by name", listed, err)
+		}
+		listed, err = loader.Load(t.Context(), PlaybackSessionsQuery{UserID: w.user, Lifecycle: true, ExcludePartyGuests: true})
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("the household sees %+v, %v", listed, err)
+		}
+	})
+
+	run("the server's totals count the guest and its people do not", func(t *testing.T, w *partyGuestWorld) {
+		window := AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"}
+		activity := func(q AdminInsightsWindowQuery) AdminInsightsActivitySummary {
+			t.Helper()
+			got, err := (&AdminInsightsProvider{pool: pool}).Activity(t.Context(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.Summary
+		}
+		before := activity(window)
+		w.exec(`INSERT INTO admin_playback_history(session_id,user_id,profile_id,profile_name,media_file_id,play_method,started_at,ended_at,watched_seconds,duration_seconds,played_seconds,measured)
+			SELECT gen_random_uuid()::text,$1,who.id,who.name,$4,'direct',now()-interval '1 hour',now(),3000,3600,3000,true
+			FROM (VALUES($2::text,'Host'),($3::text,'Ada')) who(id,name)`, w.user, w.profile, w.guest.ProfileID(), w.file.ID)
+		if after := activity(window); after.Plays != before.Plays+2 || after.UniqueProfiles != before.UniqueProfiles+1 {
+			t.Errorf("server totals went from %d plays by %d profiles to %d by %d, want both plays and one profile more",
+				before.Plays, before.UniqueProfiles, after.Plays, after.UniqueProfiles)
+		}
+		window.UserID = w.user
+		if host := activity(window); host.Plays != 1 {
+			t.Errorf("the host's own activity has %d plays, want 1", host.Plays)
+		}
+		window.UserID = 0
+		people, err := (&AdminInsightsProvider{pool: pool}).People(t.Context(), AdminInsightsPeopleQuery{AdminInsightsWindowQuery: window, Sort: "watch_time", Dir: "desc", Limit: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, account := range people.Accounts {
+			if account.UserID == w.user && account.Plays != 1 {
+				t.Errorf("the host has %d plays, want only their own", account.Plays)
+			}
+		}
+		for _, profile := range people.TopProfiles {
+			if profile.ProfileID == w.guest.ProfileID() {
+				t.Errorf("the guest is ranked as a profile: %+v", profile)
+			}
+		}
+	})
+
 	run("a guest only reaches their own stream", func(t *testing.T, w *partyGuestWorld) {
 		server := w.server(nil)
 		session := w.mustStart(server, "attempt-played")
@@ -326,6 +381,23 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 		}
 		w.requireLive(session)
 	})
+}
+
+// The host's account runs the guest's session but does not own it, also in a
+// request that selected no profile, which may read any other session.
+func TestMayReadSessionOfPartyGuest(t *testing.T) {
+	guest := playback.PartyGuestProfileID("66666666-6666-4666-8666-666666666666")
+	for _, test := range []struct {
+		selected, session string
+		want              bool
+	}{
+		{guest, guest, true}, {"", guest, false}, {"host", guest, false}, {guest, "host", false},
+		{"", "host", true}, {"host", "", true}, {"host", "host", true}, {"host", "other", false},
+	} {
+		if got := mayReadSessionOf(test.selected, test.session); got != test.want {
+			t.Errorf("profile %q reads the session of %q = %t, want %t", test.selected, test.session, got, test.want)
+		}
+	}
 }
 
 // stuckPartyGuestStream cannot close one stream.

@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -15,51 +14,19 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/access"
-	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/database/databasetest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
-	"github.com/Silo-Server/silo-server/migrations"
 )
 
-// partyGuestTestDB is a database of its own: the setting that allows guests,
-// and the end of every guest when it goes, are server wide.
+// partyGuestTestDB is a database that allows guests.
 func partyGuestTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	admin, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(admin.Close)
-	name := "silo_party_guest_" + uuid.NewString()
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := admin.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Error(err)
-		}
-	})
-	config := admin.Config()
-	config.ConnConfig.Database = name
-	config.MaxConns = 24
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := database.MigrateOnly(ctx, pool, migrations.FS, "sql"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO server_settings(key,value) VALUES('watch_party.guests_enabled','true')
+	pool := databasetest.New(t)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO server_settings(key,value) VALUES('watch_party.guests_enabled','true')
 		ON CONFLICT(key) DO UPDATE SET value=excluded.value`); err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +56,7 @@ func newPartyGuestWorld(t *testing.T, pool *pgxpool.Pool) *partyGuestWorld {
 	w := &partyGuestWorld{t: t, pool: pool, plans: planstore.NewPostgres(pool), redis: miniredis.RunT(t),
 		room: uuid.NewString(), login: uuid.NewString(), host: uuid.NewString(), profile: uuid.NewString()}
 	w.rooms = watchtogether.NewService(watchtogether.NewRepository(pool), nil, nil, nil, nil, nil)
+	t.Cleanup(w.rooms.Close)
 	w.rooms.SetGuestStore(watchtogether.NewGuestStore(pool))
 	if err := pool.QueryRow(t.Context(), `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "host-"+uuid.NewString()).Scan(&w.user); err != nil {
 		t.Fatal(err)
