@@ -192,7 +192,7 @@ on every URI. Recipe cards and signed reconstruction claims (`hvs`) carry the
 flag, and a move to another node sends it again, so a restart or a move keeps
 the playlist form. There is no echo. A node that predates the field ignores it
 and may still send `EXT-X-DEFINE` to a client without the feature, so update
-nodes together with the API server.
+transcode nodes before the API server.
 
 ## Playlist size limit
 
