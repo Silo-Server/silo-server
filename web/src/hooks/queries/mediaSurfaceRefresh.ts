@@ -15,6 +15,7 @@ import {
   episodeKeys,
   favoriteKeys,
   historyKeys,
+  isTitlePageRecapKey,
   itemKeys,
   libraryCollectionKeys,
   personKeys,
@@ -484,7 +485,10 @@ function shouldInvalidateMediaSurfaceQuery(
     return options.libraryId === undefined || queryKey[2] === options.libraryId;
   }
 
-  if (MEDIA_SURFACE_PREFIXES.some((prefix) => queryKeyStartsWith(queryKey, prefix))) {
+  if (
+    isTitlePageRecapKey(queryKey) ||
+    MEDIA_SURFACE_PREFIXES.some((prefix) => queryKeyStartsWith(queryKey, prefix))
+  ) {
     return true;
   }
 

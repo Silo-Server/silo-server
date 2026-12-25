@@ -23,6 +23,7 @@ import {
   mediaSurfaceKeys,
   requestKeys,
   sectionKeys,
+  watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import {
   ADMIN_STATS_REFRESH_GAP_MS,
@@ -890,6 +891,52 @@ describe("RealtimeEventsProvider", () => {
         vi.advanceTimersByTime(0);
       });
       expect(FakeWebSocket.instances).toHaveLength(2);
+    });
+
+    // Recaps and subtitle lines quote episodes. An access change made during a gap is never
+    // sent again, so the reconnect drops the loaded text too; the capability stays, and with it
+    // an open panel.
+    it("drops the Watch Companion's loaded text on an access change and after a gap", async () => {
+      const client = new QueryClient();
+      const reads = [
+        [...watchCompanionKeys.reads(), "episode-2"],
+        [...watchCompanionKeys.earlier(), "episode-2", 7],
+        [...watchCompanionKeys.justSaid(), "episode-2", 7],
+      ];
+      const capability = [...watchCompanionKeys.all, "capability"];
+      const load = () => reads.forEach((key) => client.setQueryData(key, "text"));
+      const texts = () => reads.map((key) => client.getQueryData(key));
+      const kept = ["text", "text", "text"];
+      const dropped = [undefined, undefined, undefined];
+      const reconnect = async (socket: number) => {
+        await act(async () => {
+          vi.advanceTimersByTime(1_000);
+        });
+        await act(async () => FakeWebSocket.instances[socket]!.onopen?.());
+      };
+      client.setQueryData(capability, "available");
+      load();
+      await renderProvider(client);
+
+      await act(async () => FakeWebSocket.instances[0]!.onopen?.());
+      expect(texts(), "after the first connect").toEqual(kept);
+
+      await act(async () => FakeWebSocket.instances[0]!.emitClose());
+      await reconnect(1);
+      expect(texts(), "after a gap").toEqual(dropped);
+
+      load();
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+        FakeWebSocket.instances[1]!.emitMessage({ type: "access_changed" });
+        FakeWebSocket.instances[1]!.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      });
+      expect(texts(), "after an access change").toEqual(dropped);
+
+      load();
+      await reconnect(2);
+      expect(texts(), "after the access change's own reconnect").toEqual(kept);
+      expect(client.getQueryData(capability), "the capability").toBe("available");
     });
 
     it.each([
