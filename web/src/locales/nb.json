@@ -38582,6 +38582,12 @@
       "value": "Ingen enheter har nedlastinger."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Ingen utloggede enheter har nedlastinger."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38770,6 +38776,74 @@
     {
       "type": 0,
       "value": "Original"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Fjern …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Fjern"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Når du fjerner denne utloggede enheten, slettes bare serverens oppføringer av nedlastingene på den. Filer som fortsatt ligger på enheten, blir værende der, også etter at noen logger på igjen. Det gjelder også nedlastinger du har trukket tilbake."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke fjerne enheten."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Fjernet "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Fjerner …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Vil du fjerne "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Fjern "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " fra listen"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39414,6 +39488,12 @@
     {
       "type": 0,
       "value": "Vis flere"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Logget ut"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -54997,6 +55077,12 @@
       "value": "Konfidens"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filbane"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56381,6 +56467,126 @@
       "value": "Kunne ikke angre"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Disse filene hører til en serie, men er ikke koblet til en episode, så de vises ikke i noen sesong. Gi filen et nytt navn med sesong- og episodenummer, for eksempel "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " for en spesialepisode ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " støttes ikke), og skann deretter biblioteket. Hvis filnavnet allerede er riktig, bruker du i stedet Oppdater metadata på seriesiden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ingen episodefiler uten kobling."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer etter tittel, bane eller bibliotek …"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn episodefiler uten kobling."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen episodefiler uten kobling samsvarer med filteret."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Episodefiler uten kobling"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56521,6 +56727,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skanninger utelater diskbilder, DVD- og Blu-ray-mapper og RealMedia-filer. Hvis du vil legge til en tittel, bruker du en annen app til å lagre den som én enkelt videofil, for eksempel MKV eller MP4, og skanner deretter biblioteket. Originalen blir stående i denne listen så lenge den ligger i bibliotekmappen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ingen overhoppede filer er registrert. Skann et bibliotek for å oppdatere listen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer etter bane eller bibliotek …"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen filer samsvarer med filteret."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Diskbilde (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- eller AVCHD-mappe"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-filer (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Filer som ikke er katalogisert"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57267,6 +57527,12 @@
     {
       "type": 0,
       "value": "Fjernet"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Tilbakestilt"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89230,10 +89496,46 @@
       "value": "Kunne ikke forberede lagringsmigreringen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lagringen nektet tilgang. Sjekk navnet på bucketen, tilgangsnøkkelen og den hemmelige nøkkelen. Nøklene må ha tillatelse til å liste opp filene i bucketen og til å lese, skrive og slette dem."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Fant ikke S3-bucketen. Sjekk bucketnavnet og endepunktet."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kunne ikke verifisere mållagringen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke skrive til den nye mappen. Gi skrivetilgang til systembrukeren som kjører Silo. I Docker må du også sjekke at mappen er montert i containeren."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nye mappen er skrivebeskyttet. Monter den med skrivetilgang, og prøv igjen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Det er ikke nok ledig plass til den nye mappen. Frigjør plass, øk eventuelle lagringskvoter eller velg en annen disk, og prøv igjen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Kunne ikke nå S3-lagringen. Sjekk endepunktet og at denne serveren kan koble til den."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -119579,6 +119881,18 @@
       "value": "Kunne ikke tilbakestille radene dine"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuelle markører er fjernet. Gjenkjenning og markørleverandører kan plassere dem igjen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke tilbakestille markører"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138271,6 +138585,24 @@
       "value": "start"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Bruk automatiske markører"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Dette forkaster alle markørendringer som er gjort manuelt på denne versjonen. Disse markørene forblir borte til gjenkjenning eller en markørleverandør finner dem, og det er ikke sikkert det skjer."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vil du bruke automatiske markører?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138311,6 +138643,20 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Tilbakestilte "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " til automatisk"
     }
   ],
   "web.markers.history.set": [

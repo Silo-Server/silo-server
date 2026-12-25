@@ -38482,6 +38482,12 @@
       "value": "किसी डिवाइस पर डाउनलोड नहीं हैं।"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए किसी डिवाइस पर डाउनलोड नहीं हैं।"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38670,6 +38676,66 @@
     {
       "type": 0,
       "value": "ओरिजिनल"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "हटाएँ…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "हटाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए इस डिवाइस को हटाने से सिर्फ़ सर्वर पर मौजूद इसके डाउनलोड के रिकॉर्ड मिटते हैं। जो फ़ाइलें अब भी डिवाइस पर हैं, वे वहीं रहती हैं, किसी के फिर से साइन इन करने के बाद भी। इनमें वे डाउनलोड भी शामिल हैं, जिन्हें आपने वापस लिया था।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "डिवाइस हटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटा दिया गया"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "हटाया जा रहा है…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को सूची से हटाएँ"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39274,6 +39340,12 @@
     {
       "type": 0,
       "value": "और दिखाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किया गया"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -54553,6 +54625,12 @@
       "value": "भरोसा"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "फ़ाइल पाथ"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55929,6 +56007,118 @@
       "value": "पहले जैसा नहीं किया जा सका"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "ये फ़ाइलें किसी सीरीज़ की हैं, लेकिन किसी एपिसोड से लिंक नहीं हैं, इसलिए ये किसी भी सीज़न में दिखाई नहीं देतीं। फ़ाइल का नाम बदलकर उसमें सीज़न और एपिसोड नंबर डालें, जैसे "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", या किसी स्पेशल के लिए "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " समर्थित नहीं है), फिर लाइब्रेरी स्कैन करें। अगर फ़ाइल का नाम पहले से सही है, तो इसके बजाय सीरीज़ के पेज पर “मेटाडेटा रीफ़्रेश करें” इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली कोई एपिसोड फ़ाइल नहीं है।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "टाइटल, पाथ या लाइब्रेरी से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "आपके फ़िल्टर से बिना लिंक वाली कोई एपिसोड फ़ाइल मेल नहीं खाती।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइल दिखाई जा रही है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइलें दिखाई जा रही हैं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56069,6 +56259,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "स्कैन में डिस्क इमेज, DVD और Blu-ray फ़ोल्डर और RealMedia फ़ाइलें शामिल नहीं की जातीं। कोई टाइटल जोड़ने के लिए, किसी दूसरे ऐप से उसे MKV या MP4 जैसी एक ही वीडियो फ़ाइल के रूप में सेव करें, फिर लाइब्रेरी स्कैन करें। जब तक मूल कॉपी लाइब्रेरी फ़ोल्डर में है, वह इस सूची में बनी रहती है।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "छोड़ी गई कोई फ़ाइल दर्ज नहीं है। यह सूची अपडेट करने के लिए कोई लाइब्रेरी स्कैन करें।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "पाथ या लाइब्रेरी से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "आपके फ़िल्टर से कोई फ़ाइल मेल नहीं खाती।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "डिस्क इमेज (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray या AVCHD फ़ोल्डर"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD फ़ाइलें (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "कैटलॉग न की गई फ़ाइलें"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -56815,6 +57059,12 @@
     {
       "type": 0,
       "value": "हटाया गया"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "रीसेट किया गया"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -88906,10 +89156,46 @@
       "value": "स्टोरेज माइग्रेशन तैयार नहीं किया जा सका।"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज ने ऐक्सेस देने से मना कर दिया। बकेट का नाम, ऐक्सेस कुंजी और सीक्रेट कुंजी जाँचें। इन कुंजियों के पास बकेट की फ़ाइलों की सूची देखने और उन्हें पढ़ने, लिखने और मिटाने की अनुमति होनी चाहिए।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 बकेट नहीं मिला। बकेट का नाम और एंडपॉइंट जाँचें।"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "डेस्टिनेशन स्टोरेज की पुष्टि नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo नए फ़ोल्डर में नहीं लिख सकता। जिस सिस्टम उपयोगकर्ता के तहत Silo चलता है, उसे लिखने का ऐक्सेस दें। Docker में यह भी जाँचें कि फ़ोल्डर कंटेनर में माउंट किया गया है।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "नया फ़ोल्डर सिर्फ़ पढ़ने के लिए है। इसे लिखने के ऐक्सेस के साथ माउंट करें, फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "नए फ़ोल्डर के लिए पर्याप्त खाली जगह नहीं है। जगह खाली करें, लागू स्टोरेज कोटा बढ़ाएँ या कोई दूसरी डिस्क चुनें। इसके बाद फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज तक नहीं पहुँचा जा सका। एंडपॉइंट जाँचें, और यह भी कि यह सर्वर उससे कनेक्ट हो सकता है।"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -118907,6 +119193,18 @@
       "value": "आपकी पंक्तियाँ रीसेट नहीं की जा सकीं"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "मैन्युअल मार्कर हटाए गए। डिटेक्शन और मार्कर प्रोवाइडर उन्हें फिर से लगा सकते हैं।"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "मार्कर रीसेट नहीं किए जा सके"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -137559,6 +137857,24 @@
       "value": "शुरुआत"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "इससे इस वर्शन पर मार्कर में हाथ से किए गए सभी बदलाव रद्द हो जाते हैं। ये मार्कर तब तक गायब रहेंगे, जब तक डिटेक्शन या कोई मार्कर प्रोवाइडर उन्हें न ढूँढ ले, और हो सकता है ऐसा न हो।"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137599,6 +137915,16 @@
     {
       "type": 0,
       "value": "कोई नहीं"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " को ऑटोमैटिक पर रीसेट किया गया"
     }
   ],
   "web.markers.history.set": [

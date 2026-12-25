@@ -38646,6 +38646,12 @@
       "value": "Missään laitteessa ei ole latauksia."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Missään uloskirjautuneessa laitteessa ei ole latauksia."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38838,6 +38844,78 @@
     {
       "type": 0,
       "value": "Alkuperäinen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Poista…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Poista"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Tämän uloskirjautuneen laitteen poistaminen poistaa vain palvelimelta tiedot sen latauksista. Laitteessa vielä olevat tiedostot jäävät sinne, vaikka joku kirjautuisi uudelleen sisään. Tämä koskee myös mitätöimiäsi latauksia."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Laitetta ei voitu poistaa."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " poistettu"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Poistetaan…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Poistetaanko laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Poista laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " luettelosta"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39486,6 +39564,12 @@
     {
       "type": 0,
       "value": "Näytä lisää"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Uloskirjautunut"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -54965,6 +55049,12 @@
       "value": "Varmuus"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Tiedostopolku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56361,6 +56451,126 @@
       "value": "Kumoaminen epäonnistui"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Nämä tiedostot kuuluvat sarjaan, mutta niitä ei ole linkitetty jaksoon, joten ne eivät näy missään kaudessa. Nimeä tiedosto uudelleen niin, että nimessä on kauden ja jakson numero, kuten "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", tai erikoisjaksolle "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " (muotoa "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ei tueta), ja skannaa sitten kirjasto. Jos tiedostonimi on jo oikein, käytä sen sijaan sarjan sivulla toimintoa Päivitä metatiedot."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ei jaksoon linkittämättömiä tiedostoja."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Suodata nimen, polun tai kirjaston mukaan…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Jaksoon linkittämättömien tiedostojen lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Yksikään jaksoon linkittämätön tiedosto ei vastaa suodatinta."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tiedosto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tiedostoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Jaksoon linkittämättömät tiedostot"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56501,6 +56711,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skannaukset ohittavat levykuvat, DVD- ja Blu-ray-kansiot sekä RealMedia-tiedostot. Jos haluat lisätä nimikkeen, tallenna se toisella sovelluksella yhdeksi videotiedostoksi, kuten MKV- tai MP4-tiedostoksi, ja skannaa sitten kirjasto. Alkuperäinen pysyy tässä luettelossa niin kauan kuin se on kirjaston kansiossa."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ohitettuja tiedostoja ei ole kirjattu. Päivitä luettelo skannaamalla kirjasto."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Suodata polun tai kirjaston mukaan…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Yksikään tiedosto ei vastaa suodatinta."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Levykuva (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- tai AVCHD-kansio"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-tiedostot (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Luetteloimattomat tiedostot"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57247,6 +57511,12 @@
     {
       "type": 0,
       "value": "Poistettu"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Palautettu"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89338,10 +89608,46 @@
       "value": "Tallennustilan siirron valmistelu epäonnistui."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-tallennustila esti pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön tiedostot sekä lukea, kirjoittaa ja poistaa niitä."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3-säiliötä ei löytynyt. Tarkista säiliön nimi ja päätepiste."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kohdetallennustilan tarkistaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ei voi kirjoittaa uuteen kansioon. Anna kirjoitusoikeus järjestelmäkäyttäjälle, jonka oikeuksilla Silo toimii. Tarkista Dockerissa myös, että kansio on liitetty säilöön."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Uusi kansio on vain luku -tilassa. Liitä se kirjoitusoikeuksin ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Uudelle kansiolle ei ole tarpeeksi vapaata tilaa. Vapauta tilaa, kasvata tallennuskiintiötä tai valitse toinen levy ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3-tallennustilaan ei saatu yhteyttä. Tarkista päätepiste ja se, että tämä palvelin voi muodostaa siihen yhteyden."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -119751,6 +120057,18 @@
       "value": "Rivien palauttaminen epäonnistui"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuaaliset merkit poistettu. Tunnistus ja merkkipalvelut voivat asettaa ne uudelleen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Merkkien palauttaminen epäonnistui"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138545,6 +138863,24 @@
       "value": "alku"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Käytä automaattisia merkkejä"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tämä hylkää kaikki tähän versioon käsin tehdyt merkkimuutokset. Nämä merkit puuttuvat, kunnes tunnistus tai merkkipalvelu löytää ne, eikä niin välttämättä käy."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Käytetäänkö automaattisia merkkejä?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138585,6 +138921,20 @@
     {
       "type": 0,
       "value": "ei mitään"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Palautettu merkki "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " automaattiseksi"
     }
   ],
   "web.markers.history.set": [

@@ -47128,6 +47128,12 @@
       "value": "Żadne urządzenie nie ma pobrań."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Żadne wylogowane urządzenie nie ma pobrań."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47388,6 +47394,74 @@
     {
       "type": 0,
       "value": "Oryginalna"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Usuń…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Usuń"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Usunięcie tego wylogowanego urządzenia kasuje tylko zapisane na serwerze informacje o jego pobraniach. Pliki, które wciąż są na urządzeniu, pozostaną na nim, nawet po ponownym zalogowaniu. Dotyczy to także unieważnionych pobrań."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nie udało się usunąć urządzenia."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Usunięto urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Usuwanie…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Usunąć urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Usuń urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " z listy"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48376,6 +48450,12 @@
     {
       "type": 0,
       "value": "Pokaż więcej"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Wylogowane"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -67979,6 +68059,12 @@
       "value": "Pewność"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Ścieżka pliku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69623,6 +69709,158 @@
       "value": "Nie udało się cofnąć"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te pliki należą do serialu, ale nie są powiązane z odcinkiem, więc nie pojawiają się w żadnym sezonie. Zmień nazwę pliku tak, aby zawierała numer sezonu i odcinka, np. "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", albo "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " w przypadku odcinka specjalnego ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nie jest obsługiwane), a potem przeskanuj bibliotekę. Jeśli nazwa pliku jest już poprawna, użyj zamiast tego akcji „Odśwież metadane” na stronie serialu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Brak niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruj według tytułu, ścieżki lub biblioteki…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden niepowiązany plik odcinka nie pasuje do filtra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliki"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plików"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliku"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Niepowiązane pliki odcinków"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -69763,6 +70001,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skanowanie pomija obrazy płyt, foldery DVD i Blu-ray oraz pliki RealMedia. Aby dodać tytuł, zapisz go w innej aplikacji jako pojedynczy plik wideo, np. MKV lub MP4, a potem przeskanuj bibliotekę. Oryginał pozostaje na tej liście, dopóki znajduje się w folderze biblioteki."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Brak zarejestrowanych pominiętych plików. Przeskanuj bibliotekę, aby zaktualizować tę listę."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruj według ścieżki lub biblioteki…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden plik nie pasuje do filtra."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Obraz płyty (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Folder Blu-ray lub AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Pliki DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Pliki nieskatalogowane"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -70509,6 +70801,12 @@
     {
       "type": 0,
       "value": "Wyczyszczono"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Zresetowano"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -105798,10 +106096,46 @@
       "value": "Nie udało się przygotować migracji magazynu."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania listy plików w zasobniku oraz do ich odczytu, zapisu i usuwania."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nie udało się znaleźć zasobnika S3. Sprawdź nazwę zasobnika i punkt końcowy."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nie udało się zweryfikować magazynu docelowego."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nie może zapisywać w nowym folderze. Przyznaj uprawnienia do zapisu użytkownikowi systemowemu, na którym działa Silo. W środowisku Docker sprawdź też, czy folder jest zamontowany w kontenerze."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nowy folder jest tylko do odczytu. Zamontuj go z uprawnieniami do zapisu, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Brakuje wolnego miejsca na nowy folder. Zwolnij miejsce, zwiększ ewentualny limit przestrzeni dyskowej lub wybierz inny dysk, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nie udało się połączyć z magazynem S3. Sprawdź punkt końcowy i to, czy ten serwer może się z nim połączyć."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -141473,6 +141807,18 @@
       "value": "Nie udało się zresetować twoich rzędów"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Usunięto ręczne znaczniki. Wykrywanie i dostawcy znaczników mogą je ponownie umieścić."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zresetować znaczników"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -162835,6 +163181,24 @@
       "value": "początek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Użyj automatycznych znaczników"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Spowoduje to odrzucenie wszystkich ręcznych zmian znaczników w tej wersji. Tych znaczników nie będzie, dopóki nie znajdzie ich wykrywanie lub dostawca znaczników – a to może nie nastąpić."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Użyć automatycznych znaczników?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162875,6 +163239,16 @@
     {
       "type": 0,
       "value": "brak"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Przywrócono automatyczne wykrywanie: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

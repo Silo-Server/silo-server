@@ -91,7 +91,6 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
     /** The version the page will play, which the recaps are for. */
     fileId,
     isMovie: item.type === "movie",
-    isEpisode: item.type === "episode",
     /** True when the read says there is something to recap: the button shows. */
     available: recaps && data !== undefined && KINDS.some((kind) => hasRecap(data[kind])),
     read: data,
@@ -110,17 +109,9 @@ export type CatchMeUp = ReturnType<typeof useCatchMeUp>;
  * The quiet line that offers the recap on the page, for a viewer who has been away from a title
  * they started; undefined for anyone else, who finds the recap in the More menu.
  */
-export function useCatchUpLine({
-  available,
-  isMovie,
-  isEpisode,
-  read,
-}: CatchMeUp): string | undefined {
+export function useCatchUpLine({ available, isMovie, read }: CatchMeUp): string | undefined {
   const t = useT();
-  const suggested = available && read?.target?.catch_up_suggested ? read.target : undefined;
-  // The page of an episode the viewer has not started can be ahead of where they are, and its
-  // recap would tell what they have not seen.
-  const target = isEpisode && !((suggested?.resume_seconds ?? 0) > 0) ? undefined : suggested;
+  const target = available && read?.target?.catch_up_suggested ? read.target : undefined;
   // Play's own episode, named by its code: the read gives its id and nothing else.
   const episode = useCatalogItemDetail(isMovie ? undefined : target?.content_id).data;
   if (!target) return undefined;

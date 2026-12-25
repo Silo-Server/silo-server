@@ -234,7 +234,7 @@ export interface ActionBarProps {
   secondaryActions?: ActionBarSecondaryAction[];
   /** Opens the recap dialog, from the More menu and from the catch-up line. */
   onCatchUp?: () => void;
-  /** The text of the quiet line under the buttons that offers the recap; no line without it. */
+  /** The text of the quiet line under the buttons and track pickers that offers the recap; no line without it. */
   catchUpLine?: string;
   links?: ActionBarLink[];
   playHref?: string;
@@ -1497,18 +1497,6 @@ export default function ActionBar({
         )}
       </div>
 
-      {onCatchUp && catchUpLine && (
-        <button
-          type="button"
-          onClick={onCatchUp}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-1 text-start text-sm font-medium transition-colors outline-none focus-visible:ring-2 max-sm:min-h-11"
-        >
-          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
-          <span className="min-w-0">{catchUpLine}</span>
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:rotate-180" />
-        </button>
-      )}
-
       {/* ── Stream info controls (second row) ──────────────── */}
       {/* flex-wrap matters: without it this row's min-content width (two or
           three nowrap trigger buttons) inflates the auto-sized hero column
@@ -1556,6 +1544,18 @@ export default function ActionBar({
             />
           )}
         </div>
+      )}
+
+      {onCatchUp && catchUpLine && (
+        <button
+          type="button"
+          onClick={onCatchUp}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-1 text-start text-sm font-medium transition-colors outline-none focus-visible:ring-2 max-sm:min-h-11"
+        >
+          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0">{catchUpLine}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:rotate-180" />
+        </button>
       )}
     </div>
   );

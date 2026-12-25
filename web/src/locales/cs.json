@@ -46618,6 +46618,12 @@
       "value": "Žádné zařízení nemá stažený obsah."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Žádné odhlášené zařízení nemá stažený obsah."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46878,6 +46884,78 @@
     {
       "type": 0,
       "value": "Původní"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Odebrat…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Odebrat"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Odebráním tohoto odhlášeného zařízení se smažou jen záznamy serveru o jeho staženích. Soubory, které v zařízení ještě jsou, tam zůstanou, i když se někdo znovu přihlásí. Týká se to i odvolaných stažení."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Zařízení se nepodařilo odebrat."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " bylo odebráno"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Odebírání…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Odebrat zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Odebrat zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ze seznamu"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47866,6 +47944,12 @@
     {
       "type": 0,
       "value": "Zobrazit další"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Odhlášeno"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -67501,6 +67585,12 @@
       "value": "Jistota"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Cesta k souboru"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69145,6 +69235,158 @@
       "value": "Nepodařilo se vrátit zpět"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Tyto soubory patří k seriálu, ale nejsou propojeny s žádným dílem, a proto se nezobrazují v žádné řadě. Přejmenujte soubor tak, aby obsahoval číslo řady a dílu, například "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", u speciálu "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " není podporováno), a poté knihovnu naskenujte. Pokud je název souboru už správný, použijte místo toho na stránce seriálu akci Obnovit metadata."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Žádné nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrovat podle názvu, cesty nebo knihovny…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtru neodpovídají žádné nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazen "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " soubor"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeny "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " soubory"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeno "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " souboru"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeno "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " souborů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nepropojené soubory dílů"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -69285,6 +69527,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skenování vynechává obrazy disků, složky DVD a Blu-ray a soubory RealMedia. Chcete-li titul přidat, uložte ho v jiné aplikaci jako jeden video soubor, například MKV nebo MP4, a pak knihovnu naskenujte. Originál zůstane v tomto seznamu, dokud bude ve složce knihovny."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nejsou zaznamenány žádné přeskočené soubory. Seznam aktualizujete naskenováním knihovny."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrovat podle cesty nebo knihovny…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtru neodpovídají žádné soubory."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Obraz disku (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Složka Blu-ray nebo AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Soubory DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Soubory mimo katalog"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -70031,6 +70327,12 @@
     {
       "type": 0,
       "value": "Vymazáno"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Obnoveno"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -105204,10 +105506,46 @@
       "value": "Migraci úložiště se nepodařilo připravit."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Úložiště S3 odepřelo přístup. Zkontrolujte název bucketu, přístupový klíč a tajný klíč. Klíče musí mít oprávnění vypsat soubory v bucketu a také je číst, zapisovat a mazat."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Bucket S3 se nepodařilo najít. Zkontrolujte název bucketu a koncový bod."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Cílové úložiště se nepodařilo ověřit."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nemůže zapisovat do nové složky. Udělte oprávnění k zápisu systémovému uživateli, pod kterým Silo běží. V Dockeru také zkontrolujte, že je složka připojena do kontejneru."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nová složka je jen pro čtení. Připojte ji s oprávněním k zápisu a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Pro novou složku není dost volného místa. Uvolněte místo, zvyšte případnou kvótu úložiště nebo vyberte jiný disk a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "K úložišti S3 se nepodařilo připojit. Zkontrolujte koncový bod a to, zda se k němu tento server může připojit."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -141039,6 +141377,18 @@
       "value": "Nepodařilo se obnovit vaše řádky"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ruční značky byly odebrány. Detekce a poskytovatelé značek je mohou znovu umístit."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se obnovit značky"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -162405,6 +162755,24 @@
       "value": "začátek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Použít automatické značky"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tím se zahodí všechny ručně provedené změny značek u této verze. Tyto značky budou chybět, dokud je nenajde detekce nebo poskytovatel značek, k čemuž nemusí dojít."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Použít automatické značky?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162445,6 +162813,16 @@
     {
       "type": 0,
       "value": "žádný"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Obnoveno na automatické: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

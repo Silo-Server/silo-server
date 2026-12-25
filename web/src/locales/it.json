@@ -42378,6 +42378,12 @@
       "value": "Nessun dispositivo contiene download."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nessun dispositivo disconnesso contiene download."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42602,6 +42608,74 @@
     {
       "type": 0,
       "value": "Originale"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Rimuovi…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Rimuovi"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "La rimozione di questo dispositivo disconnesso elimina solo i record dei suoi download sul server. I file ancora presenti sul dispositivo restano lì, anche se qualcuno accede di nuovo. Questo vale anche per i download che hai revocato."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Impossibile rimuovere il dispositivo."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Hai rimosso "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Rimozione…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Rimuovere "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Rimuovi "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dall’elenco"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43406,6 +43480,12 @@
     {
       "type": 0,
       "value": "Mostra altro"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Disconnesso"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -60963,6 +61043,12 @@
       "value": "Affidabilità"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Percorso del file"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62461,6 +62547,130 @@
       "value": "Impossibile annullare"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Questi file appartengono a una serie ma non sono collegati a un episodio, quindi non compaiono in nessuna stagione. Rinomina il file includendo un numero di stagione e di episodio come "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", oppure "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " per uno speciale ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " non è supportato), poi esegui la scansione della libreria. Se il nome del file è già corretto, usa invece Aggiorna metadati nella pagina della serie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nessun file di episodio non collegato."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtra per titolo, percorso o libreria…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare i file di episodi non collegati."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nessun file di episodio non collegato corrisponde al filtro."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " file mostrato"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " di file mostrati"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " file mostrati"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "File di episodi non collegati"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -62601,6 +62811,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Le scansioni escludono immagini disco, cartelle DVD e Blu-ray e file RealMedia. Per aggiungere un titolo, usa un’altra app per salvarlo come singolo file video, ad esempio MKV o MP4, poi scansiona la libreria. L’originale resta in questo elenco finché si trova nella cartella della libreria."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nessun file saltato registrato. Scansiona una libreria per aggiornare questo elenco."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtra per percorso o libreria…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nessun file corrisponde al filtro."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Immagine disco (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Cartella Blu-ray o AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "File DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "File non catalogati"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -63347,6 +63611,12 @@
     {
       "type": 0,
       "value": "Rimosso"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ripristinato"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -96887,10 +97157,46 @@
       "value": "Impossibile preparare la migrazione dell’archiviazione."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "L’archiviazione S3 ha rifiutato l’accesso. Controlla il nome del bucket, la chiave di accesso e la chiave segreta. Le chiavi devono avere l’autorizzazione per elencare i file nel bucket e per leggerli, scriverli ed eliminarli."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Impossibile trovare il bucket S3. Controlla il nome del bucket e l’endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Impossibile verificare l’archiviazione di destinazione."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo non può scrivere nella nuova cartella. Concedi l’accesso in scrittura all’utente di sistema che esegue Silo. In Docker, controlla anche che la cartella sia montata nel container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "La nuova cartella è di sola lettura. Montala con accesso in scrittura, poi riprova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Non c’è abbastanza spazio libero per la nuova cartella. Libera spazio, aumenta l’eventuale quota di archiviazione o scegli un altro disco, poi riprova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Impossibile raggiungere l’archiviazione S3. Controlla l’endpoint e che questo server possa connettersi."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -129827,6 +130133,18 @@
       "value": "Impossibile ripristinare le tue righe"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcatori manuali rimossi. Il rilevamento e i provider di marcatori possono inserirli di nuovo."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile ripristinare i marcatori"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -149808,6 +150126,24 @@
       "value": "inizio"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Usa i marcatori automatici"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Questa operazione annulla tutte le modifiche manuali ai marcatori di questa versione. Quei marcatori resteranno mancanti finché il rilevamento o un provider di marcatori non li troverà, cosa che potrebbe non accadere."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Usare i marcatori automatici?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -149852,6 +150188,20 @@
     {
       "type": 0,
       "value": "nessuno"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Marcatore "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ripristinato su automatico"
     }
   ],
   "web.markers.history.set": [

@@ -34722,6 +34722,12 @@
       "value": "Tiada peranti yang menyimpan muat turun."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Tiada peranti yang dilog keluar menyimpan muat turun."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -34874,6 +34880,74 @@
     {
       "type": 0,
       "value": "Asal"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Alih keluar…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Alih keluar"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Mengalih keluar peranti yang dilog keluar ini hanya memadam rekod pelayan bagi muat turun peranti ini. Fail yang masih ada di peranti kekal di situ, walaupun selepas seseorang log masuk semula. Ini termasuk muat turun yang anda tarik balik."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Peranti tidak dapat dialih keluar."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dialih keluar"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Mengalih keluar…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Alih keluar "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Alih keluar "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " daripada senarai"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35362,6 +35436,12 @@
     {
       "type": 0,
       "value": "Tunjukkan lagi"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Dilog keluar"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -48894,6 +48974,12 @@
       "value": "Keyakinan"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Laluan fail"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50148,6 +50234,110 @@
       "value": "Tidak dapat membuat asal"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Fail ini milik siri tetapi tidak dipautkan kepada episod, jadi fail ini tidak dipaparkan dalam mana-mana musim. Namakan semula fail supaya mengandungi nombor musim dan episod seperti "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", atau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk episod khas ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tidak disokong), kemudian imbas pustaka. Jika nama fail sudah betul, gunakan Muat semula metadata pada halaman siri sebagai ganti."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Tapis mengikut tajuk, laluan atau pustaka…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod tidak dipautkan yang sepadan dengan penapis anda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menunjukkan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fail"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fail episod tidak dipautkan"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50288,6 +50478,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Imbasan tidak memasukkan imej cakera, folder DVD dan Blu-ray, serta fail RealMedia. Untuk menambah tajuk, gunakan aplikasi lain untuk menyimpannya sebagai satu fail video, seperti MKV atau MP4, kemudian imbas pustaka. Fail asal kekal dalam senarai ini selagi ia berada dalam folder pustaka."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tiada fail dilangkau direkodkan. Imbas pustaka untuk mengemas kini senarai ini."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Tapis mengikut laluan atau pustaka…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tiada fail yang sepadan dengan penapis anda."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Imej cakera (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Folder Blu-ray atau AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Fail DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Fail tidak dikatalogkan"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51034,6 +51278,12 @@
     {
       "type": 0,
       "value": "Dikosongkan"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ditetapkan semula"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -81538,10 +81788,46 @@
       "value": "Tidak dapat menyediakan pemindahan storan."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Storan S3 menolak akses. Semak nama bucket, kunci akses dan kunci rahsia. Kunci ini memerlukan kebenaran untuk menyenaraikan fail dalam bucket, serta membaca, menulis dan memadam fail tersebut."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menemui bucket S3. Semak nama bucket dan titik akhir."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Tidak dapat mengesahkan storan destinasi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menulis ke folder baharu. Berikan akses tulis kepada pengguna sistem yang menjalankan Silo. Dalam Docker, semak juga bahawa folder itu dilekapkan ke dalam bekas."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Folder baharu hanya boleh dibaca. Lekapkan folder itu dengan akses tulis, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Ruang kosong tidak mencukupi untuk folder baharu. Kosongkan ruang, naikkan sebarang kuota storan atau pilih cakera lain, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mencapai storan S3. Semak titik akhir dan pastikan pelayan ini boleh menyambung ke titik akhir itu."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -109055,6 +109341,18 @@
       "value": "Tidak dapat menetapkan semula baris anda"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dialih keluar. Pengesanan dan pembekal penanda boleh meletakkannya semula."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan semula penanda"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -126437,6 +126735,24 @@
       "value": "mula"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini membuang setiap perubahan penanda yang dibuat secara manual pada versi ini. Penanda itu kekal tiada sehingga pengesanan atau pembekal penanda menemuinya, dan perkara ini mungkin tidak berlaku."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126477,6 +126793,16 @@
     {
       "type": 0,
       "value": "tiada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ditetapkan semula kepada automatik"
     }
   ],
   "web.markers.history.set": [

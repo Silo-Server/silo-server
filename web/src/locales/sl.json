@@ -46478,6 +46478,12 @@
       "value": "Nobena naprava nima prenosov."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nobena odjavljena naprava nima prenosov."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46738,6 +46744,78 @@
     {
       "type": 0,
       "value": "Izvirnik"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Odstrani …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Odstrani"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Z odstranitvijo te odjavljene naprave se izbrišejo samo zapisi o njenih prenosih na strežniku. Datoteke, ki so še v napravi, tam ostanejo, tudi ko se kdo znova prijavi. To velja tudi za prenose, ki ste jih odvzeli."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Naprave ni bilo mogoče odstraniti."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je bila odstranjena"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Odstranjevanje …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Odstrani napravo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Odstrani napravo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " s seznama"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47710,6 +47788,12 @@
     {
       "type": 0,
       "value": "Prikaži več"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Odjavljeno"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -67288,6 +67372,12 @@
       "value": "Zanesljivost"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Pot do datoteke"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68916,6 +69006,158 @@
       "value": "Razveljavitev ni uspela"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te datoteke spadajo k seriji, vendar niso povezane z epizodo, zato niso prikazane v nobeni sezoni. Preimenujte datoteko, da bo vsebovala številko sezone in epizode, na primer "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ali "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " za posebno epizodo ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ni podprto), nato preglejte knjižnico. Če je ime datoteke že pravilno, raje uporabite dejanje Osveži metapodatke na strani serije."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ni nepovezanih datotek epizod."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtriraj po naslovu, poti ali knjižnici …"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepovezanih datotek epizod ni bilo mogoče naložiti."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nobena nepovezana datoteka epizode se ne ujema s filtrom."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazana je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteka"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazani sta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteki"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazane so "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazanih je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nepovezane datoteke epizod"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -69056,6 +69298,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Pri pregledih so izpuščene slike diskov, mape DVD in Blu-ray ter datoteke RealMedia. Če želite dodati naslov, ga z drugo aplikacijo shranite kot eno samo videodatoteko, na primer MKV ali MP4, nato pa preglejte knjižnico. Izvirnik ostane na tem seznamu, dokler je v mapi knjižnice."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ni zabeleženih preskočenih datotek. Preglejte knjižnico, da posodobite ta seznam."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtriraj po poti ali knjižnici …"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nobena datoteka se ne ujema s filtrom."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Slika diska (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Mapa Blu-ray ali AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Datoteke DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Nekatalogizirane datoteke"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -69802,6 +70098,12 @@
     {
       "type": 0,
       "value": "Počiščeno"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ponastavljeno"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -105028,10 +105330,46 @@
       "value": "Selitve shrambe ni bilo mogoče pripraviti."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis datotek v vedru ter za njihovo branje, pisanje in brisanje."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Vedra S3 ni bilo mogoče najti. Preverite ime vedra in končno točko."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Ciljne shrambe ni bilo mogoče preveriti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Strežnik Silo ne more pisati v novo mapo. Sistemskemu uporabniku, pod katerim se izvaja Silo, dodelite dostop za pisanje. V okolju Docker preverite tudi, ali je mapa priklopljena v vsebnik."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nova mapa je samo za branje. Priklopite jo z dostopom za pisanje in poskusite znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Za novo mapo ni dovolj prostega prostora. Sprostite prostor, povečajte morebitno omejitev shrambe ali izberite drug disk in poskusite znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Shrambe S3 ni bilo mogoče doseči. Preverite končno točko in ali se ta strežnik lahko poveže z njo."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -140782,6 +141120,18 @@
       "value": "Ni bilo mogoče ponastaviti vaših vrstic"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ročne oznake so bile odstranjene. Zaznavanje in ponudniki oznak jih lahko znova postavijo."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče ponastaviti oznak"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -162103,6 +162453,24 @@
       "value": "začetek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Uporabi samodejne oznake"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "S tem zavržete vse ročne spremembe oznak v tej različici. Te oznake bodo manjkale, dokler jih ne najde zaznavanje ali ponudnik oznak, do česar morda ne bo prišlo."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Želite uporabiti samodejne oznake?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162143,6 +162511,16 @@
     {
       "type": 0,
       "value": "brez"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Ponastavljeno na samodejno: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

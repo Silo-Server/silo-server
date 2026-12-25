@@ -35040,6 +35040,12 @@
       "value": "沒有任何裝置存有下載項目。"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "沒有已登出的裝置存有下載項目。"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35204,6 +35210,70 @@
     {
       "type": 0,
       "value": "原始"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "移除這個已登出的裝置只會刪除伺服器上該裝置的下載記錄。裝置上仍有的檔案都會保留，即使有人重新登入也一樣，包括你已撤銷的下載項目。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "無法移除裝置。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "已移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "正在移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 嗎？"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "從清單中移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35696,6 +35766,12 @@
     {
       "type": 0,
       "value": "顯示更多"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "已登出"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -49420,6 +49496,12 @@
       "value": "信心度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "檔案路徑"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50686,6 +50768,110 @@
       "value": "無法復原"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "這些檔案屬於某部影集，但未連結到任何一集，因此不會出現在任何一季中。請將檔案重新命名，加入季數與集數，例如 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "；特別篇則使用 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "（不支援 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "），然後掃描媒體庫。如果檔案名稱已經正確，請改在影集頁面使用「重新整理中繼資料」。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "沒有未連結的單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "依標題、路徑或媒體庫篩選……"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入未連結的單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "沒有符合篩選條件的未連結單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在顯示 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 個檔案"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未連結的單集檔案"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50826,6 +51012,60 @@
     {
       "type": 0,
       "value": "）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "掃描會略過光碟映像檔、DVD 與 Blu-ray 資料夾，以及 RealMedia 檔案。若要新增某部作品，請用其他 App 將它儲存為單一影片檔（例如 MKV 或 MP4），再掃描媒體庫。原始檔案只要還在媒體庫資料夾中，就會留在這份清單上。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "沒有已略過的檔案記錄。掃描媒體庫即可更新這份清單。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "依路徑或媒體庫篩選……"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "沒有符合篩選條件的檔案。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "光碟映像檔（ISO）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray 或 AVCHD 資料夾"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD 檔案（VOB）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "未編入目錄的檔案"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51576,6 +51816,12 @@
     {
       "type": 0,
       "value": "已清除"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重設"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -82404,10 +82650,46 @@
       "value": "無法準備儲存空間遷移。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 儲存空間拒絕存取。請檢查儲存貯體名稱、存取金鑰和秘密金鑰。這些金鑰需要有權限列出儲存貯體中的檔案，並讀取、寫入和刪除這些檔案。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "找不到 S3 儲存貯體。請檢查儲存貯體名稱和端點。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "無法驗證目標儲存空間。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo 無法寫入新資料夾。請將寫入權限授予執行 Silo 的系統使用者。如果使用 Docker，也請檢查該資料夾是否已掛載到容器中。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新資料夾為唯讀。請以可寫入的方式掛載，然後再試一次。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "可用空間不足以存放新資料夾。請釋出空間、提高儲存配額，或選擇其他磁碟，然後再試一次。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "無法連線至 S3 儲存空間。請檢查端點，並確認此伺服器能夠連線至該端點。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -110269,6 +110551,18 @@
       "value": "無法重設你的列"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "已移除手動標記。偵測功能和標記提供者可以重新放置標記。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "無法重設標記"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127997,6 +128291,24 @@
       "value": "開始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自動標記"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "這會捨棄此版本中所有手動進行的標記變更。這些標記會一直缺少，直到偵測功能或標記提供者找到為止，而這不一定會發生。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "要使用自動標記嗎？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -128037,6 +128349,20 @@
     {
       "type": 0,
       "value": "無"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已將 "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " 重設為自動"
     }
   ],
   "web.markers.history.set": [

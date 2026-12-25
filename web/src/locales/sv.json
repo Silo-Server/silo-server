@@ -38534,6 +38534,12 @@
       "value": "Ingen enhet har nedladdningar."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Inga utloggade enheter har nedladdningar."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38722,6 +38728,74 @@
     {
       "type": 0,
       "value": "Original"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Ta bort…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ta bort"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Om du tar bort den här utloggade enheten raderas bara serverns uppgifter om enhetens nedladdningar. Filer som fortfarande finns på enheten ligger kvar där, även efter att någon loggar in igen. Det gäller även nedladdningar som du har återkallat."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ta bort enheten."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Tog bort "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Tar bort…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Ta bort "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Ta bort "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " från listan"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39366,6 +39440,12 @@
     {
       "type": 0,
       "value": "Visa fler"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Utloggad"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -54889,6 +54969,12 @@
       "value": "Säkerhet"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filsökväg"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56273,6 +56359,126 @@
       "value": "Det gick inte att ångra"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "De här filerna hör till en serie men är inte kopplade till något avsnitt, så de visas inte i någon säsong. Byt namn på en fil så att namnet innehåller ett säsongs- och avsnittsnummer som "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " för ett specialavsnitt ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " stöds inte), och skanna sedan biblioteket. Om filnamnet redan är rätt använder du i stället Uppdatera metadata på seriens sida."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrera efter titel, sökväg eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler matchar filtret."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Okopplade avsnittsfiler"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56413,6 +56619,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skanningar utelämnar skivavbilder, DVD- och Blu-ray-mappar samt RealMedia-filer. Om du vill lägga till en titel sparar du den som en enda videofil, till exempel MKV eller MP4, med en annan app och skannar sedan biblioteket. Originalet finns kvar i listan så länge det ligger i biblioteksmappen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Inga överhoppade filer har registrerats. Skanna ett bibliotek för att uppdatera listan."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrera efter sökväg eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Inga filer matchar filtret."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Skivavbild (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- eller AVCHD-mapp"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-filer (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Filer som inte katalogiserats"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57159,6 +57419,12 @@
     {
       "type": 0,
       "value": "Rensad"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Återställd"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89126,10 +89392,46 @@
       "value": "Det gick inte att förbereda lagringsmigreringen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lagringen nekade åtkomst. Kontrollera bucketnamnet, åtkomstnyckeln och den hemliga nyckeln. Nycklarna behöver behörighet att lista filerna i bucketen och att läsa, skriva och radera dem."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Det gick inte att hitta S3-bucketen. Kontrollera bucketnamnet och slutpunkten."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Det gick inte att verifiera mållagringen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan inte skriva till den nya mappen. Ge skrivbehörighet till den systemanvändare som kör Silo. I Docker kontrollerar du också att mappen är monterad i containern."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nya mappen är skrivskyddad. Montera den med skrivbehörighet och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Det finns inte tillräckligt med ledigt utrymme för den nya mappen. Frigör utrymme, höj eventuell lagringskvot eller välj en annan disk och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Det gick inte att nå S3-lagringen. Kontrollera slutpunkten och att den här servern kan ansluta till den."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -119467,6 +119769,18 @@
       "value": "Det gick inte att återställa dina rader"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "De manuella markörerna har tagits bort. Identifiering och markörleverantörer kan placera ut dem igen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att återställa markörerna"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138155,6 +138469,24 @@
       "value": "början"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Använd automatiska markörer"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Det här förkastar alla markörändringar som har gjorts för hand i den här versionen. De markörerna saknas sedan tills identifieringen eller en markörleverantör hittar dem, vilket kanske inte sker."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vill du använda automatiska markörer?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138195,6 +138527,20 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Återställde "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " till automatiskt läge"
     }
   ],
   "web.markers.history.set": [

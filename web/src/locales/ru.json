@@ -47204,6 +47204,12 @@
       "value": "Ни на одном устройстве нет загрузок."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Ни на одном устройстве, где выполнен выход, нет загрузок."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47468,6 +47474,78 @@
     {
       "type": 0,
       "value": "Оригинал"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Удалить…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "При удалении этого устройства, где выполнен выход, с сервера удаляются только записи о его загрузках. Файлы, оставшиеся на устройстве, сохранятся на нём даже после повторного входа. Это касается и загрузок, которые вы отозвали."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Не удалось удалить устройство."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "» удалено"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Удаление…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Удалить устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Убрать устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "» из списка"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48480,6 +48558,12 @@
     {
       "type": 0,
       "value": "Показать ещё"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Выход выполнен"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -68198,6 +68282,12 @@
       "value": "Уверенность"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Путь к файлу"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69846,6 +69936,158 @@
       "value": "Не удалось отменить"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Эти файлы относятся к сериалу, но не связаны ни с одной серией, поэтому не отображаются ни в одном сезоне. Переименуйте файл, указав в имени номер сезона и серии, например "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", или "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " для спецвыпуска ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не поддерживается), а затем выполните сканирование медиатеки. Если имя файла уже правильное, воспользуйтесь действием «Обновить метаданные» на странице сериала."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Нет несвязанных файлов серий."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фильтр по названию, пути или медиатеке…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить несвязанные файлы серий."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Нет несвязанных файлов серий, соответствующих фильтру."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показан "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показаны "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Несвязанные файлы серий"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -69994,6 +70236,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "При сканировании пропускаются образы дисков, папки DVD и Blu-ray, а также файлы RealMedia. Чтобы добавить такое видео, сохраните его в другом приложении как один видеофайл, например MKV или MP4, а затем отсканируйте медиатеку. Оригинал остаётся в этом списке, пока он находится в папке медиатеки."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Нет записей о пропущенных файлах. Отсканируйте медиатеку, чтобы обновить этот список."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фильтр по пути или медиатеке…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Нет файлов, соответствующих фильтру."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Образ диска (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Папка Blu-ray или AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Файлы DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Файлы вне каталога"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -70740,6 +71036,12 @@
     {
       "type": 0,
       "value": "Удалено"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Сброшено"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -106179,10 +106481,46 @@
       "value": "Не удалось подготовить перенос хранилища."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Хранилище S3 отказало в доступе. Проверьте имя бакета, ключ доступа и секретный ключ. У ключей должны быть права на получение списка файлов бакета, а также на чтение, запись и удаление его файлов."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не удалось найти бакет S3. Проверьте имя бакета и конечную точку."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не удалось проверить целевое хранилище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не может записывать файлы в новую папку. Предоставьте права на запись системному пользователю, от имени которого запущен Silo. В Docker также проверьте, что папка подключена к контейнеру."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Новая папка доступна только для чтения. Подключите её с правами на запись и повторите попытку."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Для новой папки недостаточно свободного места. Освободите место, увеличьте квоту хранилища или выберите другой диск, затем повторите попытку."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не удалось подключиться к хранилищу S3. Проверьте конечную точку и убедитесь, что этот сервер может к ней подключиться."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -142055,6 +142393,18 @@
       "value": "Не удалось сбросить ваши ряды"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ручные метки удалены. Обнаружение и провайдеры меток смогут расставить их снова."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сбросить метки"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -163554,6 +163904,24 @@
       "value": "начало"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Использовать автоматические метки"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Все изменения меток, внесённые вручную в этой версии, будут отменены. Этих меток не будет, пока их не найдёт автоматическое обнаружение или провайдер меток, а этого может и не произойти."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Использовать автоматические метки?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -163594,6 +163962,16 @@
     {
       "type": 0,
       "value": "нет"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Сброшено до автоматического значения: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

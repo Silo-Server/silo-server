@@ -38582,6 +38582,12 @@
       "value": "Няма устройства с изтегляния."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Няма устройства без вход, на които има изтегляния."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38770,6 +38776,78 @@
     {
       "type": 0,
       "value": "Оригинално"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Премахване…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Премахване"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Премахването на това устройство без вход изтрива само записите на сървъра за изтеглянията в него. Файловете, които още са на устройството, остават там, дори ако някой влезе отново. Това важи и за изтеглянията, които сте отнели."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Не можа да се премахне устройството."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " е премахнато"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Премахва се…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Да се премахне ли устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Премахване на устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " от списъка"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39414,6 +39492,12 @@
     {
       "type": 0,
       "value": "Показване на още"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Без вход"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -55041,6 +55125,12 @@
       "value": "Увереност"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Път до файла"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56417,6 +56507,126 @@
       "value": "Неуспешна отмяна"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Тези файлове принадлежат към сериал, но не са свързани с епизод, затова не се показват в нито един сезон. Преименувайте файла така, че името му да съдържа номер на сезон и епизод, например "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", или "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " за специален епизод ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не се поддържа), след което сканирайте библиотеката. Ако името на файла вече е правилно, използвайте вместо това действието „Опресняване на метаданните“ в страницата на сериала."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Няма несвързани файлове на епизоди."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Филтриране по заглавие, път или библиотека…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят несвързаните файлове на епизоди."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма несвързани файлове на епизоди, отговарящи на филтъра."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показва се "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показват се "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Несвързани файлове на епизоди"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56557,6 +56767,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Сканиранията пропускат образи на дискове, папки от DVD и Blu-ray, както и файлове RealMedia. За да добавите заглавие, запазете го с друго приложение като един видеофайл, например MKV или MP4, след което сканирайте библиотеката. Оригиналът остава в този списък, докато е в папката на библиотеката."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Няма записани пропуснати файлове. Сканирайте библиотека, за да обновите този списък."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Филтриране по път или библиотека…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма файлове, отговарящи на филтъра."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Образ на диск (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Папка от Blu-ray или AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Файлове от DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Некаталогизирани файлове"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57303,6 +57567,12 @@
     {
       "type": 0,
       "value": "Изчистено"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Нулирано"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89538,10 +89808,46 @@
       "value": "Не можа да се подготви миграцията на хранилището."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Хранилището S3 отказа достъп. Проверете името на кофата, ключа за достъп и секретния ключ. Ключовете трябва да имат разрешение да изброяват файловете в кофата и да ги четат, записват и изтриват."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не можа да се намери кофата в S3. Проверете името на кофата и крайната точка."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не можа да се провери целевото хранилище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не може да записва в новата папка. Дайте права за запис на системния потребител, под който работи Silo. В Docker проверете също дали папката е монтирана в контейнера."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Новата папка е само за четене. Монтирайте я с права за запис и опитайте отново."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Няма достатъчно свободно място за новата папка. Освободете място, увеличете квотата за хранилището, ако има такава, или изберете друг диск, след което опитайте отново."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не можа да се осъществи връзка с хранилището S3. Проверете крайната точка и дали този сървър може да се свърже с нея."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -119993,6 +120299,18 @@
       "value": "Не можаха да се нулират редовете ви"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ръчните маркери са премахнати. Разпознаването и доставчиците на маркери могат да ги поставят отново."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешно нулиране на маркерите"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138753,6 +139071,24 @@
       "value": "начало"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Използване на автоматични маркери"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Така ще се отхвърлят всички ръчно направени промени по маркерите в тази версия. Тези маркери ще продължат да липсват, докато разпознаването или доставчик на маркери не ги открие, а това може и да не стане."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Да се използват ли автоматични маркери?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138793,6 +139129,16 @@
     {
       "type": 0,
       "value": "няма"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Върнато към автоматично: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

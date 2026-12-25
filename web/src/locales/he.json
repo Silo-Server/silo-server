@@ -42118,6 +42118,12 @@
       "value": "אין מכשירים עם הורדות."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "אין מכשירים מנותקים עם הורדות."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42342,6 +42348,78 @@
     {
       "type": 0,
       "value": "מקורית"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "הסרה…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "הסרה"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "הסרת המכשיר המנותק הזה מוחקת רק את הרשומות של השרת על ההורדות שלו. קבצים שעדיין נמצאים במכשיר נשארים בו, גם אחרי התחברות מחדש. זה כולל הורדות ששללת."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להסיר את המכשיר."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " הוסר"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "מתבצעת הסרה…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "להסיר את המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "הסרת המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " מהרשימה"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43134,6 +43212,12 @@
     {
       "type": 0,
       "value": "הצגת עוד"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "מנותק"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -60335,6 +60419,12 @@
       "value": "ודאות"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "נתיב הקובץ"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -61822,6 +61912,134 @@
       "value": "ביטול הפעולה נכשל"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "הקבצים האלה שייכים לסדרה אבל לא מקושרים לפרק, ולכן הם לא מופיעים באף עונה. יש לשנות את שם הקובץ כך שיכלול מספר עונה ופרק, כמו "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", או "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " לפרק מיוחד (אין תמיכה ב-"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "), ואז לסרוק את הספרייה. אם שם הקובץ כבר נכון, אפשר במקום זאת להשתמש באפשרות ”רענון מטא-נתונים” בדף הסדרה."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "אין קובצי פרקים לא מקושרים."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "סינון לפי כותרת, נתיב או ספרייה…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את קובצי הפרקים הלא מקושרים."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "אין קובצי פרקים לא מקושרים שתואמים לסינון."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצג קובץ אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצגים "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצגים "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "קובצי פרקים לא מקושרים"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -61962,6 +62180,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "הסריקות לא כוללות קובצי תמונת דיסק, תיקיות DVD ו-Blu-ray וקובצי RealMedia. כדי להוסיף פריט, יש לשמור אותו כקובץ וידאו יחיד, כמו MKV או MP4, באפליקציה אחרת, ואז לסרוק את הספרייה. המקור יישאר ברשימה הזו כל עוד הוא נמצא בתיקיית הספרייה."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "לא נרשמו קבצים שדולגו. אפשר לסרוק ספרייה כדי לעדכן את הרשימה הזו."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "סינון לפי נתיב או ספרייה…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "אין קבצים שתואמים לסינון."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "תמונת דיסק (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "תיקיית Blu-ray או AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "קובצי DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "קבצים שלא נכללו בקטלוג"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -62708,6 +62980,12 @@
     {
       "type": 0,
       "value": "נוקה"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "אופס"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -96289,10 +96567,46 @@
       "value": "לא ניתן היה להכין את העברת האחסון."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "שירות האחסון S3 דחה את הגישה. יש לבדוק את שם ה-bucket, את מפתח הגישה ואת המפתח הסודי. המפתחות צריכים הרשאה להציג את רשימת הקבצים ב-bucket, וגם לקרוא, לכתוב ולמחוק את הקבצים שבו."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה למצוא את ה-bucket ב-S3. יש לבדוק את שם ה-bucket ואת נקודת הקצה."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "לא ניתן היה לאמת את אחסון היעד."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo אפשרות לכתוב לתיקייה החדשה. יש לתת הרשאת כתיבה למשתמש המערכת שמריץ את Silo. ב-Docker, יש לבדוק גם שהתיקייה מחוברת לקונטיינר."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "התיקייה החדשה מוגדרת לקריאה בלבד. יש לחבר אותה עם הרשאת כתיבה, ואז לנסות שוב."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "אין מספיק מקום פנוי עבור התיקייה החדשה. יש לפנות מקום, להגדיל כל מכסת אחסון רלוונטית או לבחור דיסק אחר, ואז לנסות שוב."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להתחבר לשירות האחסון S3. יש לבדוק את נקודת הקצה ולוודא שהשרת הזה יכול להתחבר אליה."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -128893,6 +129207,18 @@
       "value": "לא ניתן היה לאפס את השורות שלך"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "הסמנים הידניים הוסרו. הזיהוי וספקי הסמנים יכולים למקם אותם שוב."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "איפוס הסמנים נכשל"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -148630,6 +148956,24 @@
       "value": "התחלה"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "שימוש בסמנים אוטומטיים"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "הפעולה הזו מבטלת כל שינוי בסמנים שבוצע באופן ידני בגרסה הזו. הסמנים האלה יישארו חסרים עד שהזיהוי או ספק סמנים ימצא אותם, וייתכן שזה לא יקרה."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "להשתמש בסמנים אוטומטיים?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -148674,6 +149018,20 @@
     {
       "type": 0,
       "value": "ללא"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "הסמן "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " הוחזר למצב אוטומטי"
     }
   ],
   "web.markers.history.set": [

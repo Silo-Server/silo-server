@@ -38698,6 +38698,12 @@
       "value": "Καμία συσκευή δεν έχει λήψεις."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Καμία αποσυνδεδεμένη συσκευή δεν έχει λήψεις."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38886,6 +38892,74 @@
     {
       "type": 0,
       "value": "Αρχική"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Η αφαίρεση αυτής της αποσυνδεδεμένης συσκευής διαγράφει μόνο τις εγγραφές του διακομιστή για τις λήψεις της. Τα αρχεία που βρίσκονται ακόμη στη συσκευή παραμένουν εκεί, ακόμη και αν κάποιος συνδεθεί ξανά. Αυτό ισχύει και για τις λήψεις που ανακαλέσατε."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αφαίρεση της συσκευής."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Αφαιρέθηκε η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ";"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " από τη λίστα"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39530,6 +39604,12 @@
     {
       "type": 0,
       "value": "Εμφάνιση περισσότερων"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Αποσυνδεδεμένη"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -55169,6 +55249,12 @@
       "value": "Βεβαιότητα"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Διαδρομή αρχείου"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56553,6 +56639,126 @@
       "value": "Αποτυχία αναίρεσης"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Αυτά τα αρχεία ανήκουν σε μια σειρά αλλά δεν είναι συνδεδεμένα με κάποιο επεισόδιο, οπότε δεν εμφανίζονται σε καμία σεζόν. Μετονομάστε ένα αρχείο ώστε να περιλαμβάνει αριθμό σεζόν και επεισοδίου, όπως "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ή "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " για ένα ειδικό επεισόδιο (το "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " δεν υποστηρίζεται), και στη συνέχεια σαρώστε τη βιβλιοθήκη. Αν το όνομα του αρχείου είναι ήδη σωστό, χρησιμοποιήστε αντί γι’ αυτό την ενέργεια «Ανανέωση μεταδεδομένων» στη σελίδα της σειράς."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν μη συνδεδεμένα αρχεία επεισοδίων."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα κατά τίτλο, διαδρομή ή βιβλιοθήκη…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των μη συνδεδεμένων αρχείων επεισοδίων."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένα μη συνδεδεμένο αρχείο επεισοδίου δεν ταιριάζει με το φίλτρο σας."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίζεται "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αρχείο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίζονται "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αρχεία"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Μη συνδεδεμένα αρχεία επεισοδίων"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56693,6 +56899,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Οι σαρώσεις παραλείπουν είδωλα δίσκων, φακέλους DVD και Blu-ray και αρχεία RealMedia. Για να προσθέσετε έναν τίτλο, αποθηκεύστε τον με άλλη εφαρμογή ως ενιαίο αρχείο βίντεο, για παράδειγμα MKV ή MP4, και έπειτα σαρώστε τη βιβλιοθήκη. Το πρωτότυπο παραμένει σε αυτή τη λίστα όσο βρίσκεται στον φάκελο της βιβλιοθήκης."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Δεν έχουν καταγραφεί αρχεία που παραλείφθηκαν. Σαρώστε μια βιβλιοθήκη για να ενημερωθεί αυτή η λίστα."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Φιλτράρισμα κατά διαδρομή ή βιβλιοθήκη…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένα αρχείο δεν ταιριάζει με το φίλτρο σας."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Είδωλο δίσκου (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Φάκελος Blu-ray ή AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Αρχεία DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Αρχεία εκτός καταλόγου"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57439,6 +57699,12 @@
     {
       "type": 0,
       "value": "Εκκαθαρίστηκε"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Επαναφέρθηκε"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89622,10 +89888,46 @@
       "value": "Δεν ήταν δυνατή η προετοιμασία της μεταφοράς αποθηκευτικού χώρου."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Ο χώρος αποθήκευσης S3 αρνήθηκε την πρόσβαση. Ελέγξτε το όνομα του bucket, το κλειδί πρόσβασης και το μυστικό κλειδί. Τα κλειδιά χρειάζονται δικαίωμα για την εμφάνιση της λίστας των αρχείων του bucket, καθώς και για την ανάγνωση, την εγγραφή και τη διαγραφή τους."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η εύρεση του bucket S3. Ελέγξτε το όνομα του bucket και το τελικό σημείο."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Δεν ήταν δυνατή η επαλήθευση του αποθηκευτικού χώρου προορισμού."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί να γράψει στον νέο φάκελο. Παραχωρήστε δικαίωμα εγγραφής στον χρήστη συστήματος που εκτελεί το Silo. Στο Docker, ελέγξτε επίσης ότι ο φάκελος είναι προσαρτημένος στο container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Ο νέος φάκελος είναι μόνο για ανάγνωση. Προσαρτήστε τον με δικαίωμα εγγραφής και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει αρκετός ελεύθερος χώρος για τον νέο φάκελο. Ελευθερώστε χώρο, αυξήστε τυχόν όριο αποθήκευσης ή επιλέξτε άλλον δίσκο και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η σύνδεση με τον χώρο αποθήκευσης S3. Ελέγξτε το τελικό σημείο και ότι αυτός ο διακομιστής μπορεί να συνδεθεί σε αυτόν."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -120113,6 +120415,18 @@
       "value": "Δεν ήταν δυνατή η επαναφορά των γραμμών σας"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Οι χειροκίνητοι δείκτες αφαιρέθηκαν. Ο εντοπισμός και οι πάροχοι δεικτών μπορούν να τους τοποθετήσουν ξανά."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Αποτυχία επαναφοράς των δεικτών"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138911,6 +139225,24 @@
       "value": "αρχή"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Χρήση αυτόματων δεικτών"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Έτσι απορρίπτονται όλες οι χειροκίνητες αλλαγές δεικτών σε αυτήν την έκδοση. Οι δείκτες αυτοί θα λείπουν μέχρι να τους βρει ο εντοπισμός ή κάποιος πάροχος δεικτών, κάτι που μπορεί να μη συμβεί."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Χρήση αυτόματων δεικτών;"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138955,6 +139287,20 @@
     {
       "type": 0,
       "value": "κανένα"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Επαναφέρθηκε ο δείκτης «"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "» στον αυτόματο εντοπισμό"
     }
   ],
   "web.markers.history.set": [

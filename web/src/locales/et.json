@@ -38974,6 +38974,12 @@
       "value": "Ühelgi seadmel pole allalaadimisi."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Ühelgi väljalogitud seadmel pole allalaadimisi."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -39174,6 +39180,78 @@
     {
       "type": 0,
       "value": "Originaal"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Eemalda…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Eemalda"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Selle väljalogitud seadme eemaldamine kustutab ainult serveris olevad kirjed seadme allalaadimiste kohta. Seadmes veel olevad failid jäävad sinna alles, ka siis, kui keegi uuesti sisse logib. See kehtib ka teie tagasi võetud allalaadimiste kohta."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Seadme eemaldamine ebaõnnestus."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eemaldati"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Eemaldamine…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Kas eemaldada seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Eemalda seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " loendist"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39838,6 +39916,12 @@
     {
       "type": 0,
       "value": "Näita rohkem"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Välja logitud"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -55401,6 +55485,12 @@
       "value": "Kindlus"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Failitee"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56789,6 +56879,126 @@
       "value": "Tagasivõtmine ebaõnnestus"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Need failid kuuluvad sarja juurde, kuid pole seotud ühegi osaga, mistõttu neid ei kuvata üheski hooajas. Nimetage fail ümber nii, et see sisaldaks hooaja ja osa numbrit, näiteks "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", või eriosa puhul "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pole toetatud), ning seejärel skannige meediakogu. Kui failinimi on juba õige, kasutage selle asemel sarja lehel toimingut „Värskenda metaandmeid“."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata faile pole."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtreeri pealkirja, tee või meediakogu järgi…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata failide laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Teie filtrile ei vasta ükski osaga sidumata fail."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fail"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " faili"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata failid"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56929,6 +57139,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skannimisel jäetakse välja plaadikujutised, DVD- ja Blu-ray-kaustad ning RealMedia failid. Pealkirja lisamiseks salvestage see mõne muu rakendusega üheks videofailiks, näiteks MKV- või MP4-failiks, ja skannige seejärel meediakogu. Algne fail jääb sellesse loendisse seni, kuni see on meediakogu kaustas."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Vahele jäetud faile pole registreeritud. Selle loendi värskendamiseks skannige meediakogu."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtreeri tee või meediakogu järgi…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Teie filtrile ei vasta ükski fail."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Plaadikujutis (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- või AVCHD-kaust"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-failid (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Kataloogimata failid"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57675,6 +57939,12 @@
     {
       "type": 0,
       "value": "Eemaldatud"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Lähtestatud"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89970,10 +90240,46 @@
       "value": "Salvestusruumi teisaldamise ettevalmistamine ebaõnnestus."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-salvestusruum keelas juurdepääsu. Kontrollige ämbri nime, juurdepääsuvõtit ja salajast võtit. Võtmetel peab olema õigus ämbris olevaid faile loetleda ning neid lugeda, kirjutada ja kustutada."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 ämbrit ei õnnestunud leida. Kontrollige ämbri nime ja lõpp-punkti."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Sihtsalvestusruumi ei õnnestunud kontrollida."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ei saa uude kausta kirjutada. Andke kirjutusõigus süsteemikasutajale, kelle all Silo töötab. Dockeri puhul kontrollige ka, kas kaust on konteinerisse haagitud."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Uus kaust on kirjutuskaitstud. Haakige see kirjutusõigusega ja proovige uuesti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Uue kausta jaoks pole piisavalt vaba ruumi. Vabastage ruumi, suurendage salvestusruumi kvooti või valige muu ketas ja proovige seejärel uuesti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3-salvestusruumiga ei õnnestunud ühendust saada. Kontrollige lõpp-punkti ja seda, kas see server saab sellega ühenduse luua."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -120331,6 +120637,18 @@
       "value": "Oma ridade lähtestamine ebaõnnestus"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Käsitsi määratud markerid eemaldati. Tuvastus ja markerite teenusepakkujad saavad need uuesti paigutada."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Markerite lähtestamine ebaõnnestus"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -139199,6 +139517,24 @@
       "value": "algus"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Kasuta automaatseid märgiseid"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "See tühistab kõik selles versioonis käsitsi tehtud märgiste muudatused. Need märgised jäävad puuduma, kuni tuvastus või märgiste teenusepakkuja need leiab, mis ei pruugi juhtuda."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Kas kasutada automaatseid märgiseid?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -139239,6 +139575,16 @@
     {
       "type": 0,
       "value": "puudub"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Lähtestati automaatseks: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -569,7 +569,10 @@ will play with `file_id`; without one the server takes the version Play starts.
 `{id}`, which is a movie, an episode or a series, and returns it as `target`: `{content_id,
 file_id, resume_seconds, catch_up_suggested}`. `catch_up_suggested` is `true` when the profile
 started the title and has not watched it for three days, so the page may offer the recap; for an
-episode, a play of any episode in its season or the season before counts. `content_id` is the movie or episode Play starts: for a series, the
+episode, a play of any episode in its season or the season before counts. When the request is for an
+episode itself, `catch_up_suggested` is `true` only if the profile stopped partway through that
+episode, or finished the episode shown just before it and has not finished this one. Otherwise it is
+`false`, so an episode ahead of the viewer does not suggest a recap of unseen events. `content_id` is the movie or episode Play starts: for a series, the
 episode its Play button opens (the newest one the profile has in progress, else the first it has
 not finished, else the first). `file_id` is the `file_id` the request names, else the version the
 web player starts: the one the profile last played while it is still listed, else the default

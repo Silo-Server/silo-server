@@ -34942,6 +34942,12 @@
       "value": "没有设备存有下载。"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "没有存有下载的已退出登录设备。"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35110,6 +35116,70 @@
     {
       "type": 0,
       "value": "原始"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "移除这台已退出登录的设备只会删除服务器上该设备的下载记录。设备上仍有的文件会继续保留，即使之后有人重新登录也是如此，包括你已撤销的下载。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "无法移除该设备。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "已移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "正在移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "从列表中移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35602,6 +35672,12 @@
     {
       "type": 0,
       "value": "显示更多"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "已退出登录"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -49286,6 +49362,12 @@
       "value": "置信度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "文件路径"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50544,6 +50626,110 @@
       "value": "无法撤销"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "这些文件属于某部剧集，但未关联到任何一集，因此不会出现在任何一季中。请重命名文件，使其包含季和集编号，例如"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "，特别篇则用"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "（不支持"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "），然后扫描媒体库。如果文件名已经正确，请改为在剧集页面使用刷新元数据。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "没有未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "按标题、路径或媒体库筛选……"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "没有符合筛选条件的未关联单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在显示"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个文件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未关联的单集文件"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50684,6 +50870,60 @@
     {
       "type": 0,
       "value": "）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "扫描会略过光盘映像、DVD和蓝光文件夹以及RealMedia文件。要添加某部影片，请使用其他应用将其保存为单个视频文件（如MKV或MP4），然后扫描媒体库。只要原始文件仍在媒体库文件夹中，就会保留在此列表中。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "没有已跳过的文件记录。扫描媒体库即可更新此列表。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "按路径或媒体库筛选……"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "没有符合筛选条件的文件。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "光盘映像（ISO）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "蓝光或AVCHD文件夹"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD文件（VOB）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "未编入目录的文件"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51434,6 +51674,12 @@
     {
       "type": 0,
       "value": "已清除"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重置"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -82214,10 +82460,46 @@
       "value": "无法准备存储迁移。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3存储拒绝了访问。请检查存储桶名称、访问密钥和秘密密钥。这些密钥需要拥有列出存储桶中文件以及读取、写入和删除这些文件的权限。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "找不到S3存储桶。请检查存储桶名称和端点。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "无法验证目标存储。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo无法写入新文件夹。请为运行Silo的系统用户授予写入权限。如果使用Docker，还请检查该文件夹是否已挂载到容器中。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新文件夹为只读。请以可写方式挂载，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "新文件夹所在位置的可用空间不足。请释放空间、提高存储配额或选择其他磁盘，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到S3存储。请检查端点，并确认此服务器可以连接到它。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -109985,6 +110267,18 @@
       "value": "无法重置你的行"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "手动标记已移除。检测和标记提供商可以重新放置它们。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "无法重置标记"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127523,6 +127817,24 @@
       "value": "开始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自动标记"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "这会丢弃此版本上所有手动做出的标记更改。这些标记将一直缺失，直到检测或标记提供商找到它们，而这未必会发生。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "使用自动标记？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127563,6 +127875,20 @@
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已将"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "重置为自动"
     }
   ],
   "web.markers.history.set": [

@@ -35062,6 +35062,12 @@
       "value": "다운로드가 있는 기기가 없어요."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "다운로드가 있는 로그아웃된 기기가 없어요."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35218,6 +35224,70 @@
     {
       "type": 0,
       "value": "원본"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "제거…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "제거"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "로그아웃된 이 기기를 제거하면 서버에 있는 이 기기의 다운로드 기록만 삭제돼요. 기기에 남아 있는 파일은 누군가 다시 로그인한 후에도 그대로 남아 있어요. 회수한 다운로드도 마찬가지예요."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "기기를 제거할 수 없어요."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 기기를 제거했어요"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "제거 중…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 기기를 제거할까요?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "목록에서 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 기기 제거"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35686,6 +35756,12 @@
     {
       "type": 0,
       "value": "더 보기"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "로그아웃됨"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -49426,6 +49502,12 @@
       "value": "신뢰도"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "파일 경로"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50692,6 +50774,110 @@
       "value": "실행 취소하지 못했어요."
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "이 파일은 시리즈에 속하지만 에피소드에 연결되지 않아 어떤 시즌에도 표시되지 않아요. 파일 이름에 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " 같은 시즌 및 에피소드 번호를 넣고, 스페셜은 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "처럼 쓰세요 ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " 형식은 지원하지 않아요). 그런 다음 라이브러리를 스캔하세요. 파일 이름이 이미 올바르다면 시리즈 페이지에서 메타데이터 새로고침을 사용하세요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일이 없어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "제목, 경로 또는 라이브러리로 필터링…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일을 불러오지 못했어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "필터와 일치하는 연결되지 않은 에피소드 파일이 없어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "파일 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 표시 중"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50832,6 +51018,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "스캔할 때 디스크 이미지, DVD 및 Blu-ray 폴더, RealMedia 파일은 제외돼요. 작품을 추가하려면 다른 앱에서 MKV나 MP4 같은 단일 동영상 파일로 저장한 다음 라이브러리를 스캔하세요. 원본은 라이브러리 폴더에 있는 동안 이 목록에 계속 표시돼요."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "기록된 건너뛴 파일이 없어요. 이 목록을 업데이트하려면 라이브러리를 스캔하세요."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "경로 또는 라이브러리로 필터링…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "필터와 일치하는 파일이 없어요."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "디스크 이미지 (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray 또는 AVCHD 폴더"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD 파일 (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "카탈로그에 포함되지 않은 파일"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51578,6 +51818,12 @@
     {
       "type": 0,
       "value": "제거됨"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "초기화됨"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -82202,10 +82448,46 @@
       "value": "스토리지 마이그레이션을 준비하지 못했어요."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 스토리지에서 액세스를 거부했어요. 버킷 이름, 액세스 키, 시크릿 키를 확인하세요. 이 키에는 버킷의 파일 목록을 조회하고 파일을 읽고, 쓰고, 삭제할 권한이 있어야 해요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 버킷을 찾을 수 없어요. 버킷 이름과 엔드포인트를 확인하세요."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "대상 스토리지를 검증하지 못했어요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo가 새 폴더에 쓸 수 없어요. Silo를 실행하는 시스템 사용자에게 쓰기 권한을 부여하세요. Docker를 사용한다면 폴더가 컨테이너에 마운트됐는지도 확인하세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "새 폴더가 읽기 전용이에요. 쓰기 권한으로 마운트한 다음 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "새 폴더에 사용할 여유 공간이 부족해요. 공간을 확보하거나, 스토리지 할당량을 늘리거나, 다른 디스크를 선택한 다음 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 스토리지에 연결할 수 없어요. 엔드포인트를 확인하고, 이 서버에서 해당 스토리지에 연결할 수 있는지 확인하세요."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -109667,6 +109949,18 @@
       "value": "행을 초기화할 수 없어요"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "수동 마커를 제거했어요. 감지 기능과 마커 제공자가 마커를 다시 배치할 수 있어요."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "마커를 초기화하지 못했어요"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127327,6 +127621,24 @@
       "value": "시작"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "자동 마커 사용"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "이 버전에서 직접 수정한 마커 변경 사항을 모두 삭제해요. 해당 마커는 감지 기능이나 마커 제공자가 찾을 때까지 비어 있게 되고, 끝내 찾지 못할 수도 있어요."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "자동 마커를 사용할까요?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127367,6 +127679,16 @@
     {
       "type": 0,
       "value": "없음"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " 마커를 자동으로 초기화함"
     }
   ],
   "web.markers.history.set": [

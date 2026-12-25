@@ -166,6 +166,43 @@ func TestTheTitlePageOffersToCatchUpAfterAWhileDB(t *testing.T) {
 	}
 }
 
+// TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB: the page of an episode
+// offers to catch up a profile that is at that episode, because it finished the
+// one before or stopped in this one, and not on the page of a later episode or
+// one it finished.
+func TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB(t *testing.T) {
+	w, s := titleWorld(t, "PG", pgAge)
+	store := w.stores.(singleStoreProvider).store
+	ago := time.Now().Add(-4 * 24 * time.Hour)
+	progress := func(episode int, position float64, completed bool) {
+		t.Helper()
+		if err := store.SetProgressAt(t.Context(), dialogueP1, s.episodes[episode], position, 1500, completed, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offered := func() [4]bool {
+		t.Helper()
+		var out [4]bool
+		for i := range out {
+			page := decodeAs[titlePageJSON](t, w.get(dialogueP1, s.episodes[i]+"/companion"), http.StatusOK)
+			if page.Target == nil {
+				t.Fatalf("the page of episode %d has no target", i+1)
+			}
+			out[i] = page.Target.CatchUpSuggested
+		}
+		return out
+	}
+	progress(0, 0, true)
+	progress(1, 0, true)
+	if got, want := offered(), [4]bool{false, false, true, false}; got != want {
+		t.Fatalf("offers on episodes 1 to 4 after finishing 2 = %v, want only the next one", got)
+	}
+	progress(3, ownerStop, false)
+	if got, want := offered(), [4]bool{false, false, true, true}; got != want {
+		t.Fatalf("offers on episodes 1 to 4 after also stopping in 4 = %v, want 3 and 4", got)
+	}
+}
+
 // TestTheTitlePageTargetIsTheVersionPlayStartsDB: the title page targets the
 // version the owner last played, the 720p file, where the default of its
 // episode is the 1080p one, and the only file of an episode for a profile with

@@ -46918,6 +46918,12 @@
       "value": "Jokiame įrenginyje nėra atsisiuntimų."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Jokiame atsijungusiame įrenginyje nėra atsisiuntimų."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47198,6 +47204,78 @@
     {
       "type": 0,
       "value": "Originali"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Pašalinti…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Pašalinti"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Pašalinus šį atsijungusį įrenginį, ištrinami tik serverio įrašai apie jo atsisiuntimus. Visi failai, kurie dar yra įrenginyje, ten ir lieka, net kai kas nors vėl prisijungia. Tai taikoma ir jūsų panaikintiems atsisiuntimams."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pašalinti įrenginio."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ pašalintas"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Šalinama…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Pašalinti įrenginį „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Pašalinti įrenginį „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ iš sąrašo"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48234,6 +48312,12 @@
     {
       "type": 0,
       "value": "Rodyti daugiau"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Atsijungta"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -67980,6 +68064,12 @@
       "value": "Patikimumas"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Failo kelias"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69628,6 +69718,158 @@
       "value": "Nepavyko anuliuoti"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Šie failai priklauso serialui, bet nėra susieti su epizodu, todėl nerodomi jokiame sezone. Pervadinkite failą, kad jo pavadinime būtų sezono ir epizodo numeris, pvz., "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", arba "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", jei tai specialusis epizodas ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nepalaikomas), tada nuskaitykite biblioteką. Jei failo pavadinimas jau teisingas, serialo puslapyje naudokite veiksmą „Atnaujinti metaduomenis“."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nesusietų epizodų failų nėra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruoti pagal pavadinimą, kelią arba biblioteką…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti nesusietų epizodų failų."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nė vienas nesusietas epizodo failas neatitinka filtro."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodomas "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodomi "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nesusieti epizodų failai"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -69776,6 +70018,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Nuskaitant praleidžiami disko atvaizdai, DVD ir Blu-ray aplankai bei RealMedia failai. Kad pridėtumėte kūrinį, kita programa išsaugokite jį kaip vieną vaizdo failą, pvz., MKV arba MP4, tada nuskaitykite biblioteką. Originalas lieka šiame sąraše, kol yra bibliotekos aplanke."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Praleistų failų neužregistruota. Nuskaitykite biblioteką, kad atnaujintumėte šį sąrašą."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruoti pagal kelią arba biblioteką…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nė vienas failas neatitinka filtro."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Disko atvaizdas (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray arba AVCHD aplankas"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD failai (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Nekataloguoti failai"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -70522,6 +70818,12 @@
     {
       "type": 0,
       "value": "Išvalyta"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Grąžinta"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -105985,10 +106287,46 @@
       "value": "Nepavyko paruošti saugyklos perkėlimo."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "„S3“ saugykla atsisakė suteikti prieigą. Patikrinkite segmento pavadinimą, prieigos raktą ir slaptąjį raktą. Raktams reikia leidimo išvardyti segmento failus, taip pat juos skaityti, rašyti ir ištrinti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nepavyko rasti „S3“ segmento. Patikrinkite segmento pavadinimą ir galinį tašką."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nepavyko patikrinti paskirties saugyklos."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali rašyti į naują aplanką. Suteikite rašymo teisę sistemos naudotojui, kurio vardu veikia „Silo“. „Docker“ aplinkoje taip pat patikrinkite, ar aplankas prijungtas prie konteinerio."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Naujas aplankas skirtas tik skaityti. Prijunkite jį su rašymo teise ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Naujam aplankui nepakanka laisvos vietos. Atlaisvinkite vietos, padidinkite saugyklos kvotą arba pasirinkite kitą diską ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nepavyko pasiekti „S3“ saugyklos. Patikrinkite galinį tašką ir ar šis serveris gali prie jos prisijungti."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -142233,6 +142571,18 @@
       "value": "Nepavyko grąžinti numatytųjų eilučių"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Rankinės žymės pašalintos. Aptikimas ir žymių teikėjai vėl gali jas nustatyti."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko grąžinti automatinių žymių"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -163876,6 +164226,24 @@
       "value": "pradžia"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Naudoti automatines žymes"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Taip atmesite visus šioje versijoje rankiniu būdu atliktus žymių pakeitimus. Tų žymių nebus, kol jos nebus aptiktos arba jų neras žymių teikėjas, o to gali ir nenutikti."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Naudoti automatines žymes?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -163920,6 +164288,20 @@
     {
       "type": 0,
       "value": "nėra"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Žymei „"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "“ grąžintas automatinis nustatymas"
     }
   ],
   "web.markers.history.set": [

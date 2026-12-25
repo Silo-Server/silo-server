@@ -393,7 +393,7 @@ func (h *WatchCompanionHandler) WatchCompanion(ctx context.Context, v ItemViewer
 	if titlePage {
 		resume := target.Resume()
 		at = &resume
-		target.CatchUpSuggested = h.away(ctx, v, in, target.ContentID)
+		target.CatchUpSuggested = h.away(ctx, v, in, target, title.ItemType == itemTypeEpisode)
 		view.Target = &target
 	}
 	if at != nil {
@@ -853,20 +853,24 @@ func (h *WatchCompanionHandler) bingeHidden(ctx context.Context, v ItemViewer, i
 	return !finished.IsZero() && age < bingeWindow
 }
 
-// away reports whether the viewer started the title contentID plays from and has
+// away reports whether the viewer started the title target plays from and has
 // not watched it for awayWindow by the database's clock. For an episode, any
 // play in its season or the one before counts, so a viewer who jumps around is
-// not away. A profile whose watch state cannot be read is not away.
-func (h *WatchCompanionHandler) away(ctx context.Context, v ItemViewer, in companion.PlanInput, contentID string) bool {
+// not away. On an episode's own page the viewer must also be at that episode
+// (reached). A profile whose watch state cannot be read is not away.
+func (h *WatchCompanionHandler) away(ctx context.Context, v ItemViewer, in companion.PlanInput, target PlayTarget, episodePage bool) bool {
 	store, profileID, ok := h.items.viewerUserStore(ctx, v)
 	if !ok {
 		return false
 	}
-	ids := []string{contentID}
+	ids := []string{target.ContentID}
 	for _, e := range slices.Concat(in.Seasons.Current, in.Seasons.Previous) {
 		ids = append(ids, e.ContentID)
 	}
 	rows, err := userstore.ListProgressWithCompletedHistory(ctx, store, profileID, ids)
+	if err == nil && episodePage && !reached(rows, in, target) {
+		return false
+	}
 	var last time.Time
 	for _, row := range rows {
 		if !row.Completed && row.PositionSeconds <= 0 {
@@ -890,6 +894,19 @@ func (h *WatchCompanionHandler) away(ctx context.Context, v ItemViewer, in compa
 		return false
 	}
 	return !last.IsZero() && age >= awayWindow
+}
+
+// reached reports whether the viewer is at the episode target: they stopped in
+// it, or finished the one shown just before it and not this one. The page of
+// any other episode can be ahead of them, where its recap would tell what they
+// have not seen.
+func reached(rows map[string]userstore.WatchProgress, in companion.PlanInput, target PlayTarget) bool {
+	own := rows[target.ContentID]
+	if target.ResumeSeconds > 0 || !own.Completed && own.PositionSeconds > 0 {
+		return true
+	}
+	previous, ok := in.PreviousEpisode()
+	return ok && !own.Completed && rows[previous.ContentID].Completed
 }
 
 // finishedAt is when the profile last finished item: the zero time when it has

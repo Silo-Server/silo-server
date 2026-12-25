@@ -38554,6 +38554,12 @@
       "value": "Egyik eszközön sincs letöltés."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Egyik kijelentkezett eszközön sincs letöltés."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38746,6 +38752,74 @@
     {
       "type": 0,
       "value": "Eredeti"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Eltávolítás…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Eltávolítás"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "A kijelentkezett eszköz eltávolítása csak a letöltéseiről a szerveren tárolt nyilvántartást törli. Az eszközön még meglévő fájlok ott maradnak, akkor is, ha valaki újra bejelentkezik. Ez a visszavont letöltésekre is vonatkozik."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült eltávolítani az eszközt."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Eltávolítva: "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Eltávolítás…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Eltávolítja a(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eszközt?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eszköz eltávolítása a listáról"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39382,6 +39456,12 @@
     {
       "type": 0,
       "value": "Továbbiak megjelenítése"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Kijelentkezve"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -54761,6 +54841,12 @@
       "value": "Megbízhatóság"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Fájlútvonal"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56137,6 +56223,118 @@
       "value": "Nem sikerült visszavonni"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ezek a fájlok egy sorozathoz tartoznak, de nincsenek epizódhoz kapcsolva, ezért egyik évadban sem jelennek meg. Nevezze át a fájlt úgy, hogy tartalmazza az évad és az epizód számát, például "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", különleges epizód esetén pedig "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " (az "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nem támogatott), majd vizsgálja meg a könyvtárat. Ha a fájlnév már helyes, használja inkább a sorozat oldalán a Metaadatok frissítése műveletet."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nincs nem kapcsolt epizódfájl."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Szűrés cím, útvonal vagy könyvtár szerint…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a nem kapcsolt epizódfájlokat."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Egy nem kapcsolt epizódfájl sem felel meg a szűrőnek."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nem kapcsolt epizódfájlok"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56277,6 +56475,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "A vizsgálatok kihagyják a lemezképeket, a DVD- és Blu-ray-mappákat, valamint a RealMedia-fájlokat. Egy cím hozzáadásához mentse el egy másik alkalmazással egyetlen videofájlként, például MKV- vagy MP4-fájlként, majd vizsgálja meg a könyvtárat. Az eredeti fájl addig ezen a listán marad, amíg a könyvtármappában van."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nincs rögzített kihagyott fájl. A lista frissítéséhez vizsgáljon meg egy könyvtárat."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Szűrés útvonal vagy könyvtár szerint…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Egy fájl sem felel meg a szűrőnek."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Lemezkép (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- vagy AVCHD-mappa"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-fájlok (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Nem katalogizált fájlok"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57023,6 +57275,12 @@
     {
       "type": 0,
       "value": "Törölve"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Visszaállítva"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -89062,10 +89320,46 @@
       "value": "Nem sikerült előkészíteni a tárhely-áttelepítést."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucketben lévő fájlok listázásához, olvasásához, írásához és törléséhez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megtalálni az S3-bucketet. Ellenőrizze a bucket nevét és a végpontot."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nem sikerült ellenőrizni a céltárhelyet."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "A Silo nem tud írni az új mappába. Adjon írási jogosultságot annak a rendszerfelhasználónak, amely a Silót futtatja. Dockerben azt is ellenőrizze, hogy a mappa csatlakoztatva van-e a konténerbe."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Az új mappa csak olvasható. Csatlakoztassa írási hozzáféréssel, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Nincs elég szabad hely az új mappához. Szabadítson fel helyet, növelje az esetleges tárhelykvótát, vagy válasszon másik lemezt, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nem sikerült elérni az S3-tárhelyet. Ellenőrizze a végpontot, és azt, hogy ez a szerver tud-e csatlakozni hozzá."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -119171,6 +119465,18 @@
       "value": "Nem sikerült visszaállítani a sorokat"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Kézi jelölők eltávolítva. Az észlelés és a jelölőszolgáltatók újra elhelyezhetik őket."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült visszaállítani a jelölőket"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -137865,6 +138171,24 @@
       "value": "kezdet"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Automatikus jelölők használata"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Ez elveti az ezen a verzión kézzel végzett összes jelölőmódosítást. Ezek a jelölők addig hiányoznak, amíg az észlelés vagy egy jelölőszolgáltató meg nem találja őket, és előfordulhat, hogy ez nem történik meg."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatikus jelölőket használ?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137905,6 +138229,16 @@
     {
       "type": 0,
       "value": "nincs"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Visszaállítva automatikusra: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

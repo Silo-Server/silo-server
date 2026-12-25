@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, ItemDetail } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
@@ -236,6 +236,12 @@ const lastSeasonUnwritten = () =>
     },
   });
 
+// The page loads the dialog on the first tap. Loaded here, a slow machine does not spend the first
+// test's wait on it.
+beforeAll(async () => {
+  await import("./CatchMeUpDialog");
+});
+
 beforeEach(() => {
   mocks.v2.mockReset();
   mocks.startPlayback.mockReset();
@@ -418,23 +424,9 @@ describe("the button on a title page", () => {
     expect(screen.getAllByRole("button", BUTTON), "the buttons on both pages").toHaveLength(1);
   });
 
-  it("offers a line on an episode's page only once the viewer has started it", async () => {
-    let resume = 0;
-    serve({
-      read: () => titleRead({ target: { ...target(resume), catch_up_suggested: true } }),
-    });
-    const renderEpisode = () =>
-      renderBars(
-        [],
-        <WatchedActionBar item={makeItemDetail("episode", { content_id: EPISODE })} />,
-      );
-    const first = renderEpisode();
-    await screen.findByRole("button", BUTTON);
-    expect(screen.queryByText(/S12E10/), "the line of an episode not started").toBeNull();
-    first.unmount();
-
-    resume = 640;
-    renderEpisode();
+  it("offers the line on the page of an episode the viewer has not started", async () => {
+    serve({ read: () => titleRead({ target: { ...target(0), catch_up_suggested: true } }) });
+    renderBars([], <WatchedActionBar item={makeItemDetail("episode", { content_id: EPISODE })} />);
 
     expect(await screen.findByText(/S12E10/)).toBeInTheDocument();
   });
