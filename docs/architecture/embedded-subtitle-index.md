@@ -230,16 +230,14 @@ SubRip on-demand HLS windows, from the direct WebVTT writer
   costs a viewer the track.
 
   FFmpeg exits 0 when a source read fails partway, and only its
-  `Error during demuxing` line says so. That demux counts as failed: nothing
-  written is cached or kept, and it doesn't run again for the same request.
-  Three reasons count as damage: `Invalid data found when processing input`,
-  `Cannot allocate memory` and `Not yet implemented in FFmpeg, patches welcome`.
-  `Invalid argument` counts only when FFmpeg also logged
-  `failed to create or replace stream` or
-  `ModEx size larger than remaining data!`. For those, every run stops there, so
-  Silo serves and caches the extract without keeping a copy. Bounded windows log
-  the error and end normally, since FFmpeg reads past them and they are never
-  cached or kept.
+  `Error during demuxing` line says so. That counts as a failed read when the
+  reason is on Silo's read-error list (such as `Input/output error` and
+  `Stale file handle`), or is `Invalid data found when processing input` after a
+  failed seek inside an MP4. Then nothing written is cached or kept, and it
+  doesn't run again for the same request. Other reasons mean the content stopped
+  FFmpeg: every run stops there, so Silo serves and caches the extract without
+  keeping a copy. Bounded windows log the error and end normally, since FFmpeg
+  reads past them and they are never cached or kept.
 
   The copy output flushes packets and has a 128 MiB `-fs` cutoff; the converted
   response continues to completion. FFmpeg may flush buffered output or a

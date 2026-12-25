@@ -188,3 +188,18 @@ echo "${prefix}Error during demuxing: Input/output error" >&2
 		t.Errorf("ExtractAudioChunks: %v", err)
 	}
 }
+
+// FFmpeg's MP4 demuxer reports a seek that could not be read as invalid data.
+// Only the line before says the seek was to a place inside the file.
+func TestExtractSubtitleFailsAfterAFailedSeek(t *testing.T) {
+	_, source := newTestCache(t)
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	writeExecutable(t, ffmpeg, `#!/bin/sh
+echo cues
+echo '[in#0/mov @ 0x1] stream 2, offset 0x8: partial file' >&2
+echo '[in#0/mov @ 0x1] Error during demuxing: Invalid data found when processing input' >&2
+`)
+	if data, _, err := ExtractSubtitle(t.Context(), source, 0, ffmpeg); !errors.Is(err, errSourceCutOff) {
+		t.Errorf("ExtractSubtitle = %q, %v", data, err)
+	}
+}
