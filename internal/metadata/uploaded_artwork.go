@@ -92,14 +92,22 @@ func UnsavedLocalArtwork(ctx context.Context, pool *pgxpool.Pool) ([]string, err
 	if err != nil {
 		return nil, fmt.Errorf("list recent local artwork: %w", err)
 	}
-	referenced, err := referencedArtworkPaths(ctx, pool, keys)
-	if err != nil {
-		return nil, err
+	// In batches: after a large scan or an earlier move the hour can hold
+	// hundreds of thousands of keys. PostgreSQL refuses that many in one query,
+	// and larger batches than this take longer to plan.
+	var unsaved []string
+	for batch := range slices.Chunk(keys, 1000) {
+		referenced, err := referencedArtworkPaths(ctx, pool, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range batch {
+			if _, saved := referenced[key]; !saved {
+				unsaved = append(unsaved, key)
+			}
+		}
 	}
-	return slices.DeleteFunc(keys, func(key string) bool {
-		_, saved := referenced[key]
-		return saved
-	}), nil
+	return unsaved, nil
 }
 
 // ApplyUploadedItemImageRequest describes an image an admin uploaded for a
