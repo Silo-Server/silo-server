@@ -93,13 +93,15 @@ func ResolveProgressState(position, duration float64, t ProgressThresholds) (pos
 	if t.Watched(position, duration) {
 		return 0, true, false
 	}
-	if position > 0 && t.belowMinResume(position, duration) {
+	if position > 0 && t.BelowMinResume(position, duration) {
 		return position, false, true
 	}
 	return position, false, false
 }
 
-func (t ProgressThresholds) belowMinResume(position, duration float64) bool {
+// BelowMinResume reports whether position is too early in the item to resume
+// from. It does not consider whether the item is watched.
+func (t ProgressThresholds) BelowMinResume(position, duration float64) bool {
 	// A fixed time into playback needs no runtime; a share of it does.
 	if t.MinResumeSeconds > 0 {
 		return position < t.MinResumeSeconds

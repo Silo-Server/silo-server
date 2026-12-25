@@ -514,21 +514,15 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 // stoppedBeforeResumePoint reports whether a progress event that does not
 // complete its item is too early in it to record, by the minimum native playback
-// stops follow. An event at the very start counts too: ResolveProgressState
-// accepts position 0, which would erase the profile's resume point.
+// stops follow. The provider decides completion, so Silo's watched threshold has
+// no say. An event at the very start counts too: recording it would erase the
+// profile's resume point.
 func (s *Service) stoppedBeforeResumePoint(ctx context.Context, event *CanonicalEvent) bool {
 	if event.Completed {
 		return false
 	}
-	if event.PositionSeconds <= 0 {
-		return true
-	}
-	thresholds := userstore.ThresholdsFromSettings(ctx, s.settings)
-	// The provider decides completion. Silo's watched threshold would let a
-	// stop near the end of an item shorter than the minimum through.
-	thresholds.WatchedPct = 100
-	_, _, skip := userstore.ResolveProgressState(event.PositionSeconds, event.DurationSeconds, thresholds)
-	return skip
+	return event.PositionSeconds <= 0 ||
+		userstore.ThresholdsFromSettings(ctx, s.settings).BelowMinResume(event.PositionSeconds, event.DurationSeconds)
 }
 
 // localProgressIsNewer reports whether the profile's Silo watch progress for

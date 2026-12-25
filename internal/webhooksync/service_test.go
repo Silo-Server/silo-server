@@ -59,8 +59,11 @@ func TestShortItemStopStaysBelowMinimumResumeTime(t *testing.T) {
 		userstore.MinResumeUnitSettingKey:    userstore.MinResumeUnitMinutes,
 		userstore.MinResumeMinutesSettingKey: "10",
 	}}
-	if !svc.stoppedBeforeResumePoint(t.Context(), &CanonicalEvent{PositionSeconds: 400, DurationSeconds: 420}) {
-		t.Error("an incomplete stop at 400 of 420 seconds passes a 10 minute minimum")
+	// Providers can report a position just past the runtime.
+	for _, position := range []float64{400, 421} {
+		if !svc.stoppedBeforeResumePoint(t.Context(), &CanonicalEvent{PositionSeconds: position, DurationSeconds: 420}) {
+			t.Errorf("an incomplete stop at %v of 420 seconds passes a 10 minute minimum", position)
+		}
 	}
 }
 
