@@ -56844,7 +56844,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Fichiers multimédias envoyés en dehors d’une session de lecture. Le serveur mesure chaque transfert et conserve l’historique pendant 90 jours."
+      "value": "Fichiers multimédias envoyés en dehors d’une session de lecture. Le serveur mesure chaque transfert et conserve l’historique jusqu’à 90 jours."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128345,6 +128345,12 @@
     {
       "type": 0,
       "value": "Rechargez cette collection avant de la modifier ; sa version n’est pas disponible."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Ce compte a atteint sa limite de téléchargements. Attendez la fin d’un autre téléchargement ou réessayez plus tard."
     }
   ],
   "web.common.errors.downloadUnavailable": [

@@ -45383,7 +45383,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Fail media yang dihantar di luar sesi main balik. Pelayan mengukur setiap pemindahan dan menyimpan sejarah selama 90 hari."
+      "value": "Fail media yang dihantar di luar sesi main balik. Pelayan mengukur setiap pemindahan dan menyimpan sejarah sehingga 90 hari."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -108007,6 +108007,12 @@
     {
       "type": 0,
       "value": "Muat semula koleksi ini sebelum mengedit; versinya tidak tersedia."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Akaun ini telah mencapai had muat turunnya. Tunggu sehingga muat turun lain selesai atau cuba lagi kemudian."
     }
   ],
   "web.common.errors.downloadUnavailable": [

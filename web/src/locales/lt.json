@@ -63597,7 +63597,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Ne atkūrimo seanso metu išsiųsti medijos failai. Serveris matuoja kiekvieną perdavimą ir saugo istoriją 90 dienų."
+      "value": "Ne atkūrimo seanso metu išsiųsti medijos failai. Serveris matuoja kiekvieną perdavimą ir saugo istoriją iki 90 dienų."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -140817,6 +140817,12 @@
     {
       "type": 0,
       "value": "Prieš redaguodami įkelkite šią kolekciją iš naujo; jos versija nepasiekiama."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Ši paskyra pasiekė atsisiuntimų limitą. Palaukite, kol baigsis kitas atsisiuntimas, arba bandykite dar kartą vėliau."
     }
   ],
   "web.common.errors.downloadUnavailable": [

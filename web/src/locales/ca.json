@@ -57132,7 +57132,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Fitxers multimèdia enviats fora d’una sessió de reproducció. El servidor mesura cada transferència i conserva l’historial durant 90 dies."
+      "value": "Fitxers multimèdia enviats fora d’una sessió de reproducció. El servidor mesura cada transferència i conserva l’historial fins a 90 dies."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128967,6 +128967,12 @@
     {
       "type": 0,
       "value": "Torna a carregar aquesta col·lecció abans d’editar-la; la seva versió no està disponible."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Aquest compte ha arribat al límit de baixades. Espera que acabi una altra baixada o torna-ho a provar més tard."
     }
   ],
   "web.common.errors.downloadUnavailable": [

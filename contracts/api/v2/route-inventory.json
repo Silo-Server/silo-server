@@ -38,7 +38,7 @@
       "id": "api",
       "entrypoint": "internal/api.NewRouter",
       "description": "Main Silo API listener: the /api/v2 handler, the retained /api/v1 probes and tombstone, and the routes mounted beside them.",
-      "route_count": 99
+      "route_count": 100
     },
     {
       "id": "api_v2",
@@ -60,8 +60,8 @@
     }
   ],
   "totals": {
-    "routes": 282,
-    "conditional_routes": 17,
+    "routes": 283,
+    "conditional_routes": 18,
     "streaming_routes": 27,
     "websocket_routes": 0
   },
@@ -3847,6 +3847,37 @@
       "route_group": "/api/internal/nodes/self",
       "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadBudget",
       "handler_expr": "nodeControl.HandleProxyDownloadBudget",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 13,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "unclassified_middleware"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/download-transfers",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadTransfers",
+      "handler_expr": "nodeControl.HandleProxyDownloadTransfers",
       "handler_kind": "method",
       "handler_resolved": true,
       "middleware_chain": 13,

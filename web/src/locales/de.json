@@ -50966,7 +50966,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediendateien, die außerhalb einer Wiedergabesitzung gesendet wurden. Der Server misst jede Übertragung und speichert den Verlauf 90 Tage lang."
+      "value": "Mediendateien, die außerhalb einer Wiedergabesitzung gesendet wurden. Der Server misst jede Übertragung und speichert den Verlauf bis zu 90 Tage lang."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -117871,6 +117871,12 @@
     {
       "type": 0,
       "value": "Lade diese Sammlung vor dem Bearbeiten neu; ihre Version ist nicht verfügbar."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Dieses Konto hat sein Download-Limit erreicht. Warte, bis ein anderer Download abgeschlossen ist, oder versuche es später erneut."
     }
   ],
   "web.common.errors.downloadUnavailable": [

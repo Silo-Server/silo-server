@@ -45803,7 +45803,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "재생 세션 밖에서 전송된 미디어 파일이에요. 서버가 각 전송을 측정하고 기록을 90일 동안 보관해요."
+      "value": "재생 세션 밖에서 전송된 미디어 파일이에요. 서버가 각 전송을 측정하고 기록을 최대 90일 동안 보관해요."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -108615,6 +108615,12 @@
     {
       "type": 0,
       "value": "버전 정보를 사용할 수 없어요. 편집하기 전에 이 컬렉션을 새로고침하세요."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "이 계정의 다운로드 한도에 도달했어요. 다른 다운로드가 끝날 때까지 기다리거나 잠시 후 다시 시도해 주세요."
     }
   ],
   "web.common.errors.downloadUnavailable": [

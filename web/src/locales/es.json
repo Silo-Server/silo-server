@@ -57100,7 +57100,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Archivos multimedia enviados fuera de una sesión de reproducción. El servidor mide cada transferencia y conserva el historial durante 90 días."
+      "value": "Archivos multimedia enviados fuera de una sesión de reproducción. El servidor mide cada transferencia y conserva el historial hasta 90 días."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128685,6 +128685,12 @@
     {
       "type": 0,
       "value": "Vuelve a cargar esta colección antes de editarla; su versión no está disponible."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Esta cuenta alcanzó su límite de descargas. Espera a que termine otra descarga o vuelve a intentarlo más tarde."
     }
   ],
   "web.common.errors.downloadUnavailable": [

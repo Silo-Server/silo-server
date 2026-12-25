@@ -228654,7 +228654,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {
@@ -229630,7 +229630,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {
@@ -310344,7 +310344,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. A GET with a download_held_v1 token first takes a slot of the account's download limits from the core: 429 with Retry-After when none is left, 503 when the core cannot be asked. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
         "listener": "proxy",
         "method": "GET",
         "path": "/downloads/file/{token}",
@@ -310552,6 +310552,23 @@
               }
             }
           },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The account has reached its download limits.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "500": {
             "content": {
               "text/plain": {
@@ -310638,7 +310655,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. A GET with a download_held_v1 token first takes a slot of the account's download limits from the core: 429 with Retry-After when none is left, 503 when the core cannot be asked. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/downloads/file/{token}",
@@ -316135,6 +316152,117 @@
             "description": "Service Unavailable"
           }
         }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Take, renew or give back the slot of the account's download limits that a download the calling proxy sends must hold. download_token, the client's token as presented, takes it before the first byte; the account, client and file come from the token, which must be bound to the calling proxy. transfer_id renews it while the response is open, and with end reports that the response ended. The answer gives the transfer and hold_ms, how long the proxy may send without renewing; an empty transfer_id means nothing limits the download. 409 concurrent_limit or period_limit with Retry-After: the account has no slot, and the proxy sends nothing more. 404 not_found: the slot ran out, with the same effect. 403 invalid_token or wrong_proxy. 400: neither a token nor a transfer. 429: the proxy exceeded its download-budget request budget on this server. 501: this server serves no downloads. 503 is transient, and the proxy may go on sending until hold_ms has passed.",
+        "retry_safety": "non_retryable",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/download-transfers",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadTransfers",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferResponse"
+                }
+              }
+            },
+            "description": "The slot."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
       }
     ],
     "schemas": {
@@ -317097,6 +317225,46 @@
           "artifact_dir",
           "artifact_max_bytes"
         ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "whole": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "download_token": {
+            "type": "string"
+          },
+          "end": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadTransferEnd"
+          },
+          "transfer_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_DownloadTransferResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "hold_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "transfer_id": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "nodecontrol_LogBatch": {

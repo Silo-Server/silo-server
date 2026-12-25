@@ -57947,7 +57947,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Multivides faili, kas nosūtīti ārpus atskaņošanas sesijas. Serveris mēra katru pārsūtīšanu un glabā vēsturi 90 dienas."
+      "value": "Multivides faili, kas nosūtīti ārpus atskaņošanas sesijas. Serveris mēra katru pārsūtīšanu un glabā vēsturi līdz 90 dienām."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -130529,6 +130529,12 @@
     {
       "type": 0,
       "value": "Pirms rediģēšanas ielādējiet šo kolekciju vēlreiz – tās versija nav pieejama."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Šis konts ir sasniedzis lejupielāžu ierobežojumu. Uzgaidiet, līdz tiks pabeigta cita lejupielāde, vai mēģiniet vēlreiz vēlāk."
     }
   ],
   "web.common.errors.downloadUnavailable": [

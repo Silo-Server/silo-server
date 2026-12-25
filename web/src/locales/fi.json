@@ -51158,7 +51158,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Toistoistuntojen ulkopuolella lähetetyt mediatiedostot. Palvelin mittaa jokaisen siirron ja säilyttää historian 90 päivän ajan."
+      "value": "Toistoistuntojen ulkopuolella lähetetyt mediatiedostot. Palvelin mittaa jokaisen siirron ja säilyttää historian enintään 90 päivän ajan."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118555,6 +118555,12 @@
     {
       "type": 0,
       "value": "Lataa kokoelma uudelleen ennen muokkaamista; sen versio ei ole saatavilla."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Tämä tili on saavuttanut latausrajansa. Odota, että jokin toinen lataus valmistuu, tai yritä myöhemmin uudelleen."
     }
   ],
   "web.common.errors.downloadUnavailable": [

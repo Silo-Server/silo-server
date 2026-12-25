@@ -54202,7 +54202,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EMedia files sent outside a playback session. The server measures each transfer and keeps history for 90 days.\u202C"
+      "value": "\u200F\u202EMedia files sent outside a playback session. The server measures each transfer and keeps history for up to 90 days.\u202C"
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -124239,6 +124239,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EReload this collection before editing; its version is unavailable.\u202C"
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account has reached its download limit. Wait for another download to finish or try again later.\u202C"
     }
   ],
   "web.common.errors.downloadUnavailable": [

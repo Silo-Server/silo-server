@@ -51154,7 +51154,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediefiler sendt uden for en afspilningssession. Serveren måler hver overførsel og gemmer historik i 90 dage."
+      "value": "Mediefiler sendt uden for en afspilningssession. Serveren måler hver overførsel og gemmer historik i op til 90 dage."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118297,6 +118297,12 @@
     {
       "type": 0,
       "value": "Genindlæs denne samling, før du redigerer; dens version er ikke tilgængelig."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Denne konto har nået sin downloadgrænse. Vent på, at en anden download bliver færdig, eller prøv igen senere."
     }
   ],
   "web.common.errors.downloadUnavailable": [

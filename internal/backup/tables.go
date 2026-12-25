@@ -36,6 +36,8 @@ var liveTables = []string{"policy_documents", "policy_document_versions"}
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events",
 	// What each account downloaded, kept 90 days.
 	"media_transfers",
+	// Files being sent: nothing is being sent by a server just restored.
+	"download_transfers",
 	// Writes to the live Meilisearch index: a restore forces a rebuild, whose
 	// publish deletes the rows.
 	"catalog_search_unconfirmed_writes", tableIntroFingerprints,

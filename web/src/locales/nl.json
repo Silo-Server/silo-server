@@ -50874,7 +50874,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediabestanden die buiten een afspeelsessie zijn verzonden. De server meet elke overdracht en bewaart de geschiedenis 90 dagen."
+      "value": "Mediabestanden die buiten een afspeelsessie zijn verzonden. De server meet elke overdracht en bewaart de geschiedenis maximaal 90 dagen."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -117687,6 +117687,12 @@
     {
       "type": 0,
       "value": "Laad deze collectie opnieuw voordat je ze bewerkt; de versie is niet beschikbaar."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Dit account heeft zijn downloadlimiet bereikt. Wacht tot een andere download klaar is of probeer het later opnieuw."
     }
   ],
   "web.common.errors.downloadUnavailable": [

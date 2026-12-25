@@ -132,6 +132,7 @@ var excludedUserTables = map[string]string{
 	"admin_playback_history":             excludedPlaybackLogs,
 	"activity_log":                       excludedLogs,
 	"media_transfers":                    excludedLogs,
+	"download_transfers":                 excludedLogs,
 	"api_client_usage_hourly":            "API usage summaries of activity logs",
 	"operational_logs":                   excludedLogs,
 	"policy_decisions":                   excludedLogs,

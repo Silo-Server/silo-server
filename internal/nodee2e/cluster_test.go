@@ -514,6 +514,7 @@ func mountNodeControl(s *nodecontrol.Server, nodes *coreNodes) http.Handler {
 				r.Use(s.LimitNodePlayback)
 				r.Post("/proxy/relay-permits", s.HandleProxyRelayPermit)
 				r.Post("/proxy/download-budget", s.HandleProxyDownloadBudget)
+				r.Post("/proxy/download-transfers", s.HandleProxyDownloadTransfers)
 			})
 			r.With(s.LimitNode).Post("/proxy/artifact-missing", s.HandleProxyArtifactMissing)
 		})

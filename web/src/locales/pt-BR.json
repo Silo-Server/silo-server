@@ -57164,7 +57164,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Arquivos de mídia enviados fora de uma sessão de reprodução. O servidor mede cada transferência e mantém o histórico por 90 dias."
+      "value": "Arquivos de mídia enviados fora de uma sessão de reprodução. O servidor mede cada transferência e mantém o histórico por até 90 dias."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -128615,6 +128615,12 @@
     {
       "type": 0,
       "value": "Recarregue esta coleção antes de editar; a versão dela não está disponível."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Esta conta atingiu o limite de downloads. Aguarde outro download terminar ou tente novamente mais tarde."
     }
   ],
   "web.common.errors.downloadUnavailable": [

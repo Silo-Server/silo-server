@@ -51202,7 +51202,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Mediefiler sendt utenfor en avspillingsøkt. Serveren måler hver overføring og beholder loggen i 90 dager."
+      "value": "Mediefiler sendt utenfor en avspillingsøkt. Serveren måler hver overføring og beholder loggen i opptil 90 dager."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -118427,6 +118427,12 @@
     {
       "type": 0,
       "value": "Last inn denne samlingen på nytt før du redigerer; versjonen er utilgjengelig."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Denne kontoen har nådd nedlastingsgrensen sin. Vent til en annen nedlasting er fullført, eller prøv igjen senere."
     }
   ],
   "web.common.errors.downloadUnavailable": [

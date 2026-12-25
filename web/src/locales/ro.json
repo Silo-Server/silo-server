@@ -57048,7 +57048,7 @@
   "web.admin.insights.downloads.subtitle": [
     {
       "type": 0,
-      "value": "Fișiere media trimise în afara unei sesiuni de redare. Serverul măsoară fiecare transfer și păstrează istoricul timp de 90 de zile."
+      "value": "Fișiere media trimise în afara unei sesiuni de redare. Serverul măsoară fiecare transfer și păstrează istoricul timp de cel mult 90 de zile."
     }
   ],
   "web.admin.insights.downloads.title": [
@@ -129059,6 +129059,12 @@
     {
       "type": 0,
       "value": "Reîncărcați această colecție înainte de a o edita; versiunea ei nu este disponibilă."
+    }
+  ],
+  "web.common.errors.downloadLimit": [
+    {
+      "type": 0,
+      "value": "Acest cont a atins limita de descărcări. Așteptați finalizarea altei descărcări sau încercați din nou mai târziu."
     }
   ],
   "web.common.errors.downloadUnavailable": [
