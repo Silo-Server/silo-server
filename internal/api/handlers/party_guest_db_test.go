@@ -446,6 +446,74 @@ func TestPartyGuestStartDB(t *testing.T) {
 		w.mustStart(server, "attempt-afterwards")
 	})
 
+	run("a guest's many replans leave slots for others", func(t *testing.T, w *partyGuestWorld) {
+		server := w.server(nil)
+		started, err := w.start(server, "attempt-replanned")
+		if err != nil || started.PlaybackPlan == nil {
+			t.Fatalf("start: %v, %+v", err, started.Terminal)
+		}
+		server.playback.waitForPlaybackStartSideEffectsV3(t.Context(), started.SessionID)
+		replan := func(id string, plan *playback.PlanV3) (playback.DecisionResponseV3, error) {
+			start := partyGuestRequest("attempt-replanned-" + w.room)
+			return server.Replan(t.Context(), w.guest, partyGuestTestCaller, started.SessionID, PlaybackReplanCommand{Request: playback.ReplanRequestV3{
+				ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationTrackChangeV3,
+				PlaybackAttemptID: start.PlaybackAttemptID, ReplanRequestID: "replan-request-" + id,
+				FailedPlanID: plan.PlanID, PlanAttemptID: "plan-attempt-" + id, PlanAttemptKey: plan.PlanAttemptKey,
+				AttemptCount: 1, PositionSeconds: 12, SelectedTracks: plan.SelectedTracks,
+				Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext,
+			}})
+		}
+		unlock, err := w.plans.AcquireSessionLock(t.Context(), started.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type answer struct {
+			response playback.DecisionResponseV3
+			err      error
+		}
+		const replans = maxConcurrentReplansV3 + 2
+		results := make(chan answer, replans)
+		for i := range replans {
+			go func() {
+				response, err := replan(fmt.Sprintf("many-%d", i), started.PlaybackPlan)
+				results <- answer{response, err}
+			}()
+		}
+		// One runs and one waits for it.
+		refused, timeout := 0, time.After(5*time.Second)
+		for refused < replans-2 {
+			select {
+			case got := <-results:
+				requirePlaybackError(t, got.err, 503, "dependency_unavailable", "")
+				refused++
+				continue
+			case <-timeout:
+				t.Errorf("%d of %d replans were refused at once, want all but two", refused, replans)
+			}
+			break
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		release, err := server.playback.acquireReplanSlotV3(ctx)
+		if err != nil {
+			t.Errorf("another viewer's replan gets no slot: %v", err)
+		} else {
+			release()
+		}
+		unlock()
+		current := started.PlaybackPlan
+		for range replans - refused {
+			got := <-results
+			if got.err != nil || got.response.PlaybackPlan == nil {
+				t.Fatalf("a replan that ran or waited: %v, %+v", got.err, got.response.Terminal)
+			}
+			current = got.response.PlaybackPlan
+		}
+		if again, err := replan("afterwards", current); err != nil || again.PlaybackPlan == nil {
+			t.Errorf("the next replan: %v, %+v", err, again.Terminal)
+		}
+	})
+
 	// The two minutes a guest plays on without the host are for a stream that has
 	// started.
 	for name, leave := range map[string]string{

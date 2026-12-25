@@ -54,9 +54,9 @@ var partyGuestUnsupportedFeatures = []string{
 type PartyGuestPlayback struct {
 	playback *PlaybackHandler
 	resolver apimw.ViewerResolver
-	// queued holds the guests with a start here that waits for the guest's
-	// lock.
-	queued sync.Map
+	// queuedStarts and queuedReplans hold the guests with a start or a replan
+	// here that waits for the guest's previous one.
+	queuedStarts, queuedReplans sync.Map
 }
 
 func NewPartyGuestPlayback(h *PlaybackHandler, resolver apimw.ViewerResolver) *PartyGuestPlayback {
@@ -91,10 +91,10 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 	}
 	// A waiting start keeps one of the slots every replan of this server shares,
 	// so a guest who starts again and again must not get more than one.
-	if _, waits := g.queued.LoadOrStore(p.GuestID, true); waits {
-		return refuse(dependencyUnavailableErrorV3(partyGuestUnavailableMessage))
+	leaveQueue, err := joinPartyGuestQueue(&g.queuedStarts, p.GuestID)
+	if err != nil {
+		return refuse(err)
 	}
-	leaveQueue := sync.OnceFunc(func() { g.queued.Delete(p.GuestID) })
 	defer leaveQueue()
 	attemptID := req.PlaybackAttemptID
 	stream, err := g.playback.PartyGuests.ReserveGuestStart(ctx, p, attemptID, revision)
@@ -172,6 +172,15 @@ func (g *PartyGuestPlayback) Start(ctx context.Context, p watchtogether.GuestPri
 	return g.withSidecarReferences(ctx, response)
 }
 
+// joinPartyGuestQueue lets one request of a guest wait in queue, and refuses
+// another until leave is called.
+func joinPartyGuestQueue(queue *sync.Map, guestID string) (leave func(), err error) {
+	if _, waits := queue.LoadOrStore(guestID, true); waits {
+		return nil, dependencyUnavailableErrorV3(partyGuestUnavailableMessage)
+	}
+	return sync.OnceFunc(func() { queue.Delete(guestID) }), nil
+}
+
 // finishRefusedStart closes the stream of a start that was refused. A refusal
 // can also answer the repeat of a start whose session this server does not
 // have; that session is ended, so it does not keep the host's stream.
@@ -192,11 +201,25 @@ func (g *PartyGuestPlayback) finishRefusedStart(ctx context.Context, p watchtoge
 	return nil
 }
 
+// Replan runs one replan of a guest at a time and lets one more wait. The wait
+// comes before the replan's slot, so a guest never has more than one of the
+// slots every replan of this server shares.
 func (g *PartyGuestPlayback) Replan(ctx context.Context, p watchtogether.GuestPrincipal, caller PlaybackCaller, sessionID string, cmd PlaybackReplanCommand) (playback.DecisionResponseV3, error) {
 	stream, err := g.requireAuthority(ctx, p, sessionID)
 	if err != nil {
 		return playback.DecisionResponseV3{}, err
 	}
+	leaveQueue, err := joinPartyGuestQueue(&g.queuedReplans, p.GuestID)
+	if err != nil {
+		return playback.DecisionResponseV3{}, err
+	}
+	defer leaveQueue()
+	unlock, err := g.playback.lockReplanV3(ctx, partyGuestLockID(p.GuestID))
+	if err != nil {
+		return playback.DecisionResponseV3{}, partyGuestError(ctx, err)
+	}
+	defer unlock()
+	leaveQueue()
 	ctx, err = g.hostScope(ctx, p)
 	if err != nil {
 		return playback.DecisionResponseV3{}, err
