@@ -3412,22 +3412,7 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		presignCompatListItems(r.Context(), h.detailSvc, listItems)
 		fillListItemDurations(r.Context(), h.durationSrc, listItems)
 
-		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(listItems))
-		if progressErr != nil {
-			writeCompatUpstreamError(w, progressErr)
-			return
-		}
-		items := make([]baseItemDTO, 0, len(listItems))
-		for _, item := range listItems {
-			items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], query.requestedFields))
-		}
-		h.applyListFileFields(r.Context(), session, items, query)
-		applyItemsResponseOptions(items, query)
-		writeJSONWithETag(w, r, queryResultDTO{
-			Items:            items,
-			TotalRecordCount: result.Total,
-			StartIndex:       query.startIndex,
-		})
+		h.writeFavoritesPage(w, r, session, query, listItems, result.Total)
 		return
 	}
 
@@ -3461,22 +3446,7 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 			return
 		}
 
-		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(result.Items))
-		if progressErr != nil {
-			writeCompatUpstreamError(w, progressErr)
-			return
-		}
-		items := make([]baseItemDTO, 0, len(result.Items))
-		for _, item := range result.Items {
-			items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], query.requestedFields))
-		}
-		h.applyListFileFields(r.Context(), session, items, query)
-		applyItemsResponseOptions(items, query)
-		writeJSONWithETag(w, r, queryResultDTO{
-			Items:            items,
-			TotalRecordCount: result.Total,
-			StartIndex:       query.startIndex,
-		})
+		h.writeFavoritesPage(w, r, session, query, result.Items, result.Total)
 		return
 	}
 
@@ -3494,17 +3464,17 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		favoriteItems = filtered
 	}
 
-	progress, err := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(favoriteItems))
+	h.writeFavoritesPage(w, r, session, query, slicePage(favoriteItems, query.startIndex, query.limit), len(favoriteItems))
+}
+
+// writeFavoritesPage writes one page of the profile's favorites, mapped as the
+// same titles are in an unfiltered browse, detail-level Fields included.
+func (h *ItemsHandler) writeFavoritesPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, page []upstreamListItem, total int) {
+	items, err := h.browseItemDTOs(r.Context(), session, query, page, false, nil)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	items := make([]baseItemDTO, 0, len(favoriteItems))
-	for _, item := range favoriteItems {
-		items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], nil))
-	}
-	total := len(items)
-	items = sliceBaseItems(items, query.startIndex, query.limit)
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
 	writeJSONWithETag(w, r, queryResultDTO{
