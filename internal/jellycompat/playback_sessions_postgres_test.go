@@ -399,6 +399,36 @@ func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing
 	}
 }
 
+// A play reported on for longer than staticStreamGrantIdle must still grant a
+// seek that carries no credential. The report reads the play back from its row,
+// and has to see how old the row's activity is to refresh it.
+func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.77"
+	// touchStaticStreamGrant reads the real clock, so the report happens now.
+	reported := time.Now()
+	clock := reported.Add(-staticStreamGrantTouchInterval - time.Minute)
+	store := NewDurableCompatPlaybackStore(pool, 24*time.Hour, func() time.Time { return clock })
+	id := t.Name()
+	store.Put(PlaybackSession{
+		ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: id, ClientIP: client, ClientPeer: client,
+		MediaSources: []PlaybackMediaSource{{ID: "source"}},
+	})
+	t.Cleanup(func() { store.Delete(id) })
+
+	clock = reported
+	play, ok := store.Get(id)
+	if !ok {
+		t.Fatal("the reported play is gone")
+	}
+	touchStaticStreamGrant(store, play, false)
+
+	clock = reported.Add(staticStreamGrantIdle - time.Minute)
+	if grants := store.FindStreamGrants(id, "source", client, client, staticStreamGrantIdle); len(grants) != 1 {
+		t.Fatalf("grants = %d, want the play reported on within the last two hours", len(grants))
+	}
+}
+
 // TestDurableCompatPlaybackStoreRetryAfterFailedStatement: a retirement whose
 // statement fails while the play's attach is still owed hides the copy,
 // keeps its owed writes, and reports the error. The retry replays them and

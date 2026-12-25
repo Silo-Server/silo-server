@@ -4,3 +4,6 @@
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
+# With address-only streaming on, a seek more than two hours into a film is
+# refused although the client kept reporting progress.
+./internal/jellycompat TestProgressReportsKeepDurableAddressGrantDB
