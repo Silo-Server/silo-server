@@ -103,6 +103,19 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	record(transfer(1<<30, 5, viewer), broken, transfer(user, 400, viewer))
 	expect("the same file downloaded again is a new transfer", 2, 2, 650)
 
+	// A paused player leaves its transfer open without moving it. Rounds go on
+	// saving it, or its row would close.
+	stalled := transfer(user, 400, viewer)
+	record(stalled)
+	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET seen_at = now() - interval '90 seconds' WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	record(stalled)
+	var fresh int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_transfers WHERE user_id = $1 AND seen_at > now() - interval '1 minute'`, user).Scan(&fresh); err != nil || fresh != 1 {
+		t.Fatalf("%d of the open transfers were kept alive, %v; want 1", fresh, err)
+	}
+
 	keep := func() {
 		t.Helper()
 		if err := maintain(ctx, pool); err != nil {

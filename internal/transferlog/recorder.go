@@ -58,8 +58,8 @@ type Recorder struct {
 	view View
 
 	mu sync.Mutex
-	// saved is what the last round saved, so that a round writes only the
-	// transfers that moved: telemetry keeps a finished one for minutes.
+	// saved is what the last round saved, so that a round leaves out the
+	// finished transfers that have not moved: telemetry keeps those for minutes.
 	saved map[transferID]savedCounts
 }
 
@@ -72,7 +72,6 @@ type transferID struct {
 type savedCounts struct {
 	bytes, requests int64
 	open            int
-	at              time.Time
 }
 
 // NewRecorder returns a Recorder over view.
@@ -194,17 +193,13 @@ func (r *Recorder) Flush(ctx context.Context, last streamtelemetry.Snapshot) err
 func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, sequences map[streamtelemetry.PublisherRef]uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	last, now := r.saved, time.Now()
+	last := r.saved
 	r.saved = make(map[transferID]savedCounts, len(transfers))
 	moved := make([]streamtelemetry.GlobalTransferView, 0, len(transfers))
 	for _, t := range transfers {
-		id := transferID{t.Publisher, t.ID, t.StartedAt}
-		before, ok := last[id]
-		same := ok && before.bytes == t.BytesAccepted && before.requests == t.RequestCount && before.open == t.OpenObservations
-		// An open transfer that sends nothing is saved now and then, or its
-		// row would close.
-		if same && (t.OpenObservations == 0 || now.Sub(before.at) < unseenGrace/2) {
-			r.saved[id] = before
+		id, counts := transferID{t.Publisher, t.ID, t.StartedAt}, savedCounts{t.BytesAccepted, t.RequestCount, t.OpenObservations}
+		if before, ok := last[id]; ok && before == counts && t.OpenObservations == 0 {
+			r.saved[id] = counts
 			continue
 		}
 		moved = append(moved, t)
@@ -213,7 +208,7 @@ func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalT
 		return err
 	}
 	for _, t := range moved {
-		r.saved[transferID{t.Publisher, t.ID, t.StartedAt}] = savedCounts{t.BytesAccepted, t.RequestCount, t.OpenObservations, now}
+		r.saved[transferID{t.Publisher, t.ID, t.StartedAt}] = savedCounts{t.BytesAccepted, t.RequestCount, t.OpenObservations}
 	}
 	return nil
 }
