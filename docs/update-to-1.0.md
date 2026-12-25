@@ -88,14 +88,14 @@ unavailable.
   backups are on (see [before upgrades](architecture/backups.md#before-upgrades)), but that copy
   stays at the backup destination, by default on the same server, so keep an off-server copy too.
 - [ ] If `userdb.backend=sqlite` is configured, back up the SQLite user store at
-  `/var/lib/silo/userdb` and verify it can be restored. `docker-compose.yml` keeps it on the host
-  at `config/silo/userdb` under `SILO_DATA_ROOT`. `docker-compose.advanced.yml` does not put it
-  on the host: it is in an anonymous Docker volume, or in the container itself on images from
-  before Silo moved to one container. That volume looks persistent, but after `docker compose down`
-  the next `docker compose up` starts with a new, empty one. Before removing that container, stop
-  Silo and copy the whole `userdb` directory out, because SQLite keeps recent writes in side files
-  in that directory. Silo 1.0 keeps per-user data only in PostgreSQL. No release imports a SQLite
-  store, so profiles, watch history, lists, and settings have to be set up again.
+  `/var/lib/silo/userdb` and verify it can be restored. Check if your Compose file mounts `/config`
+  in the `silo` service: the current `docker-compose.yml` does, so the store is on the host at
+  `config/silo/userdb` under `SILO_DATA_ROOT`. Files with separate PostgreSQL and Redis containers
+  (`docker-compose.advanced.yml` or an earlier `docker-compose.yml`) do not, so it is not on the
+  host and updating the image or running `docker compose down` can lose it. Before updating or
+  removing the container, stop Silo and copy out the whole `userdb` directory (SQLite keeps recent
+  writes in side files there). Silo 1.0 keeps per-user data only in PostgreSQL. No release imports
+  a SQLite store, so profiles, watch history, lists, and settings have to be set up again.
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to
