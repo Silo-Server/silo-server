@@ -154,6 +154,7 @@
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestEbookScanBatchesSkipQueries
+./internal/scanner TestUnchangedAudiobookSkipQueriesDB
 
 # Artwork reference check (revision GC and storage sweep): every sweep surface
 # whose path column has an index uses it under a generic plan.
@@ -218,6 +219,10 @@
 # fixed number of statements and re-reads the attempt only when it raced.
 ./internal/api/handlers TestPlaybackProgressStatementBudgetDB
 
+# Playback history of one series: an open page repeats every 15 seconds, so it
+# reads a page of the episodes played last and not every play on the server.
+./internal/api/handlers TestAdminPlaybackHistorySeriesPageBudgetDB
+
 # A watched import skips the history a provider returned before: a few
 # statements whatever its length, no kept watch written again, and the check
 # it skips by agrees with the writes it saves.
@@ -227,3 +232,9 @@
 # First scans: claiming a title reads what it leases instead of the backlog, and
 # a large import refreshes the planner statistics its matching depends on.
 ./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
+
+# Smart collections matching any of several file rules count each rule as a join
+# the planner can choose an index for, not as a subplan of the OR, and the split
+# count equals the whole OR's for every viewer and item limit.
+./internal/catalog TestSplitCountsMatchTheWholeOrDB
+./internal/catalog TestOnlyRareMatchesAreListedDB

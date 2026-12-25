@@ -3,6 +3,8 @@ package jellycompat
 import (
 	"context"
 	"net/url"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // ContentService provides catalog data for the compat layer.
@@ -11,6 +13,9 @@ type ContentService interface {
 	BrowseItems(ctx context.Context, session *Session, params url.Values) (*upstreamBrowseResponse, error)
 	SearchItems(ctx context.Context, session *Session, opts SearchItemsOptions) (*upstreamBrowseResponse, error)
 	GetItemDetail(ctx context.Context, session *Session, contentID string, libraryID *int) (*upstreamItemDetail, error)
+	// GetItemVersions returns the file versions GetItemDetail lists for a
+	// video, in the same order, without building the rest of the detail.
+	GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error)
 	// GetItemDetailsByIDs is the batched form of GetItemDetail for a page of
 	// content IDs. The returned map is keyed by content ID; ids that cannot be
 	// resolved to a detail (excluded media type, access-filtered, not found) are

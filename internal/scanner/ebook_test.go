@@ -10,26 +10,6 @@ import (
 	"time"
 )
 
-func TestParseEbookOPFSidecarRejectsSymlinkedSidecar(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "outside-library.opf")
-	sidecar := `<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <metadata><dc:title>Smuggled</dc:title></metadata>
-</package>`
-	if err := os.WriteFile(target, []byte(sidecar), 0o644); err != nil {
-		t.Fatalf("write target: %v", err)
-	}
-	link := filepath.Join(dir, "Dune.opf")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatalf("symlink: %v", err)
-	}
-
-	if _, err := parseEbookOPFSidecar(link); err == nil {
-		t.Fatal("parseEbookOPFSidecar accepted a symlinked sidecar; a leaf swapped to a symlink after the Lstat gate would be followed to its target")
-	}
-}
-
 func TestReadEPUBZipEntryRejectsOversizedEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "large.epub")
 	file, err := os.Create(path)

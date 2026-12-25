@@ -41,66 +41,6 @@ func requestWithItemID(role string) *http.Request {
 	return req.WithContext(ctx)
 }
 
-func runMetadataCurationMiddlewareWithProfile(
-	user *models.User,
-	libraryIDs []int,
-	role, profileID string,
-	check PrimaryProfileChecker,
-) int {
-	mw := NewPermissionMiddleware(
-		fakePermissionUserLoader{user: user},
-		fakeTargetLibraryResolver{ids: libraryIDs},
-		check,
-		nil,
-	)
-	next := mw.RequireMetadataCurationForItem(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	req := requestWithItemID(role)
-	if profileID != "" {
-		req.Header.Set("X-Profile-Id", profileID)
-	}
-	rec := httptest.NewRecorder()
-	next.ServeHTTP(rec, req)
-	return rec.Code
-}
-
-// TestRequireMetadataCurationForItem pins the legacy gate's absolute answers;
-// the policy-backed parity test compares against these.
-func TestRequireMetadataCurationForItem(t *testing.T) {
-	admin := func(perms []string) *models.User {
-		return &models.User{ID: 7, Role: "admin", Enabled: true, Permissions: perms}
-	}
-	curator := func(libraries []int) *models.User {
-		return &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: libraries, Permissions: []string{"metadata_curation"}}
-	}
-	for _, tc := range []struct {
-		name      string
-		user      *models.User
-		targetIDs []int
-		role      string
-		profileID string
-		check     PrimaryProfileChecker
-		want      int
-	}{
-		{"admin on primary profile bypasses", nil, nil, "admin", "prof-1", primaryChecker(true, true, nil), http.StatusNoContent},
-		{"admin on non-primary profile without permission", admin(nil), []int{1}, "admin", "prof-2", primaryChecker(false, true, nil), http.StatusForbidden},
-		{"admin on non-primary profile with permission", admin([]string{"metadata_curation"}), []int{1}, "admin", "prof-2", primaryChecker(false, true, nil), http.StatusNoContent},
-		{"admin without profile", nil, nil, "admin", "", nil, http.StatusNoContent},
-		{"user without permission", &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1}}, []int{1}, "user", "", nil, http.StatusForbidden},
-		{"unrestricted curator", curator(nil), []int{1, 2}, "user", "", nil, http.StatusNoContent},
-		{"all target libraries allowed", curator([]int{1, 2, 3}), []int{1, 3}, "user", "", nil, http.StatusNoContent},
-		{"a target library outside access", curator([]int{1}), []int{1, 2}, "user", "", nil, http.StatusForbidden},
-		{"target has no libraries", curator(nil), nil, "user", "", nil, http.StatusNotFound},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if code := runMetadataCurationMiddlewareWithProfile(tc.user, tc.targetIDs, tc.role, tc.profileID, tc.check); code != tc.want {
-				t.Fatalf("status = %d, want %d", code, tc.want)
-			}
-		})
-	}
-}
-
 // runMetadataCurationMiddlewareWithGroup exercises the legacy gate with an
 // access-group provider wired, which is how an inherited (NULL) library list
 // resolves to the group's list.

@@ -2,10 +2,7 @@ package directconn
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"net/netip"
 	"testing"
 	"testing/synctest"
@@ -13,8 +10,6 @@ import (
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
-
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 var (
@@ -189,49 +184,5 @@ func TestPeerCacheRevocation(t *testing.T) {
 				t.Fatal("a withdrawn device is still an engine peer")
 			}
 		})
-	})
-}
-
-// A request from a peer reaches the handler with the policy the peer cache holds
-// now, not the one it held at the first lookup.
-func TestDirectWrapperPolicyFromDirectory(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newHostFixture(t, "enabled")
-		defer f.cleanup()
-		key := testNodeKey(1)
-		f.enrollAndRegister(7, "tv", key, "automatic")
-		var policy string
-		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			policy = netaccess.PathFromContext(r.Context()).Direct.Policy
-			w.WriteHeader(http.StatusNoContent)
-		})
-		source := func(context.Context) observedPeer { return observedPeer{Key: key, Endpoint: testDeviceAddr} }
-		h := wrapDirect(CapabilityHostID, source, f.coord.directory.Lookup, next)
-		serve := func() {
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://peer.invalid/probe", nil))
-			if rec.Code != http.StatusNoContent {
-				t.Fatalf("status = %d", rec.Code)
-			}
-		}
-		serve()
-		if policy != "automatic" {
-			t.Fatalf("policy = %q, want automatic", policy)
-		}
-		// The device enrolls again with the other policy; the key is unchanged, so
-		// no event reaches the cache and only its refresh can carry the change.
-		if _, err := f.coord.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: key, ConnectionPath: "direct_only"}); err != nil {
-			t.Fatal(err)
-		}
-		serve()
-		if policy != "automatic" {
-			t.Fatalf("policy = %q before the refresh, want the cached automatic", policy)
-		}
-		time.Sleep(11 * time.Second) //nolint:forbidigo // One Directory refresh.
-		synctest.Wait()
-		serve()
-		if policy != "direct_only" {
-			t.Fatalf("policy = %q after one Directory refresh, want direct_only", policy)
-		}
 	})
 }

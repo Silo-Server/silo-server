@@ -86,6 +86,11 @@ func estimatedRows(ctx context.Context, pool *pgxpool.Pool, query string, args [
 	if err := pool.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, database.PlanPerRunArgs(pool, args)...).Scan(&raw); err != nil {
 		return 0, err
 	}
+	return plannedRows(raw)
+}
+
+// plannedRows reads how many rows a plan returns from EXPLAIN (FORMAT JSON).
+func plannedRows(raw []byte) (float64, error) {
 	var plans []struct {
 		Plan struct {
 			Rows float64 `json:"Plan Rows"`
