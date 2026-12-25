@@ -47,6 +47,8 @@ type QueryBuilder struct {
 	inlineRulePredicates bool
 	// books is set by WithBooks, for a query whose rows are all books.
 	books *bookEditions
+	// shown is set by WithShownBooks.
+	shown *shownBooks
 }
 
 type QuerySortPlan struct {
@@ -585,6 +587,10 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 
 func (qb *QueryBuilder) buildPersonClause(kind models.PersonKind, rule QueryRule) (string, error) {
 	qb.args = append(qb.args, rule.Value)
+	if qb.shown != nil {
+		return qb.inSet(rule, fmt.Sprintf(`SELECT ip.content_id FROM %s ip
+			WHERE ip.kind = %d AND ip.person_id = ANY(ARRAY(SELECT p.id FROM people p WHERE LOWER(p.name) = LOWER($%d)))`, qb.shown.credits(true, kind), kind, qb.argIdx)), nil
+	}
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM item_people ip
@@ -601,6 +607,17 @@ func (qb *QueryBuilder) buildPersonClause(kind models.PersonKind, rule QueryRule
 		return "NOT (" + clause + ")", nil
 	}
 	return clause, nil
+}
+
+// inSet is the clause of a rule with one argument that the items of set, a query of
+// their IDs, match. What a viewer is shown of books comes from relations that no key
+// of one book can look up, so the matching books are found first.
+func (qb *QueryBuilder) inSet(rule QueryRule, set string) string {
+	qb.argIdx++
+	if rule.Op == "is_not" {
+		return fmt.Sprintf("NOT EXISTS (SELECT 1 FROM (%s) named WHERE named.content_id = %s.content_id)", set, qb.alias)
+	}
+	return fmt.Sprintf("%s.content_id IN (%s)", qb.alias, set)
 }
 
 // personKindSortJoin emits a LEFT JOIN LATERAL that resolves the
@@ -636,6 +653,10 @@ func (qb *QueryBuilder) bookSeriesTable() string {
 
 func (qb *QueryBuilder) buildBookSeriesClause(rule QueryRule) (string, error) {
 	qb.args = append(qb.args, rule.Value)
+	if qb.shown != nil {
+		return qb.inSet(rule, fmt.Sprintf(`SELECT s.content_id FROM %s s
+			WHERE LOWER(BTRIM(s.series_name)) = LOWER(BTRIM($%d))`, qb.shown.series(true), qb.argIdx)), nil
+	}
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM %s s

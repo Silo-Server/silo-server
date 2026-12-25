@@ -67,6 +67,8 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	}
 	executor := r.queryExecutorForScope(def.MediaScope, nil)
 	executor.joinsSource = true // historyJoin, below
+	applyCollectionSearchPredicate(executor, req.SearchQuery)
+	access.NamePrefix = req.NamePrefix
 	build, err := executor.buildPreviewPagePlan(def, access, req.Limit, req.Offset)
 	if err != nil {
 		return previewPagePlan{}, err
@@ -83,24 +85,8 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	}
 
 	historySQL, prefixArgs := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(def.MediaScope))
-	var searchConditions []string
-	query := strings.TrimSpace(req.SearchQuery)
-	if query != "" {
-		parsed := parseSearchQuery(query)
-		needle := normalizeTitleForComparison(firstNonEmptySearchValue(parsed.Text, query))
-		for token := range strings.FieldsSeq(needle) {
-			prefixArgs = append(prefixArgs, token)
-			searchConditions = append(searchConditions, fmt.Sprintf("strpos(public.normalize_search_text(concat_ws(' ', mi.title, mi.sort_title, mi.original_title, mi.overview)), $%d) > 0", len(prefixArgs)))
-		}
-	}
-	if prefix := strings.TrimSpace(req.NamePrefix); prefix != "" {
-		// Same match as the history facets, which use sortTitlePrefixCondition.
-		condition, arg := sortTitlePrefixCondition(prefix, len(prefixArgs)+1)
-		prefixArgs = append(prefixArgs, arg)
-		searchConditions = append(searchConditions, condition)
-	}
 
-	// Put history/search arguments before the existing plan's CTE, filter, and
+	// Put the history's arguments before the existing plan's CTE, filter, and
 	// sort arguments; every existing placeholder moves by the same amount.
 	shift := len(prefixArgs)
 	ctes := []string{"history_display AS (" + historySQL + ")"}
@@ -115,9 +101,6 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	build.whereClause = rebindSQLPlaceholders(build.whereClause, shift)
 	build.orderBy = rebindSQLPlaceholders(build.orderBy, shift)
 	build.limitArgIdx += shift
-	if len(searchConditions) > 0 {
-		build.whereClause += " AND " + strings.Join(searchConditions, " AND ")
-	}
 	return build, nil
 }
 

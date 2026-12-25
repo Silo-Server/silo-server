@@ -22,7 +22,7 @@ import (
 // (MaxContentRating, AllowUnratedContent, MaxAdvisoryAge, RequireAdvisoryAge,
 // AllowedTitleIDs, ExcludedTags),
 // ExcludedMediaTypes,
-// NamePrefix, AllowedContentIDs. AllowedLibraryIDs and
+// NamePrefix, AllowedContentIDs, Viewer. AllowedLibraryIDs and
 // AllowedContentIDs preserve the nil (unrestricted) vs empty (restrict to
 // nothing) distinction the access layer branches on; AllowedContentIDs is
 // hashed because the allow-list can be large.
@@ -81,6 +81,12 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 
 	b.WriteString("|allowedcontent=")
 	b.WriteString(hashOptionalStringsKey(f.AllowedContentIDs))
+
+	// Rules test books as the viewer is shown them, whatever narrowed the filter.
+	if f.Viewer != nil {
+		b.WriteString("|viewer=")
+		f.Viewer.WriteAccessScopeCacheKey(b)
+	}
 }
 
 // contentRatingCeilingCacheKey reduces a maturity ceiling to the three states

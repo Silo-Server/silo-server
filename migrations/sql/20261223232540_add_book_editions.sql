@@ -26,6 +26,11 @@ CREATE TABLE public.book_editions (
 
 CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id, shown_order, edition_content_id);
 
+-- The few works with fields that an admin wrote. A query for a viewer with limits tests
+-- those fields on the work, and all others on the edition that the viewer is shown.
+CREATE INDEX idx_media_items_locked_books ON public.media_items (content_id)
+    WHERE type = 'book' AND locked_fields <> '{}';
+
 -- What a work holds besides its media_items row. chosen_edition_id is an
 -- admin's choice of the edition the work's text and cover come from, and
 -- source_edition_id the edition they come from now. source_edition_id is NULL
@@ -325,6 +330,7 @@ DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_
 DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_insert ON public.media_item_libraries;
 DELETE FROM public.media_items WHERE type = 'book';
+DROP INDEX IF EXISTS public.idx_media_items_locked_books;
 DROP TABLE IF EXISTS public.book_link_retries;
 DROP TABLE IF EXISTS public.book_series;
 DROP TABLE IF EXISTS public.book_works;

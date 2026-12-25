@@ -85,6 +85,10 @@ type AccessFilter struct {
 	// "podcast" — they're served by the ABS-compat API instead). Applied by
 	// every query builder that consumes an AccessFilter.
 	ExcludedMediaTypes []string
+	// Viewer is the viewer's own access, in a filter that was narrowed to the libraries
+	// a list or a search asks for. What a book is called depends on the viewer, and not
+	// on the library it is found in (see book_filters.go).
+	Viewer *AccessFilter `json:",omitempty"`
 }
 
 // WithoutPresentationLibrary is f read as if no library were named: no
@@ -93,6 +97,14 @@ func (f AccessFilter) WithoutPresentationLibrary() AccessFilter {
 	f.PresentationLibraryID = nil
 	f.ScopeFilesToLibrary = false
 	f.SeriesLibraryCoversEpisodes = false
+	return f
+}
+
+// viewer is the viewer's own access, also in a filter that a list narrowed.
+func (f AccessFilter) viewer() AccessFilter {
+	if f.Viewer != nil {
+		return f.Viewer.viewer()
+	}
 	return f
 }
 

@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -312,8 +311,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 		candidates = append(candidates, searchCandidate{item: item, cursor: &SearchCursor{Mode: searchCursorCombined, Phase: searchCursorFTS, Keys: ftsKeys[i].Keys}})
 	}
 	if searchBlockHasExactTitle(fts, parsed.ExactTitleHint) {
-		candidates = filterSearchCandidatesNamePrefix(candidates, filter.NamePrefix)
-		return candidates, false, nil
+		return r.filterSearchCandidatesNamePrefix(ctx, candidates, filter), false, nil
 	}
 	floor := 0.0
 	if len(fts) > 0 {
@@ -325,7 +323,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 		return nil, false, options.err
 	}
 	if sql == "" {
-		return filterSearchCandidatesNamePrefix(candidates, filter.NamePrefix), false, nil
+		return r.filterSearchCandidatesNamePrefix(ctx, candidates, filter), false, nil
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -379,8 +377,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 		keys = append(keys, wrapped.keys[rank.order].Keys...)
 		candidates = append(candidates, searchCandidate{item: rank.item, cursor: &SearchCursor{Mode: searchCursorCombined, Phase: searchCursorFuzzy, Keys: keys}})
 	}
-	candidates = filterSearchCandidatesNamePrefix(candidates, filter.NamePrefix)
-	return candidates, truncated, nil
+	return r.filterSearchCandidatesNamePrefix(ctx, candidates, filter), truncated, nil
 }
 
 // withoutNamePrefix returns the filter that decides a search's match family.
@@ -390,14 +387,24 @@ func withoutNamePrefix(filter AccessFilter) AccessFilter {
 	return filter
 }
 
-func filterSearchCandidatesNamePrefix(candidates []searchCandidate, prefix string) []searchCandidate {
-	if strings.TrimSpace(prefix) == "" {
+// filterSearchCandidatesNamePrefix keeps the candidates that the filter's name prefix
+// admits by the title the viewer reads.
+func (r *ItemRepository) filterSearchCandidatesNamePrefix(ctx context.Context, candidates []searchCandidate, filter AccessFilter) []searchCandidate {
+	if strings.TrimSpace(filter.NamePrefix) == "" {
 		return candidates
 	}
-	matches := catalogNamePrefixMatcher(prefix)
-	return slices.DeleteFunc(candidates, func(candidate searchCandidate) bool {
-		return !matches(candidate.item)
-	})
+	items := make([]*models.MediaItem, len(candidates))
+	for i, candidate := range candidates {
+		items[i] = candidate.item
+	}
+	matches := catalogNamePrefixMatcher(filter.NamePrefix)
+	var kept []searchCandidate
+	for i, shown := range r.ShowBooksTo(ctx, items, filter) {
+		if matches(shown) {
+			kept = append(kept, candidates[i])
+		}
+	}
+	return kept
 }
 
 func (r *ItemRepository) searchCombinedCursorPage(ctx context.Context, parsed parsedSearchQuery, itemTypes []string, limit int, after *SearchCursor, filter AccessFilter, includeTotal bool, request ...SearchCursorOptions) (SearchCursorPage, error) {

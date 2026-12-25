@@ -18,7 +18,10 @@ import (
 // A book's row holds the text and cover of one of its editions, the source edition.
 // It is the first in the order that book_editions.shown_order stores. A viewer who
 // may not see that edition is shown the first one they may see instead: on the
-// book's page and on every card. Lists still sort and filter by the row.
+// book's page, on every card, and in all that filters a list (book_filters.go).
+// Everything reads the stored order, so that a card and the filter that found it
+// speak of the same edition, also while the order waits to be worked out again.
+// Lists still sort by the row.
 
 // BestEditionOrder is the ORDER BY of the order that is stored: the edition an admin
 // chose, else a matched one, else one with a cover, else an ebook, whose cover is
@@ -61,6 +64,7 @@ func shownEditionSQL(bookID, columns, conditions string) string {
 // from, for each of bookIDs that would otherwise show those of an edition the
 // viewer may not see. The edition is "" when they may see none.
 func editionsShownInstead(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string]string, error) {
+	filter = filter.viewer()
 	if len(bookIDs) == 0 || !filter.NarrowsCatalog() {
 		return nil, nil
 	}
@@ -114,6 +118,7 @@ func (s *DetailService) booksShownTo(ctx context.Context, items []*models.MediaI
 }
 
 func (r *ItemRepository) booksShownTo(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
+	filter = filter.viewer()
 	var bookIDs []string
 	for _, item := range items {
 		if item != nil && item.Type == bookItemType {
@@ -218,6 +223,7 @@ func anyPosterSQL(bookID string) string {
 // shownPosterSQL is the poster path of the item alias as the viewer may see it,
 // for a query that reads only posters.
 func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int) string {
+	filter = filter.viewer()
 	if !filter.NarrowsCatalog() {
 		return alias + ".poster_path"
 	}

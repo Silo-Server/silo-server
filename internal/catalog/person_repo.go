@@ -970,7 +970,12 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 		*args = append(*args, scope.ContentID)
 		*argIdx = *argIdx + 1
 	}
-	return `FROM item_people ip
+	credits := "item_people"
+	if shown := newShownBooks(filter, types, true, args, argIdx); shown != nil {
+		// Naming the person inside keeps the planner from reading everyone's credits.
+		credits = "(SELECT * FROM " + shown.credits(true, bookCreditKinds...) + " credited WHERE credited.person_id = " + personIDExpr + ")"
+	}
+	return `FROM ` + credits + ` ip
 			JOIN media_items mi ON mi.content_id = ip.content_id
 			JOIN media_items access_item ON access_item.content_id = CASE
 				WHEN mi.type = 'episode' THEN ` + episodeParentSeriesIDExpr("mi.content_id") + `

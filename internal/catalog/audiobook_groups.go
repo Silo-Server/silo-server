@@ -279,20 +279,22 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 	// nameColumn is the raw group name. Its LOWER(BTRIM) form is the group
 	// identity that cursors and the author/narrator/series filters round-trip.
 	var joinClause, nameColumn, memberColumns, posterOrder string
+	shown := newShownBooks(filter, audiobookGroupItemTypes(q), false, &args, &argIdx)
 	switch q.GroupBy {
 	case AudiobookGroupByAuthor, AudiobookGroupByNarrator:
 		kind := models.PersonKindAuthor
 		if q.GroupBy == AudiobookGroupByNarrator {
 			kind = models.PersonKindNarrator
 		}
-		joinClause = fmt.Sprintf(`JOIN item_people ip ON ip.content_id = b.content_id AND ip.kind = $%d
-			JOIN people p ON p.id = ip.person_id`, argIdx)
+		credits := shown.credits(false, kind)
+		joinClause = fmt.Sprintf(`JOIN %s ip ON ip.content_id = b.content_id AND ip.kind = $%d
+			JOIN people p ON p.id = ip.person_id`, credits, argIdx)
 		args = append(args, int(kind))
 		argIdx++
 		nameColumn = "p.name"
 		posterOrder = "m.sort_title, m.content_id"
 	case AudiobookGroupBySeries:
-		joinClause = "JOIN " + bookSeriesSQL("", true) + " s ON s.content_id = b.content_id"
+		joinClause = "JOIN " + shown.series(false) + " s ON s.content_id = b.content_id"
 		nameColumn = "s.series_name"
 		memberColumns = ",\n\t\t\t\ts.series_index"
 		posterOrder = "m.series_index NULLS LAST, m.sort_title, m.content_id"

@@ -81,6 +81,9 @@ type BrowseFilters struct {
 	// files the viewer may play (library lists and MaxPlaybackQuality), as the
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
+	// Viewer is the viewer's own access, which the fields above narrow to a list
+	// (AccessFilter.Viewer).
+	Viewer *AccessFilter
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
 	contentSourceSQL  string
 	contentSourceArgs []any
@@ -628,7 +631,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	// needs an edition the viewer may see in one of them.
 	viewer := AccessFilter{
 		AllowedLibraryIDs: scopeLibraryIDs, DisabledLibraryIDs: filters.DisabledLibraryIDs,
-		MaturityLimits: filters.MaturityLimits, ExcludedMediaTypes: filters.ExcludedMediaTypes,
+		MaturityLimits: filters.MaturityLimits, ExcludedMediaTypes: filters.ExcludedMediaTypes, Viewer: filters.Viewer,
 	}
 	if filters.LibraryID > 0 {
 		viewer.AllowedLibraryIDs = []int{filters.LibraryID}
@@ -650,15 +653,17 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	if needsLibJoin {
 		fromClause = "media_items mi JOIN media_item_libraries mil ON mi.content_id = mil.content_id"
 	}
+	books := newShownBooks(viewer, browseTypes, filters.namesItems(), &args, &argIdx)
 	if needsPersonJoin {
-		fromClause += " JOIN item_people ip ON ip.content_id = mi.content_id"
+		fromClause += " JOIN " + books.credits(true, bookCreditKinds...) + " ip ON ip.content_id = mi.content_id"
 	}
 
 	// Build WHERE string.
 	whereClause := ""
 	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+		whereClause = books.text("WHERE " + strings.Join(conditions, " AND "))
 	}
+	fromClause += books.join()
 
 	// Build ORDER BY clause. orderArgs are kept out of `args` so countSQL can
 	// bind only its FROM/WHERE/GROUP BY values; pagedSQL binds them together.
@@ -768,7 +773,7 @@ func (f BrowseFilters) facetViewer() AccessFilter {
 	viewer := AccessFilter{
 		AllowedLibraryIDs: f.LibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs,
 		MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes,
-		MaxPlaybackQuality: f.MaxPlaybackQuality,
+		MaxPlaybackQuality: f.MaxPlaybackQuality, Viewer: f.Viewer,
 	}
 	if f.LibraryID > 0 {
 		viewer.AllowedLibraryIDs = []int{f.LibraryID}
@@ -783,7 +788,40 @@ func (f BrowseFilters) returnsBooks(mediaScope string) bool {
 }
 
 func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, mediaScope string) (fromClause, whereClause string, args []any, earlyEmpty bool) {
+	items, earlyEmpty := facetItemsOf(filters, baseRelation, mediaScope)
+	if earlyEmpty {
+		return "", "", nil, true
+	}
+	return items.from(), items.where, items.args, false
+}
+
+// facetItems are the items that a facet reads its values from. Read args last: books
+// adds to them.
+type facetItems struct {
+	relation, where string
+	args            []any
+	// books is how the viewer is shown the books among them, nil for their own rows.
+	books *shownBooks
+}
+
+// from is the FROM clause, for a query that has named the text it reads (books.column).
+func (f *facetItems) from() string {
+	return f.relation + f.books.join()
+}
+
+// series is the relation of the series of the items.
+func (f *facetItems) series(filters BrowseFilters, mediaScope string) string {
+	if f.books == nil {
+		return bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope))
+	}
+	return f.books.series(false)
+}
+
+// facetItemsOf is filterWhereClauseForSource for a facet of what books take from their
+// editions: text, credits or series.
+func facetItemsOf(filters BrowseFilters, baseRelation string, mediaScope string) (items *facetItems, earlyEmpty bool) {
 	var conditions []string
+	var args []any
 	argIdx := 1
 	libraryContentExpr := catalogLibraryContentExprForScope(mediaScope, "mi")
 	membershipTable, membershipKey := catalogLibraryMembershipTableAndKeyForScope(mediaScope)
@@ -825,7 +863,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	}
 	if filters.ContentIDs != nil {
 		if len(filters.ContentIDs) == 0 {
-			return "", "", nil, true
+			return nil, true
 		}
 		conditions = append(conditions, fmt.Sprintf("mi.content_id = ANY($%d)", argIdx))
 		args = append(args, filters.ContentIDs)
@@ -836,7 +874,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 
 	if filters.LibraryIDs != nil {
 		if len(filters.LibraryIDs) == 0 {
-			return "", "", nil, true
+			return nil, true
 		}
 		positiveLibraryConditions = append(positiveLibraryConditions, fmt.Sprintf("mil_scope_in.media_folder_id = ANY($%d)", argIdx))
 		args = append(args, filters.LibraryIDs)
@@ -890,15 +928,17 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, filters.facetViewer(), &conditions, &args, &argIdx)
 	}
 
-	fromClause = baseRelation
+	items = &facetItems{relation: baseRelation, args: args}
+	if !isEpisodeCatalogScope(mediaScope) {
+		items.books = newShownBooks(filters.facetViewer(), types, filters.namesItems(), &items.args, &argIdx)
+	}
 	if filters.PersonID > 0 {
-		fromClause += " JOIN item_people ip ON ip.content_id = mi.content_id"
+		items.relation += " JOIN " + items.books.credits(true, bookCreditKinds...) + " ip ON ip.content_id = mi.content_id"
 	}
-
 	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+		items.where = items.books.text("WHERE " + strings.Join(conditions, " AND "))
 	}
-	return fromClause, whereClause, args, false
+	return items, false
 }
 
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
@@ -915,7 +955,7 @@ func listDistinctArrayColumnWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, empty := facetItemsOf(filters, baseRelation, mediaScope)
 	if empty {
 		return []string{}, nil
 	}
@@ -923,16 +963,16 @@ func listDistinctArrayColumnWithSource(
 	query := fmt.Sprintf(`
 		SELECT DISTINCT val
 		FROM (
-			SELECT UNNEST(mi.%s) AS val
+			SELECT UNNEST(%s) AS val
 			FROM %s
 			%s
 		) vals
 		WHERE val <> ''
 		ORDER BY val ASC
 		LIMIT %d
-	`, column, fromClause, whereClause, catalogFacetMaxValues)
+	`, items.books.column(column), items.from(), items.where, catalogFacetMaxValues)
 
-	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
+	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, items.args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
 	}
@@ -1237,23 +1277,24 @@ func listDistinctPeopleByKindWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, earlyEmpty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, earlyEmpty := facetItemsOf(filters, baseRelation, mediaScope)
 	if earlyEmpty {
 		return []string{}, nil
 	}
-	args = append(args, int(kind))
+	credits := items.books.credits(false, kind)
+	args := append(items.args, int(kind))
 	kindIdx := len(args)
 	query := fmt.Sprintf(`
 		SELECT DISTINCT p.name
 		FROM %s
-		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = $%d
+		JOIN %s ip ON ip.content_id = mi.content_id AND ip.kind = $%d
 		JOIN people p ON p.id = ip.person_id
 		%s
 		  AND p.name IS NOT NULL
 		  AND BTRIM(p.name) <> ''
 		ORDER BY p.name ASC
 		LIMIT %d
-	`, fromClause, kindIdx, browseFilterPrefix(whereClause), catalogFacetMaxValues)
+	`, items.from(), credits, kindIdx, browseFilterPrefix(items.where), catalogFacetMaxValues)
 	return queryDistinctStrings(ctx, pool, query, args)
 }
 
@@ -1274,7 +1315,7 @@ func listDistinctAudiobookSeriesWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, earlyEmpty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, earlyEmpty := facetItemsOf(filters, baseRelation, mediaScope)
 	if earlyEmpty {
 		return []string{}, nil
 	}
@@ -1289,8 +1330,8 @@ func listDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name) ASC
 		LIMIT %d
-	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), catalogFacetMaxValues)
-	return queryDistinctStrings(ctx, pool, query, args)
+	`, items.from(), items.series(filters, mediaScope), browseFilterPrefix(items.where), catalogFacetMaxValues)
+	return queryDistinctStrings(ctx, pool, query, items.args)
 }
 
 // searchDistinctPeopleByKindWithSource is the typeahead equivalent of
@@ -1310,11 +1351,12 @@ func searchDistinctPeopleByKindWithSource(
 	if limit <= 0 {
 		return []FacetValue{}, false, nil
 	}
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, empty := facetItemsOf(filters, baseRelation, mediaScope)
 	if empty {
 		return []FacetValue{}, false, nil
 	}
-	args = append(args, int(kind))
+	credits := items.books.credits(false, kind)
+	args := append(items.args, int(kind))
 	kindIdx := len(args)
 	args = append(args, pattern)
 	patternIdx := len(args)
@@ -1322,7 +1364,7 @@ func searchDistinctPeopleByKindWithSource(
 		SELECT name, n FROM (
 			SELECT p.name AS name, count(DISTINCT mi.content_id) AS n
 			FROM %s
-			JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = $%d
+			JOIN %s ip ON ip.content_id = mi.content_id AND ip.kind = $%d
 			JOIN people p ON p.id = ip.person_id
 			%s
 			  AND p.name IS NOT NULL
@@ -1332,7 +1374,7 @@ func searchDistinctPeopleByKindWithSource(
 		) matches
 		ORDER BY LOWER(name), name
 		LIMIT %d
-	`, fromClause, kindIdx, browseFilterPrefix(whereClause), patternIdx, limit+1)
+	`, items.from(), credits, kindIdx, browseFilterPrefix(items.where), patternIdx, limit+1)
 	return searchFacetValues(ctx, pool, query, args, limit)
 }
 
@@ -1351,11 +1393,12 @@ func searchDistinctAudiobookSeriesWithSource(
 	if limit <= 0 {
 		return []FacetValue{}, false, nil
 	}
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, empty := facetItemsOf(filters, baseRelation, mediaScope)
 	if empty {
 		return []FacetValue{}, false, nil
 	}
-	args = append(args, pattern)
+	series := items.series(filters, mediaScope)
+	args := append(items.args, pattern)
 	patternIdx := len(args)
 	query := fmt.Sprintf(`
 		SELECT name, n FROM (
@@ -1370,7 +1413,7 @@ func searchDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name), name
 		LIMIT %d
-	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), patternIdx, limit+1)
+	`, items.from(), series, browseFilterPrefix(items.where), patternIdx, limit+1)
 	return searchFacetValues(ctx, pool, query, args, limit)
 }
 
@@ -2004,16 +2047,17 @@ func languageFilterCodes(values []string) []string {
 
 // ListYears returns release years from the same viewer-scoped facet relation.
 func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters) ([]int, error) {
-	from, where, args, empty := filterWhereClauseForSource(filters, "media_items mi", "")
+	items, empty := facetItemsOf(filters, "media_items mi", "")
 	if empty {
 		return []int{}, nil
 	}
-	if where == "" {
-		where = "WHERE mi.year > 0"
-	} else {
-		where += " AND mi.year > 0"
+	query := "SELECT DISTINCT mi.year FROM " + items.from() + " " + andWhere(items.where, "mi.year > 0") + " ORDER BY mi.year DESC"
+	if items.books != nil {
+		// Tested last: the planner takes it to leave few books.
+		year := items.books.column("year")
+		query = "SELECT year FROM (SELECT DISTINCT " + year + " AS year FROM " + items.from() + " " + items.where + " OFFSET 0) years WHERE year > 0 ORDER BY year DESC"
 	}
-	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), database.PlanPerRunArgs(r.pool, args)...)
+	rows, err := r.pool.Query(ctx, query+fmt.Sprintf(" LIMIT %d", catalogFacetMaxValues), database.PlanPerRunArgs(r.pool, items.args)...)
 	if err != nil {
 		return nil, err
 	}

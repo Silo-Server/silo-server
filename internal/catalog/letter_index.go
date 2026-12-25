@@ -118,7 +118,9 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 	if NormalizeQuerySort(def.Sort).Field != querySortTitle {
 		return LetterIndex{}, fmt.Errorf("%w: the letter index needs title order", ErrInvalidCatalogRequest)
 	}
-	plan, err := e.buildPreviewPagePlan(def, access, 1, 0)
+	reading := *e
+	reading.readsTitles = true
+	plan, err := reading.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
 		return LetterIndex{}, err
 	}

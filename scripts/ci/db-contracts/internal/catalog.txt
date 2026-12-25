@@ -11,6 +11,9 @@
 # A child profile reads the title, description, cover, authors or series of an
 # edition they may not see on a book that they may.
 ./internal/catalog TestBookShowsNothingOfAHiddenEditionDB
+# A child profile learns the title, genre, author or narrator of an edition they may not
+# see from a filter, a count, a letter, a tab or a search that finds the book by it.
+./internal/catalog TestLimitedViewerFindsBooksAsIfHiddenEditionsDidNotExistDB
 # The rows beside a book list one book twice, once for each edition, or list one
 # the viewer may not see.
 ./internal/catalog TestBooksBesideABookDB
