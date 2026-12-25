@@ -3,12 +3,14 @@ package watchtogether
 import (
 	"context"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 // GuestFeatureSQL holds while the server setting is on and the host's account
 // u, in access group ag, may invite guests. Join ag as guestHostSQL does.
 const GuestFeatureSQL = `(u.enabled AND COALESCE(u.watch_party_guests_allowed, ag.watch_party_guests_allowed, true)
-	AND EXISTS (SELECT 1 FROM server_settings gs WHERE gs.key = 'watch_party.guests_enabled' AND lower(btrim(gs.value)) = 'true'))`
+	AND EXISTS (SELECT 1 FROM server_settings gs WHERE gs.key = '` + config.WatchPartyGuestsEnabledSettingKey + `' AND lower(btrim(gs.value)) = 'true'))`
 
 // guestHostSQL joins the group whose settings account u inherits. An
 // administrator inherits none.

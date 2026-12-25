@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 const (
@@ -27,9 +29,6 @@ const (
 	// guestRetention outlasts every stream credential (playback.MaxTokenTTL),
 	// so a missing deny marker can be written again while one could be used.
 	guestRetention = 7 * 24 * time.Hour
-
-	defaultMaxGuests = 4
-	maxMaxGuests     = 20
 )
 
 // errGuestHostMoved: the host changed access group while their rows were being
@@ -87,7 +86,7 @@ func validGuestSecret(secret, prefix string) bool {
 func lockGuestFeature(ctx context.Context, tx guestQuerier, hostUserID int) error {
 	var enabled bool
 	err := tx.QueryRow(ctx, `SELECT lower(btrim(value)) = 'true' FROM server_settings
-		WHERE key = 'watch_party.guests_enabled' FOR SHARE`).Scan(&enabled)
+		WHERE key = $1 FOR SHARE`, config.WatchPartyGuestsEnabledSettingKey).Scan(&enabled)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -131,17 +130,17 @@ func lockGuestFeature(ctx context.Context, tx guestQuerier, hostUserID int) erro
 // maxGuests is how many guests and unused invites one party may have.
 func (g *GuestStore) maxGuests(ctx context.Context) (int, error) {
 	var value string
-	err := g.db(ctx).QueryRow(ctx, `SELECT value FROM server_settings WHERE key = 'watch_party.max_guests'`).Scan(&value)
+	err := g.db(ctx).QueryRow(ctx, `SELECT value FROM server_settings WHERE key = $1`, config.WatchPartyMaxGuestsSettingKey).Scan(&value)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return defaultMaxGuests, nil
+		return config.DefaultWatchPartyMaxGuests, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	if limit, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && limit >= 1 && limit <= maxMaxGuests {
+	if limit, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && limit >= 1 && limit <= config.WatchPartyMaxGuestsCeiling {
 		return limit, nil
 	}
-	return defaultMaxGuests, nil
+	return config.DefaultWatchPartyMaxGuests, nil
 }
 
 // featureAllowed reports GuestFeatureSQL for an account.

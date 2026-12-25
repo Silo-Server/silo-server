@@ -410,6 +410,8 @@ const (
 	// WatchPartyMaxGuestsSettingKey bounds one party's guests and unused
 	// invitations.
 	WatchPartyMaxGuestsSettingKey = "watch_party.max_guests"
+	DefaultWatchPartyMaxGuests    = 4
+	WatchPartyMaxGuestsCeiling    = 20
 	// AuthPasswordRequireUppercaseSettingKey asks a new local password for a
 	// capital letter.
 	AuthPasswordRequireUppercaseSettingKey = "auth.password_require_uppercase"
@@ -636,7 +638,7 @@ var adminSettingDefaults = map[string]string{
 	"metadata_ai.on_view":                 "off",
 
 	WatchPartyGuestsEnabledSettingKey: "false",
-	WatchPartyMaxGuestsSettingKey:     "4",
+	WatchPartyMaxGuestsSettingKey:     strconv.Itoa(DefaultWatchPartyMaxGuests),
 
 	"download.enabled":                       "false",
 	"download.server_bandwidth_mbps":         "0",
@@ -1034,7 +1036,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case "subtitle_ai.transcribe_quota_jobs":
 		return normalizeAdminInt(key, value, 0, math.MaxInt32)
 	case WatchPartyMaxGuestsSettingKey:
-		return normalizeAdminInt(key, value, 1, 20)
+		return normalizeAdminInt(key, value, 1, WatchPartyMaxGuestsCeiling)
 	case "download.server_bandwidth_mbps", "download.user_bandwidth_mbps":
 		return normalizeAdminInt64(key, value, 0, 73_786_976_294_838)
 	case "download.max_concurrent_per_user", "download.max_per_period",
