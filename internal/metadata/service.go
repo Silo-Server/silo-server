@@ -282,6 +282,12 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
+	// refreshFailureRecordTimeout bounds recording the failure of a refresh
+	// that ran out of time, which cannot use the refresh's own context.
+	refreshFailureRecordTimeout = 10 * time.Second
+	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
+	// of time.
+	refreshTimeoutRetryDelay = 24 * time.Hour
 )
 
 // isProvider404 returns true if the error string indicates an HTTP 404 from a provider.
@@ -4476,7 +4482,10 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			// its own: another worker may hold its claim, and its reasons and
 			// schedule aren't this refresh's to rewrite. The debt this refresh
 			// was working off belongs to the ID it started from.
-			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, result.ContentID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
+			recordCtx, cancel := refreshFailureContext(ctx)
+			incErr := s.itemRepo.IncrementRefreshFailure(recordCtx, result.ContentID)
+			cancel()
+			if incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 					"content_id", result.ContentID,
 					"error", incErr)
@@ -5160,7 +5169,7 @@ type onDemandRefreshHooks struct {
 func (s *MetadataService) runOnDemandMetadataRefresh(targetType, contentID string, hooks onDemandRefreshHooks) {
 	go func() {
 		defer s.releaseOnDemandMetadataRefresh(targetType, contentID)
-		ctx, cancel := context.WithTimeout(context.Background(), metadataOnDemandRefreshTimeout)
+		ctx, cancel := WithRefreshTimeLimit(context.Background(), metadataOnDemandRefreshTimeout)
 		defer cancel()
 		if hooks.decorateContext != nil {
 			ctx = hooks.decorateContext(ctx)
@@ -5227,23 +5236,79 @@ func refreshTargetKey(targetType, contentID string) string {
 	return targetType + ":" + contentID
 }
 
+// errRefreshTimeLimit is the cause of a context that reached the limit set by
+// WithRefreshTimeLimit. It wraps DeadlineExceeded because an HTTP client can
+// return the cause as its error.
+var errRefreshTimeLimit = fmt.Errorf("metadata refresh time limit reached: %w", context.DeadlineExceeded)
+
+// WithRefreshTimeLimit bounds the refresh of one target. A refresh that reaches
+// this limit, as one does when a provider hangs, is recorded as a failure. One
+// stopped from outside is not: a canceled task, a server shutdown, lost claims,
+// or a limit on the whole job, which also ends the refreshes of targets the job
+// never got to.
+func WithRefreshTimeLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, errRefreshTimeLimit)
+}
+
+// refreshTimedOut reports that the refresh on ctx reached its own time limit.
+func refreshTimedOut(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errRefreshTimeLimit)
+}
+
+// timedOutRefreshKey marks the context a timed-out refresh's failure is
+// recorded on. That context is detached, so it no longer has the refresh's cause.
+type timedOutRefreshKey struct{}
+
+// refreshFailureContext returns the context to record a refresh's failure on.
+// A refresh that timed out has no usable context left, so its failure gets a
+// detached one with a short limit.
+func refreshFailureContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if !refreshTimedOut(ctx) {
+		return ctx, func() {}
+	}
+	ctx = context.WithValue(context.WithoutCancel(ctx), timedOutRefreshKey{}, true)
+	return context.WithTimeout(ctx, refreshFailureRecordTimeout)
+}
+
+// nextRefreshAtAfterFailure is nextRefreshAtForDebt for a failure recorded on
+// ctx. A timeout says the provider or the server was busy, not that the target
+// has nothing to find, so its wait stops at refreshTimeoutRetryDelay however
+// many attempts the row has.
+func nextRefreshAtAfterFailure(ctx context.Context, reasonMask int64, attemptCount int, now time.Time) time.Time {
+	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
+	if limit := now.Add(refreshTimeoutRetryDelay); ctx.Value(timedOutRefreshKey{}) != nil && next.After(limit) {
+		return limit
+	}
+	return next
+}
+
 // refreshFailureLeavesNoDebt reports a refresh error that must not become
-// refresh debt. A canceled refresh is not a failure. A curation-scope refusal
-// means a delegated curator's refresh would have merged onto an item outside
-// their libraries: debt is retried as automatic work with no curator scope, so
-// recording it would let the retry perform that merge.
-func refreshFailureLeavesNoDebt(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, access.ErrMetadataCurationScope)
+// refresh debt. A refresh stopped from outside is not a failure, but one that
+// reached its own time limit is: left unrecorded, its row stays due and is
+// claimed again once its lease ends.
+// A curation-scope refusal means a delegated curator's refresh would have
+// merged onto an item outside their libraries: debt is retried as automatic
+// work with no curator scope, so recording it would let the retry perform that
+// merge.
+func refreshFailureLeavesNoDebt(ctx context.Context, err error) bool {
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		return true
+	}
+	if refreshTimedOut(ctx) {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel := refreshFailureContext(ctx)
+	defer cancel()
 	if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
 		slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 			"content_id", contentID,
@@ -5267,9 +5332,11 @@ func (s *MetadataService) recordRefreshTargetFailure(ctx context.Context, target
 	if s == nil || s.refreshDebtRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel := refreshFailureContext(ctx)
+	defer cancel()
 	if err := s.syncRefreshDebtTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after target refresh failure", "component", "metadata",
 			"target_type", targetType,
@@ -5491,7 +5558,7 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(ctx, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5523,7 +5590,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(ctx, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
