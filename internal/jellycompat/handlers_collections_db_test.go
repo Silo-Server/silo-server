@@ -242,4 +242,13 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 			t.Errorf("%s: got %v (total %d), want %v", name, names, result.TotalRecordCount, tc.want)
 		}
 	}
+
+	// Without Limit a movie library returns every movie, past the default page.
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path)
+		SELECT $1 || n, 'movie', 'More ' || n, 'More ' || n, '', '', '' FROM generate_series(1, 30) n`, prefix+"more-")
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT $1 || n, $2 FROM generate_series(1, 30) n`, prefix+"more-", movies)
+	result := performItemsRequest(t, h, "/Items?IsFolder=false&Recursive=true&ParentId="+codec.EncodeIntID(EncodedIDLibrary, int64(movies)))
+	if len(result.Items) != 31 || result.TotalRecordCount != 31 {
+		t.Errorf("movie library without a limit: got %d items (total %d), want 31", len(result.Items), result.TotalRecordCount)
+	}
 }

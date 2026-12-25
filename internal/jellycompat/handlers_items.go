@@ -241,11 +241,20 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	if query.isNotFolder {
 		query.excludeFolders()
 		// Looking for movies in a library that has none reads every movie in
-		// the catalog, unless Ids name the titles. A series library can hold
-		// one, so check.
-		if !query.hasIDs && query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" &&
-			!h.libraryMayHoldMovies(r.Context(), query.parentLibraryID) {
-			query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
+		// the catalog, unless Ids name the titles. A list that can hold episodes
+		// also keeps the default page without Limit, where a movie library
+		// returns every movie. Either library can hold both kinds, so check.
+		if !query.hasIDs && query.parentLibraryID > 0 && len(query.itemTypes) > 1 {
+			switch h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) {
+			case compatSeriesType:
+				if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsMovieSQL) {
+					query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
+				}
+			case compatMovieType:
+				if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsEpisodeSQL) {
+					query.itemType, query.itemTypes = compatMovieType, []string{compatMovieType}
+				}
+			}
 		}
 	}
 	if query.matchesNothing() || (query.isNotFolder && len(query.itemTypes) == 0) {
@@ -4660,17 +4669,23 @@ func writeCompatUpstreamError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "ServerError", "Unexpected compat error")
 }
 
-// libraryMayHoldMovies reports whether the library has a movie, or true when it
-// can't tell. Any viewer's movie counts, so false is safe for all of them.
-func (h *ItemsHandler) libraryMayHoldMovies(ctx context.Context, libraryID int) bool {
+const (
+	libraryHoldsMovieSQL = `SELECT EXISTS (SELECT 1 FROM media_item_libraries mil
+		JOIN media_items mi ON mi.content_id = mil.content_id
+		WHERE mil.media_folder_id = $1 AND mi.type = 'movie')`
+	libraryHoldsEpisodeSQL = `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE media_folder_id = $1)`
+)
+
+// libraryMayHold reports whether existsSQL finds a title in the library, or
+// true when it can't tell. Any viewer's title counts, so false is safe for all
+// of them.
+func (h *ItemsHandler) libraryMayHold(ctx context.Context, libraryID int, existsSQL string) bool {
 	pool := h.compatPool()
 	if pool == nil {
 		return true
 	}
 	var found bool
-	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_item_libraries mil
-		JOIN media_items mi ON mi.content_id = mil.content_id
-		WHERE mil.media_folder_id = $1 AND mi.type = 'movie')`, libraryID).Scan(&found)
+	err := pool.QueryRow(ctx, existsSQL, libraryID).Scan(&found)
 	return err != nil || found
 }
 

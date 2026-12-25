@@ -403,7 +403,8 @@ match, as in Jellyfin. That supports Seerr's one-request library sync. The
 ignores (such as `HasThemeSong`), collection listings, lists that can return
 episodes, and most resume, played, and favorites lists without another catalog
 filter. In a movie and series browse, `MediaTypes` without `Video` returns
-nothing.
+nothing. With a folder filter, a recursive browse of a movie library that holds
+no episodes also returns every match.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API
