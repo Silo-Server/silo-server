@@ -3,3 +3,5 @@
 # library's dialogue processing back on: a same-deployment restore keeps the live
 # server's off, and a restore with no live server turns it off.
 ./internal/backup TestBackupRestoreRoundTripDB
+# A profile import loses the favorites of a book that has another ID by now.
+./internal/backup TestProfileTransferFollowsBooksDB

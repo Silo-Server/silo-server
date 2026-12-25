@@ -73,3 +73,10 @@
 # got a cover.
 ./internal/bookworks TestUpgradeRefreshesBooksWithABetterEditionDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB
+# A deleted book's favorites and rating appear on another one, a decision to keep
+# two editions apart is lost with a merge, or the task that groups books leaves
+# editions out or keeps a pair whose folder holds other books by now.
+./internal/bookworks TestDecisionsSurviveAMergeDB
+./internal/bookworks TestDeletedBookKeepsItsIDDB
+./internal/bookworks TestUpgradeChecksFolderLinksDB
+./internal/bookworks TestUpgradeTriesAllThatIsDueDB

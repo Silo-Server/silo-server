@@ -125,8 +125,8 @@ type upgradeRun struct {
 
 func (r *upgradeRun) run(ctx context.Context) error {
 	// First what a stopped server left half done, the books that another edition
-	// should describe by now, and those that a folder does not tie any more. A book that fails is logged and waits for
-	// the next call.
+	// should describe by now, and those that a folder does not tie any more. A book
+	// that fails is logged and waits for the next call.
 	if _, err := r.Books.pool.Exec(ctx, `DELETE FROM book_edition_changes WHERE created_at <= now() - `+undoWindow); err != nil {
 		return fmt.Errorf("dropping changes of books that can no longer be undone: %w", err)
 	}

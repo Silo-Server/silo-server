@@ -69,3 +69,5 @@
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
 # A series whose files repeat one ISBN collapses into one book, or an ebook misses its audiobook.
 ./internal/scanner TestScannedISBNTiesEditionsOfOneBookDB
+# A server that stops between a scan and the grouping leaves the book's old text.
+./internal/scanner TestFullScanLinksWhatAStoppedServerLeftDB
