@@ -558,35 +558,37 @@ must use the returned height and reject chunks whose geometry differs.
   can lose nearly every sample on every run. An HEVC list goes to the
   keyframes-only window that other containers use, which decodes keyframes
   in order and keeps the counts consistent, at the cost of reading the whole
-  span. An H.264 list goes straight to the reference-picture window below,
-  since a keyframes-only window discards the same keyframes. An H.264 list
-  can also lose its keyframes without any message: over the skipped pictures
-  the picture order count can seem to run backwards, and the decoder drops
-  the keyframe as out of order. In synthetic open-GOP encodes with 25-frame
-  GOPs and 3 B-frames, interlaced or not, a continuous `-skip_frame:v nokey`
-  read decoded 3 of 200 keyframes, and `noref` with `select=key` decoded all
-  of them. How many are lost depends on the GOP length and the number of
-  B-frames, and some open-GOP encodes lose none; closed-GOP encodes decoded
-  every keyframe either way. So every H.264 list that fails as `empty` takes
-  the reference-picture window, with or without a message. Damage empties a
-  list too, so after a silent loss that window checks its own result: a
-  sample counts as filled, against the normal 10 % limit, if no keyframe
-  decoded between the time of its keyframe packet and its own, or if a
-  stretch of more than 2 seconds without video packets starts between them
-  (the demuxer skipping a zeroed region of a damaged file, which may hide
-  the sample's own keyframe). Frames may come a little after their packets,
-  as H.264 in AVI often does. The window fails if every sample is filled, or
-  if a keyframe packet has no time, since that leaves those samples unknown.
-  It demuxes with `+noparse`, because FFmpeg's parser clears the keyframe
-  flag of a packet it cannot read, and a lost keyframe would then not count.
-  A list that logged a dropped keyframe skips the check, damaged or not: the
+  span. An H.264 list with that message goes straight to the
+  reference-picture window below, since a keyframes-only window discards the
+  same keyframes. An H.264 list can also lose its keyframes without any
+  message: over the skipped pictures the picture order count can seem to run
+  backwards, and the decoder drops the keyframe as out of order. In
+  synthetic open-GOP encodes with 25-frame GOPs and 3 B-frames, interlaced
+  or not, a continuous `-skip_frame:v nokey` read decoded 3 of 200
+  keyframes, and `noref` with `select=key` decoded all of them. How many are
+  lost depends on the GOP length and the number of B-frames, and some
+  open-GOP encodes lose none; closed-GOP encodes decoded every keyframe
+  either way. So every H.264 list that fails as `empty` takes the
+  reference-picture window, whether or not the decoder logged a message.
+  Damage empties a list too, so after a silent loss that window checks its
+  own result against the normal 10 % limit. A sample counts as filled if no
+  keyframe decoded between its keyframe packet's time and the sample's time
+  (frames may come a little after their packets, as H.264 in AVI often
+  does). It also counts as filled if a stretch of more than 2 seconds
+  without video packets starts between those two times, because the demuxer
+  skipping a zeroed region of a damaged file may hide the sample's own
+  keyframe. The window fails if every sample is filled, or if a keyframe
+  packet has no time, since that leaves those samples unknown. It demuxes
+  with `+noparse`, because FFmpeg's parser clears the keyframe flag of a
+  packet it cannot read, and a lost keyframe would then not count. A list
+  that logged a dropped keyframe skips the check, damaged or not: the
   message explains the loss, and the check would refuse a file that flags
-  ordinary pictures as keyframes. Damage that failed a file before this read
-  mostly still fails it, after one extra read of the failing chunk's span in
-  each attempt. It can publish within the fill limit, when a keyframe is
-  damaged but still decodes, when a gap of under 2 seconds swallows a
-  Matroska keyframe whole, or when an AVI loses a stretch of any length: its
-  packets are timed by count, so there is no gap and later cells show
+  ordinary pictures as keyframes. A damaged file that fails the list mostly
+  still fails, after one extra read of the failing chunk's span in each
+  attempt. It can publish within the fill limit, when a keyframe is damaged
+  but still decodes, when a gap of under 2 seconds swallows a Matroska
+  keyframe whole, or when an AVI loses a stretch of any length. AVI packets
+  are timed by count, so a lost stretch leaves no gap and later cells show
   pictures from after their time. Direct window reads and other codecs still
   need a dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
