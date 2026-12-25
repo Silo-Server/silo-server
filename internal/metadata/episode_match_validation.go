@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/naming"
@@ -51,8 +52,10 @@ type episodeCandidateValidation struct {
 	matches         int
 	exactMatches    int
 	similarityTotal float64
-	// related counts compared titles that could name the same episode, a looser
-	// test than matches.
+	// named counts compared local titles that hold a word, not just a date or
+	// part number. related counts those that could name the provider's episode,
+	// a looser test than matches.
+	named     int
 	related   int
 	evaluated bool
 	err       error
@@ -359,8 +362,11 @@ func validateEpisodeCandidate(
 				continue
 			}
 			validation.compared++
-			if episodeTitlesRelated(localEpisode.Title, providerEpisode.Title) {
-				validation.related++
+			if episodeTitleHasWord(localEpisode.Title) {
+				validation.named++
+				if episodeTitlesRelated(localEpisode.Title, providerEpisode.Title) {
+					validation.related++
+				}
 			}
 			similarity := episodeTitleSimilarity(localEpisode.Title, providerEpisode.Title)
 			if similarity < 0.8 {
@@ -413,8 +419,9 @@ func episodeCoordinateEvidenceIsSufficient(
 		return false
 	}
 	// A sports league numbers every event of a year from 1, so files numbered
-	// another way still find an event at each number, but not the right one.
-	if providerIDRichness(validation.candidate.ProviderIDs) == 0 && validation.compared > 0 && validation.related == 0 {
+	// another way still find an event at each number, but not the right one. At
+	// least half of the file titles must fit theirs.
+	if providerIDRichness(validation.candidate.ProviderIDs) == 0 && validation.related*2 < validation.named {
 		return false
 	}
 	// Two coordinates spread across two seasons carry meaningful series-shape
@@ -595,6 +602,14 @@ func isGenericEpisodeMatchTitle(title string) bool {
 func isDistinctiveSingleEpisodeTitle(title string) bool {
 	normalized := normalizeTitleForScoring(title)
 	return !isGenericEpisodeMatchTitle(normalized) && utf8.RuneCountInString(normalized) >= 10 && len(strings.Fields(normalized)) >= 2
+}
+
+// episodeTitleHasWord reports whether a title has a word without digits, which
+// "2025-12-27", "pt1" and "1080i" lack.
+func episodeTitleHasWord(title string) bool {
+	return slices.ContainsFunc(strings.Fields(normalizeTitleForScoring(title)), func(word string) bool {
+		return !strings.ContainsFunc(word, unicode.IsDigit)
+	})
 }
 
 // episodeTitlesRelated reports whether every word of one title is in the other,

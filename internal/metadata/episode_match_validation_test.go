@@ -44,7 +44,7 @@ func TestValidateSeriesMatchByEpisodesKeepsTheYearGuard(t *testing.T) {
 // can confirm it (#7030). It must stay out when a result with one of those IDs
 // fits too: here both have the sampled episodes, and a tie would match neither.
 // Leagues number every event of a year from 1, so numbers alone can't confirm
-// files whose titles all name other events.
+// files whose titles mostly name other events.
 func TestValidateSeriesMatchByEpisodesChecksProviderOnlyCandidates(t *testing.T) {
 	t.Parallel()
 
@@ -57,6 +57,7 @@ func TestValidateSeriesMatchByEpisodesChecksProviderOnlyCandidates(t *testing.T)
 	for _, tc := range []struct {
 		name           string
 		year           int
+		files          []string
 		candidates     []MatchCandidate
 		leagueEpisodes map[int][]int
 		leagueTitles   map[int]string
@@ -66,13 +67,21 @@ func TestValidateSeriesMatchByEpisodesChecksProviderOnlyCandidates(t *testing.T)
 		{name: "league has no titles yet", candidates: []MatchCandidate{league}, leagueEpisodes: sampled, wantSource: "sportarr"},
 		{name: "league lacks an episode", candidates: []MatchCandidate{league}, leagueEpisodes: map[int][]int{2025: {125}}},
 		{name: "files numbered another way", candidates: []MatchCandidate{league}, leagueEpisodes: sampled, leagueTitles: otherEvents},
+		{name: "one title fits by chance", files: []string{"AEW - S2024E001 - Dynamite.mkv", "AEW - S2025E125 - Dynamite.mkv", "AEW - S2026E090 - Dynamite.mkv"},
+			candidates: []MatchCandidate{league}, leagueEpisodes: map[int][]int{2024: {1}, 2025: {125}, 2026: {90}},
+			leagueTitles: map[int]string{2024: "Collision #29", 2025: "Collision #125", 2026: "Dynamite #362"}},
+		{name: "files have dates for titles", files: []string{"AEW - S2025E125 - 2025-12-27.mkv", "AEW - S2026E090 - 2026-09-09.mkv"},
+			candidates: []MatchCandidate{league}, leagueEpisodes: sampled, leagueTitles: sameEvents, wantSource: "sportarr"},
 		{name: "title-only NFO beside it", year: 2019, candidates: []MatchCandidate{titleOnlyNFO, league}, leagueEpisodes: sampled, leagueTitles: sameEvents, wantSource: "sportarr"},
 		{name: "TVDB result fits too", candidates: []MatchCandidate{league, show}, leagueEpisodes: sampled, leagueTitles: sameEvents, wantSource: "tvdb"},
 	} {
-		hints := &MatchHints{Title: "AEW", Year: tc.year, Type: "series", AllGroupFilePaths: []string{
-			"/sports/AEW/Season 2025/AEW - S2025E125 - Collision 125.mkv",
-			"/sports/AEW/Season 2026/AEW - S2026E090 - Dynamite 362.mkv",
-		}}
+		if tc.files == nil {
+			tc.files = []string{"AEW - S2025E125 - Collision 125.mkv", "AEW - S2026E090 - Dynamite 362.mkv"}
+		}
+		hints := &MatchHints{Title: "AEW", Year: tc.year, Type: "series"}
+		for _, file := range tc.files {
+			hints.AllGroupFilePaths = append(hints.AllGroupFilePaths, "/sports/AEW/"+file)
+		}
 		providers := []Provider{
 			titledSeasonProvider{&numberingProvider{slug: "sportarr", episodes: tc.leagueEpisodes}, tc.leagueTitles},
 			&numberingProvider{slug: "tvdb", episodes: sampled},
