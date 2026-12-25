@@ -56168,6 +56168,222 @@
       "value": "גרסה"
     }
   ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "פעילה"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "במהירות הפעלה"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "חשבון"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "אפליקציה"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "קובץ"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "נשלח"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "מהירות"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "התחלה"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "אין הורדות בטווח הזה"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "אין הורדות תואמות בטווח הזה"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "הורדה ישירה"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "הורדה של Jellyfin"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "הורדה באפליקציית Silo"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "בקשת קובץ אחרת"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "נשלחה דרך שרת proxy"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 0,
+      "value": "פי "
+    },
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": " ממהירות ההפעלה"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "העברות שנמשכו 5 דקות לפחות במהירות של 0.5× עד 2× ממהירות ההפעלה. כך נראית הזרמה, וכך נראית גם הורדה בחיבור שמהירותו קרובה לקצב הסיביות של הקובץ. זה רמז ולא הוכחה."
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "בקשה אחת"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " בקשות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " בקשות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 0,
+      "value": "נשלח: "
+    },
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (גודל הקובץ: "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "קובצי מדיה שנשלחו מחוץ לסשן הפעלה. השרת מודד כל העברה ושומר היסטוריה למשך 90 ימים."
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "הורדות"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "אפליקציה לא ידועה"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "פעילות"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "הכול"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "סינון ההורדות"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "מהירות הפעלה"
+    }
+  ],
   "web.admin.insights.episodeCount": [
     {
       "type": 6,
@@ -57972,6 +58188,12 @@
     {
       "type": 0,
       "value": "מכשירים ואיכות"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "הורדות"
     }
   ],
   "web.admin.insights.tabs.library": [

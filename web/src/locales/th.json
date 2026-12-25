@@ -46074,6 +46074,198 @@
       "value": "เวอร์ชัน"
     }
   ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "ใช้งานอยู่"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็วเท่าการเล่น"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "บัญชี"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "แอป"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "ไฟล์"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "ข้อมูลที่ส่ง"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "ความเร็ว"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "เริ่มเมื่อ"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีการดาวน์โหลดในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "ไม่มีการดาวน์โหลดที่ตรงกันในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดโดยตรง"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดผ่าน Jellyfin"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลดในแอป Silo"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "คำขอไฟล์อื่น ๆ"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "ส่งผ่านพร็อกซี"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× ของความเร็วการเล่น"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "การถ่ายโอนที่ใช้เวลาอย่างน้อย 5 นาทีที่ความเร็ว 0.5× ถึง 2× ของความเร็วการเล่น การสตรีมมีลักษณะเช่นนี้ การดาวน์โหลดผ่านการเชื่อมต่อที่มีความเร็วใกล้เคียงกับบิตเรตของไฟล์ก็เช่นกัน ข้อมูลนี้เป็นเพียงข้อบ่งชี้ ไม่ใช่หลักฐาน"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คำขอ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " (ไฟล์ขนาด "
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "ไฟล์สื่อที่ส่งนอกเซสชันการเล่น เซิร์ฟเวอร์จะวัดการถ่ายโอนแต่ละครั้งและเก็บประวัติไว้ 90 วัน"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลด"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "แอปที่ไม่รู้จัก"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "ใช้งานอยู่"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "กรองการดาวน์โหลด"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็วการเล่น"
+    }
+  ],
   "web.admin.insights.episodeCount": [
     {
       "type": 6,
@@ -47771,6 +47963,12 @@
     {
       "type": 0,
       "value": "อุปกรณ์และคุณภาพ"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลด"
     }
   ],
   "web.admin.insights.tabs.library": [

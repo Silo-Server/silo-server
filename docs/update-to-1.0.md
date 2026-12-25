@@ -19,11 +19,10 @@ are not supported.
 
 1.0 is not reachable directly from an arbitrary alpha build. Existing installations update
 0.x → the final pre-1.0 release → 1.0. The final pre-1.0 release is the last one that carries the
-full historical migration chain, the Go data migrations, and the one-way SQLite-to-Postgres
-per-user store import. Silo 1.0 ships one squashed schema baseline behind a guard that accepts only
-an empty database or a database left at exactly the final pre-1.0 release's last migration
-version; anything else refuses to start and tells the administrator to update to the final
-pre-1.0 release first.
+full historical migration chain and the Go data migrations. Silo 1.0 ships one squashed schema
+baseline behind a guard that accepts only an empty database or a database left at exactly the final
+pre-1.0 release's last migration version; anything else refuses to start and tells the
+administrator to update to the final pre-1.0 release first.
 
 Silo's general release policy requires a verified backup before every upgrade and does not
 guarantee downgrade or in-place rollback compatibility between releases. See
@@ -88,11 +87,15 @@ unavailable.
   backup can be restored. Silo takes its own database backup before startup migrations when
   backups are on (see [before upgrades](architecture/backups.md#before-upgrades)), but that copy
   stays at the backup destination, by default on the same server, so keep an off-server copy too.
-- [ ] If `userdb.backend=sqlite` is configured, back up the local SQLite user store at
-  `/var/lib/silo/userdb` with the same care and verify it can be restored. The final pre-1.0
-  release's one-way SQLite-to-Postgres import reads this data; losing the directory loses profiles and per-user
-  state. Confirm the path is persisted by the deployment — the default Compose file does not
-  persist it (see the deployment guide).
+- [ ] If `userdb.backend=sqlite` is configured, back up the SQLite user store at
+  `/var/lib/silo/userdb` and verify it can be restored. Check if your Compose file mounts `/config`
+  in the `silo` service: the current `docker-compose.yml` does, so the store is on the host at
+  `config/silo/userdb` under `SILO_DATA_ROOT`. Files with separate PostgreSQL and Redis containers
+  (`docker-compose.advanced.yml` or an earlier `docker-compose.yml`) do not, so it is not on the
+  host and updating the image or running `docker compose down` can lose it. Before updating or
+  removing the container, stop Silo and copy out the whole `userdb` directory (SQLite keeps recent
+  writes in side files there). Silo 1.0 keeps per-user data only in PostgreSQL. No release imports
+  a SQLite store, so profiles, watch history, lists, and settings have to be set up again.
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to

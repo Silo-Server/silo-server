@@ -249,17 +249,12 @@ func (h *DownloadHandler) redirectDirectDownload(ctx context.Context, w http.Res
 	if err != nil {
 		return false, err
 	}
-	// The profile has to travel with the redirect. Hardcoding "" here recorded
-	// the telemetry transfer, the proxy's own attach (from the token claim) and
-	// the node session against no profile at all, so proxy-served traffic went
-	// missing from per-profile attribution while the same file served locally
-	// was attributed correctly.
+	// The profile travels in the proxy's token, so bytes the proxy serves are
+	// attributed to it as they are when this server sends the file.
 	profileID := apimw.GetProfileID(ctx)
-	handled, err := h.redirectToProxy(w, r, secret, target, userID, profileID)
-	if handled {
-		attachTransfer(ctx, userID, profileID, target.MediaFileID)
-	}
-	return handled, err
+	// The redirect is not attached as a transfer: the proxy measures the file
+	// itself, and this response's few bytes would record a second download.
+	return h.redirectToProxy(w, r, secret, target, userID, profileID)
 }
 
 func (h *DownloadHandler) redirectManagedDownload(ctx context.Context, w http.ResponseWriter, r *http.Request, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (bool, error) {
@@ -271,11 +266,9 @@ func (h *DownloadHandler) redirectManagedDownload(ctx context.Context, w http.Re
 	if err != nil {
 		return false, err
 	}
-	handled, err := h.redirectToProxy(w, r, secret, target, userID, profileID)
-	if handled {
-		attachTransfer(ctx, userID, profileID, target.MediaFileID)
-	}
-	return handled, err
+	// The redirect is not attached as a transfer: the proxy measures the file
+	// itself, and this response's few bytes would record a second download.
+	return h.redirectToProxy(w, r, secret, target, userID, profileID)
 }
 
 func (h *DownloadHandler) proxyTarget() (downloadFileResolver, string, bool) {

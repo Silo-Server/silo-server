@@ -155,6 +155,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/tuning"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
@@ -705,8 +706,8 @@ func settingsLoadError(err error, secretKey []byte) string {
 	}
 	return fmt.Sprintf("loading settings: %v\n"+
 		"This server's SECRET_KEY has check value %s. "+
-		"Every API server and proxy node that uses this database needs the SECRET_KEY it was encrypted with; "+
-		"a transcode node's node key is a different credential. Restore the original key and restart. "+
+		"Every server that uses this database needs the SECRET_KEY it was encrypted with; "+
+		"a proxy or transcode node's key is a different credential. Restore the original key and restart. "+
 		"To compare keys, run: printf %%s \"$SECRET_KEY\" | silo secret check (or: silo secret check --file \"$SECRET_KEY_FILE\")", err, check)
 }
 
@@ -1140,28 +1141,6 @@ func main() {
 		log.Fatal(settingsLoadError(err, bc.SecretKey))
 	}
 
-	// Step 4: YAML import (one-time)
-	yamlPath := "silo.yaml"
-	if _, yamlErr := os.Stat(yamlPath); yamlErr == nil {
-		if settings["_yaml_imported"] == "" {
-			yamlSettings, importErr := config.YAMLToSettingsMap(yamlPath)
-			if importErr != nil {
-				log.Printf("WARN: could not import YAML config: %v", importErr)
-			} else {
-				for k, v := range yamlSettings {
-					if err := settingsRepo.Set(ctx, k, v); err != nil {
-						log.Printf("WARN: failed to import setting %s: %v", k, err)
-					}
-				}
-				if err := settingsRepo.Set(ctx, "_yaml_imported", "true"); err != nil {
-					slog.Warn("failed to set yaml import flag", "error", err)
-				}
-				log.Println("Imported config from silo.yaml — this file is no longer used")
-				settings, _ = settingsRepo.GetAll(ctx)
-			}
-		}
-	}
-
 	// The settings the environment sets win over the stored ones. Cluster-wide
 	// ones are stored so the admin UI and the other servers see the values in
 	// effect; per-process ones only overlay this process's settings.
@@ -1170,7 +1149,7 @@ func main() {
 		log.Fatalf("%v", err)
 	}
 
-	// Step 5: Auto-generate secrets
+	// Step 4: Auto-generate secrets
 	if strings.TrimSpace(settings[auth.JWTSecretSettingKey]) == "" {
 		// Fatal, not a warning: every process, this one too once its config
 		// watcher starts, reads the secret from the database, so a secret
@@ -1190,7 +1169,7 @@ func main() {
 		settings["jellyfin_compat.server_id"] = serverID
 	}
 
-	// Step 6: Build config from DB
+	// Step 5: Build config from DB
 	cfg, err := config.LoadFromDB(settings)
 	if err != nil {
 		log.Fatalf("building config: %v", err)
@@ -1202,10 +1181,10 @@ func main() {
 	}
 	normalizeServerConfig(cfg)
 
-	// Step 7: Apply bootstrap overrides
+	// Step 6: Apply bootstrap overrides
 	applyBootstrapOverrides(cfg, bc)
 
-	// Step 8: Recreate pool if max_connections differs from bootstrap default
+	// Step 7: Recreate pool if max_connections differs from bootstrap default
 	if cfg.Database.MaxConnections != bootstrapDBCfg.MaxConnections {
 		database.ClosePool(pool)
 		pool, err = database.NewPoolForRole(ctx, cfg.Database, "application")
@@ -1246,12 +1225,12 @@ func main() {
 	}
 	activeCatalogSearchProvider := catalog.ActiveCatalogSearchProvider(catalogSearchStartupSettings)
 
-	// Step 9: Validate
+	// Step 8: Validate
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("config validation: %v", err)
 	}
 
-	// Step 10: Configure log level. The level var and quiet filter are
+	// Step 9: Configure log level. The level var and quiet filter are
 	// shared with the operational-logging handler chain and hot-reloaded by
 	// the config watcher in integrated mode.
 	logLevelVar := new(slog.LevelVar)
@@ -1306,6 +1285,7 @@ func main() {
 	defer stopDebugOnCancel()
 	var streamTelemetryRegistry *streamtelemetry.Registry
 	var streamTelemetryViewCache *streamtelemetry.ViewCache
+	var transferRecorder *transferlog.Recorder
 	restartReqCh := make(chan struct{}, 1)
 	var restartRequested atomic.Bool
 	if mode == "integrated" || mode == "api" {
@@ -1515,6 +1495,13 @@ func main() {
 		streamTelemetryRegistry = newStreamTelemetryRegistry(appCtx, nodeID, streamTelemetryRedis)
 		streamTelemetryRegistry.Start(appCtx)
 		streamTelemetryViewCache = newStreamTelemetryViewCache(streamTelemetryRegistry)
+		if pool != nil {
+			transferlog.StartMaintenance(appCtx, pool)
+			if streamTelemetryRegistry.Enabled() {
+				transferRecorder = transferlog.NewRecorder(pool, streamTelemetryViewCache)
+				transferRecorder.Start(appCtx)
+			}
+		}
 	}
 
 	// Assigned below once the trusted-proxy config is seeded; captured by the
@@ -2584,7 +2571,7 @@ func main() {
 			matchWorker.SetMovieFileClaimer(movieQueueRepo)
 		}
 		if seriesQueueRepo != nil {
-			matchWorker.SetSeriesRootClaimer(seriesQueueRepo, cfg.Matcher.TVSeriesRootQueueEnabled())
+			matchWorker.SetSeriesRootClaimer(seriesQueueRepo, cfg.Matcher.EnableTVSeriesRootQueue)
 		}
 		if deps.FolderRepo != nil {
 			backgroundInit = append(backgroundInit, func(ctx context.Context) {
@@ -4568,10 +4555,11 @@ func main() {
 		if deps.DB != nil {
 			compatDeps.RestoreReconstructedWatch = handlers.ReconstructedWatchRestorer(handlers.NewPGPlaybackAdminStore(deps.DB, nil))
 			compatDeps.StreamEnds = deps.StreamEnds
-			browseRepo := catalog.NewBrowseRepository(deps.DB)
+			pageBookmarks := catalog.NewPageBookmarks()
+			browseRepo := catalog.NewBrowseRepository(deps.DB).WithPageBookmarks(pageBookmarks)
 			itemRepo := catalog.NewItemRepository(deps.DB)
 			seasonRepo := catalog.NewSeasonRepository(deps.DB)
-			episodeRepo := catalog.NewEpisodeRepository(deps.DB)
+			episodeRepo := catalog.NewEpisodeRepository(deps.DB).WithPageBookmarks(pageBookmarks)
 			providerIDRepo := catalog.NewProviderIDRepository(deps.DB)
 			personRepo := catalog.NewPersonRepository(deps.DB)
 			folderRepo := deps.FolderRepo
@@ -4929,6 +4917,16 @@ func main() {
 	// never finishes, the HTTP drain above uses all of shutdownCtx, and they
 	// must still run (#5094).
 	cleanupSteps := []shutdownCleanupStep{{
+		run: func(ctx context.Context) error {
+			if transferRecorder == nil {
+				return nil
+			}
+			return transferRecorder.Flush(ctx, streamTelemetryRegistry.Sweep())
+		},
+		logErr: func(err error) {
+			slog.Error("could not record the last media transfers", "error", err)
+		},
+	}, {
 		run: streamTelemetryRegistry.Stop,
 		logErr: func(err error) {
 			slog.Error("stream telemetry shutdown error", "error", err)

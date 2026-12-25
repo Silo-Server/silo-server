@@ -55733,6 +55733,222 @@
       "value": "⟦Ṽéŕšîöñ~~~⟧"
     }
   ],
+  "web.admin.insights.downloads.active": [
+    {
+      "type": 0,
+      "value": "⟦Åçţîṽé~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.atPlaybackSpeed": [
+    {
+      "type": 0,
+      "value": "⟦Åţ þļåýƀåçķ šþééđ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.account": [
+    {
+      "type": 0,
+      "value": "⟦Åççöûñţ~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.app": [
+    {
+      "type": 0,
+      "value": "⟦Åþþ~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.file": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.sent": [
+    {
+      "type": 0,
+      "value": "⟦Šéñţ~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.speed": [
+    {
+      "type": 0,
+      "value": "⟦Šþééđ~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.column.started": [
+    {
+      "type": 0,
+      "value": "⟦Šţåŕţéđ~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö đöŵñļöåđš îñ ţĥîš þéŕîöđ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ɱåţçĥîñĝ đöŵñļöåđš îñ ţĥîš þéŕîöđ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.kind.direct_download": [
+    {
+      "type": 0,
+      "value": "⟦Đîŕéçţ đöŵñļöåđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.kind.jellyfin_download": [
+    {
+      "type": 0,
+      "value": "⟦Ĵéļļýƒîñ đöŵñļöåđ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.kind.managed_download": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþ đöŵñļöåđ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.kind.otherRequest": [
+    {
+      "type": 0,
+      "value": "⟦Öţĥéŕ ƒîļé ŕéǫûéšţ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.kind.proxy_download": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéđ ƀý þŕöẋý~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.pace": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "pace"
+    },
+    {
+      "type": 0,
+      "value": "× þļåýƀåçķ šþééđ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.playbackSpeedNote": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšƒéŕš ţĥåţ ŕåñ åţ ļéåšţ 5 ɱîñûţéš åţ 0.5× ţö 2× þļåýƀåçķ šþééđ. Šţŕéåɱîñĝ ļööķš ļîķé ţĥîš, åñđ šö đöéš å đöŵñļöåđ öṽéŕ å çöññéçţîöñ ñéåŕ ţĥé ƒîļé’š ƀîţŕåţé. Ţĥîš îš å ĥîñţ, ñöţ þŕööƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.requests": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ŕéǫûéšţ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ŕéǫûéšţš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.downloads.sentOfSize": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "sent"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " ƒîļé)~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.subtitle": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéđîå ƒîļéš šéñţ öûţšîđé å þļåýƀåçķ šéššîöñ. Ţĥé šéŕṽéŕ ɱéåšûŕéš éåçĥ ţŕåñšƒéŕ åñđ ķééþš ĥîšţöŕý ƒöŕ 90 đåýš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.title": [
+    {
+      "type": 0,
+      "value": "⟦Đöŵñļöåđš~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.unknownApp": [
+    {
+      "type": 0,
+      "value": "⟦Ûñķñöŵñ åþþ~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.view.active": [
+    {
+      "type": 0,
+      "value": "⟦Åçţîṽé~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.view.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.view.label": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ đöŵñļöåđš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.downloads.view.playbackSpeed": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýƀåçķ šþééđ~~~~~~⟧"
+    }
+  ],
   "web.admin.insights.episodeCount": [
     {
       "type": 6,
@@ -57661,6 +57877,12 @@
     {
       "type": 0,
       "value": "⟦Đéṽîçéš & Ǫûåļîţý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.tabs.downloads": [
+    {
+      "type": 0,
+      "value": "⟦Đöŵñļöåđš~~~~⟧"
     }
   ],
   "web.admin.insights.tabs.library": [

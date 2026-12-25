@@ -2620,8 +2620,9 @@ window. The implementation and its edge cases are documented in
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
-  the AI usage read (`ai_usage`), the Problems read (`problems`) and the paginated Problems
-  read (`problems_page`).
+  the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
+  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -3220,6 +3221,83 @@ effort: a play shorter than two observations, and the part after the last
 observation, are not counted. Only playback sessions are counted. Offline
 download transfers remain in the `download_egress_kbps` series of
 `GET /api/v2/admin/stats/timeseries`.
+
+## Administrator media transfers
+
+`GET /api/v2/admin/media-transfers` returns `{items, page}` for acting
+administrators, newest first. Discover it from `media_transfers: true` in
+`GET /api/v2/admin/sessions/capabilities`, or from `downloads: true` in
+`GET /api/v2/admin/insights/capabilities` when this read, its time window and
+`at_playback_speed` are served (the web Insights Downloads tab uses
+`downloads`). When stream telemetry is off, both capability fields are absent
+and the endpoint answers 503. It lists files sent outside a playback session,
+chiefly downloads. Playback sessions stay in `GET /api/v2/admin/sessions` and
+[playback history](#playback-history). It enforces nothing: a row does not mean
+a limit was applied.
+
+`user_id` filters to one account, `active=true` keeps only transfers that have
+not ended, and `at_playback_speed=true` keeps only rows with
+`at_playback_speed` set. `range` (`7d`, `30d`, `90d`, `1y`, `all`, `custom`;
+default `all`), `from_date` and `to_date` (inclusive local `YYYY-MM-DD` dates,
+required when `range=custom`), and `tz` (IANA timezone identifier, default
+`UTC`) filter to transfers that started in the window, using the same window
+rules and `422 validation_failed` errors as [Insights](#insights) (presets
+start at midnight in `tz`). `limit` (default 50, maximum 200) and `cursor` page
+the list. A cursor binds caller authority, filters, window parameters and page
+size, and keeps the first page's window start so a preset does not shift at
+midnight while paging; changing a bound parameter needs a fresh first page.
+
+Each row is one account and profile getting one file over one kind of request
+from one server, however many HTTP requests that took. Two devices on one
+profile downloading the same file together from the same server share a row.
+`kind` is `direct_download`, `managed_download`, `jellyfin_download`,
+`proxy_download` or `other`. A download a proxy node serves is always
+`proxy_download`, whichever way it was requested. `other` covers remaining
+non-playback requests carrying a library file, such as Audiobookshelf file
+requests and download subtitles. Clients ignore unknown `kind` values.
+
+Servers measure `bytes_sent` and `request_count` themselves; clients do not
+report them. The body of an error response is not counted; `bytes_sent` can
+exceed `file_size` when a client requests parts again. `file_size` is the
+library file's size in bytes when the transfer started, or `null` when the size
+is unknown or the transfer may have been a converted copy (the account had a
+converted download of that file and the route can serve one; direct downloads
+and Jellyfin downloads always send the library file). Rows carry `node_id` (the
+server or proxy that sent the bytes) and, when known, `client_ip`,
+`client_name`, `client_version`, `user_agent` and `device_id`. Client headers
+supply the name, version, user agent and device ID and can be false; byte
+counts and `client_ip` are the server's own.
+
+`playback_pace` compares how fast the file was sent with how fast it plays:
+bytes sent as a share of `file_size`, times the file's length, divided by the
+time from `started_at` to `last_byte_at`. About `1` is the speed of watching
+the file; the field is `null` when `file_size` or the file's length is unknown
+or the transfer ran for under one second. `at_playback_speed` is `true` when
+the transfer ran for at least five minutes with a `playback_pace` from `0.5` to
+`2`. It is a hint for administrators, not enforcement: a player that streams
+through a download link looks like this, and so does a download over a
+connection about as fast as the file's bitrate.
+
+Servers save the list about every 30 seconds, so new transfers and active
+counts lag by as much; rows are ordered by `started_at` (when the first request
+arrived), newest first. A transfer whose `file_size` is known counts as ended
+(`active: false`, `ended_at` set to `last_byte_at`) at the next save once at
+least `file_size` bytes have been sent and `open_requests` is `0`. Any other
+transfer closes about two minutes after its last request ends, with `ended_at`
+set to its last byte; `open_requests` of `0` means no request was being
+answered at the last save. Telemetry remembers the transfer for five minutes:
+if the client requests more of the same file within those five minutes, its row
+reopens and continues. Requesting the same file after telemetry forgets it
+starts a new row. Finished rows are kept 90 days, deleted with their account
+and omitted from backups. Each account keeps at most 20,000 finished rows:
+every 10 minutes servers delete rows beyond that, fewest bytes sent first, so
+repeated small reads cannot push out full-file transfers. Active transfers are
+not deleted or counted against the cap. Missing from this list: native ebook reads,
+downloads through a proxy when stream telemetry is kept local to each server or
+the proxy runs an older version, and transfers beyond the 2,000 most recent a
+proxy reports or the 50,000 telemetry merges from all servers. A database
+outage longer than about five minutes can lose transfers that finished during
+it.
 
 ## Sequenced administrator playback commands
 

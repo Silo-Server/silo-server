@@ -33,6 +33,7 @@ import type { MessageKey } from "@/locales/keys";
 import { AiUsageTab } from "./AiUsageTab";
 import { BandwidthTab } from "./BandwidthTab";
 import { DevicesTab } from "./DevicesTab";
+import { DownloadsTab } from "./DownloadsTab";
 import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
 import { SubtitleJobs } from "./SubtitleJobs";
@@ -88,9 +89,13 @@ export default function AdminInsights() {
     refetch: refetchCapabilities,
   } = useAdminInsightsCapabilities();
   const hasProblems = capabilities?.problems === true;
-  const checkingProblems = filters.tab === "problems" && capabilitiesPending;
+  const hasDownloads = capabilities?.downloads === true;
+  const checkingTab =
+    (filters.tab === "problems" || filters.tab === "downloads") && capabilitiesPending;
   const activeTab: InsightsTab =
-    filters.tab === "problems" && !hasProblems ? DEFAULT_INSIGHTS_TAB : filters.tab;
+    (filters.tab === "problems" && !hasProblems) || (filters.tab === "downloads" && !hasDownloads)
+      ? DEFAULT_INSIGHTS_TAB
+      : filters.tab;
   const { data: libraries = [] } = useAdminLibraries();
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
@@ -220,13 +225,14 @@ export default function AdminInsights() {
   } = useScrollStrip<HTMLDivElement>(`[role="tab"][data-state="active"]`, activeTab);
   // Bandwidth and AI usage are kept per UTC day for the whole server.
   const utcServerTab = activeTab === "bandwidth" || activeTab === "ai";
-  const showLibraryFilter = !utcServerTab;
+  const showLibraryFilter = !utcServerTab && activeTab !== "downloads";
   const showAccountFilter =
     activeTab === "playback" ||
     activeTab === "problems" ||
     activeTab === "titles" ||
     activeTab === "library" ||
-    activeTab === "devices";
+    activeTab === "devices" ||
+    activeTab === "downloads";
   const showTimezoneFilter = !utcServerTab;
   // The detail panels honor only the filters this tab shows: an account or
   // library chosen on another tab stays in the URL but is hidden here.
@@ -317,6 +323,11 @@ export default function AdminInsights() {
               <TabsTrigger value="bandwidth" className="flex-none">
                 {t("web.admin.insights.tabs.bandwidth")}
               </TabsTrigger>
+              {hasDownloads && (
+                <TabsTrigger value="downloads" className="flex-none">
+                  {t("web.admin.insights.tabs.downloads")}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="ai" className="flex-none">
                 {t("web.admin.insights.tabs.ai")}
               </TabsTrigger>
@@ -490,7 +501,7 @@ export default function AdminInsights() {
           </div>
 
           <TabsContent value="activity" className="mt-0 space-y-5">
-            {checkingProblems ? (
+            {checkingTab ? (
               <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
             ) : activeTab === "activity" ? (
               <>
@@ -521,6 +532,9 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="bandwidth" className="mt-0 space-y-5">
             {activeTab === "bandwidth" ? <BandwidthTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="downloads" className="mt-0 space-y-5">
+            {activeTab === "downloads" ? <DownloadsTab filters={filters} /> : null}
           </TabsContent>
           <TabsContent value="ai" className="mt-0 space-y-5">
             {activeTab === "ai" ? <AiUsageTab filters={filters} /> : null}
