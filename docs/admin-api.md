@@ -631,12 +631,12 @@ The main server's migration adds the column that stores these declarations.
 Where the release notes allow a
 [rolling update](architecture/worker-http-protocol.md#upgrade-order), a
 transcode node can still be updated first. Against an older main server without
-the declaration route, the node logs a warning, starts on its row as it is, and
-offers the declaration again every 30 seconds until the main server takes it. If
-an older main server has the route but does not know a variable or value the
-node declares, it refuses the declaration and the node exits instead of
-starting. Add a newly supported variable or value only after the main server is
-updated.
+the declaration route, a node that declares something logs a warning, starts on
+its row as it is, and offers the declaration again every 30 seconds until the
+main server takes it. If an older main server has the route but does not know a
+variable or value the node declares, it refuses the declaration and the node
+exits instead of starting. Add a newly supported variable or value only after
+the main server is updated.
 
 ### `last_stats`
 
