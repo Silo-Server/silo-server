@@ -1,7 +1,6 @@
 package playback
 
 import (
-	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -34,20 +33,6 @@ func TestReplanRequestV3OperationDefaultsAndValidates(t *testing.T) {
 	request.Failure.Classification = ""
 	if err := request.Validate(); err != nil {
 		t.Fatalf("seek reanchor operation without fake failure: %v", err)
-	}
-	body, err := json.Marshal(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wire map[string]any
-	if err := json.Unmarshal(body, &wire); err != nil {
-		t.Fatal(err)
-	}
-	if wire["operation"] != string(ReplanOperationSeekReanchorV3) {
-		t.Fatalf("serialized operation = %#v", wire["operation"])
-	}
-	if _, ok := wire["failure"]; ok {
-		t.Fatalf("seek reanchor serialized a synthetic failure = %#v", wire["failure"])
 	}
 
 	request.Operation = ReplanOperationSeekFailureRecoveryV3

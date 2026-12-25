@@ -68,3 +68,13 @@ func TestCompatRewriteKeepsStatedLength(t *testing.T) {
 		t.Errorf("Jellyfin Web asset: Content-Encoding=%q, want identity", header.Get("Content-Encoding"))
 	}
 }
+
+// A reply too long for an ETag still carries one viewer's watch state, so a
+// shared cache must not keep it for another.
+func TestLongJSONReplyIsPrivate(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSONWithETag(rec, httptest.NewRequest(http.MethodGet, "/Items", nil), strings.Repeat("x", maxETagBody))
+	if got := rec.Header().Get("Cache-Control"); got != compatJSONCacheControl {
+		t.Fatalf("Cache-Control = %q, want %q", got, compatJSONCacheControl)
+	}
+}

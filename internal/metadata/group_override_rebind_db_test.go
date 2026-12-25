@@ -168,3 +168,79 @@ func TestSeriesQueueGroupOverrideRelinksLinkedProvisionalRoot(t *testing.T) {
 		})
 	}
 }
+
+// A group override can force the provider ID of a show that is already matched.
+// The first match of the override's root must link its files to that show and
+// keep the show's row, also when no provider answers to fill the row again.
+func TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres(t *testing.T) {
+	const groupKey = "v1|series|example show extras|0000"
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	nonce := time.Now().UnixNano() % 100_000_000
+	tvdbID := fmt.Sprintf("%d", 700_000_000+nonce)
+	libraryRoot := fmt.Sprintf("/group-override-first-link-%d/tv", nonce)
+	root, show := libraryRoot+"/Example Show Extras", "series-tvdb-"+tvdbID
+
+	folderID := insertTestFolder(t, pool, "series")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, show)
+	})
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	exec(`INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, folderID, libraryRoot)
+	exec(`INSERT INTO media_items (content_id, type, title, year, status, tvdb_id, overview, genres, poster_path, backdrop_path, logo_path)
+		VALUES ($1, 'series', 'Example Show', 2013, 'matched', $2, 'Stored overview', '{}'::text[], '', '', '')`, show, tvdbID)
+	exec(`INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, 'series', 'tvdb', $2)`, show, tvdbID)
+	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, show, folderID)
+	exec(`INSERT INTO media_files (media_folder_id, file_path, observed_root_path, canonical_root_path,
+	                               group_key_version, content_group_key, base_type, base_title, season_number, episode_number, file_size)
+		VALUES ($1, $2, $3, $3, 1, $4, 'series', 'Example Show Extras', 2, 1, 1024)`,
+		folderID, root+"/Example Show - S02E01.mkv", root, groupKey)
+	exec(`INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type, forced_tvdb_id)
+		VALUES ($1, 1, $2, 'series', $3)`, folderID, groupKey, tvdbID)
+
+	files := scanner.NewFileRepository(pool)
+	service := NewMetadataService(nil, nil, nil,
+		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+	silent := tvdbIDOnlyProvider{tvdbID: "none", remoteStubProvider: &remoteStubProvider{slug: "tvdb"}}
+	// A restart during the match loses it: the queue does not retry a matched
+	// show's root. Its files need their episodes before the match starts.
+	withoutEpisode := -1 // the match never ran
+	service.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_files WHERE media_folder_id = $1 AND episode_id IS NULL`, folderID).Scan(&withoutEpisode); err != nil {
+			return nil, err
+		}
+		req.Language = "en"
+		return service.ProcessWithProviders(ctx, req, []Provider{silent})
+	}
+	job := models.SeriesRootMatchJob{MediaFolderID: folderID, ObservedRootPath: root}
+	worker := NewMatchWorker(service, files, 1, 1, 0)
+	worker.SetSeriesRootClaimer(newFakeSeriesQueueRepo(job), true)
+	if _, err := worker.processSeriesRoot(ctx, job, &sync.Map{}); err != nil {
+		t.Fatalf("processSeriesRoot: %v", err)
+	}
+
+	var title, status, overview string
+	var year, linked int
+	if err := pool.QueryRow(ctx, `SELECT title, year, status, overview,
+		(SELECT COUNT(*) FROM media_files WHERE media_folder_id = $2 AND content_id = $1)
+		FROM media_items WHERE content_id = $1`, show, folderID).Scan(&title, &year, &status, &overview, &linked); err != nil {
+		t.Fatalf("load show: %v", err)
+	}
+	if title != "Example Show" || year != 2013 || status != "matched" || overview != "Stored overview" {
+		t.Errorf("show is title=%q year=%d status=%q overview=%q, want its stored row", title, year, status, overview)
+	}
+	if linked != 1 {
+		t.Errorf("%d files linked to the show, want the root's 1", linked)
+	}
+	if withoutEpisode != 0 {
+		t.Errorf("%d files had no episode when the match started, want 0 (-1: it never ran)", withoutEpisode)
+	}
+}

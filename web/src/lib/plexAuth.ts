@@ -91,8 +91,7 @@ function buildPlexHeaders(token?: string): HeadersInit {
 
 async function readJSON<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const body = (await response.text()).trim();
-    throw new Error(body || t("web.settings.plexAuth.requestFailed", { status: response.status }));
+    throw new Error(t("web.settings.plexAuth.requestFailed", { status: response.status }));
   }
   return (await response.json()) as T;
 }

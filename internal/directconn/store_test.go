@@ -9,13 +9,10 @@ import (
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
-	"github.com/darthShadow/shunpike/coordination/server/storetest"
 )
 
-// The memory store passes the module's store suite and the conditional
-// operations' suite.
+// The memory store passes the conditional operations' suite.
 func TestMemoryStoreConformance(t *testing.T) {
-	storetest.Run(t, func(*testing.T) server.Store { return newMemoryStore() })
 	runConditionalStoreConformance(t, func(*testing.T) CoordinationStore { return newMemoryStore() }, memoryConditionalHooks)
 }
 

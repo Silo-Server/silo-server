@@ -692,6 +692,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
 	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
+	"getWatchCompanionCapability allowed":          {governs: []string{"getWatchDialogueLines"}},
 	"getWatchTogetherCapabilities allowed":         {governs: []string{"joinWatchTogetherRoom", "createWatchTogetherRoom"}},
 	// Collection capabilities follow the registered actions. A personal
 	// import does not imply access to the owner's external accounts.
