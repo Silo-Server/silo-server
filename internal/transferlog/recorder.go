@@ -38,6 +38,10 @@ const (
 	unseenGrace = 2 * time.Minute
 	// retention is how long finished transfers are kept.
 	retention = 90 * 24 * time.Hour
+	// maxPerAccount bounds the finished rows one account can fill the table
+	// with, by reading a byte of every file it can see over and over.
+	maxPerAccount = 20_000
+	trimInterval  = 10 * time.Minute
 	// maintainBatch keeps each closing and deleting statement short.
 	maintainBatch = 5000
 )
@@ -69,6 +73,9 @@ func (r *Recorder) Start(ctx context.Context) {
 func StartMaintenance(ctx context.Context, pool *pgxpool.Pool) {
 	go every(ctx, maintainInterval, "maintain", func(ctx context.Context) error {
 		return maintain(ctx, pool)
+	})
+	go every(ctx, trimInterval, "trim", func(ctx context.Context) error {
+		return trim(ctx, pool, maxPerAccount)
 	})
 }
 
@@ -108,9 +115,26 @@ func maintain(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-func inBatches(ctx context.Context, pool *pgxpool.Pool, statement string, age time.Duration) error {
+// trim deletes an account's finished rows beyond perAccount, those that sent
+// the least first: a flood of tiny reads must not push out the transfers that
+// sent whole files.
+func trim(ctx context.Context, pool *pgxpool.Pool, perAccount int) error {
+	if err := inBatches(ctx, pool, `DELETE FROM media_transfers
+		WHERE id IN (SELECT id FROM media_transfers WHERE id IN (
+				SELECT id FROM (
+					SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY bytes_sent DESC, id DESC) AS place
+					FROM media_transfers WHERE ended_at IS NOT NULL AND user_id IN (
+						SELECT user_id FROM media_transfers GROUP BY user_id HAVING count(*) > $1)) ranked
+				WHERE place > $1)
+			LIMIT $2 FOR UPDATE SKIP LOCKED)`, perAccount); err != nil {
+		return fmt.Errorf("trim accounts' transfers: %w", err)
+	}
+	return nil
+}
+
+func inBatches(ctx context.Context, pool *pgxpool.Pool, statement string, bound any) error {
 	for {
-		tag, err := pool.Exec(ctx, statement, age, maintainBatch)
+		tag, err := pool.Exec(ctx, statement, bound, maintainBatch)
 		if err != nil || tag.RowsAffected() < maintainBatch {
 			return err
 		}

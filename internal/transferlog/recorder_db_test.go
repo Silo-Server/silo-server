@@ -210,6 +210,20 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	}
 	expect("another server's own transfer", 3, 2, 820)
 
+	// An account that floods the record loses its smallest finished rows, not
+	// the ones that sent a file.
+	for range 3 {
+		sent(direct, 1, 1)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET ended_at = now() WHERE user_id = $1 AND bytes_sent = 1`, user); err != nil {
+		t.Fatal(err)
+	}
+	expect("flooded", 6, 2, 823)
+	if err := trim(ctx, pool, 1); err != nil {
+		t.Fatal(err)
+	}
+	expect("trimmed to one finished row", 3, 2, 820)
+
 	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET ended_at = now() - interval '91 days' WHERE user_id = $1`, user); err != nil {
 		t.Fatal(err)
 	}
