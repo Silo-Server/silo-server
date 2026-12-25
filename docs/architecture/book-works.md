@@ -732,7 +732,8 @@ stops if the server loses its advisory lock.
   edition and its work so the index drops the edition and lists the book.
   Regular sync handles one batch per minute, which would leave hundreds of
   thousands of events queued for hours. The task therefore keeps one event per
-  item and syncs them after each batch of 500 editions. This is best effort.
+  item and syncs about every 20 seconds, up to 5,000 items in one write, since
+  a write to the index takes seconds however small it is. This is best effort.
   While the index is rebuilt, the task cannot sync, and after a sync error it
   waits five minutes. More books are linked meanwhile, and search shows them
   later.

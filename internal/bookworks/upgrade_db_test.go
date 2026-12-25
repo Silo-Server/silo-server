@@ -21,11 +21,11 @@ func lonelyShelf(t *testing.T) *shelf {
 	return openShelf(t)
 }
 
-// stoppingSearch stands for the search index. It runs after each batch, so it
-// can stop the server between two of them.
+// stoppingSearch stands for the search index. It runs after the first batch, so it
+// can stop the server before the second.
 type stoppingSearch struct{ stop context.CancelFunc }
 
-func (s stoppingSearch) SyncOutbox(context.Context, catalog.SearchIndexProgressReporter) (catalog.CatalogSearchIndexSyncStats, error) {
+func (s stoppingSearch) SyncOutboxBatch(context.Context, catalog.SearchIndexProgressReporter, int) (catalog.CatalogSearchIndexSyncStats, error) {
 	s.stop()
 	return catalog.CatalogSearchIndexSyncStats{}, nil
 }

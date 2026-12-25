@@ -20,6 +20,11 @@ const (
 	// refreshInterval spaces the refreshes of caches and clients. Each makes
 	// every open app read its lists again, and the server its audiobook groups.
 	refreshInterval = 5 * time.Minute
+	// searchInterval spaces the updates of the search index, and searchBatch is how
+	// many items one write to it may hold. Each write takes seconds, so one for each
+	// batch of books took most of the time of a run.
+	searchInterval = 20 * time.Second
+	searchBatch    = 5000
 	// searchPause is how long Upgrade leaves the search index alone after it
 	// failed. The events wait, and the server's own sync works them off as well.
 	searchPause = 5 * time.Minute
@@ -48,7 +53,7 @@ type Upgrade struct {
 // SearchIndex works off the events of catalog changes, one batch for each call.
 // *catalog.CatalogSearchIndexer implements it.
 type SearchIndex interface {
-	SyncOutbox(ctx context.Context, progress catalog.SearchIndexProgressReporter) (catalog.CatalogSearchIndexSyncStats, error)
+	SyncOutboxBatch(ctx context.Context, progress catalog.SearchIndexProgressReporter, size int) (catalog.CatalogSearchIndexSyncStats, error)
 }
 
 // UpgradeResult says what a run did. Waiting counts the editions whose link failed,
@@ -232,30 +237,35 @@ func (r *upgradeRun) link(ctx context.Context, editions []string) error {
 	return ctx.Err()
 }
 
-// syncSearch works off the events of the batch, for the items in ids. A server
-// without a search index has none.
+// syncSearch merges the events of the batch, for the items in ids, and from time to
+// time works off all that wait. A server without a search index has none.
 func (r *upgradeRun) syncSearch(ctx context.Context, ids []string) {
-	if r.Search == nil || time.Now().Before(r.searchAfter) {
+	if r.Search == nil {
 		return
 	}
 	if err := r.Books.mergeSearchEvents(ctx, ids); err != nil {
 		slog.WarnContext(ctx, "bookworks: merging search events failed", "component", "bookworks", "error", err)
 	}
+	if time.Now().Before(r.searchAfter) {
+		return
+	}
+	wait := searchInterval
 	// Other changes come in meanwhile, and a rebuild of the index leaves the
 	// events of the batches before.
 	for range 5 {
-		stats, err := r.Search.SyncOutbox(ctx, nil)
+		stats, err := r.Search.SyncOutboxBatch(ctx, nil, searchBatch)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "bookworks: updating the search index failed, leaving it to the next sync", "component", "bookworks", "error", err)
 			}
-			r.searchAfter = time.Now().Add(searchPause)
-			return
+			wait = searchPause
+			break
 		}
-		if stats.Skipped || stats.Events == 0 {
-			return
+		if stats.Skipped || stats.Events < searchBatch {
+			break
 		}
 	}
+	r.searchAfter = time.Now().Add(wait)
 }
 
 // markChanged notes the libraries of works that changed for the next refresh.
@@ -291,7 +301,7 @@ func (r *upgradeRun) finishSearch(ctx context.Context) error {
 		return nil
 	}
 	for skipped := 0; skipped < 12; {
-		stats, err := r.Search.SyncOutbox(ctx, nil)
+		stats, err := r.Search.SyncOutboxBatch(ctx, nil, searchBatch)
 		switch {
 		case err != nil || !stats.Configured || !stats.Skipped && stats.Events == 0:
 			return ctx.Err()

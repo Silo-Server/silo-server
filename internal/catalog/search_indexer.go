@@ -178,6 +178,12 @@ func (i *CatalogSearchIndexer) ShouldSyncRun(ctx context.Context) (bool, error) 
 // needs it, otherwise applies changed index settings in place, then syncs
 // pending catalog events.
 func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIndexProgressReporter) (CatalogSearchIndexSyncStats, error) {
+	return i.SyncOutboxBatch(ctx, progress, 0)
+}
+
+// SyncOutboxBatch is SyncOutbox for at least size titles at once, when so many wait. A
+// write to the index can take seconds however few titles it has.
+func (i *CatalogSearchIndexer) SyncOutboxBatch(ctx context.Context, progress SearchIndexProgressReporter, size int) (CatalogSearchIndexSyncStats, error) {
 	stats := CatalogSearchIndexSyncStats{}
 	settings, client, ok, err := i.loadClient(ctx)
 	if err != nil {
@@ -232,6 +238,7 @@ func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIn
 				"component", "catalog", "index", state.ActiveIndexUID, "err", settingsErr)
 		}
 	}
+	settings.SyncBatchSize = max(settings.SyncBatchSize, size)
 	stats, err = i.syncPendingEventsLocked(ctx, lock.Conn(), progress, settings, client, state, stats)
 	if err == nil && settingsErr != nil {
 		err = fmt.Errorf("applying catalog search index settings: %w", settingsErr)
