@@ -1990,6 +1990,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
+		// An episode-confirmed result with no TMDB, TVDB or IMDb ID, such as a
+		// Sportarr league. It waits until everything below has failed, so it
+		// can't replace a match one of those would make.
+		type providerOnlyMatch struct {
+			winner     *MatchCandidate
+			hints      *MatchHints
+			candidates []MatchCandidate
+		}
+		var providerOnly providerOnlyMatch
+		providerOnlyCheckFailed := false
 		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
@@ -2004,6 +2014,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
+			if len(validationErrors) > 0 {
+				contenders, _ := episodeValidationContenders(hints, selectionCandidates)
+				providerOnlyCheckFailed = providerOnlyCheckFailed || providerIDRichness(contenders[0].ProviderIDs) == 0
+			}
+			if episodeWinner != nil && providerIDRichness(episodeWinner.ProviderIDs) == 0 {
+				if providerOnly.winner == nil {
+					providerOnly = providerOnlyMatch{episodeWinner, hints, selectionCandidates}
+				}
+				return nil, false
+			}
 			if episodeWinner != nil {
 				return episodeWinner, true
 			}
@@ -2086,6 +2106,18 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
+		// Retry when the episodes of such a result could not be checked, or when a
+		// provider that failed may have the preferred match. Any error but a 404
+		// counts: plugins report an exhausted 5xx in words hasTransientMatchError
+		// misses.
+		retryProviderOnly := !matched && providerOnlyCheckFailed
+		if !matched && providerOnly.winner != nil {
+			retryProviderOnly = slices.ContainsFunc(providerMatchErrors, func(err error) bool { return !isProvider404(err) })
+			if !retryProviderOnly {
+				winner, matched = providerOnly.winner, true
+				effectiveHints, candidates = providerOnly.hints, providerOnly.candidates
+			}
+		}
 		trustedIDTypeMismatch := false
 		if !matched && len(candidates) == 0 && trustedHintIDsPresent(selectionHints) {
 			if mismatchCandidates := s.trustedIDTypeMismatchCandidates(
@@ -2097,6 +2129,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		matchDecision = buildMatchDecision(effectiveHints, candidates, winner, matched, providerMatchErrors)
+		if retryProviderOnly {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
+		}
 		if contentType == matchContentTypeMovie {
 			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
 		}
