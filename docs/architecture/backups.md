@@ -247,7 +247,7 @@ Blob keys come from the snapshot's references, never from listing the store:
 
 | Source | Store |
 |---|---|
-| Item, season, episode, and person artwork whose source is `upload://` (`metadata.UploadedArtworkColumns`) | assets |
+| Item, season, episode, and person artwork whose source is `upload://`, and posters uploaded for arranged seasons (`metadata.UploadedArtworkKeyQueries`) | assets |
 | Admin collection posters and backdrops, personal collection posters | assets |
 | Library posters (`media_folders.poster_path`) | assets |
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
@@ -664,9 +664,9 @@ lock still held through `Up`, when:
   It suits an install whose database is protected another way (filesystem
   snapshots, managed point-in-time recovery). Without it, a failed migration
   goes back to the last nightly or manual backup;
-- the user store is SQLite (backups refuse there, and the upgrade that imports
-  it must not be blocked; the warning tells the admin to back up the database
-  and the SQLite file themselves);
+- the user store is SQLite: backups refuse to run on it, and that must not block
+  the upgrade. The warning tells the admin to back up the database and the
+  SQLite file themselves;
 - there is no destination: no operational store, or `backup.destination=s3`
   without a bucket and endpoint;
 - the destination is a bucket, where backups are encrypted, and this
@@ -1140,8 +1140,11 @@ content id, whose blob key is the same on every server, as an upload does,
 with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
-(the artwork's stored family, the branding blob) are in the assets store,
-checked with `Stat`, eight at a time. When any is missing it differs
+(the artwork's stored family, the branding blob) are in the assets store.
+Files are checked with `Stat`, eight at a time; a preview with 2,000 or more to
+check on an S3 store looks them up in the store's listing instead, 1,000 keys
+a request, and falls back to `Stat` where the listing fails, takes more than
+30 seconds, or leaves out a file `Stat` finds (`missingHere`). When any is missing it differs
 (`files_missing_here`), and restoring it writes the missing files back with
 the exclusive create every restore uses and changes nothing else; the next
 preview finds it the same. Library posters and collection images of a library
