@@ -854,7 +854,7 @@ party lets the stream run.
 | `409 playback_attempt_reused` | The attempt ID belongs to another start |
 | `410 playback_session_ended`, reason `watch_party` | This stream ended, by a newer start, a title change or the host stopping. Keep the pass and follow the party |
 | `410 watch_party_guest_ended` | The place in the party ended. The reason says how. Forget the pass |
-| `503 dependency_unavailable` | Undecided. Send the same start again with the same attempt ID |
+| `503 dependency_unavailable` | Undecided, or another start of this guest is still waiting. Send the same start again with the same attempt ID |
 
 ## Progress and stop
 

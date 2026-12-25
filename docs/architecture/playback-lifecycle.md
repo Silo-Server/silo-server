@@ -322,7 +322,11 @@ Everything that starts or ends a guest's stream holds an advisory lock on the gu
 start revokes the earlier stream when it reserves its row, then takes the lock, ends what
 is already revoked, and only then asks for a stream of the host's account. An older start
 that resumes late finds its own row revoked and never asks. So two starts of one guest
-cannot compete for the host's last stream.
+cannot compete for the host's last stream. A waiting start keeps a slot that replans
+share, so each server lets one start per guest wait and answers `503` to any more.
+
+Until its session is bound, a start needs the host connected and watching at every check.
+Only a bound stream plays on for two minutes after the host stopped.
 
 Every end is committed to the database first: the seat, the room, the setting, the
 permission or the host's login. Each API server sweeps every two seconds: it ends the
@@ -330,6 +334,14 @@ seats of ended rooms, revokes streams that lost their authority, and ends the op
 that are revoked or whose attempt is over. A server that stops halfway through an end
 leaves a row the next sweep picks up. An administrator's end of a guest's session ends the
 seat first; otherwise the guest's player would start again.
+
+Known limits:
+
+- While Redis is unreachable, only the API server that ended a guest's stream is sure to
+  know. A proxy can go on delivering that stream, also to a guest who was removed, until
+  Redis returns and holds the marker. API servers refuse the stream from the database.
+- A stream token is signed, not encrypted. A guest who decodes theirs can read the host's
+  numeric account ID. The ID opens nothing.
 
 ## Sessions no server holds
 

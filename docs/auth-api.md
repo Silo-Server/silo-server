@@ -1672,6 +1672,8 @@ of the token and the pass.
   the host's account is disabled or loses `watch_party_guests_allowed`. Database triggers end
   the places and unused invitations in the transaction that makes such a change, so turning
   the setting or permission back on does not let anyone in again.
+- The stream references in a guest's media URLs are signed, not encrypted, and contain the
+  host's numeric account ID. The ID is no credential.
 - `lookup` and `claim` share a rate limit per client address (`watch_party_guest_claim`), and
   the guest's other operations another (`watch_party_guest`).
 
