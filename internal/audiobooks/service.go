@@ -87,8 +87,8 @@ type ABSHandlerDeps struct {
 	APIKeys *auth.APIKeyRepository
 	// Users applies the Owner rules to the ABS API key routes. Optional.
 	Users *auth.UserRepository
-	// Stores reads per-user profiles when userdb is backed by SQLite rather
-	// than Postgres. Optional; falls back to querying Pool when nil.
+	// Stores reads per-user profiles when they are not in Pool's shared
+	// tables. Optional; falls back to querying Pool when nil.
 	Stores userstore.UserStoreProvider
 	// ShareAttempts and FeedAttempts limit unauthenticated public share and
 	// RSS feed slug lookups across the cluster (Redis-backed when configured).

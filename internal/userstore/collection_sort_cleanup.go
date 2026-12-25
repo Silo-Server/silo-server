@@ -7,9 +7,8 @@ import (
 )
 
 // CollectionSortPreferenceCleaner removes cross-user viewer preferences when
-// a shared library collection is deleted. Library collections live in the
-// central catalog while preferences may live in either shared PostgreSQL or
-// per-user SQLite, so database foreign keys cannot provide this cleanup.
+// a shared library collection is deleted. The preferences have no foreign key
+// to library collections, so nothing cascades to them.
 type CollectionSortPreferenceCleaner struct {
 	users  UserLister
 	stores UserStoreProvider

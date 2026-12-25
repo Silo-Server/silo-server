@@ -52,9 +52,10 @@ var SensitiveSettingKeys = map[string]bool{
 	// generated and rotated by the server, one JSON value).
 	config.StreamSigningKeysSettingKey: true,
 
-	// S3 — public assets, private internal, user DB, plus the legacy
-	// "operational" aliases db_loader still reads as fallbacks (L155-192;
-	// migration 086 copied but did not delete them).
+	// S3 — public assets, private internal, plus the legacy "operational"
+	// aliases db_loader still reads as fallbacks (L155-192; migration 086
+	// copied but did not delete them). The user_db keys are no longer read,
+	// but rows written by older builds stay encrypted.
 	"s3.public_access_key":        true,
 	"s3.public_secret_key":        true,
 	"s3.public_token_secret":      true,

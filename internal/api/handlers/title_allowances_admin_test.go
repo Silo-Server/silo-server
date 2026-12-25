@@ -8,6 +8,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // An administrator acting on an account through the admin API is judged by
@@ -18,7 +19,7 @@ import (
 // live collection is one the account's primary profile created.
 func TestAccountAdminAllowancesJudgeTheAccount(t *testing.T) {
 	ctx := context.Background()
-	base := newHouseholdTestStore(t)
+	base := pgstoretest.New(t)
 	for _, p := range []userstore.Profile{
 		{ID: "parent", Name: "Parent"}, // the first profile is the primary
 		{ID: "kid", Name: "Kid", MaxContentRating: "PG"},

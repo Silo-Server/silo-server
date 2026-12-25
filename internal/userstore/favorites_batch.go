@@ -8,7 +8,7 @@ import (
 // FavoritesBatchUpdater is an optional store capability that atomically adds
 // and removes items on one profile's favorites list in a single transaction,
 // returning only the IDs that actually transitioned.
-type FavoritesBatchUpdater interface { //nolint:iface // implemented by both stores, asserted by PersonalDataHandler
+type FavoritesBatchUpdater interface { //nolint:iface // implemented by pgstore, asserted by PersonalDataHandler
 	UpdateFavoritesBatch(
 		ctx context.Context,
 		profileID string,

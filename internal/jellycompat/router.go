@@ -28,8 +28,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
 
-const sqliteUserStoreBackend = "sqlite"
-
 // NewRouter builds the Jellyfin-compatibility router.
 func NewRouter(deps Dependencies) chi.Router {
 	declareJellycompatMediaRoutes()
@@ -125,7 +123,6 @@ func NewRouter(deps Dependencies) chi.Router {
 	itemsHandler.adminDefaults = deps.AdminDefaults
 	itemsHandler.MarkerPopulation = deps.MarkerPopulation
 	itemsHandler.FileResolver = deps.FileResolver
-	itemsHandler.catalogUserState = deps.Config != nil && deps.Config.UserDB.Backend != sqliteUserStoreBackend
 	itemsHandler.recommender = deps.Recommender
 	if deps.DB != nil {
 		itemsHandler.themeSongs = themesongs.NewRepository(deps.DB)
@@ -635,7 +632,6 @@ func withDefaults(deps Dependencies) Dependencies {
 			deps.AccessFilterFn,
 			deps.CatalogSearchProvider,
 		)
-		svc.catalogUserState = deps.Config != nil && deps.Config.UserDB.Backend != sqliteUserStoreBackend
 		svc.libraryArtwork = deps.LibraryArtwork
 		svc.files = itemFilesOf(deps.FileResolver)
 		deps.ContentService = svc

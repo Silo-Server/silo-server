@@ -32,8 +32,7 @@ Watchlist row read catalog items only and never see these entries.
   TMDB ID stays here after a repoint, so the API still finds the title by it.
 - `user_watchlist_titles`: one row per profile entry, keyed by
   `(user_id, profile_id, title_id)`, with `added_at`. `user_id` cascades from
-  `users`; there is no profile foreign key because profiles may live in the
-  SQLite user store.
+  `users`; there is no profile foreign key.
 
 `stale_media_ids` gained an index on `(provider, provider_id)`, built
 concurrently in its own `NO TRANSACTION` migration, so a lookup by a rejected
@@ -89,8 +88,8 @@ value no longer scans the table.
 
 ### Orphan titles
 
-Two paths delete entries without the title lock: the Postgres user store's
-profile delete (`user_watchlist_titles` is in its cascade list) and user
+Two paths delete entries without the title lock: profile delete
+(`user_watchlist_titles` is in its cascade list) and user
 deletion through the `users` foreign key. Both can leave titles with no
 entries. After every profile delete, the profile handler calls
 `Titles.PurgeProfile`, which removes that profile's entries under the lock and
@@ -196,7 +195,7 @@ A failure is logged and the read continues; the next read retries.
 | Catalog query with `source: "watchlist"` (`CatalogResolver.resolvePersonalSource`) | `PromoteProfile` |
 | Watchlist section in `internal/sections/fetcher.go` (home rows and the recommendations fetcher) | `PromoteProfile` |
 | `POST /api/v2/catalog/items/batch` | `PromoteWatchlistItems` checks for pending titles once, matches aliases for visible movies and series together, and promotes only requested items before reading membership. A second visible copy outside the batch still makes a match ambiguous. |
-| Item detail `user_state.in_watchlist` (`CatalogResourceHandler.enrichViewerState`, movies and series) and `GET /api/v2/watchlist/{item_id}` | `PromoteItem`. With the PostgreSQL user store, item detail reads its viewer state in one batch (`batchedViewerState`) that also asks whether the profile has any entry (`QueuePromotable`); it calls `PromoteItem` and reads `in_watchlist` again only when there is one. |
+| Item detail `user_state.in_watchlist` (`CatalogResourceHandler.enrichViewerState`, movies and series) and `GET /api/v2/watchlist/{item_id}` | `PromoteItem`. Item detail reads its viewer state in one batch (`batchedViewerState`) that also asks whether the profile has any entry (`QueuePromotable`); it calls `PromoteItem` and reads `in_watchlist` again only when there is one. |
 
 Other catalog reads (item lists through `ItemsHandler`, people, jellycompat) do
 not promote.

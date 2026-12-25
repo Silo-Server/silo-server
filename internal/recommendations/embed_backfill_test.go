@@ -41,8 +41,6 @@ type fakeEmbeddingStore struct {
 	failItem string
 	// marked records each MarkProfilesStaleForItems call's items.
 	marked [][]string
-	// markedAll counts MarkAllProfilesStale calls.
-	markedAll int
 }
 
 func (f *fakeEmbeddingStore) HasEmbeddingsFromModel(_ context.Context, model string) (bool, error) {
@@ -52,11 +50,6 @@ func (f *fakeEmbeddingStore) HasEmbeddingsFromModel(_ context.Context, model str
 		}
 	}
 	return false, nil
-}
-
-func (f *fakeEmbeddingStore) MarkAllProfilesStale(context.Context) (int64, error) {
-	f.markedAll++
-	return 1, nil
 }
 
 func (f *fakeEmbeddingStore) MarkProfilesStaleForItems(_ context.Context, itemIDs []string) (int64, error) {

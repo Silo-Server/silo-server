@@ -51,7 +51,7 @@ func (r *ViewerResolver) WithAdminDefaults(defaults settingsresolve.ServerSettin
 
 // sharedTablesProvider is a user store provider that reports whether every
 // account's profiles and setting values live in a pool's shared tables, as
-// pgstore.PostgresProvider does. The SQLite bridge's provider does not.
+// pgstore.PostgresProvider does.
 type sharedTablesProvider interface {
 	StoresAccountsIn(pool *pgxpool.Pool) bool
 }

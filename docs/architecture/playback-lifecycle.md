@@ -372,13 +372,12 @@ its order is unknown. Its session ID and the Unix epoch identify its own
 write if a later threshold change makes the play complete.
 
 Heartbeats and expiry recovery write the resume point and file hints together.
-Both stores compare the original acceptance time with the time of the saved
-position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
+The store compares the original acceptance time with the time of the saved
+position (`resume_at`). A later seek wins
 even if the earlier sample is retried or recovered last. A history reset can
 raise `updated_at` to keep the play visible without changing that comparison.
 Writers that replace progress without supplying an ordering time invalidate the
-old sample. Those rows use `updated_at` as a fallback. SQLite compares fractional
-dates when available and keeps an existing position on a whole second tie.
+old sample. Those rows use `updated_at` as a fallback.
 The upgrade that added the ordering time set it to the upgrade time on rows
 whose `updated_at` was ahead of the clock. Otherwise such a row would refuse
 every new sample until the clock passed its date.
@@ -387,12 +386,7 @@ A delayed heartbeat or expiry that reaches the watched threshold still marks
 the item watched. A start position alone never signals completion. An explicit
 stop counts from the last time its session played, which its receipt carries as
 `played_at` ([order between sessions](multipart-progress.md#order-between-sessions)).
-Resume clears and watched marks use the attempt database clock for
-ordering, including when SQLite stores the profile. SQLite reads that
-clock before reserving the writer. If another connection committed during
-the lookup or the wait for the writer, SQLite releases the writer and
-samples again. After five conflicts the operation returns an error without
-changing progress.
+Resume clears and watched marks use the database clock for ordering.
 
 If credits or settings changed since the heartbeat, a replay or expiry clears
 the position only when the session and sample time match. A later rewatch
@@ -402,9 +396,7 @@ an expired play marks the remaining episodes of a combined file watched.
 Offline updates still compare device event dates. Webhook writes also keep
 their original event dates. If the device clock
 runs ahead, the resume ordering time stops at the server write time, so
-a new native seek can take effect immediately. SQLite uses the attempt
-clock here too. The provider reuses a reading across store lookups for events that
-predate it.
+a new native seek can take effect immediately.
 
 If the server cannot confirm that expiry committed,
 it leaves the write to a retry or the lifecycle sweep. Writing the local

@@ -40,7 +40,7 @@ func WrapUserStoreProvider(inner userstore.UserStoreProvider, system *System) us
 
 // Account creation probes this whole-provider capability before inserting its
 // default profile. Preserve it only when the selected backend can join that
-// PostgreSQL transaction; advertising it for SQLite would change its fallback.
+// PostgreSQL transaction; advertising it otherwise would change its fallback.
 type transactionalProfileCreator interface {
 	CreateProfileInTransaction(context.Context, pgx.Tx, int, userstore.Profile) error
 }
@@ -152,7 +152,7 @@ type interestTrackingStore struct {
 }
 
 // Onboarding progress is forwarded explicitly: the decorator intercepts no
-// onboarding write, and both backing stores (SQLite and Postgres) implement it.
+// onboarding write.
 func (s *interestTrackingStore) ReadOnboardingProgress(ctx context.Context, profileID, tourID string) (*userstore.OnboardingProgress, error) {
 	progress, ok := s.UserStore.(userstore.OnboardingProgressStore)
 	if !ok {
@@ -175,12 +175,12 @@ type interestTrackingStoreWithDevices struct {
 
 // interestTrackingStoreWithRollup adds the series-rollup capability only when
 // the backing store actually has it. Unlike the other capabilities, this one
-// cannot be forwarded unconditionally: the per-user SQLite backend has no
-// catalog tables and genuinely cannot answer the query, and callers treat
-// "implements the interface" as "can do this". Advertising it anyway would
-// send every jellycompat series request down the fast path to fail, logging a
-// warning each time before falling back — turning an expected capability
-// absence into recurring noise on successful requests.
+// cannot be forwarded unconditionally: a store without the catalog tables
+// cannot answer the query, and callers treat "implements the interface" as "can
+// do this". Advertising it anyway would send every jellycompat series request
+// down the fast path to fail, logging a warning each time before falling back —
+// turning an expected capability absence into recurring noise on successful
+// requests.
 type interestTrackingStoreWithRollup struct {
 	*interestTrackingStore
 	userstore.SeriesEpisodeRollupStore
@@ -509,7 +509,7 @@ func (s *interestTrackingStore) SetProgress(ctx context.Context, profileID, medi
 	return err
 }
 
-// timestampedAfter is the state a timestamped write leaves. Both stores keep
+// timestampedAfter is the state a timestamped write leaves. The store keeps
 // completion sticky on these writes, so a rewatch tick with completed=false
 // leaves a completed row completed.
 func timestampedAfter(before progressState, position float64, completed bool) progressState {
@@ -789,8 +789,8 @@ func (s *interestTrackingStore) DeleteHistoryBySource(ctx context.Context, profi
 	return err
 }
 
-// DeleteProfile purges notification state alongside the profile itself;
-// profiles may live outside Postgres, so no cascade covers these tables.
+// DeleteProfile purges notification state alongside the profile itself; no
+// cascade covers these tables.
 // The purge is best-effort: a failure is logged, never surfaced as a
 // profile-deletion failure (the retention task prunes leftovers).
 func (s *interestTrackingStore) DeleteProfile(ctx context.Context, id string) ([]string, error) {
@@ -981,13 +981,5 @@ func (s *interestTrackingStore) ApplyJellycompatParent(ctx context.Context, prof
 	}
 	s.queueTargetMutations(profileID, edit.Targets)
 	s.updater.QueueItemMutation(s.userID, profileID, edit.MediaItemID)
-	return nil
-}
-
-// FlushPartyHistory preserves the SQLite store's private picker read barrier.
-func (s *interestTrackingStore) FlushPartyHistory(ctx context.Context, profileID string) error {
-	if flusher, ok := s.UserStore.(userstore.PartyHistoryFlusher); ok {
-		return flusher.FlushPartyHistory(ctx, profileID)
-	}
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/migrations"
@@ -52,7 +51,6 @@ func newBackupService(pool *pgxpool.Pool, bc *config.BootstrapConfig, settings *
 		ArchiveKey:          archiveKey,
 		ManifestKey:         manifestKey,
 		Cipher:              deps.SecretCipher,
-		UserStoreBackend:    func() string { return deps.CurrentConfig().UserDB.Backend },
 		AllowUnratedContent: config.NewUnratedContentPolicy(settings).AllowUnratedContent,
 	})
 }
@@ -184,20 +182,9 @@ func upgradeBackupOptions(ctx context.Context, pool *pgxpool.Pool, bc *config.Bo
 		ArchiveKey:  archiveKey,
 		// Signed like every other backup, so restoring it needs no
 		// --accept-lost-credentials.
-		KeyCheck:         archiveKey.Check,
-		ManifestKey:      manifestKey,
-		UserStoreBackend: func() string { return cfg.UserDB.Backend },
+		KeyCheck:    archiveKey.Check,
+		ManifestKey: manifestKey,
 	}, nil
-}
-
-// newProfileTransfer serves profile export and import, which read and write
-// the PostgreSQL user store; nil on the SQLite bridge backend, so the
-// capability reports not_configured there.
-func newProfileTransfer(pool *pgxpool.Pool, settings *serversettings.EncryptedSettingsRepo, cfg *config.Config) *backup.ProfileTransfer {
-	if cfg != nil && strings.EqualFold(strings.TrimSpace(cfg.UserDB.Backend), "sqlite") {
-		return nil
-	}
-	return backup.NewProfileTransfer(pool, serveridentity.New(settings).ServerID)
 }
 
 // backupRestoreExecutor runs backup_restore admin jobs on the backup

@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // The Postgres store is the one that keeps allowances.
@@ -175,7 +176,7 @@ func (r libraryItemRepo) EnsureAccessibleIDs(ctx context.Context, ids []string, 
 // title page shows follow from the same checks.
 func TestTitleAllowanceAuthority(t *testing.T) {
 	ctx := context.Background()
-	base := newHouseholdTestStore(t)
+	base := pgstoretest.New(t)
 	for _, p := range []userstore.Profile{
 		{ID: "parent", Name: "Parent"},
 		{ID: "kid", Name: "Kid", MaxContentRating: "PG"},
@@ -324,7 +325,7 @@ func (p orderedPreview) Preview(ctx context.Context, _ catalog.QueryDefinition, 
 // actor sees, so the target check never pulls in titles outside it.
 func TestAllowCollectionTitlesChecksActorAndTargetSeparately(t *testing.T) {
 	ctx := context.Background()
-	base := newHouseholdTestStore(t)
+	base := pgstoretest.New(t)
 	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
 		if err := base.CreateProfile(ctx, p); err != nil {
 			t.Fatal(err)
@@ -385,7 +386,7 @@ func (o ownerLibraries) OwnerFilter(_ context.Context, _ int, ownerProfileID str
 // hidden from the owner into an allowance.
 func TestAllowCollectionTitlesKeepsToTheOwnersAccess(t *testing.T) {
 	ctx := context.Background()
-	base := newHouseholdTestStore(t)
+	base := pgstoretest.New(t)
 	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}, {ID: "teen", Name: "Teen"}} {
 		if err := base.CreateProfile(ctx, p); err != nil {
 			t.Fatal(err)
@@ -449,7 +450,7 @@ func (r *recordingSmartMemberRefresher) RefreshSmartMembersInTx(_ context.Contex
 // materialized-member refresh at allow time; removals always succeed.
 func TestServerCollectionAllowanceAuthority(t *testing.T) {
 	ctx := context.Background()
-	base := newHouseholdTestStore(t)
+	base := pgstoretest.New(t)
 	for _, p := range []userstore.Profile{
 		{ID: "parent", Name: "Parent"},
 		{ID: "kid", Name: "Kid", MaxContentRating: "PG"},

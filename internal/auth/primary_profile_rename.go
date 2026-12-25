@@ -33,8 +33,7 @@ func updatePreviousUsername(ctx context.Context, db interface {
 // password signup, first-run setup and admin account creation name it by
 // default. A primary profile the household renamed keeps its name, and so
 // does one whose new name another profile on the account already uses, which
-// the profile API would refuse. Profiles kept in the SQLite user store are not
-// in user_profiles, so they keep their names.
+// the profile API would refuse.
 //
 // A primary profile from a profile set keeps its name: the set names it.
 //

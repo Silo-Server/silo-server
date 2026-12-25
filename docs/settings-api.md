@@ -521,8 +521,8 @@ ring outside high contrast.
 
 Manifest revision 12 deprecates `ui.theme`, `ui.custom_theme_vars` and
 `ui.custom_css`. They were web-only, and the web client no longer reads or writes
-them. Migration `20260926233851_retire_profile_themes` (SQLite user store schema
-v29) deleted every stored value at every scope. The definitions stay published, so
+them. Migration `20260926233851_retire_profile_themes` deleted every stored value
+at every scope. The definitions stay published, so
 a write from a stale cached web bundle still succeeds, but nothing reads the value.
 
 ### Viewer library discovery
@@ -575,8 +575,7 @@ The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
 actor, selected profile and page size. This is a live list: registration or
 settings changes can reorder entries between pages. Each page reads every
-account's devices: with the Postgres user store in a fixed number of statements,
-with SQLite from each account's store, eight at a time. Response paging does not
+account's devices in a fixed number of statements. Response paging does not
 imply a database-bounded query or a snapshot. The web collects up to 100 pages of
 200 records and rejects missing/repeated continuations or overflow without
 publishing a partial list.
@@ -723,7 +722,7 @@ tour returns 409. Success returns the acknowledged state and its new ETag.
 The three routes require a verified active profile; progress is demo-restricted.
 `GET /api/v2/onboarding/capabilities` exposes `available` and `revision_guarded`.
 
-Both SQLite and PostgreSQL atomically check revisions on insertion/update.
+Revisions are checked atomically on insertion and update.
 Database triggers advance the revision on every write, so a concurrent write
 invalidates a held validator. Completed/skipped timestamps remain monotonic.
 

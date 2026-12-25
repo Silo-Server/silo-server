@@ -2,15 +2,14 @@ package userstore_test
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type staticUserLister struct {
@@ -36,19 +35,6 @@ func (p mapStoreProvider) ForUser(_ context.Context, userID int) (userstore.User
 
 func (p mapStoreProvider) Close() error { return nil }
 
-func newSweeperTestStore(t *testing.T) userstore.UserStore {
-	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatalf("InitSchema: %v", err)
-	}
-	return userdb.NewSQLiteUserStore(db)
-}
-
 func putReceipt(t *testing.T, store userstore.UserStore, mutationID string, expiresAt time.Time) {
 	t.Helper()
 	if _, _, err := store.PutSettingMutation(context.Background(), userstore.SettingMutationRecord{
@@ -66,8 +52,8 @@ func putReceipt(t *testing.T, store userstore.UserStore, mutationID string, expi
 // in every user's store, and leaves unexpired receipts replayable.
 func TestSettingMutationSweeperDeletesExpiredReceipts(t *testing.T) {
 	ctx := context.Background()
-	storeOne := newSweeperTestStore(t)
-	storeTwo := newSweeperTestStore(t)
+	storeOne := pgstoretest.New(t)
+	storeTwo := pgstoretest.New(t)
 
 	now := time.Now().UTC()
 	putReceipt(t, storeOne, "user1-expired", now.Add(-time.Hour))

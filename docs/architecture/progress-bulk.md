@@ -7,12 +7,12 @@ unique `media_item_id` and may include a unique, nonblank `client_ref` of at mos
 are rejected before processing any item. Authentication and profile access still
 run before the handler.
 
-After preflight, the selected user store applies the existing progress thresholds,
+After preflight, the user store applies the existing progress thresholds,
 force-overwrite behavior, and clamped client-event ordering. Catalog visibility is
 checked using the active viewer's library and rating scope. A hidden or missing
 item returns an item-level `404` without a write. A store write failure returns a
 safe item-level `500`; it does not expose the database error. Failure to open the
-selected store or resolve catalog access rejects the request before item writes.
+user store or resolve catalog access rejects the request before item writes.
 
 A completed batch returns HTTP `200`, including a wholly failed batch. The named
 `ProgressSyncBatchResult` contains `items` in request order and exact `summary`

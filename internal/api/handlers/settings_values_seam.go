@@ -801,8 +801,6 @@ func (h *SettingValuesHandler) resolveEffective(
 		rc.DeviceID = named
 	}
 
-	// The SQLite backend expands these into IN lists, whose host-parameter
-	// budget is finite; an unbounded request could fail the whole resolution.
 	// The bound is far above any real batch — a season view resolves a
 	// handful of series, not hundreds.
 	if len(rc.LibraryIDs)+len(rc.SeriesIDs) > maxEffectiveContentIDs {

@@ -36,12 +36,12 @@ func (h *AdminHandler) ReadAdminTopActivity(ctx context.Context, days, limit int
 		if refresh {
 			h.TopActivitySource.Invalidate()
 		}
-		return h.TopActivitySource.Get(ctx, days, limit, h.profilesOutsidePostgres())
+		return h.TopActivitySource.Get(ctx, days, limit)
 	}
 	if h.pool == nil {
 		return nil, ErrAdminDashboardUnavailable
 	}
-	return queryAdminTopActivity(ctx, h.pool, days, limit, h.profilesOutsidePostgres())
+	return queryAdminTopActivity(ctx, h.pool, days, limit)
 }
 func (h *AdminHandler) ReadAdminDownloadsStats(ctx context.Context, limit int, refresh bool) (*AdminDownloadsStats, error) {
 	if h.DownloadsStatsSource != nil {

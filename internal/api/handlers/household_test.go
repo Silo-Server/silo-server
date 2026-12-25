@@ -5,25 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
-
-func newHouseholdTestStore(t *testing.T) userstore.UserStore {
-	t.Helper()
-	db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatalf("open user database: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	return userdb.NewSQLiteUserStore(db.DB)
-}
 
 func householdRequest(profileID string, admin bool, profileToken string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -52,7 +41,7 @@ func TestCanManageHousehold(t *testing.T) {
 
 	setup := func(t *testing.T, pin string) (userstore.UserStore, *access.ProfileTokenService) {
 		t.Helper()
-		store := newHouseholdTestStore(t)
+		store := pgstoretest.New(t)
 		if err := store.CreateProfile(ctx, userstore.Profile{
 			ID: "primary", Name: "Sam", IsPrimary: true,
 		}); err != nil {

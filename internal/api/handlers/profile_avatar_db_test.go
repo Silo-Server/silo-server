@@ -33,7 +33,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -233,7 +232,7 @@ func (s *avdbStore) body(key string) (string, bool) {
 	return string(data), ok
 }
 
-// --- the world: handlers over a pool, a user store backend and the store ---
+// --- the world: handlers over a pool, a user store and the store ---
 
 // avdbNotifier stands in for the recommendation worker: it uses the same pool
 // the handlers do, so a call made while a handler holds the pool's only
@@ -264,20 +263,12 @@ type avdbWorld struct {
 }
 
 // world builds the handlers the way production wires them: the notifications
-// wrapper over the backend's provider, one avatar service over the store.
+// wrapper over the user store provider, one avatar service over the store.
 // maxConns sizes the handlers' pool; lockWait of zero keeps the default wait.
-func (e *avdbEnv) world(backend string, maxConns int32, lockWait time.Duration) *avdbWorld {
+func (e *avdbEnv) world(maxConns int32, lockWait time.Duration) *avdbWorld {
 	e.t.Helper()
 	pool := e.pool(maxConns)
-	var inner userstore.UserStoreProvider
-	switch backend {
-	case "postgres":
-		inner = pgstore.NewPostgresProvider(pool)
-	case "sqlite":
-		inner = userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: e.t.TempDir()}))
-	default:
-		e.t.Fatalf("unknown backend %q", backend)
-	}
+	inner := pgstore.NewPostgresProvider(pool)
 	e.t.Cleanup(func() { _ = inner.Close() })
 	system := &notifications.System{
 		Interests:   notifications.NewInterestRepository(pool),
@@ -498,7 +489,7 @@ func avdbCtx(t *testing.T, d time.Duration) context.Context {
 // inside a clear.
 func TestAvatarWritersSerializeDB(t *testing.T) {
 	t.Run("a clear waits for an upload", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("serial-a", "main", "kid")
 		ctx := avdbCtx(t, 30*time.Second)
 
@@ -524,7 +515,7 @@ func TestAvatarWritersSerializeDB(t *testing.T) {
 	})
 
 	t.Run("an upload waits for a clear", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("serial-b", "main", "kid")
 		ctx := avdbCtx(t, 30*time.Second)
 		if _, err := w.upload(ctx, "seed", uid, "kid", 1); err != nil {
@@ -555,7 +546,7 @@ func TestAvatarWritersSerializeDB(t *testing.T) {
 	// A write that cannot take the lock in time answers the retryable 503 and
 	// changes nothing.
 	t.Run("busy", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 300*time.Millisecond)
+		w := newAvdbEnv(t).world(4, 300*time.Millisecond)
 		uid := w.account("serial-busy", "main", "kid")
 		ctx := avdbCtx(t, 30*time.Second)
 		if _, err := w.upload(ctx, "seed", uid, "kid", 1); err != nil {
@@ -607,42 +598,40 @@ func (r *avdbBlockingRepo) MutateAdminAccountIn(ctx context.Context, session pgl
 // An account delete and an upload on the same account never overlap: the
 // upload that waited for the delete finds the account gone and writes nothing.
 func TestAccountDeleteAgainstAvatarUploadDB(t *testing.T) {
-	for _, backend := range []string{"postgres", "sqlite"} {
-		t.Run(backend, func(t *testing.T) {
-			w := newAvdbEnv(t).world(backend, 4, 0)
-			uid := w.account("delete-upload", "main")
-			ctx := avdbCtx(t, 30*time.Second)
+	t.Run("waits", func(t *testing.T) {
+		w := newAvdbEnv(t).world(4, 0)
+		uid := w.account("delete-upload", "main")
+		ctx := avdbCtx(t, 30*time.Second)
 
-			repo := &avdbBlockingRepo{UserRepository: auth.NewUserRepository(w.pool), reached: make(chan struct{}), release: make(chan struct{})}
-			t.Cleanup(repo.open)
-			admin := NewAdminHandler(repo, w.pool, w.provider)
-			admin.ProfileAvatars = w.h
-			admin.ArtworkStore = blobstoretest.New()
-			deleted := make(chan error, 1)
-			go func() { deleted <- admin.DeleteAdminAccount(w.adminCtx(ctx, "A1", false), uid, -1, 0) }()
-			select {
-			case <-repo.reached:
-			case <-time.After(20 * time.Second):
-				t.Fatal("the account delete never reached its transaction")
-			}
-			upload := avdbGo(func() (ProfileView, error) { return w.upload(ctx, "U1", uid, "main", 1) })
-			avdbStillWaiting(t, "the upload", upload)
-			repo.open()
+		repo := &avdbBlockingRepo{UserRepository: auth.NewUserRepository(w.pool), reached: make(chan struct{}), release: make(chan struct{})}
+		t.Cleanup(repo.open)
+		admin := NewAdminHandler(repo, w.pool, w.provider)
+		admin.ProfileAvatars = w.h
+		admin.ArtworkStore = blobstoretest.New()
+		deleted := make(chan error, 1)
+		go func() { deleted <- admin.DeleteAdminAccount(w.adminCtx(ctx, "A1", false), uid, -1, 0) }()
+		select {
+		case <-repo.reached:
+		case <-time.After(20 * time.Second):
+			t.Fatal("the account delete never reached its transaction")
+		}
+		upload := avdbGo(func() (ProfileView, error) { return w.upload(ctx, "U1", uid, "main", 1) })
+		avdbStillWaiting(t, "the upload", upload)
+		repo.open()
 
-			if err := <-deleted; err != nil {
-				t.Fatalf("account delete: %v", err)
-			}
-			requireStatus(t, "the upload", avdbWait(t, "the upload", upload).err, http.StatusNotFound)
-			if keys := w.store.under(avdbAccountPrefix(uid)); len(keys) != 0 {
-				t.Errorf("files exist for the deleted account: %v", keys)
-			}
-		})
-	}
+		if err := <-deleted; err != nil {
+			t.Fatalf("account delete: %v", err)
+		}
+		requireStatus(t, "the upload", avdbWait(t, "the upload", upload).err, http.StatusNotFound)
+		if keys := w.store.under(avdbAccountPrefix(uid)); len(keys) != 0 {
+			t.Errorf("files exist for the deleted account: %v", keys)
+		}
+	})
 
 	// An upload that holds the lock past the delete's wait makes the delete
 	// answer the retryable 503, and the account stays.
 	t.Run("busy", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 300*time.Millisecond)
+		w := newAvdbEnv(t).world(4, 300*time.Millisecond)
 		uid := w.account("delete-busy", "main")
 		ctx := avdbCtx(t, 30*time.Second)
 
@@ -686,7 +675,7 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 	}
 
 	t.Run("profile delete removes every file", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("removal-a", "main", "kid")
 		seed(t, w, uid, "kid")
 		if err := w.deleteProfile(avdbCtx(t, 30*time.Second), "D1", false, uid, "kid"); err != nil {
@@ -698,7 +687,7 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 	})
 
 	t.Run("clear on a preset keeps the preset and removes the files", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("removal-b", "main", "kid")
 		seed(t, w, uid, "kid")
 		if _, err := w.clear(avdbCtx(t, 30*time.Second), "C1", uid, "kid"); err != nil {
@@ -713,7 +702,7 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 	})
 
 	t.Run("a preset switch removes every file", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("removal-c", "main", "kid")
 		ctx := avdbCtx(t, 30*time.Second)
 		for shade := uint8(1); shade <= 2; shade++ {
@@ -734,7 +723,7 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 	})
 
 	t.Run("an account delete refused for a stale revision keeps every avatar", func(t *testing.T) {
-		w := newAvdbEnv(t).world("postgres", 4, 0)
+		w := newAvdbEnv(t).world(4, 0)
 		uid := w.account("removal-e", "main", "kid")
 		ctx := avdbCtx(t, 30*time.Second)
 		for _, profileID := range []string{"main", "kid"} {

@@ -346,15 +346,15 @@ type visiblePersonalListReader interface {
 // viewer may not see, and a page of hidden entries would come back empty
 // with has_more true. Skipping hidden entries here closes both.
 //
-// With the PostgreSQL user store the lists sit beside the catalog, and one
-// query applies the access filter (ListVisiblePersonalPage), so a page is a
-// single index-ordered read however many hidden entries come before it.
-// A SQLite user store has no catalog to join, so there the store's keyset
-// pages are read and checked in batches: the first asks for limit rows,
-// each further one is four times larger up to listScanBatchMax, and the
-// total is bounded by the list's length. Either way an empty library
-// allowlist reads nothing. The store's own list queries stay unfiltered
-// because recommendations read the same lists without an access filter.
+// The lists sit beside the catalog in PostgreSQL, and one query applies the
+// access filter (ListVisiblePersonalPage), so a page is a single index-ordered
+// read however many hidden entries come before it. A store or repository
+// without that query has its keyset pages read and checked in batches: the
+// first asks for limit rows, each further one is four times larger up to
+// listScanBatchMax, and the total is bounded by the list's length. Either way
+// an empty library allowlist reads nothing. The store's own list queries stay
+// unfiltered because recommendations read the same lists without an access
+// filter.
 func visibleListPage[E any](ctx context.Context, h *PersonalDataHandler, viewer PersonalListViewer, after *userstore.ListKey, limit int, src personalListSource[E]) ([]E, error) {
 	if h.itemRepo == nil {
 		// No catalog to check against: answer the store page as is.

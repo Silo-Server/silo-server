@@ -144,9 +144,6 @@ func (s *Service) savedBookmark(ctx context.Context, room Room, members []Member
 	if !ok || s.historyScopes == nil || room.SelectedContentID == nil {
 		return 0, 0, nil
 	}
-	if err := repo.flushExternalHistory(ctx, room.HostUserID, room.HostProfileID); err != nil {
-		return 0, 0, err
-	}
 	var fileID int
 	var position float64
 	err := repo.queryRow(ctx, `
@@ -236,9 +233,6 @@ func (s *Service) SharedHistory(ctx context.Context, user int, profile string, m
 	if !ok || s.historyScopes == nil {
 		return nil, nil
 	}
-	if err := repo.flushExternalHistory(ctx, user, profile); err != nil {
-		return nil, err
-	}
 	filterSQL, args := catalog.MediaFileAccessSQL("f", filter, []any{user, profile, historyGroup(members), sharedHistoryLimit})
 	filterSQL = append(filterSQL, "f.missing_since IS NULL", "f.duration=h.duration_seconds", "h.position_seconds<h.duration_seconds",
 		"(f.content_id=h.content_id OR f.episode_id=h.content_id)")
@@ -324,15 +318,12 @@ func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID
 	})
 }
 
-// HiddenPersonal reads progress in one batch via the profile's actual
-// store, which can live outside Postgres. New progress restores the card.
+// HiddenPersonal reads progress in one batch through the profile's store. New
+// progress restores the card.
 func (s *Service) HiddenPersonal(ctx context.Context, user int, profile string, reader *MemberStateReader) ([]string, error) {
 	repo, ok := s.repo.(*Repository)
 	if !ok || s.historyScopes == nil {
 		return nil, nil
-	}
-	if err := repo.flushExternalHistory(ctx, user, profile); err != nil {
-		return nil, err
 	}
 	rows, err := repo.pool.Query(ctx, `SELECT content_id,hidden_at FROM watch_together_dismissals
 		WHERE user_id=$1 AND profile_id=$2 ORDER BY hidden_at DESC, content_id LIMIT 200`, user, profile)

@@ -1541,10 +1541,9 @@ rows; visible API instants remain UTC milliseconds. The
 favorites, watchlist and Not interested page seams answer only entries the viewer may see (an episode
 entry counts as visible when its series is, as its card does), so `has_more` comes from a visible
 probe entry and the cursor row is always an item the viewer may see: a cursor payload is signed, not
-encrypted, and must not name a hidden title. With the PostgreSQL user store a single query per page applies
+encrypted, and must not name a hidden title. A single query per page applies
 the access filter (`ItemRepository.ListVisiblePersonalPage`, reading each list's profile index in page
-order); a SQLite user store has no catalog to join, so there the seams read the store's keyset pages
-in growing batches until a page is full. The user store's own list queries stay unfiltered because
+order). The user store's own list queries stay unfiltered because
 recommendations read the same lists without an access filter. A watchlist series hidden because it
 is fully watched is still an entry without a card, since the viewer may see it. Ratings follow the
 same access rule as the lists: the lists omit items the viewer may not see, `getRating` answers `404`
@@ -1734,8 +1733,8 @@ rows exist — and the members playback resolves canonically (`audio_language`;
 `subtitle_language`, `subtitle_mode`, `show_forced_subtitles`) are overlaid from the
 `profile_series` rows: a present row replaces the legacy member, an absent row means the member
 is unset (empty string, or absent for `show_forced_subtitles`), and `updated_at` is the newest
-of the rows read. Older SQLite track preferences can have no recorded timestamp; when none
-of the rows supplies one, v2 emits `1970-01-01T00:00:00.000Z` as an unknown-time sentinel.
+of the rows read. When none of the rows supplies a recorded timestamp, v2 emits
+`1970-01-01T00:00:00.000Z` as an unknown-time sentinel.
 A nonempty malformed output timestamp still fails validation.
 The library patch normalizes present values once and mirrors those same values into the
 legacy composite row, including clearing whitespace-only language overrides. This is the same rule the v2 subtitle `PUT` already applies to the forced
@@ -1864,7 +1863,7 @@ plus `listHistory`, `removeHistoryEntries`, `syncProgress` (tags `history`, `pro
 differences from v1, each reviewed in the migration ledger: `listHistory` pages by `limit` plus an
 opaque cursor. A bounded raw window is filtered against the newest visible watch of each
 movie or series across its full history, so repeated watches and sibling episodes do not
-repeat cards on later pages. PostgreSQL and SQLite share this witness rule. A page may be
+repeat cards on later pages. A page may be
 short or empty; clients follow `page.next_cursor` until absent, regardless of item count.
 The cursor advances over scanned rows, including omitted cards. History ordering retains
 whole-second timestamps with the unique history ID as its descending tiebreaker, including
@@ -2268,8 +2267,8 @@ Execution is dispatched within the server process; persistence of run status is 
 a durable job-dispatch guarantee.
 
 All four POST operations are non-retryable after an uncertain response. Import
-application checks freshness atomically in the selected PostgreSQL or SQLite user
-store; replaying an older record cannot replace newer progress. History insertion
+application checks freshness atomically in the user store; replaying an older
+record cannot replace newer progress. History insertion
 and other per-record effects are separate writes, so a whole import is not an atomic
 transaction. The bundled web imports hook uses the v2 contract and does not retry
 ambiguous Plex authorization calls automatically.
@@ -2362,10 +2361,10 @@ a stale edit. Runtime sync updates may also invalidate this validator.
 
 Preference updates modify only preference columns. Background connection upserts
 preserve those columns instead of restoring a stale snapshot. Provider-order cleanup
-can involve another user store: it is bounded by the request deadline and a five-second
-cleanup deadline, and failures leave the settings unchanged. Cleanup may already have
-committed if the later connection transaction fails, so the operation remains
-non-retryable and does not promise an atomic cross-store mutation.
+runs outside the connection transaction, bounded by the request deadline and a
+five-second cleanup deadline, and failures leave the settings unchanged. Cleanup
+may already have committed if the later connection transaction fails, so the
+operation remains non-retryable and does not promise an atomic mutation.
 
 Token refresh uses a separate advisory lock per connection across API nodes. A
 waiting caller reloads the complete connection before deciding whether to refresh.
@@ -2391,8 +2390,8 @@ multipart create/update operations. Creation and provider imports mint server ID
 non-retryable. Sync is synchronous and non-retryable: the existing scheduler guard is local to
 one process and does not provide cluster-wide coalescing or a durable request identity.
 
-Ownership and visibility (#1615) are one rule, applied on every read and write path and in both
-user stores. A native personal collection has exactly one owner, `creator_profile_id`. Profile
+Ownership and visibility (#1615) are one rule, applied on every read and write path.
+A native personal collection has exactly one owner, `creator_profile_id`. Profile
 `P` on login `U` sees a collection when it belongs to `U` and either `P` created it or `is_shared`
 is true; the decision is made at read time (`userstore.Collection.VisibleTo`), so profiles created
 later see shared collections and no per-profile rows exist. A collection the profile cannot see
@@ -2448,9 +2447,7 @@ instants. Manual continuation carries a signed position/item tuple and durable r
 an offset. An empty access-filtered page can still have a next cursor: clients must follow
 `page.has_more`, not infer completion from the item count. Collection changes require restarting
 from the first page. Smart results use QueryExecutor tuple continuation and the configured query
-cap. For SQLite personal state plus PostgreSQL catalog hydration, revision checks bracket the
-separate reads; this detects collection changes and does not claim a distributed snapshot.
-The manual web editor keeps one 200-item window. It allows reordering only when it holds the
+cap. The manual web editor keeps one 200-item window. It allows reordering only when it holds the
 complete, accessible manual order; the canonical item-order read never returns more than 200 IDs.
 
 Artwork changes use `PUT /collections/{id}/poster` with either a bounded multipart `poster` or
@@ -2465,21 +2462,10 @@ require catalog visibility. Adding an existing native member preserves its posit
 use the explicit ordering operation. Shared viewers can read shared collections but cannot mutate them.
 Native membership operations preserve audiobook chapter entries in the same storage table.
 
-Collection capabilities describe the acting account's selected user store:
-
-| Behavior | PostgreSQL | SQLite |
-| --- | --- | --- |
-| Existing manual create/read/update/delete and membership | Supported | Supported |
-| Stable bounded manual continuation | Supported | Supported |
-| Guarded definition update/delete | Supported | Supported |
-| Collection/item ordering | Supported | Pre-existing unsupported behavior |
-| Groups | Removed (#1615) | Removed |
-| Imported collections and sync | Supported | Pre-existing unsupported behavior |
-| Collection artwork | Supported | Pre-existing unsupported behavior |
-
-The `imports`, `artwork`, and `item_reorder` flags let the bundled web hide unsupported
-actions; `groups` is always false. Unsupported store features answer the structured 501 `capability_unsupported` problem;
-they are not silently accepted. This migration does not add those feature families to SQLite.
+Collection capability flags (`imports`, `artwork`, and `item_reorder`) let the bundled web hide
+unsupported actions (for example, `artwork` is false on a server without artwork storage);
+`groups` is always false (#1615). Unsupported features answer the structured 501
+`capability_unsupported` problem; they are not silently accepted.
 
 Apple and Android still need to adopt these v2 collection operation mappings, ID/envelope and
 pagination shapes, canonical editor ETags, 412 recovery, capability flags, and the split poster
@@ -2681,10 +2667,8 @@ stale validator only after a committed reread proves the revision changed.
 
 Replacing defaults and resetting all profile section overrides share one PostgreSQL transaction.
 The provider must guarantee that every account uses the section repository's PostgreSQL pool;
-notification decorators forward this capability. The all-profile reset is unavailable for SQLite
-or mixed user-store providers and is rejected before any definition write. Global section
-definitions still use PostgreSQL with either user store; supporting them does not imply support
-for resetting every profile's overrides.
+notification decorators forward this capability. If the provider cannot guarantee that, the
+all-profile reset is rejected before any definition write.
 
 Manual membership GETs return signed position/item continuation bound to the collection revision.
 Administrator pages include hidden catalog entries. Native membership writes recheck the manual

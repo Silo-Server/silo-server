@@ -1302,7 +1302,6 @@
 
 # Party state follows profile and history removal under concurrent playback.
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
-./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
 
 # Open media responses end when the login session behind them is revoked or expires.
 ./internal/auth TestLiveSessionsDB

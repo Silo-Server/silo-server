@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -68,10 +66,9 @@ func (r markItemRepo) EnsureAccessibleIDs(ctx context.Context, ids []string, fil
 
 // Favorites and the watchlist can hold episodes, and an episode gets a card
 // when its series is visible. The list pages keep such entries by the same
-// rule, against the real catalog and with both user stores (SQLite reads
-// and checks in batches, PostgreSQL filters in one query): under a TV-only
-// restriction the episode and its series are answered and the movie is
-// skipped, and under a movies-only restriction only the movie is.
+// rule, against the real catalog: under a TV-only restriction the episode and
+// its series are answered and the movie is skipped, and under a movies-only
+// restriction only the movie is.
 func TestPersonalListPagesKeepVisibleEpisodesDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -87,59 +84,50 @@ func TestPersonalListPagesKeepVisibleEpisodesDB(t *testing.T) {
 	prefix := fmt.Sprintf("list-episodes-%d", time.Now().UnixNano())
 	series, episode, movie := prefix+"-series", prefix+"-s1e1", prefix+"-movie"
 	tv, movies := seedListEpisodeCatalog(t, pool, series, episode, movie)
-	// Newest first, on Favorites and the watchlist of both user stores.
-	sqliteStore, pgUser, pgStore := seedListEntries(t, pool, prefix, []string{episode, movie, series})
+	// Newest first, on Favorites and the watchlist.
+	user, store := seedListEntries(t, pool, prefix, []string{episode, movie, series})
 
-	for _, backend := range []struct {
-		name   string
-		userID int
-		store  userstore.UserStore
+	h := NewPersonalDataHandler(testUserStoreProvider{store: store}, catalog.NewItemRepository(pool))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
+	for _, tc := range []struct {
+		name    string
+		allowed []int
+		want    string
 	}{
-		{"sqlite", 1, sqliteStore},
-		{"postgres", pgUser, pgStore},
+		{"TV only", []int{tv}, episode + "," + series},
+		{"movies only", []int{movies}, movie},
 	} {
-		h := NewPersonalDataHandler(testUserStoreProvider{store: backend.store}, catalog.NewItemRepository(pool))
-		h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
-		for _, tc := range []struct {
-			name    string
-			allowed []int
-			want    string
-		}{
-			{"TV only", []int{tv}, episode + "," + series},
-			{"movies only", []int{movies}, movie},
-		} {
-			viewer := PersonalListViewer{UserID: backend.userID, ProfileID: "p1", Access: catalog.AccessFilter{UserID: backend.userID, ProfileID: "p1", AllowedLibraryIDs: tc.allowed}}
-			favorites, favCards, err := h.ListFavoritesPage(ctx, viewer, nil, 10)
-			if err != nil {
-				t.Fatalf("%s %s favorites: %v", backend.name, tc.name, err)
-			}
-			watchlist, watchCards, err := h.ListWatchlistPage(ctx, viewer, nil, 10)
-			if err != nil {
-				t.Fatalf("%s %s watchlist: %v", backend.name, tc.name, err)
-			}
-			var favIDs, watchIDs []string
-			for _, e := range favorites {
-				favIDs = append(favIDs, e.MediaItemID)
-			}
-			for _, e := range watchlist {
-				watchIDs = append(watchIDs, e.MediaItemID)
-			}
-			if strings.Join(favIDs, ",") != tc.want || len(favCards) != len(favorites) {
-				t.Errorf("%s %s favorites: entries %v, %d cards; want %s", backend.name, tc.name, favIDs, len(favCards), tc.want)
-			}
-			if strings.Join(watchIDs, ",") != tc.want || len(watchCards) != len(watchlist) {
-				t.Errorf("%s %s watchlist: entries %v, %d cards; want %s", backend.name, tc.name, watchIDs, len(watchCards), tc.want)
-			}
-			// An episode card names its series and its numbers, so a client
-			// can label it "Series · S2:E3" rather than the bare "Pilot".
-			for list, cards := range map[string][]CollectionItemView{"favorites": favCards, "watchlist": watchCards} {
-				for _, c := range cards {
-					if c.ContentID != episode {
-						continue
-					}
-					if got := episodeCardContextOf(c); got != (series + " Series S2E3") {
-						t.Errorf("%s %s %s episode card context = %q, want %q", backend.name, tc.name, list, got, series+" Series S2E3")
-					}
+		viewer := PersonalListViewer{UserID: user, ProfileID: "p1", Access: catalog.AccessFilter{UserID: user, ProfileID: "p1", AllowedLibraryIDs: tc.allowed}}
+		favorites, favCards, err := h.ListFavoritesPage(ctx, viewer, nil, 10)
+		if err != nil {
+			t.Fatalf("%s favorites: %v", tc.name, err)
+		}
+		watchlist, watchCards, err := h.ListWatchlistPage(ctx, viewer, nil, 10)
+		if err != nil {
+			t.Fatalf("%s watchlist: %v", tc.name, err)
+		}
+		var favIDs, watchIDs []string
+		for _, e := range favorites {
+			favIDs = append(favIDs, e.MediaItemID)
+		}
+		for _, e := range watchlist {
+			watchIDs = append(watchIDs, e.MediaItemID)
+		}
+		if strings.Join(favIDs, ",") != tc.want || len(favCards) != len(favorites) {
+			t.Errorf("%s favorites: entries %v, %d cards; want %s", tc.name, favIDs, len(favCards), tc.want)
+		}
+		if strings.Join(watchIDs, ",") != tc.want || len(watchCards) != len(watchlist) {
+			t.Errorf("%s watchlist: entries %v, %d cards; want %s", tc.name, watchIDs, len(watchCards), tc.want)
+		}
+		// An episode card names its series and its numbers, so a client
+		// can label it "Series · S2:E3" rather than the bare "Pilot".
+		for list, cards := range map[string][]CollectionItemView{"favorites": favCards, "watchlist": watchCards} {
+			for _, c := range cards {
+				if c.ContentID != episode {
+					continue
+				}
+				if got := episodeCardContextOf(c); got != (series + " Series S2E3") {
+					t.Errorf("%s %s episode card context = %q, want %q", tc.name, list, got, series+" Series S2E3")
 				}
 			}
 		}
@@ -150,9 +138,7 @@ func TestPersonalListPagesKeepVisibleEpisodesDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET title = '' WHERE content_id = $1`, episode); err != nil {
 		t.Fatalf("clear episode title: %v", err)
 	}
-	h := NewPersonalDataHandler(testUserStoreProvider{store: pgStore}, catalog.NewItemRepository(pool))
-	h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
-	viewer := PersonalListViewer{UserID: pgUser, ProfileID: "p1", Access: catalog.AccessFilter{UserID: pgUser, ProfileID: "p1", AllowedLibraryIDs: []int{tv}}}
+	viewer := PersonalListViewer{UserID: user, ProfileID: "p1", Access: catalog.AccessFilter{UserID: user, ProfileID: "p1", AllowedLibraryIDs: []int{tv}}}
 	_, favCards, favErr := h.ListFavoritesPage(ctx, viewer, nil, 10)
 	_, watchCards, watchErr := h.ListWatchlistPage(ctx, viewer, nil, 10)
 	if favErr != nil || watchErr != nil {
@@ -218,43 +204,28 @@ func seedListEpisodeCatalog(t *testing.T, pool *pgxpool.Pool, series, episode, m
 }
 
 // seedListEntries puts the items, newest first, on profile p1's Favorites,
-// watchlist and not-interested list in a SQLite user store and in the
-// PostgreSQL user store of a new account, and answers both stores and that
-// account's ID.
-func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []string) (sqliteStore userstore.UserStore, pgUser int, pgStore userstore.UserStore) {
+// watchlist and not-interested list in the user store of a new account, and
+// answers the account's ID and store.
+func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []string) (user int, store userstore.UserStore) {
 	t.Helper()
 	ctx := context.Background()
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatalf("open user database: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	for _, table := range []string{"favorites", "watchlist", "not_interested"} {
-		for i, id := range ids {
-			if _, err := db.DB.Exec(`INSERT INTO `+table+` (profile_id, media_item_id, added_at) VALUES ('p1', ?, ?)`,
-				id, start.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339)); err != nil {
-				t.Fatalf("seed %s: %v", table, err)
-			}
-		}
-	}
-
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, username).Scan(&pgUser); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, username).Scan(&user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, pgUser) })
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, user) })
 	for _, table := range []string{"user_favorites", "user_watchlist", "user_not_interested"} {
 		for i, id := range ids {
 			if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (user_id, profile_id, media_item_id, added_at) VALUES ($1, 'p1', $2, $3)`,
-				pgUser, id, start.Add(-time.Duration(i)*time.Minute)); err != nil {
+				user, id, start.Add(-time.Duration(i)*time.Minute)); err != nil {
 				t.Fatalf("seed %s: %v", table, err)
 			}
 		}
 	}
-	pgStore, err = pgstore.NewPostgresProvider(pool).ForUser(ctx, pgUser)
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, user)
 	if err != nil {
-		t.Fatalf("open postgres user store: %v", err)
+		t.Fatalf("open user store: %v", err)
 	}
-	return userdb.NewSQLiteUserStore(db.DB), pgUser, pgStore
+	return user, store
 }

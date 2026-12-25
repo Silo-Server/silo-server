@@ -467,10 +467,8 @@ func (v *ValueSchema) ValidateValue(raw json.RawMessage, objectSchemas map[strin
 	}
 
 	// Both of these run for every type, not just the object branch: a value the
-	// decoder silently rewrites is stored verbatim, and the two backends do not
-	// agree on what they will store. Postgres jsonb rejects U+FFFD-producing
-	// input outright while SQLite's json_valid accepts it, so the same request
-	// succeeds on one deployment and fails on the other.
+	// decoder silently rewrites would be stored verbatim, and Postgres jsonb
+	// rejects U+FFFD-producing input outright, so the write would fail.
 	//
 	// Raw bytes and escapes are separate paths to the same substitution: an
 	// invalid UTF-8 byte arrives in the body as itself, a lone surrogate as a

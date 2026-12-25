@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // sweepDBFixture is a connection to a provider no other test uses: the sweep
@@ -315,18 +315,18 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			}
 			service := NewService(f.repo, registryWith(t, provider))
 			if tt.unwatched {
-				db := openUserDB(t)
+				store := pgstoretest.New(t)
 				watchedAt := time.Now() // only a later play still counts as watched
 				if tt.unnamed {
 					watchedAt = watchedAt.AddDate(0, -1, 0)
 				}
-				if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
+				if err := store.AddHistory(ctx, userstore.WatchHistoryEntry{
 					ID: "history-2", ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID, WatchedAt: watchedAt.UTC().Format(time.RFC3339),
 					DurationSeconds: 7200, Completed: true, Source: userstore.WatchHistorySourcePlayback,
 				}); err != nil {
 					t.Fatal(err)
 				}
-				service = service.WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
+				service = service.WithUserStoreProvider(staticStoreProvider{store: store})
 			}
 			historyID := "history-1"
 			if tt.unnamed {

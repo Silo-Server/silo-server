@@ -32,7 +32,7 @@ type AudioPreference struct {
 	AudioTrackIndex int                  `json:"audio_track_index" doc:"Zero-based index of the chosen track, or -1 for no track" example:"1"`
 	AudioLanguage   string               `json:"audio_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies" example:"en"`
 	TrackSignature  *AudioTrackSignature `json:"track_signature,omitempty" nullable:"false" doc:"Absent when the client stored none"`
-	UpdatedAt       Instant              `json:"updated_at" doc:"Last update; Unix epoch when an older SQLite track preference has no recorded timestamp" example:"2026-01-02T03:04:05.000Z"`
+	UpdatedAt       Instant              `json:"updated_at" doc:"Last update; Unix epoch when an older track preference has no recorded timestamp" example:"2026-01-02T03:04:05.000Z"`
 }
 
 // AudioPreferenceUpdate is the updateAudioPreference body. The whole
@@ -83,7 +83,7 @@ type SubtitlePreference struct {
 	SubtitleMode         string                  `json:"subtitle_mode" doc:"Subtitle mode. Canonical values: auto, always, off; empty means no mode preference" example:"always"`
 	TrackSignature       *SubtitleTrackSignature `json:"track_signature,omitempty" nullable:"false" doc:"Absent when the client stored none"`
 	ShowForcedSubtitles  *bool                   `json:"show_forced_subtitles,omitempty" nullable:"false" doc:"Forced-subtitle override; absent when the profile has none for the series" example:"true"`
-	UpdatedAt            Instant                 `json:"updated_at" doc:"Last update; Unix epoch when an older SQLite track preference has no recorded timestamp" example:"2026-01-02T03:04:05.000Z"`
+	UpdatedAt            Instant                 `json:"updated_at" doc:"Last update; Unix epoch when an older track preference has no recorded timestamp" example:"2026-01-02T03:04:05.000Z"`
 }
 
 // SubtitlePreferenceUpdate is the updateSubtitlePreference body. The
@@ -600,8 +600,8 @@ func subtitlePreferenceOf(p userstore.SubtitlePreference) (SubtitlePreference, *
 	return out, nil
 }
 
-// preferenceInstant represents the unknown timestamp on pre-upgrade SQLite
-// track preferences with the Unix epoch. The value is stable across reads;
+// preferenceInstant represents an unknown timestamp on a track preference with
+// the Unix epoch. The value is stable across reads;
 // existing nonempty timestamps still undergo the normal strict validation.
 func preferenceInstant(raw string) (Instant, *Problem) {
 	if raw == "" {

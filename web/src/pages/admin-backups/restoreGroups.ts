@@ -105,7 +105,6 @@ const BLOCKED_TITLES: Record<RestoreReason, MessageKey> = {
   group_not_on_this_server: "web.admin.backups.restore.blocked.groupNotOnThisServer",
   login_taken: "web.admin.backups.restore.blocked.loginTaken",
   profile_limit: "web.admin.backups.restore.blocked.profileLimit",
-  user_store_unsupported: "web.admin.backups.restore.blocked.userStoreUnsupported",
   template_not_available: "web.admin.backups.restore.blocked.templateNotAvailable",
   collection_not_mapped: "web.admin.backups.restore.blocked.collectionNotMapped",
   unreadable: "web.admin.backups.restore.blocked.unreadable",

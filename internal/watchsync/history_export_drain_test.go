@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // drainExporterStub is a batched exporter whose every call is answered by
@@ -44,10 +44,10 @@ func sendAllPlays(_ int, plays []LocalPlay) (ExportResult, error) {
 // minute apart.
 func newDrainService(t *testing.T, count int) (*Service, *serviceFakeRepo, userstore.UserStore) {
 	t.Helper()
-	db := openUserDB(t)
+	store := pgstoretest.New(t)
 	start := time.Date(2020, time.November, 4, 14, 0, 0, 0, time.UTC)
 	for i := range count {
-		if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
+		if err := store.AddHistory(t.Context(), userstore.WatchHistoryEntry{
 			ID:              fmt.Sprintf("history-%03d", i),
 			ProfileID:       "profile-1",
 			MediaItemID:     testMovieMediaID,
@@ -65,7 +65,6 @@ func newDrainService(t *testing.T, count int) (*Service, *serviceFakeRepo, users
 	}
 	repo := newServiceFakeRepo()
 	repo.withConnection(drainConn)
-	store := userdb.NewSQLiteUserStore(db)
 	service := NewService(repo, NewRegistry()).WithUserStoreProvider(staticStoreProvider{store: store})
 	return service, repo, store
 }

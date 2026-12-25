@@ -1,4 +1,6 @@
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres
+# A profile's Next Up layout never comes from another profile's settings.
+./internal/sections TestNextUpModeScopeForAnotherProfileIsNotUsed
 # Returning Shows leaves out a season that just arrived, or shows one that didn't.
 ./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres

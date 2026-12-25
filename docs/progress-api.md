@@ -15,12 +15,13 @@ effective policy and generation. Responses use `Cache-Control: no-store`.
 | createProgressBootstrapSnapshot | POST `/api/v2/sync/progress/snapshots` | 201 first page and canonical Location |
 | getProgressBootstrapSnapshot | GET `/api/v2/sync/progress/snapshots/{snapshot_id}?cursor=…` | 200 next page |
 
-Capability state is `available` only for the selected account's PostgreSQL store
-on the central authority database with the production policy service configured.
-SQLite reports `unsupported`, with `allowed=false` and no installation/generation
-identity. Missing configuration or schema reports `not_configured`; dependency
-outages return a safe 503 Problem. Capability availability does not switch a
-provider or claim native clients have adopted bootstrap.
+Capability state is `available` when the account's store is on the central
+authority database with the production policy service configured. When the
+store does not support bootstrap snapshots, it reports `unsupported`, with
+`allowed=false` and no installation/generation identity. Missing configuration
+or schema reports `not_configured`; dependency outages return a safe 503
+Problem. Capability availability does not claim native clients have adopted
+bootstrap.
 The document includes `mode="full_replace"`, `incremental=false`, installation
 and generation identifiers when available, and the admission limits below.
 

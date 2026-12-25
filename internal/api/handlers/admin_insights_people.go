@@ -34,7 +34,7 @@ func queryAdminInsightsPeopleSnapshot(ctx context.Context, pool *pgxpool.Pool, q
 	}
 	resolveAllTimeBounds(&win, oldestHist)
 	// People covers every account; it takes no account or profile filter.
-	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID, profilesOutsidePostgres: q.profilesOutsidePostgres})
+	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID})
 	whereSQL, whereArgs := buildInsightsHistoryWhere(win, q.LibraryID, 0, "")
 
 	out := &AdminInsightsPeople{
@@ -132,7 +132,7 @@ func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[
 // insightsPeopleProfilesSQL groups the window's sessions by profile. A
 // profile appears when it has any session in the window; its play counts may
 // be zero when it only continued a viewing begun before the window.
-func insightsPeopleProfilesSQL(with, counted string, outsidePostgres, searching bool) string {
+func insightsPeopleProfilesSQL(with, counted string, searching bool) string {
 	return with + `,
 		counted AS (
 			SELECT vr.*, ` + insightsIsPlaySQL("vr") + ` AS is_play FROM vr WHERE ` + counted + `
@@ -164,7 +164,7 @@ func insightsPeopleProfilesSQL(with, counted string, outsidePostgres, searching 
 			g.last_seen_at
 		FROM grouped g
 		LEFT JOIN users u ON u.id = g.user_id
-		` + adminProfileJoinSQL("g", outsidePostgres) + insightsRecordedProfileJoinSQL("g", searching) + `
+		` + adminProfileJoinSQL("g") + insightsRecordedProfileJoinSQL("g", searching) + `
 	`
 }
 
@@ -185,7 +185,7 @@ func queryInsightsPeopleProfiles(
 ) (map[int]*insightsPeopleAccount, error) {
 	var args []any
 	with, counted := scope.viewingRowsSQL(&args)
-	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted, scope.profilesOutsidePostgres, search != ""), args...)
+	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted, search != ""), args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying insights people: %w", err)
 	}

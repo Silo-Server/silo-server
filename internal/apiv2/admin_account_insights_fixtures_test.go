@@ -48,7 +48,7 @@ func (f *fakeAdminAccountDevices) ReadAdminUserDevices(_ context.Context, user i
 }
 
 // ReadAdminPeerNames reads each account through ReadAdminUserDevices, as the
-// handler's SQLite path does, so calls counts one read per account. The
+// handler's per-account path does, so calls counts one read per account. The
 // username is the one on the account's rows, else the one in usernames.
 func (f *fakeAdminAccountDevices) ReadAdminPeerNames(ctx context.Context, users []int) (map[int]handlers.AdminAccountPeerNames, error) {
 	names := make(map[int]handlers.AdminAccountPeerNames, len(users))

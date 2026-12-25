@@ -148,9 +148,6 @@ func (e *Engine) newBackfill() *embedBackfill {
 		model:   e.cfg.EmbeddingModel,
 		load:    e.loadEmbeddingItems,
 		refused: e.refusedEmbeds,
-		// Favorites, watchlist and progress in a store outside Postgres are
-		// out of the stale mark's reach, so stored items mark every profile.
-		signalsOutsidePostgres: e.signalReader().storeIsSeparate(),
 	}
 }
 
@@ -262,7 +259,6 @@ type embeddingStore interface {
 	UpsertEmbedding(ctx context.Context, itemID string, embedding []float32, model, canonicalText string) error
 	UpsertEmbeddings(ctx context.Context, model string, writes []EmbeddingWrite) error
 	MarkProfilesStaleForItems(ctx context.Context, itemIDs []string) (int64, error)
-	MarkAllProfilesStale(ctx context.Context) (int64, error)
 	HasEmbeddingsFromModel(ctx context.Context, model string) (bool, error)
 }
 
@@ -289,10 +285,6 @@ type embedBackfill struct {
 	load func(ctx context.Context, ids []string) ([]*models.MediaItem, error)
 	// refused records the inputs the provider refused, across runs.
 	refused *refusedEmbedInputs
-	// signalsOutsidePostgres is set when profiles' favorites, watchlist and
-	// progress live in a user store outside Postgres, where the item-based
-	// stale mark cannot see them.
-	signalsOutsidePostgres bool
 	// held is the embeddings job's cluster lock, or nil for a run outside the
 	// job.
 	held clusterLock
@@ -312,8 +304,7 @@ type embedBackfill struct {
 	// so they are counted as failures and not remembered as refused.
 	unconfirmed []string
 	// stored lists the items stored since profiles with signals on them were
-	// last marked stale. With signalsOutsidePostgres it keeps only the first,
-	// since the mark covers every profile whatever was stored.
+	// last marked stale.
 	stored []string
 }
 
@@ -467,10 +458,7 @@ func (b *embedBackfill) embedBatch(ctx context.Context, items []*models.MediaIte
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		// Marking every profile each batch would keep them all stale, and
-		// rebuilt by the sweep, for the whole run, so that mark waits for
-		// the run's end.
-		if len(b.stored) >= signalsStaleBatch && !b.signalsOutsidePostgres {
+		if len(b.stored) >= signalsStaleBatch {
 			b.markSignalsStale(ctx)
 		}
 		end := min(start+embeddingBackfillBatchSize, len(items))
@@ -514,10 +502,8 @@ func (b *embedBackfill) checkHeld(ctx context.Context) error {
 // markSignalsStale marks stale the taste profiles with signals on the items
 // stored since the last call. A refresh that ran before those items had
 // vectors left them out of the taste vector, and an embeddings reset leaves
-// every profile without one; the stale sweep rebuilds them. With signals in a
-// user store outside Postgres, which a single small installation uses, it
-// marks every profile, once when the run ends. A failure is logged: the
-// nightly taste run rebuilds every profile anyway.
+// every profile without one; the stale sweep rebuilds them. A failure is
+// logged: the nightly taste run rebuilds every profile anyway.
 func (b *embedBackfill) markSignalsStale(ctx context.Context) {
 	if len(b.stored) == 0 {
 		return
@@ -526,13 +512,7 @@ func (b *embedBackfill) markSignalsStale(ctx context.Context) {
 	b.stored = nil
 	ctx, cancel := context.WithTimeout(ctx, signalsStaleTimeout)
 	defer cancel()
-	var marked int64
-	var err error
-	if b.signalsOutsidePostgres {
-		marked, err = b.db.MarkAllProfilesStale(ctx)
-	} else {
-		marked, err = b.db.MarkProfilesStaleForItems(ctx, ids)
-	}
+	marked, err := b.db.MarkProfilesStaleForItems(ctx, ids)
 	if err != nil {
 		slog.WarnContext(ctx, "marking profiles stale after storing embeddings failed", "component", "recommendations", "items", len(ids), "error", err)
 		return
@@ -728,9 +708,7 @@ func (b *embedBackfill) saveChunk(ctx context.Context, items []*models.MediaItem
 // recordStored counts an item whose vector was stored.
 func (b *embedBackfill) recordStored(itemID string) {
 	b.counts.Embedded++
-	if !b.signalsOutsidePostgres || len(b.stored) == 0 {
-		b.stored = append(b.stored, itemID)
-	}
+	b.stored = append(b.stored, itemID)
 	b.unconfirmed = nil
 }
 

@@ -1,6 +1,44 @@
+# A Jellyfin app is told when its settings weren't saved, and can't change another profile's.
+./internal/jellycompat TestConfigurationFailureAndForeignProfile
+# A Jellyfin app that saves its settings unchanged doesn't pin an audio language.
+./internal/jellycompat TestConfigurationReportsUnsetAudioLanguageAsOriginal
+# A Jellyfin app's display choices stay with their profile and keep fields Silo doesn't know.
+./internal/jellycompat TestDisplayPreferencesProfileIsolationAndFailures
+# Jellyfin's "not a favorite" filter leaves out favorites in lists and counts.
+./internal/jellycompat TestIsFavoriteFalseLeavesFavoritesOut
 # Seek previews and skip buttons answer for the wrong file or the wrong part of
 # a split movie, or serve an audiobook the Jellyfin API refuses.
 ./internal/jellycompat TestItemVersionsMatchTheDetailDB
+# Seerr syncs a whole library, not just its first page.
+./internal/jellycompat TestItemsWithoutLimitReturnsWholeLibrary
+# Resuming a split title from a Jellyfin list opens the part the viewer stopped in.
+./internal/jellycompat TestJellyfinListRowOpensTheNextPart
+# A paused Jellyfin app doesn't take the resume point back from the device that is playing.
+./internal/jellycompat TestJellyfinPausedPlayKeepsANewerPoint
+# Editing the position of a split title in a Jellyfin app lands in the right part.
+./internal/jellycompat TestJellyfinPositionEditOnAMultipartItem
+# A Jellyfin app playing one part saves the place in the whole title.
+./internal/jellycompat TestJellyfinReportSavesAPartOnTheWholeItem
+# A late Jellyfin stop doesn't change which version a newer play saved.
+./internal/jellycompat TestJellyfinStopKeepsANewerPlaysFile
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
+# A Jellyfin app sees an error, not wrong watched counts, when a series' progress can't be read.
+./internal/jellycompat TestParentUserDataRollupBoundsReadsAndPropagatesFailure
+# A late Jellyfin stop doesn't bring back audio and subtitle choices from an older play.
+./internal/jellycompat TestPlaybackReportIgnoresTerminalPlays
+# An audio switch the server refused isn't remembered as the viewer's choice.
+./internal/jellycompat TestPlaybackReportSkipsARefusedAudioSwitch
+# Reaching the played version's end credits in a Jellyfin app marks the title watched.
+./internal/jellycompat TestProgressReportFinishesAtPlayedVersionCredits
+# A Jellyfin app can't save a watched date in the future or before dates begin.
+./internal/jellycompat TestUserDataDateBounds
+# A Jellyfin app is told when a change wasn't saved, and can't change titles it may not see.
+./internal/jellycompat TestUserDataFailureAndInaccessibleItemDoNotReportSuccess
+# A Jellyfin app that changes one field keeps the others, and other profiles' state.
+./internal/jellycompat TestUserDataUpdatePersistsPartialFieldsAndProfileIsolation
+# Jellyfin on LG TVs saves the resume point although it sends no session ID.
+./internal/jellycompat TestWebOSProgressPersistsResumeWithoutPlaySessionID
+# A stop without a session ID hides the play from the admin page and keeps it paused.
+./internal/jellycompat TestWebOSUnidentifiedStopMarksSessionWithoutUnpausing

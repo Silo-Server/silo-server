@@ -32,10 +32,7 @@ type AuthHandler struct {
 	// householdStores opens an account's profiles for the main-profile rule
 	// (ActsAsVerifiedMainProfile); nil refuses everyone.
 	householdStores userstore.UserStoreProvider
-	// profilesOutsidePostgres is set when those profiles are not Postgres
-	// rows (SetHouseholdStores).
-	profilesOutsidePostgres bool
-	directRevoker           DirectRevoker
+	directRevoker   DirectRevoker
 	// loginSessionEnded announces that one login session of an account
 	// ended; see SetLoginSessionEnded.
 	loginSessionEnded func(ctx context.Context, userID int)

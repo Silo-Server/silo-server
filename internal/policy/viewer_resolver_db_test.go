@@ -248,8 +248,7 @@ func TestViewerResolverBatchedReadsMatchEachDB(t *testing.T) {
 	pdp := newViewerResolverTestPDP(t, ctx)
 	each := NewViewerResolver(auth.NewUserRepository(f.pool), f.provider, f.tokens, pdp, f.groups)
 	batched := NewViewerResolver(auth.NewUserRepository(f.pool), f.provider, f.tokens, pdp, f.groups).WithSharedTables(f.pool)
-	// A store outside the pool's shared tables, like the SQLite bridge's,
-	// keeps reading each fact through its repository.
+	// A store outside the pool's shared tables keeps reading each fact through its repository.
 	outside := NewViewerResolver(auth.NewUserRepository(f.pool), viewerResolverStoreProvider{store: viewerResolverTestStore{}},
 		f.tokens, pdp, f.groups).WithSharedTables(f.pool)
 	if outside.shared != nil {

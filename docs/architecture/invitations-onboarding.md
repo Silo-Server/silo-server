@@ -92,7 +92,7 @@ line and `Referer` header; [Link tokens](password-resets.md#link-tokens) has the
   the address in the same transaction. Re-invite and resend therefore
   *supersede*: a forwarded copy of the old link stops working.
 - **Accept commits account and claim together.** The invitation repository
-  locks the token row and provisions the account and requested PostgreSQL
+  locks the token row and provisions the account and requested default
   profile through the same transaction. The final claim checks wall-clock
   expiry; expiry or any provisioning/claim failure rolls all three back.
   Revoke and replacement serialize on that row: if they win first, acceptance
@@ -101,11 +101,10 @@ line and `Referer` header; [Link tokens](password-resets.md#link-tokens) has the
   it cannot revive revoked or accepted history or supersede a newer link from
   a stale request.
 - **Profile storage must support the transaction.** Required default profiles
-  use the PostgreSQL provider's transaction capability, preserved through the
-  notification wrapper. A SQLite profile store cannot join that transaction:
-  acceptance with `create_profile=true` fails before either store changes.
-  `create_profile=false` remains supported. This restriction applies to emailed
-  invitations; ordinary signup invite-code behavior is unchanged.
+  use the user store's transaction capability, preserved through the
+  notification wrapper. If the store cannot join that transaction,
+  acceptance with `create_profile=true` fails before anything changes, while
+  `create_profile=false` remains supported.
 - **Login follows acceptance.** A session-issuance failure leaves the committed
   account and accepted invitation intact. The domain returns that account with
   `ErrSessionStart`; the invitee can use ordinary sign-in with the chosen
@@ -162,10 +161,8 @@ this surface, this profile**:
   the existing profile/settings APIs rather than a parallel persistence path.
 
 Completion state is per-profile and server-side, stored through the
-`userstore.UserStore` interface, keyed `(profile_id, tour_id)` with
-`last_step`, `completed_at`, `skipped_at`. Both backends implement it:
-Postgres (the default, `user_profile_onboarding`) and the per-user SQLite
-store (`internal/userdb`, `profile_onboarding`).
+`userstore.UserStore` interface in `user_profile_onboarding`, keyed
+`(profile_id, tour_id)` with `last_step`, `completed_at`, `skipped_at`.
 Completion and skips are monotonic (upserts `COALESCE`-keep existing
 timestamps) and sync across devices: finishing the tour on the web means the
 phone does not ask again. A materially different future

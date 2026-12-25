@@ -91,8 +91,8 @@ func (p *AccountProvisioner) createDefaultProfile(
 	}
 	if bridge, ok := store.(userstore.PreferenceSettingsTransactioner); accountTx != nil && ok {
 		// Invite redemption and setup hold a PostgreSQL connection. Read the
-		// defaults through it before SQLite takes its write lock, since the
-		// pool may have no second connection available.
+		// defaults through it, since the pool may have no second connection
+		// available.
 		raw, err := readServerSetting(ctx, accountTx, settingscontract.NewProfileSubtitlesKey)
 		if err != nil {
 			return err
@@ -125,9 +125,9 @@ func (p *AccountProvisioner) CreateInvitedAccount(ctx context.Context, input Cre
 // CreateInitialAccountInTransaction inserts the first administrator, which
 // becomes the server Owner and, by default, a break-glass account (see
 // moveOwnership), and its optional profile in the caller's
-// transaction. The caller owns commit and rollback. SQLite bridge stores keep
-// their separate profile writer; the account still does not commit if that
-// writer fails.
+// transaction. The caller owns commit and rollback. A store that cannot join
+// the transaction keeps its own profile writer; the account still does not
+// commit if that writer fails.
 func (p *AccountProvisioner) CreateInitialAccountInTransaction(ctx context.Context, tx pgx.Tx, input CreateAccountInput) (*models.User, error) {
 	user, err := createUser(ctx, tx, input.User)
 	if err != nil {
@@ -144,8 +144,8 @@ func (p *AccountProvisioner) CreateInitialAccountInTransaction(ctx context.Conte
 }
 
 // createProfileInTransactionOrBridge writes the requested default profile
-// through tx when the store can join it, otherwise through the SQLite bridge
-// store's own writer. Either failure must abort the caller's transaction.
+// through tx when the store can join it, otherwise through the store's own
+// writer. Either failure must abort the caller's transaction.
 func (p *AccountProvisioner) createProfileInTransactionOrBridge(ctx context.Context, tx pgx.Tx, userID int, input CreateAccountInput) error {
 	if !input.DefaultProfile.Enabled {
 		return nil
@@ -160,8 +160,7 @@ func (p *AccountProvisioner) createProfileInTransactionOrBridge(ctx context.Cont
 		}
 		return nil
 	}
-	// SQLite bridge stores are separate from the account database. Preserve
-	// their existing profile writer, but do not commit the account or invite
+	// The store has its own profile writer. Do not commit the account or invite
 	// if that writer fails.
 	return p.createDefaultProfile(ctx, tx, userID, input)
 }
@@ -176,7 +175,7 @@ type transactionalProfileCreator interface {
 
 // CreateAccountInTransaction creates an account and its requested profile in
 // the caller's transaction. The caller owns commit and rollback. Unlike the
-// legacy signup bridge, this operation never writes a separate SQLite store.
+// legacy signup path, this operation never writes outside that transaction.
 func (p *AccountProvisioner) CreateAccountInTransaction(ctx context.Context, tx pgx.Tx, input CreateAccountInput) (*models.User, error) {
 	var profile userstore.Profile
 	var provider transactionalProfileCreator

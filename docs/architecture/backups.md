@@ -16,10 +16,6 @@ Meilisearch, transcode and download folders), `SECRET_KEY`, `.env`, or
 Compose files. It is not point-in-time recovery; deployments that need that
 archive WAL at the PostgreSQL layer.
 
-Backups refuse to run on the SQLite user store (`userdb.backend=sqlite`): a
-backup must never claim to be complete without user data. The message is
-"Backups need the PostgreSQL user store. Import your SQLite user store first."
-
 ## Layout
 
 Each backup is one folder at the destination:
@@ -188,7 +184,7 @@ path (every Silo that writes manifests signs them):
 
 ## Taking a backup
 
-1. Preflight: the user store is PostgreSQL, the destination `backup.destination`
+1. Preflight: the destination `backup.destination`
    names exists (and, for a bucket, where backups are encrypted, the confirmed
    key check value is this server's; see [Encryption](#encryption)), its id
    is reserved, `pg_dump` and `pg_restore` are installed,
@@ -664,9 +660,6 @@ lock still held through `Up`, when:
   It suits an install whose database is protected another way (filesystem
   snapshots, managed point-in-time recovery). Without it, a failed migration
   goes back to the last nightly or manual backup;
-- the user store is SQLite: backups refuse to run on it, and that must not block
-  the upgrade. The warning tells the admin to back up the database and the
-  SQLite file themselves;
 - there is no destination: no operational store, or `backup.destination=s3`
   without a bucket and endpoint;
 - the destination is a bucket, where backups are encrypted, and this
@@ -1377,9 +1370,7 @@ what a restore added. Going back means restoring it in full with
 ### Users
 
 The users section carries each account (`users/<account id>.json`) read from
-the backup's snapshot, from the PostgreSQL user store; backups refuse to run
-on the SQLite store, and on a server using it the section's accounts cannot
-be chosen (`user_store_unsupported`). Each account is read under a savepoint
+the backup's snapshot. Each account is read under a savepoint
 of the snapshot transaction. An account the restore set cannot carry, because
 its document would exceed the 64 MiB document limit or reading it failed, is
 left out and recorded in the index's and the manifest's `omitted` list
@@ -2677,7 +2668,7 @@ authenticated (anyone who can write the destination could set an unverified
 one's completion time in the future), which also covers a status row a
 full restore left empty; no authenticated backup at the current destination although one
 completed before (`no_backups_at_destination`, after switching
-destinations), the destination missing or unreachable, the SQLite user store, `pg_dump` missing or older than the
+destinations), the destination missing or unreachable, `pg_dump` missing or older than the
 server, and encrypted backups (any bucket) paused for an unconfirmed
 `SECRET_KEY` (`key_not_confirmed`). It also carries this server's key check value, whether
 it is confirmed, and whether new backups are encrypted. It also returns the active operation and the latest run from

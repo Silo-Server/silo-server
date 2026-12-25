@@ -1256,7 +1256,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		}
 		historyID = uuid.NewSHA1(nativeStopHistoryNamespace, []byte("remote:"+owner.ViewingID)).String()
 		// Order the last position by acceptance, not by when a replica
-		// eventually recovers the stop. Both user stores enforce this.
+		// eventually recovers the stop. The user store enforces this.
 		nativeEnd.expiry, nativeEnd.stop = &nativeEnd.sample, nil
 	}
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)

@@ -4,7 +4,7 @@ import "context"
 
 // CollectionItemsAppender adds several titles to a manual collection in one
 // write.
-type CollectionItemsAppender interface { //nolint:iface // implemented by both stores, asserted by the collection batch add
+type CollectionItemsAppender interface { //nolint:iface // implemented by pgstore, asserted by the collection batch add
 	// AppendCollectionItems adds each of mediaItemIDs the collection does not
 	// hold yet after its last title, in the order given, in one transaction,
 	// and returns the ids it added in that order. A title it already holds
@@ -15,7 +15,7 @@ type CollectionItemsAppender interface { //nolint:iface // implemented by both s
 
 // CollectionSortPreferenceLister reads every collection sort preference one
 // profile saved.
-type CollectionSortPreferenceLister interface { //nolint:iface // implemented by both stores, asserted by the sort preference list
+type CollectionSortPreferenceLister interface { //nolint:iface // implemented by pgstore, asserted by the sort preference list
 	// ListCollectionSortPreferences returns profileID's preferences ordered by
 	// collection kind, then collection id. It does not check that the
 	// collections still exist or that the profile may still open them.

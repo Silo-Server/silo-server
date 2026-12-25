@@ -57,8 +57,7 @@ func (s *Service) ParentUnwatchTargets(ctx context.Context, userID int, profileI
 	return append(withFile, watched...), nil
 }
 
-// watchedItemIDBatch bounds each filter read below SQLite's default limit of
-// 32,766 bound variables.
+// watchedItemIDBatch bounds the IDs one filter read takes.
 const watchedItemIDBatch = 1000
 
 // WatchedItemIDs keeps the IDs the profile has visible history or resume

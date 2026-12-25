@@ -6,9 +6,8 @@ import (
 	"sort"
 )
 
-// forEachUserStore runs fn on every account's store in user ID order, for
-// work that has to reach every account because its data may live in shared
-// PostgreSQL or per-user SQLite. A failure is logged with the sweep name and
+// forEachUserStore runs fn on every account's store in user ID order, for work
+// that has to reach every account. A failure is logged with the sweep name and
 // attrs and skips that account; the sweep stops when ctx ends.
 func forEachUserStore(ctx context.Context, users UserLister, stores UserStoreProvider, logger *slog.Logger, sweep string, attrs []any, fn func(userID int, store UserStore) error) {
 	attrs = append([]any{"sweep", sweep}, attrs...)

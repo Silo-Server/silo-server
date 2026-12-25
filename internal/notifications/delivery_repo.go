@@ -415,8 +415,8 @@ func (r *DeliveryRepository) Exists(ctx context.Context, userID int, profileID, 
 	return exists, err
 }
 
-// DeleteAllForProfile removes every delivery for a deleted profile (profiles
-// may live outside Postgres, so no cascade).
+// DeleteAllForProfile removes every delivery for a deleted profile. The table
+// has no foreign key to profiles, so nothing cascades.
 func (r *DeliveryRepository) DeleteAllForProfile(ctx context.Context, userID int, profileID string) error {
 	_, err := r.pool.Exec(ctx,
 		`DELETE FROM notification_deliveries WHERE user_id = $1 AND profile_id = $2`, userID, profileID)

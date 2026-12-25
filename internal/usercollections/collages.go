@@ -16,8 +16,7 @@ func CollectionDefinition(c userstore.Collection) catalog.PersonalCollectionDefi
 // RefreshCollage builds, in the background, the collage the viewer described
 // by access sees for c, so it is ready before the next read. It does nothing
 // when collages is nil, when c has an uploaded or imported poster, or when
-// account userID's collections are kept outside Postgres, where collections
-// have no collage.
+// store keeps its collections outside Postgres, where they have no collage.
 func RefreshCollage(collages *catalog.PersonalCollectionCollages, store userstore.UserStore, userID int, c *userstore.Collection, access catalog.AccessFilter) {
 	if collages == nil || c == nil || strings.TrimSpace(c.PosterURL) != "" || !userstore.HasCatalogSQLState(store) {
 		return

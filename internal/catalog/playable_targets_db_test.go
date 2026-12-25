@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"reflect"
@@ -12,8 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/userdb"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -419,38 +416,6 @@ func TestPlayableTargetResolverProfileStateAvailabilityAndAccess(t *testing.T) {
 		got, err := resolve(t.Context(), query)
 		if err != nil || got[completedInput.Key()] != completed2 {
 			t.Fatalf("hidden completed target = %#v, err %v; want %s", got, err, completed2)
-		}
-	})
-
-	t.Run("sqlite progress backend", func(t *testing.T) {
-		db, err := sql.Open("sqlite3", ":memory:")
-		if err != nil {
-			t.Fatalf("open sqlite user store: %v", err)
-		}
-		t.Cleanup(func() {
-			if err := db.Close(); err != nil {
-				t.Errorf("close sqlite user store: %v", err)
-			}
-		})
-		if err := userdb.InitSchema(db); err != nil {
-			t.Fatalf("initialize sqlite user store: %v", err)
-		}
-		sqliteStore := userdb.NewSQLiteUserStore(db)
-		if err := sqliteStore.CreateProfile(ctx, userstore.Profile{ID: profileA, Name: "A"}); err != nil {
-			t.Fatalf("create sqlite profile: %v", err)
-		}
-		if err := sqliteStore.SetProgressAt(ctx, profileA, episode1, 400, 1200, false, time.Now().UTC()); err != nil {
-			t.Fatalf("seed sqlite progress: %v", err)
-		}
-
-		targets, err := resolve(ctx, PlayableTargetQuery{
-			UserID: userID, ProfileID: profileA,
-			Items:         []PlayableTargetInput{seriesInput},
-			Access:        AccessFilter{AllowedLibraryIDs: []int{allowedFolderID}},
-			ProgressStore: sqliteStore,
-		})
-		if err != nil || targets[seriesInput.Key()] != episode1 {
-			t.Fatalf("sqlite-backed target = %#v, err %v; want resumable %s", targets, err, episode1)
 		}
 	})
 }

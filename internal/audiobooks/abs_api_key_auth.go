@@ -42,8 +42,7 @@ type ABSAPIKeyAuthenticator struct {
 var _ abs.APIKeyAuthenticator = (*ABSAPIKeyAuthenticator)(nil)
 
 // storesUsePool reports whether stores keeps every account's profiles in pool's
-// shared user_profiles table (Postgres backend), vs a separate backend such as
-// per-user SQLite files.
+// shared user_profiles table.
 func storesUsePool(stores userstore.UserStoreProvider, pool *pgxpool.Pool) bool {
 	if stores == nil {
 		return true

@@ -79,14 +79,12 @@ type insightsPlaysScope struct {
 	// libraryID == 0, for callers that attribute rows to libraries (e.g.
 	// insightsLibraryOfRowSQL). When false and libraryID == 0, scoped omits
 	// the media_files join.
-	needFileLibrary         bool
-	profilesOutsidePostgres bool
+	needFileLibrary bool
 }
 
 func newInsightsPlaysScope(win resolvedInsightsWindow, q AdminInsightsWindowQuery) insightsPlaysScope {
 	return insightsPlaysScope{
 		win: win, userID: q.UserID, profileID: strings.TrimSpace(q.ProfileID), libraryID: q.LibraryID,
-		profilesOutsidePostgres: q.profilesOutsidePostgres,
 	}
 }
 

@@ -1215,8 +1215,7 @@ func (f *Fetcher) FilterDroppedProgress(ctx context.Context, userID int, profile
 }
 
 // nextUpDismissedEpisodeIDs lists the episodes the profile dismissed from
-// Home's Next Up, read through the user store so either backend's dismissals
-// apply. A failure leaves Next Up unfiltered, like Continue Watching.
+// Home's Next Up. A failure leaves Next Up unfiltered, like Continue Watching.
 func (f *Fetcher) nextUpDismissedEpisodeIDs(ctx context.Context, userID int, profileID string) []string {
 	if f.StoreProvider == nil || userID <= 0 || profileID == "" {
 		return nil

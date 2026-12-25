@@ -288,7 +288,7 @@ const putProfileSetDescription = "Makes the account's household profiles match a
 	"Refusals come in this order: a malformed set (422), then a stale one (409 profile_set_stale), then a set the household can't map (pairs), then the held version again (a no-op, never refused for what only a write would do), then what a set that will write would do (422 name_conflict for two items of the set with one name, then item 0 taking a sync_id the owner removed, then 422 name_conflict for a name another profile here would share). " +
 	"A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, hidden items included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. " +
 	"Limited per account by the profile_set rate-limit budget (the session's account, or the one a verified signature names), with a per-address budget ten times that spent first; 429 rate_limited with Retry-After from either. The signed form also spends its challenge, and has spent it when a 422 or the account's limit refuses the set: the next try needs a new challenge and a newly signed envelope. A body over 256 KiB is 413 payload_too_large. " +
-	"501 capability_unsupported where profiles are not kept in PostgreSQL."
+	"501 capability_unsupported when profile sets are unavailable."
 
 func registerProfileSet(reg *Registry) {
 	put := humaOp(http.MethodPut, Prefix+"/profiles/set", "putProfileSet", "profiles",
@@ -306,13 +306,13 @@ func registerProfileSet(reg *Registry) {
 	get.Description = "The same sessions as putProfileSet's session form may read it, without the main profile's PIN. An account that never took a set answers version 0, no items, and every profile in local_only. " +
 		"changed_here and deleted_here list edits made on this server outside a set: by account for the account's own sessions, by owner for an administrator. The next accepted newer set settles the account ones (a repeat of the held version settles nothing); edits_token names them: it changes when one is added, settled, or replaced by an owner's edit of the same field, and with no other owner's edit. " +
 		"overrides lists the owner's values, which a set leaves as they are until the account edits that field here, or, for a setting the settings contract mirrors in another key, either key of the pair; hidden_by_owner lists profiles the owner removed, which a set does not bring back. " +
-		"Strong ETag; If-None-Match answers 304. 501 capability_unsupported where profiles are not kept in PostgreSQL."
+		"Strong ETag; If-None-Match answers 304. 501 capability_unsupported when profile sets are unavailable."
 	get.Errors = []int{http.StatusForbidden, http.StatusNotImplemented}
 	Register(reg, Operation{Operation: get, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Conditional: true, Origins: grantedRefusedProfileSet}, reg.getProfileSet)
 }
 
 // profileSetService answers the service, or the capability problem: not
-// configured without it, unsupported off the PostgreSQL user store.
+// configured without it, unsupported when the user store cannot apply sets.
 func (reg *Registry) profileSetService() (ProfileSetService, error) {
 	svc := reg.deps.ProfileSet
 	if svc == nil {

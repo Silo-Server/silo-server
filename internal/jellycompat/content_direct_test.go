@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // stubBrowseSource is a deterministic browseSource for testing
@@ -170,10 +171,11 @@ func TestItemsWithoutLimitReturnsWholeLibrary(t *testing.T) {
 	userData := &batchSizeUserData{}
 	h.userData = userData
 	h.content = &directContentService{
-		catalogUserState: true,
-		browseRepo:       source,
-		episodeRepo:      oneEpisodeSeries{},
-		storeProvider:    compatTestUserStoreProvider{store: newJellycompatUserStore(t)},
+		browseRepo:  source,
+		episodeRepo: oneEpisodeSeries{},
+		// Hides the store's own episode counts, which read episodes from the
+		// database rather than from episodeRepo.
+		storeProvider: compatTestUserStoreProvider{store: struct{ userstore.UserStore }{newJellycompatUserStore(t)}},
 	}
 	for _, tc := range []struct {
 		query       string
@@ -200,7 +202,7 @@ func TestItemsWithoutLimitReturnsWholeLibrary(t *testing.T) {
 			t.Fatalf("catalog reads = %d, want 1", len(source.calls))
 		}
 	}
-	// SQLite caps the IDs one lookup can name.
+	// One lookup names at most a page's worth of IDs.
 	if userData.largest > compatBrowseMaxLimit {
 		t.Fatalf("largest favorites lookup = %d IDs, want at most %d", userData.largest, compatBrowseMaxLimit)
 	}
@@ -224,7 +226,7 @@ func (w *slotCheckWriter) Write(p []byte) (int, error) {
 func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
 	source := &stubBrowseSource{items: []*models.MediaItem{{ContentID: "movie-1", Type: "movie"}}, total: 1}
 	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
-	h.content = &directContentService{catalogUserState: true, browseRepo: source}
+	h.content = &directContentService{browseRepo: source}
 	serve := func(ctx context.Context) *slotCheckWriter {
 		w := &slotCheckWriter{ResponseRecorder: httptest.NewRecorder()}
 		ctx = context.WithValue(ctx, compatSessionKey, collectionsTestSession())

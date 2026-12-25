@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -17,8 +16,8 @@ import (
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 const (
@@ -50,19 +49,7 @@ func titleWorld(t *testing.T, rating string, age int, options ...recapOption) (*
 // titleStore is a user store holding the three profiles.
 func titleStore(t *testing.T) userstore.UserStore {
 	t.Helper()
-	db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	db.DB.SetMaxOpenConns(1)
-	store := userdb.NewSQLiteUserStore(db.DB)
-	for _, id := range []string{dialogueOwner, dialogueP1, dialogueP2} {
-		if err := store.CreateProfile(context.Background(), userstore.Profile{ID: id, Name: id}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return store
+	return pgstoretest.New(t, dialogueOwner, dialogueP1, dialogueP2)
 }
 
 // stopAt records that profile stopped at position seconds of item.

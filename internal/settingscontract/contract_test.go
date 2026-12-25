@@ -399,10 +399,10 @@ func TestValuesEncodingJSONWouldAcceptAreRejected(t *testing.T) {
 		"quoted integer": {&ValueSchema{Type: TypeInteger}, json.RawMessage(`"3"`)},
 		// A raw 0xff byte inside a quoted string (a client encoding text in the
 		// wrong charset) is not an escape, so the surrogate scan never sees it,
-		// but encoding/json turns it into U+FFFD and reports success. SQLite's
-		// json_valid accepts the stored value and Postgres jsonb refuses it.
+		// but encoding/json turns it into U+FFFD and reports success. Postgres
+		// jsonb refuses it.
 		"raw invalid UTF-8 string": {&ValueSchema{Type: TypeString}, json.RawMessage([]byte{'"', 0xff, '"'})},
-		// A lone surrogate decodes to U+FFFD on SQLite and is refused outright by
+		// A lone surrogate decodes to U+FFFD here and is refused outright by
 		// Postgres jsonb, so every type on the validation path must refuse it.
 		"lone surrogate string": {&ValueSchema{Type: TypeString}, json.RawMessage(`"\ud800"`)},
 	} {

@@ -361,8 +361,8 @@ func (c SeriesWatchCounts) ProgressRatio() (ratio float64, ok bool) {
 // in-progress episode counts) in SQL instead of materializing every episode
 // and batching per-episode progress lookups through
 // ListProgressWithCompletedHistory. Implemented by the Postgres store, where
-// episodes and progress live in the same database; SQLite-backed stores fall
-// back to the chunked in-memory path. Semantics must match
+// episodes and progress live in the same database; callers fall back to the
+// chunked in-memory path without it. Semantics must match
 // ListProgressWithCompletedHistory + catalog.EpisodeRollupUserData: an episode
 // counts when it is available (has library membership), is watched when its
 // visible progress row is completed or a visible completed history row

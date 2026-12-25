@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // recordingPreviewFetcher records who a preview fetched for.
@@ -47,8 +48,8 @@ func createPersonalCollection(t *testing.T, store userstore.UserStore, creator s
 // that fetches for the caller, and one that lets a row show a collection the
 // profile could never open.
 func TestPreviewAccountProfileSectionFetchesAsTheProfile(t *testing.T) {
-	family := newAccountProfileStore(t, "family", "p-main", "p-kid")
-	other := newAccountProfileStore(t, "other", "p-other")
+	family := pgstoretest.New(t, "p-main", "p-kid")
+	other := pgstoretest.New(t, "p-other")
 	own := createPersonalCollection(t, family, "p-kid", false)
 	shared := createPersonalCollection(t, family, "p-main", true)
 	private := createPersonalCollection(t, family, "p-main", false)

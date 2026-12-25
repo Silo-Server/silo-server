@@ -10,3 +10,29 @@
 ./internal/watchsync TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 ./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB
+# Two plays of one title are both sent to the linked service.
+./internal/watchsync TestServiceExportWatchedConsumesEachRemotePlayOnce
+# A long watch history reaches the linked service in batches it accepts.
+./internal/watchsync TestServiceExportWatchedDrainsBacklogInProviderBatches
+# A play watched during a sync is sent by the next one, not dropped.
+./internal/watchsync TestServiceExportWatchedLeavesExportsNewerThanItsHistoryReadPending
+# A play marked unwatched during a sync isn't sent as watched.
+./internal/watchsync TestServiceExportWatchedSkipsPlaysUnwatchedDuringTheDrain
+# A sync stops when the linked service asks it to slow down.
+./internal/watchsync TestServiceExportWatchedStopsDrainAtRateLimit
+# A play the linked service refuses is tried once per sync.
+./internal/watchsync TestServiceExportWatchedTriesEachExportOncePerRun
+# A removed favorite doesn't come back from the linked service before the removal is sent.
+./internal/watchsync TestServiceFavoriteImportAndPendingLocalRemoval
+# Removing a favorite on the linked service removes every copy of that title and no other title.
+./internal/watchsync TestServiceFavoriteTombstoneForSharedKey
+# A play Silo sent to a linked service isn't imported back as a second play.
+./internal/watchsync TestServiceImportWatchedSkipsProviderCopyOfScrobbledPlay
+# A play marked unwatched before it was sent isn't sent.
+./internal/watchsync TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued
+# A sync the linked service slows down continues later instead of failing.
+./internal/watchsync TestServiceSyncConnectionDefersOnRateLimit
+# A failed import doesn't make Silo remove a title the viewer just added on the linked service.
+./internal/watchsync TestSyncConnectionSkipsListRemovalsAfterFailedImport
+# Two profiles on one linked account don't keep using up its limit.
+./internal/watchsync TestSyncDueConnectionsSkipsSiblingsOfRateLimitedAccount

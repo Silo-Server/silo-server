@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // The household rule for history imports (#1336): the verified primary
@@ -57,7 +58,7 @@ func TestHistoryImportProfileAuthorizationDB(t *testing.T) { //nolint:funlen,goc
 		}
 	}
 
-	store := newHouseholdTestStore(t)
+	store := pgstoretest.New(t)
 	for _, profile := range []userstore.Profile{
 		{ID: "primary", Name: "Primary", IsPrimary: true},
 		{ID: "guest", Name: "Guest"},

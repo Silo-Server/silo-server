@@ -147,10 +147,8 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 }
 
 func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	userStore := newPlaybackTestStore(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: userStore}
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+	db := newPlaybackDB(t)
+	f, userStore := db.fixture(t, "movie-1"), db.store
 	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 1800}); err != nil {
 		t.Fatal(err)
 	}
@@ -217,14 +215,12 @@ func (s *transientStopStore) StopAttempt(ctx context.Context, id, stopID string,
 // The queued realtime finalizer is the stop's only finalizer; a transient
 // store error must not leave the attempt live without history.
 func TestRealtimeStopRetriesTransientStoreErrors(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	userStore := newPlaybackTestStore(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: userStore}
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+	db := newPlaybackDB(t)
+	f, userStore := db.fixture(t, "movie-1"), db.store
 	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 1800}); err != nil {
 		t.Fatal(err)
 	}
-	store := &transientStopStore{progressPlanStore: f.handler.PlanStoreV3.(progressPlanStore)}
+	store := &transientStopStore{progressPlanStore: db.plans}
 	f.handler.PlanStoreV3 = store
 	f.handler.rememberRealtimeCommand("cmd-transient-stop", f.session.ID, playback.CommandStop)
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-transient-stop", playback.RealtimeResultStatusCompleted)); err != nil {

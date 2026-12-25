@@ -42,17 +42,23 @@ type playbackServiceFixture struct {
 
 func newPlaybackServiceFixture(t *testing.T) *playbackServiceFixture {
 	t.Helper()
+	return newPlaybackServiceFixtureFor(t, 1, playback.NewMemoryPlanStoreV3())
+}
+
+func newPlaybackServiceFixtureFor(t *testing.T, userID int, plans playback.PlanStoreV3) *playbackServiceFixture {
+	t.Helper()
 	manager := playback.NewSessionManager(0, 0)
-	session, err := manager.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
+	session, err := manager.StartSession(userID, "profile-1", 100, playback.PlayDirect, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := newKeyedPlaybackHandler(manager)
 	handler.InstallationID = serviceInstallation
+	handler.PlanStoreV3 = plans
 	record := playback.AttemptRecordV3{
 		PlaybackAttemptID:    uuid.NewString(),
 		SessionID:            session.ID,
-		UserID:               1,
+		UserID:               userID,
 		ProfileID:            "profile-1",
 		RequestedMediaFileID: 100,
 		EffectiveMediaFileID: 100,
@@ -65,8 +71,8 @@ func newPlaybackServiceFixture(t *testing.T) *playbackServiceFixture {
 		handler: handler,
 		manager: manager,
 		session: session,
-		caller:  PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation},
-		ctx:     newAuthorizedPlaybackContext(),
+		caller:  PlaybackCaller{UserID: userID, ProfileID: "profile-1", InstallationID: serviceInstallation},
+		ctx:     playbackContextFor(userID),
 	}
 }
 
@@ -185,12 +191,12 @@ func TestStopPlaybackV2FirstStopWinsAndLaterStopsReplay(t *testing.T) {
 	assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
 }
 
-func TestSQLitePlaybackStopReplayPreservesLaterProgress(t *testing.T) {
+func TestPlaybackStopReplayPreservesLaterProgress(t *testing.T) {
 	ctx := t.Context()
 	store := newPlaybackTestStore(t)
 	stop := userstore.PlaybackStopWrite{
 		Entry: userstore.WatchHistoryEntry{
-			ID: "final-stop", ProfileID: "profile-1", MediaItemID: "movie-1", DurationSeconds: 3600,
+			ID: uuid.NewString(), ProfileID: "profile-1", MediaItemID: "movie-1", DurationSeconds: 3600,
 		},
 		ReplayUntil:     time.Now().Add(time.Hour),
 		PositionSeconds: 900,
@@ -221,13 +227,8 @@ func TestSQLitePlaybackStopReplayPreservesLaterProgress(t *testing.T) {
 }
 
 func TestNativePlaybackStopFinalizesAfterSenderDisconnects(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := newPlaybackTestStore(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: store}
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
-		ID: 100, ContentID: "movie-1", Duration: 3600,
-	}}
-	attempts := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	db := newPlaybackDB(t)
+	f, store, attempts := db.fixture(t, "movie-1"), db.store, db.plans
 	record, err := f.handler.PlanStoreV3.GetAttempt(t.Context(), f.session.ID)
 	if err != nil {
 		t.Fatal(err)

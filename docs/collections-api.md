@@ -131,8 +131,7 @@ and creates no collection. The server does not fetch the URL: clients load it th
   title the viewer sees has a poster, `poster_url` is empty and clients show their
   placeholder.
 - `getCollectionCapabilities` reports `poster_collages: true` when the server shows collages.
-  It is false when the server has no artwork storage (and then `artwork` is false too), and for
-  an account on the SQLite user store.
+  It is false when the server has no artwork storage (and then `artwork` is false too).
 - `deleteCollectionImage` removes an uploaded poster; the collection then shows its collage.
 
 ## Listing and order
@@ -172,7 +171,7 @@ contract keeps their members with fixed values:
 - `listCollections` returns `groups: []`, and every collection has `group_id: null`.
 - `createCollectionGroup`, `getCollectionGroup`, `updateCollectionGroup`,
   `deleteCollectionGroup`, `getCollectionGroupsOrder` and `reorderCollectionGroups` answer
-  `501 capability_unsupported`, as they already did for an account on the SQLite user store.
+  `501 capability_unsupported`.
 - Setting `group_id` to a group in `updateCollection` answers `501 capability_unsupported`; a
   null or blank `group_id` is accepted and changes nothing, since no collection is in a group.
 - `group_id` on `reorderCollections` and `getCollectionOrder` must be omitted (or null in the

@@ -1,0 +1,4 @@
+# A server that kept its user data in SQLite refuses to start instead of coming up with every profile and its history missing.
+./cmd/silo TestCheckUserStoreBackendDB
+# Deleting a profile withdraws only that profile's direct-connection devices; other profiles' and accounts' devices keep working.
+./cmd/silo TestProfileDeleteWithdrawsItsEnrollments

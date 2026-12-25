@@ -163,6 +163,54 @@ func TestLatePlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
 	}
 }
 
+// Clearing a resume point must hold while its attempt is still live and retries
+// the report it last sent, even when that report was accepted ahead of the
+// clock the clear reads.
+func TestRetriedPlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
+	ctx, pool, attempts, session := newLifecycleAttemptDB(t)
+	attempt, err := attempts.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, attempt.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: attempt.ProfileID, Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, ok := store.(userstore.SequencedPlaybackProgressWriter)
+	if !ok {
+		t.Fatal("the user store has no sequenced progress writer")
+	}
+	const mediaID = "movie:cleared-while-playing"
+	sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt.Add(time.Minute)}
+	report := func() float64 {
+		t.Helper()
+		if _, _, err := writer.WriteSequencedPlaybackProgress(ctx, sample, attempt.ProfileID, mediaID, 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := store.GetProgress(ctx, attempt.ProfileID, mediaID)
+		if err != nil || saved == nil {
+			t.Fatalf("progress after the report = %+v, %v, want a row", saved, err)
+		}
+		return saved.PositionSeconds
+	}
+	if got := report(); got != 300 {
+		t.Fatalf("position after the first report = %v, want 300", got)
+	}
+	if cleared, err := store.ClearResumePosition(ctx, attempt.ProfileID, mediaID, time.Now()); err != nil || !cleared {
+		t.Fatalf("clear = %t, %v, want true", cleared, err)
+	}
+	if got := report(); got != 0 {
+		t.Fatalf("position after the retried report = %v, want the cleared 0", got)
+	}
+}
+
 func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	ctx, pool, attempts, session := newLifecycleAttemptDB(t)
 	attempt, err := attempts.GetAttempt(ctx, session)

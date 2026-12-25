@@ -13,9 +13,7 @@ import (
 )
 
 // ErrInvalidSettingIdentity is returned when a setting identity does not match
-// the columns its scope requires. Both backends validate through
-// SettingIdentity.Validate, so a request rejected by one is rejected by the
-// other with the same reason.
+// the columns its scope requires. SettingIdentity.Validate decides.
 var ErrInvalidSettingIdentity = errors.New("invalid setting identity")
 
 // ErrInvalidSettingValue is returned when a stored value is not well-formed
@@ -64,8 +62,7 @@ func ValidateScopeListing(profileID string, scope settingscontract.Scope) error 
 
 // Validate reports whether the identity is addressable. It mirrors the scope
 // CHECK constraint on user_setting_values so an invalid identity is rejected
-// before it reaches either backend rather than surfacing as a driver error whose
-// text differs between them.
+// before it reaches the database rather than surfacing as a driver error.
 //
 // It also rejects ids that are not in canonical (trimmed) form rather than
 // merely non-empty after trimming: the write path binds these fields verbatim,
@@ -252,9 +249,8 @@ type SettingResolutionQuery struct {
 }
 
 // Normalized returns the query with blanks removed and duplicates collapsed, in
-// a stable order. Both backends bind the normalized form, so an empty or
-// whitespace-only id never reaches SQL as a literal and the two backends issue
-// the same predicate for the same request.
+// a stable order. The store binds the normalized form, so an empty or
+// whitespace-only id never reaches SQL.
 func (q SettingResolutionQuery) Normalized() SettingResolutionQuery {
 	return SettingResolutionQuery{
 		Keys:         compactStrings(q.Keys),

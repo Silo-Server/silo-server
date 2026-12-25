@@ -39,27 +39,26 @@ import (
 
 // ItemsHandler serves Jellyfin browse/search/item endpoints.
 type ItemsHandler struct {
-	storeProvider    userstore.UserStoreProvider
-	adminDefaults    settingsresolve.ServerSettings
-	themeSongs       themeSongStore
-	themeRouter      *themedelivery.Router
-	themeFFmpegPath  func() string
-	content          ContentService
-	userData         UserDataService
-	codec            *ResourceIDCodec
-	mapper           *mapper
-	nextUpRepo       *catalog.NextUpRepository
-	browseRepo       *catalog.BrowseRepository
-	personRepo       itemPersonRepository
-	detailSvc        *catalog.DetailService
-	durationSrc      probedDurationSource
-	itemRepo         itemRepoForBatchLoader
-	episodeRepo      episodeRepoForBatchLoader
-	catalogUserState bool
-	seasonRepo       itemSeasonRepository
-	accessFilter     AccessFilterResolver
-	subtitleRepo     subtitles.Repository
-	recommender      recommendations.Recommender
+	storeProvider   userstore.UserStoreProvider
+	adminDefaults   settingsresolve.ServerSettings
+	themeSongs      themeSongStore
+	themeRouter     *themedelivery.Router
+	themeFFmpegPath func() string
+	content         ContentService
+	userData        UserDataService
+	codec           *ResourceIDCodec
+	mapper          *mapper
+	nextUpRepo      *catalog.NextUpRepository
+	browseRepo      *catalog.BrowseRepository
+	personRepo      itemPersonRepository
+	detailSvc       *catalog.DetailService
+	durationSrc     probedDurationSource
+	itemRepo        itemRepoForBatchLoader
+	episodeRepo     episodeRepoForBatchLoader
+	seasonRepo      itemSeasonRepository
+	accessFilter    AccessFilterResolver
+	subtitleRepo    subtitles.Repository
+	recommender     recommendations.Recommender
 	// collections is optional; when set, library collections are exposed as
 	// Jellyfin BoxSets. libraryArtwork resolves their artwork keys.
 	collections collectionSource
@@ -1248,7 +1247,7 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 	// the episode browse /Items uses for IncludeItemTypes=Episode.
 	if repo, ok := h.episodeRepo.(episodeBrowser); ok {
 		access, filters := h.episodeBrowseFilters(r.Context(), session, itemsQuery{isFavorite: isFavorite, excludeIDs: excluded})
-		_, total, err := h.browseEpisodes(r.Context(), session, repo, "", "", nil, "", filters, access, true)
+		_, total, err := repo.BrowseEpisodes(r.Context(), "", "", nil, "", filters, access, true)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
 			return
@@ -2215,7 +2214,7 @@ func (h *ItemsHandler) writeSeriesEpisodesPage(w http.ResponseWriter, r *http.Re
 		}
 	}
 	access, filters := h.episodeBrowseFilters(r.Context(), session, query)
-	episodes, total, err := h.browseEpisodes(r.Context(), session, repo, seriesID, requestedSeasonID, query.seasonNumber, startID, filters, access, query.enableTotalRecordCount)
+	episodes, total, err := repo.BrowseEpisodes(r.Context(), seriesID, requestedSeasonID, query.seasonNumber, startID, filters, access, query.enableTotalRecordCount)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -2230,8 +2229,6 @@ func (h *ItemsHandler) writeSeriesEpisodesPage(w http.ResponseWriter, r *http.Re
 type episodeBrowser interface {
 	BrowseEpisodes(ctx context.Context, seriesID, seasonID string, seasonNumber *int, startItemID string, filters catalog.BrowseFilters, access catalog.AccessFilter, includeTotal bool) ([]*models.Episode, int, error)
 }
-
-var errConfiguredUserStoreUnavailable = errors.New("configured user store unavailable")
 
 // episodeSort returns the catalog sort an episode list applies for an explicit
 // SortBy. An episode's Jellyfin SortName is built from its season and episode
@@ -2256,62 +2253,6 @@ func (h *ItemsHandler) episodeBrowseFilters(ctx context.Context, session *Sessio
 		order = query.order
 	}
 	return access, catalog.BrowseFilters{UserID: session.StreamAppUserID, MaturityLimits: access.MaturityLimits, ProfileID: session.ProfileID, IsFavorite: query.isFavorite, IsPlayed: query.isPlayed, IsResumable: query.isResumable, Genres: query.genres, Genre: query.genreName, Years: query.years, SearchTerm: query.searchTerm, NamePrefix: query.namePrefix, PersonID: query.personID, RequireBackdrop: query.requireBackdrop, AudioLanguages: query.audioLanguages, SubtitleLanguages: query.subtitleLanguages, ExcludeContentIDs: query.excludeIDs, Studios: query.studios, OfficialRatings: query.officialRatings, MinCommunityRating: query.minCommunityRating, MinCriticRating: query.minCriticRating, MinPremiereDate: query.minPremiereDate, MaxPremiereDate: query.maxPremiereDate, NameLessThan: query.nameLessThan, NameStartsWithOrGreater: query.nameStartsWithOrGreater, Limit: query.limit, Offset: query.startIndex, Sort: sortKey, Order: order}
-}
-
-// browseEpisodes pages repo.BrowseEpisodes. The catalog applies favorite and
-// played filters itself unless the profile's state lives in the configured
-// user store; then the episodes are matched against that store in batches.
-func (h *ItemsHandler) browseEpisodes(ctx context.Context, session *Session, repo episodeBrowser, seriesID, seasonID string, seasonNumber *int, startID string, filters catalog.BrowseFilters, access catalog.AccessFilter, includeTotal bool) ([]*models.Episode, int, error) {
-	if h.catalogUserState || (!filters.IsFavorite && filters.IsPlayed == nil && !filters.IsResumable) {
-		return repo.BrowseEpisodes(ctx, seriesID, seasonID, seasonNumber, startID, filters, access, includeTotal)
-	}
-	content, ok := h.content.(interface {
-		browseConfiguredUserState(context.Context, *Session, catalog.BrowseFilters, bool, func(catalog.BrowseFilters) ([]upstreamListItem, bool, error)) (*upstreamBrowseResponse, error)
-	})
-	if !ok {
-		return nil, 0, errConfiguredUserStoreUnavailable
-	}
-	result, err := content.browseConfiguredUserState(ctx, session, filters, includeTotal, func(page catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
-		// The configured store counts state matches. One extra catalog row
-		// determines whether another candidate batch exists without counting
-		// the series again for each batch.
-		lookahead := page
-		lookahead.Limit++
-		episodes, _, err := repo.BrowseEpisodes(ctx, seriesID, seasonID, seasonNumber, startID, lookahead, access, false)
-		if err != nil {
-			return nil, false, err
-		}
-		hasMore := len(episodes) > page.Limit
-		if hasMore {
-			episodes = episodes[:page.Limit]
-		}
-		items := make([]upstreamListItem, 0, len(episodes))
-		for _, ep := range episodes {
-			items = append(items, upstreamListItem{ContentID: ep.ContentID})
-		}
-		return items, hasMore, nil
-	})
-	if err != nil {
-		return nil, 0, err
-	}
-	if len(result.Items) == 0 {
-		return []*models.Episode{}, result.Total, nil
-	}
-	found, err := h.episodeRepo.GetByIDs(ctx, contentIDsFromListItems(result.Items))
-	if err != nil {
-		return nil, 0, err
-	}
-	selected := make(map[string]*models.Episode, len(found))
-	for _, ep := range found {
-		selected[ep.ContentID] = ep
-	}
-	episodes := make([]*models.Episode, 0, len(result.Items))
-	for _, item := range result.Items {
-		if ep := selected[item.ContentID]; ep != nil {
-			episodes = append(episodes, ep)
-		}
-	}
-	return episodes, result.Total, nil
 }
 
 // episodeOnlyBrowser returns the episode browse when query lists Episode alone,
@@ -2396,7 +2337,7 @@ func (h *ItemsHandler) matchingEpisodes(ctx context.Context, session *Session, q
 	filters.Limit = limit
 	// Only an Ids lookup reaches here with a series or season ParentId, whose
 	// episodes it keeps.
-	episodes, total, err := h.browseEpisodes(ctx, session, repo, query.parentItemID, query.parentSeasonID, nil, "", filters, access, query.enableTotalRecordCount)
+	episodes, total, err := repo.BrowseEpisodes(ctx, query.parentItemID, query.parentSeasonID, nil, "", filters, access, query.enableTotalRecordCount)
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -3342,10 +3283,6 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 	// then-filter path that pulled up to 10,000 favorites into memory before
 	// applying browse filters (audit 2026-05-01 §3.6 / catalog SQL plan
 	// task 4.2).
-	if !h.catalogUserState && favoriteBrowseFiltersSupportedBySQL(query) {
-		h.handleBrowseItems(w, r, session, query)
-		return
-	}
 	if favoriteItemsNeedBrowseFilters(query) && h.browseRepo != nil && favoriteBrowseFiltersSupportedBySQL(query) {
 		access := h.resolveAccessFilter(r.Context(), session)
 		filters := catalog.BrowseFavoritesFilters{
@@ -4595,10 +4532,6 @@ func max(value, fallback int) int {
 }
 
 func writeCompatUpstreamError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errConfiguredUserStoreUnavailable) {
-		writeError(w, http.StatusServiceUnavailable, "Unavailable", "Configured user store unavailable")
-		return
-	}
 	if errors.Is(err, errUpstreamReplaced) {
 		writeError(w, http.StatusConflict, "Conflict", "Playback session changed concurrently; retry the request")
 		return

@@ -824,10 +824,10 @@ depends on the account: a title outside the account's libraries is 404, and one 
 account reaches but the profile does not is 422 `no_library_access`. A live personal collection allowance needs a manual collection the account's
 primary profile created. A live server collection allowance needs a visible
 server collection the account can access (manual, synced, or smart); the
-administrator's own library access does not count. Allowances need the
-PostgreSQL user store: on a server without it, `title_allowances` and
-`server_collection_allowances` are false and the allowance routes answer 503. A
-dismissed show the profile cannot see is 404, judged by its browsing view.
+administrator's own library access does not count. When allowances are not
+configured, `title_allowances` and `server_collection_allowances` are false
+and the allowance routes answer 503. A dismissed show the profile cannot see
+is 404, judged by its browsing view.
 
 The dismissal list is complete and not paged, newest first. It holds Continue
 Watching cards not played since they were dismissed, Next Up card dismissals
@@ -861,7 +861,7 @@ reads never change a download or monitor; there is no administrator mutation.
 Administrator settings use explicit target identity query parameters: `scope`,
 `profile_id`, `client_family`, `device_id`, `library_id`, and `series_id` as required
 by the setting scope. They never substitute the acting administrator's profile.
-Both PostgreSQL and SQLite paginate by the full setting identity. Writes reuse
+Lists paginate by the full setting identity. Writes reuse
 existing validation, normalization, mirror updates, and last-write semantics;
 see [settings API](settings-api.md). Reset `nav.shortcuts` with PUT of its empty
 document; DELETE is rejected. The web bulk-reset flow reports partial completion.

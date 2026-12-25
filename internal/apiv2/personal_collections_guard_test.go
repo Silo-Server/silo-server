@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type collectionGuardHTTPStore struct {
@@ -54,12 +54,7 @@ func newCollectionGuardHTTP(t *testing.T) (http.Handler, *collectionGuardHTTPSto
 	provider := collectionGuardHTTPProvider{stores: map[int]userstore.UserStore{}}
 	var main *collectionGuardHTTPStore
 	for _, uid := range []int{1, 2} {
-		db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), uid)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		store := userdb.NewSQLiteUserStore(db.DB)
+		store := pgstoretest.New(t).(*pgstore.PostgresUserStore)
 		wrapped := &collectionGuardHTTPStore{UserStore: store, CollectionItemsPager: store, CollectionMutationStore: store, CollectionFeatureProvider: store}
 		provider.stores[uid] = wrapped
 		if uid == 1 {
@@ -99,7 +94,7 @@ func guardHTTPGet(t *testing.T, h http.Handler, path string, headers map[string]
 	return rec
 }
 
-func TestSQLiteCollectionHTTPPreconditionsAndConcurrentCAS(t *testing.T) {
+func TestCollectionHTTPPreconditionsAndConcurrentCAS(t *testing.T) {
 	h, store := newCollectionGuardHTTP(t)
 	path := guardHTTPCreate(t, h, `{"name":"Initial","collection_type":"manual"}`)
 	initial := guardHTTPGet(t, h, path, viewerHeaders())
@@ -131,7 +126,7 @@ func TestSQLiteCollectionHTTPPreconditionsAndConcurrentCAS(t *testing.T) {
 		t.Fatal("stale patch changed canonical state")
 	}
 	// Force both requests past their HTTP read/If-Match evaluation before either
-	// reaches SQLite's transaction. Only a real storage CAS can select one winner.
+	// reaches the storage transaction. Only a real storage CAS can select one winner.
 	arrived := make(chan struct{}, 2)
 	release := make(chan struct{})
 	store.beforeUpdate = func() { arrived <- struct{}{}; <-release }
@@ -186,7 +181,7 @@ func TestSQLiteCollectionHTTPPreconditionsAndConcurrentCAS(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, path, "", viewerHeaders()), TypeNotFound)
 }
 
-func TestSQLiteCollectionHTTPProfileAccessAndCapabilities(t *testing.T) {
+func TestCollectionHTTPProfileAccess(t *testing.T) {
 	h, _ := newCollectionGuardHTTP(t)
 	shared := guardHTTPCreate(t, h, `{"name":"Shared","is_shared":true}`)
 	viewer := with(bearer(memberToken), "X-Profile-Id", "p-primary")
@@ -195,22 +190,4 @@ func TestSQLiteCollectionHTTPProfileAccessAndCapabilities(t *testing.T) {
 	private := guardHTTPCreate(t, h, `{"name":"Private"}`)
 	requireProblem(t, do(t, h, http.MethodGet, private, "", viewer), TypeNotFound)
 	requireProblem(t, do(t, h, http.MethodPatch, private, `{"name":"Hidden"}`, with(viewer, "If-Match", "*")), TypeNotFound)
-	caps := do(t, h, http.MethodGet, "/api/v2/collections/capabilities", "", viewerHeaders())
-	if caps.Code != 200 {
-		t.Fatalf("capabilities: %d %s", caps.Code, caps.Body.String())
-	}
-	var features struct {
-		Groups, Imports, Artwork bool
-		ItemReorder              bool `json:"item_reorder"`
-	}
-	if err := json.Unmarshal(caps.Body.Bytes(), &features); err != nil {
-		t.Fatal(err)
-	}
-	if features.Groups || features.Imports || features.Artwork || features.ItemReorder {
-		t.Fatalf("SQLite advertised unavailable features: %+v", features)
-	}
-	unsupported := do(t, h, http.MethodPost, "/api/v2/collections/groups", `{"name":"Unavailable"}`, viewerHeaders())
-	if unsupported.Code != 501 {
-		t.Fatalf("unsupported groups: %d %s", unsupported.Code, unsupported.Body.String())
-	}
 }

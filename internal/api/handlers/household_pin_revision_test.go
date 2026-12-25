@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // Move the PIN after service authorization but before the transaction begins.
@@ -31,13 +30,7 @@ func TestHouseholdMutationRechecksPINInsideTransaction(t *testing.T) {
 	for _, mutation := range []string{"create", "relax limits", "clear PIN"} {
 		t.Run(mutation, func(t *testing.T) {
 			ctx := apimw.SetClaims(t.Context(), &auth.Claims{UserID: 1, Role: "user"})
-			db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = db.Close() })
-			db.DB.SetMaxOpenConns(1)
-			store := userdb.NewSQLiteUserStore(db.DB)
+			store := pgstoretest.New(t)
 			if err := store.CreateProfile(ctx, userstore.Profile{ID: "profile-1", Name: "Parent"}); err != nil {
 				t.Fatal(err)
 			}
@@ -53,6 +46,7 @@ func TestHouseholdMutationRechecksPINInsideTransaction(t *testing.T) {
 				}
 			}}
 			h := NewProfileHandler(testUserStoreProvider{store: wrapped})
+			var err error
 			if mutation == "create" {
 				_, err = h.CreateProfile(ctx, ProfileCreateCommand{UserID: 1, ActiveProfileID: "profile-1", Request: ProfileCreateRequest{Name: "Extra"}, VerifyProfile: noProfileVerification})
 			} else {

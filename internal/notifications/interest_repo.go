@@ -162,8 +162,8 @@ func (r *InterestRepository) GuardedSetLastNotified(ctx context.Context, tx pgx.
 }
 
 // DeleteAllForProfile removes every interest row for a deleted profile on
-// userID's account. Profiles may live in per-user SQLite stores, so this
-// cleanup cannot rely on a Postgres cascade.
+// userID's account. The table has no foreign key to profiles, so nothing
+// cascades here.
 func (r *InterestRepository) DeleteAllForProfile(ctx context.Context, userID int, profileID string) error {
 	_, err := r.pool.Exec(ctx,
 		`DELETE FROM profile_series_interest WHERE user_id = $1 AND profile_id = $2`, userID, profileID)

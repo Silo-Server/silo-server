@@ -38,12 +38,8 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			f := newPlaybackServiceFixture(t)
-			store := newPlaybackTestStore(t)
-			f.handler.StoreProvider = testUserStoreProvider{store: store}
-			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
-				ID: 100, ContentID: "movie-1", Duration: 3600,
-			}}
+			db := newPlaybackDB(t)
+			f, store := db.fixture(t, "movie-1"), db.store
 			// The play's earlier report is stored; its last sample (900 s)
 			// was accepted but its progress write never landed.
 			if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 600, 3600, false, time.Now().Add(-time.Hour)); err != nil {
@@ -53,8 +49,7 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			if tc.finished {
 				lastPosition = 3500
 			}
-			progressStore := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-			if _, err := progressStore.ApplyProgress(ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: lastPosition}); err != nil {
+			if _, err := db.plans.ApplyProgress(ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: lastPosition}); err != nil {
 				t.Fatal(err)
 			}
 			f.session.Position = lastPosition
@@ -62,7 +57,7 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			if tc.retried {
 				// The expiry stopped the attempt, and its finalizer died
 				// before recording the play.
-				if _, _, err := progressStore.StopAttempt(ctx, f.session.ID, expiredStopID(f.session.ID), nil); err != nil {
+				if _, _, err := db.plans.StopAttempt(ctx, f.session.ID, expiredStopID(f.session.ID), nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -100,12 +95,9 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 // has sought backward, with and without a successful write of that seek.
 func TestExpiryAfterHeartbeatReplay(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		store := newPlaybackTestStore(t)
-		a, b := newPlaybackServiceFixture(t), newPlaybackServiceFixture(t)
-		for _, f := range []*playbackServiceFixture{a, b} {
-			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-			f.handler.StoreProvider = testUserStoreProvider{store: store}
-		}
+		db := newPlaybackDB(t)
+		store := db.store
+		a, b := db.fixture(t, "movie"), db.fixture(t, "movie")
 		report := func(f *playbackServiceFixture, position float64) {
 			t.Helper()
 			if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: position}); err != nil {

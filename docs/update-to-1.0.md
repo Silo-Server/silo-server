@@ -87,11 +87,12 @@ unavailable.
   backup can be restored. Silo takes its own database backup before startup migrations when
   backups are on (see [before upgrades](architecture/backups.md#before-upgrades)), but that copy
   stays at the backup destination, by default on the same server, so keep an off-server copy too.
-- [ ] If `userdb.backend=sqlite` is configured, back up the local SQLite user store at
-  `/var/lib/silo/userdb` with the same care and verify it can be restored. Confirm the deployment
-  persists this path; the default Compose file does not (see the deployment guide). Silo 1.0 keeps
-  per-user data only in PostgreSQL, and no release moves a SQLite store into it, so profiles, watch
-  history, lists and settings have to be set up again.
+- [ ] If `userdb.backend=sqlite` is still configured, switch to PostgreSQL before updating to the
+  final pre-1.0 release, which refuses to start with SQLite. Set `userdb.backend` to `postgres` on
+  the earlier release via the admin settings API or SQL (there is no admin page control). Accounts
+  and the library stay in PostgreSQL, while profiles, watch history, lists, and settings start empty
+  and have to be set up again. Keep a copy of `/var/lib/silo/userdb` if you want the old SQLite
+  files; the default Compose file does not persist that path (see the deployment guide).
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to
@@ -442,8 +443,7 @@ a database migrated or written by 1.0. Unless the release notes explicitly certi
 combination, the recovery procedure is:
 
 1. Stop every 1.0 API, proxy, and worker component.
-2. Restore the complete pre-upgrade database and matching configuration, including the
-   `/var/lib/silo/userdb` SQLite user store when `userdb.backend=sqlite` was in use.
+2. Restore the complete pre-upgrade database and matching configuration.
 3. Redeploy the preserved final pre-1.0 image or binary and its matching components.
 4. Verify the restored deployment before allowing users or background work to resume.
 

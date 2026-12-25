@@ -158,13 +158,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/tuning"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
-	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
 	"github.com/Silo-Server/silo-server/migrations"
 	siloweb "github.com/Silo-Server/silo-server/web"
@@ -1080,6 +1078,10 @@ func main() {
 		return
 	}
 
+	if err := checkUserStoreBackend(ctx, pool); err != nil {
+		log.Fatal(err)
+	}
+
 	// Every server that migrates runs the same sequence: wait for any other
 	// server's, back up the database when migrations are pending, then
 	// migrate (database.MigrateAtStartup, docs/architecture/backups.md).
@@ -1863,7 +1865,7 @@ func main() {
 		deps.Backups = newBackupService(pool, bc, settingsRepo, &deps)
 	}
 	if deps.DB != nil {
-		deps.ProfileTransfer = newProfileTransfer(pool, settingsRepo, cfg)
+		deps.ProfileTransfer = backup.NewProfileTransfer(pool, serveridentity.New(settingsRepo).ServerID)
 	}
 	if storageAdmission != nil {
 		// While a failed admission session is replaced, no blob write may land:
@@ -2749,31 +2751,9 @@ func main() {
 	// Step 5: Create user store provider (if needed).
 	var userStoreProvider userstore.UserStoreProvider
 	if needsUserDB {
-		switch cfg.UserDB.Backend {
-		case "sqlite":
-			poolConfig := userdb.PoolConfig{
-				MaxOpen:     cfg.UserDB.PoolMaxOpen,
-				IdleTimeout: cfg.UserDB.IdleTimeout,
-				DataDir:     "/var/lib/silo/userdb",
-			}
-			pool := userdb.NewUserDBPool(poolConfig)
-			sqlite := userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
-			if deps.DB != nil {
-				sqlite.WithPlaybackClock(func(ctx context.Context) (time.Time, error) {
-					var now time.Time
-					err := deps.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now)
-					return now, err
-				})
-				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
-			}
-			userStoreProvider = sqlite
-			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
-		default: // "postgres"
-			// The stores judge a setting edit on the effective value the
-			// settings routes answer, administrator defaults included.
-			userStoreProvider = pgstore.NewPostgresProvider(deps.DB).WithAdminDefaults(adminDefaults)
-			slog.Info("user store initialized", "backend", "postgres")
-		}
+		// The stores judge a setting edit on the effective value the settings
+		// routes answer, administrator defaults included.
+		userStoreProvider = pgstore.NewPostgresProvider(deps.DB).WithAdminDefaults(adminDefaults)
 		defer userStoreProvider.Close()
 	}
 
@@ -3205,7 +3185,6 @@ func main() {
 			userStoreProvider,
 			cfg.Recommendations,
 		).WithUnratedContentPolicy(unratedContent).
-			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite").
 			WithUsageRecorder(aiusage.NewStore(deps.DB, slog.Default()))
 		if userStoreProvider != nil {
 			// Cached rows are built under the scope the API resolves for the
@@ -4674,8 +4653,7 @@ func main() {
 				if recWorker != nil {
 					compatRecRefresh = recWorker
 				}
-				compatDeps.RecommendationReader = recommendations.NewReader(recommendations.NewRepo(deps.DB), catalog.NewRatingsRepo(deps.DB), compatRecRefresh, userStoreProvider).
-					WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite")
+				compatDeps.RecommendationReader = recommendations.NewReader(recommendations.NewRepo(deps.DB), catalog.NewRatingsRepo(deps.DB), compatRecRefresh, userStoreProvider)
 			}
 			// /Items/{id}/Similar ranks by embeddings when recommendations
 			// are enabled, and by genre otherwise.
@@ -5233,10 +5211,6 @@ func configureS3Clients(cfg *config.Config, deps *api.Dependencies) {
 			corsCancel()
 		}
 	}
-
-	// No user-db S3 client is built here. The SQLite user store replicates
-	// through Litestream, which takes cfg.S3.UserDB directly in
-	// internal/userdb/litestream.go and never reads an s3client.
 }
 
 type pluginImageResolverCapabilityStore interface {

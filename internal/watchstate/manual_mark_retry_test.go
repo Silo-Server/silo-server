@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // staleCompletionRead models two requests whose preflight ran before either
@@ -27,8 +28,7 @@ func (r *completionRecorder) HandleWatchedCompleted(_ context.Context, _ int, _ 
 }
 
 func TestManualMarkRetryWithStalePreflightEmitsOnce(t *testing.T) {
-	store, db := newTestUserStore(t)
-	defer func() { _ = db.Close() }()
+	store := pgstoretest.New(t)
 	observer := &completionRecorder{}
 	service := NewService(testStoreProvider{store: staleCompletionRead{store}}).WithCompletionObserver(observer)
 	emitted := 0

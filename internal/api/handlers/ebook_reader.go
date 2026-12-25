@@ -338,7 +338,7 @@ func NewPGEbookReaderProgressStore(pool *pgxpool.Pool) *PGEbookReaderProgressSto
 
 // PurgeProfile deletes a deleted profile's reading progress, reader settings
 // and annotations in one transaction. None of these tables has a foreign key
-// to the profile, which may live outside Postgres.
+// to the profile.
 func (s *PGEbookReaderProgressStore) PurgeProfile(ctx context.Context, userID int, profileID string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

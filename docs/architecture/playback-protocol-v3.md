@@ -3177,7 +3177,7 @@ connection is the trusted network-access provider, `local` for a private or
 loopback client, or an HMAC of the public IPv4 address or IPv6 /64 keyed by
 the server secret. Raw public addresses are never stored. Rows are deleted 30
 days after their last update and when the device's last registration on the
-account is deleted, in either user store: forgetting the device and deleting a
+account is deleted: forgetting the device and deleting a
 profile check the account's registry after their delete commits.
 
 Only a start or replan that the client sent with

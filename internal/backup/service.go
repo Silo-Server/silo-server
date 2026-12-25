@@ -15,7 +15,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,8 +30,6 @@ import (
 )
 
 var (
-	// ErrSQLiteUserStore refuses a backup that could not include user data.
-	ErrSQLiteUserStore = errors.New("Backups need the PostgreSQL user store. Import your SQLite user store first.") //nolint:staticcheck // shown to admins as written
 	// ErrNoDestination reports that the default destination does not exist:
 	// an S3 artwork backend with no private bucket has no operational store.
 	ErrNoDestination = errors.New("this server has no private storage for backups; configure a private S3 bucket, or use local artwork storage")
@@ -96,8 +93,6 @@ type Options struct {
 	// Cipher is this server's data cipher. A restore decrypts a backup's
 	// encrypted settings with it when the key check values match.
 	Cipher *secret.Cipher
-	// UserStoreBackend reports userdb.backend; backups refuse "sqlite".
-	UserStoreBackend func() string
 	// AllowUnratedContent reports access.unrated_content, which a restored
 	// profile's maturity limits read; nil hides unrated titles from a
 	// profile with a rating ceiling, the default.
@@ -586,9 +581,6 @@ func writeManifest(ctx context.Context, t target, m *Manifest, key []byte) error
 // backups (any bucket) are paused while the confirmed key check value is
 // not this server's.
 func (s *Service) preflight(ctx context.Context) (target, error) {
-	if s.sqliteUserStore() {
-		return target{}, ErrSQLiteUserStore
-	}
 	t, err := s.target(ctx)
 	if err != nil {
 		return target{}, err
@@ -603,10 +595,6 @@ func (s *Service) preflight(ctx context.Context) (target, error) {
 		}
 	}
 	return t, nil
-}
-
-func (s *Service) sqliteUserStore() bool {
-	return s.opts.UserStoreBackend != nil && strings.EqualFold(strings.TrimSpace(s.opts.UserStoreBackend()), "sqlite")
 }
 
 func (s *Service) serverID(ctx context.Context) (string, error) {

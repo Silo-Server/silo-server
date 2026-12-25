@@ -2,34 +2,16 @@ package historyimport
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
-func TestImportedWatchSQLiteReplayAndFreshness(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	db.SetMaxOpenConns(1)
-	if err := userdb.InitSchema(db); err != nil {
-		t.Fatal(err)
-	}
-	store := userdb.NewSQLiteUserStore(db)
-	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "p", Name: "Profile"}); err != nil {
-		t.Fatal(err)
-	}
-	testImportedStore(t, store)
+func TestImportedWatchReplayAndFreshness(t *testing.T) {
+	testImportedStore(t, pgstoretest.New(t, "p"))
 }
 
 func testImportedStore(t *testing.T, store userstore.UserStore) {

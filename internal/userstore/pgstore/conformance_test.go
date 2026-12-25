@@ -15,9 +15,7 @@ import (
 )
 
 // TestPostgresMarkWatchedBatch runs the batch mark-watched conformance test
-// (series/season mark-watched) against the Postgres backend. The per-user
-// SQLite backend runs the same suite in internal/userdb, which is what keeps
-// the two transactional implementations from drifting. Skips unless
+// (series/season mark-watched) against the Postgres backend. Skips unless
 // SILO_TEST_DATABASE_URL is set.
 func TestPostgresMarkWatchedBatch(t *testing.T) {
 	pool := testPool(t)
@@ -37,7 +35,7 @@ func TestPostgresMarkWatchedBatch(t *testing.T) {
 }
 
 // TestPostgresUnmarkKeepsHistory runs the mark-unwatched conformance test
-// against the Postgres backend; the SQLite backend runs it in internal/userdb.
+// against the Postgres backend.
 // Skips unless SILO_TEST_DATABASE_URL is set.
 func TestPostgresUnmarkKeepsHistory(t *testing.T) {
 	pool := testPool(t)
@@ -56,8 +54,8 @@ func TestPostgresUnmarkKeepsHistory(t *testing.T) {
 }
 
 // TestPostgresImportedCompletionAfterSameSecondPartial runs the same-second
-// import conformance test against the Postgres backend; the SQLite backend
-// runs it in internal/userdb. Skips unless SILO_TEST_DATABASE_URL is set.
+// import conformance test against the Postgres backend. Skips unless
+// SILO_TEST_DATABASE_URL is set.
 func TestPostgresImportedCompletionAfterSameSecondPartial(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunImportedCompletionAfterSameSecondPartial(t, func(t *testing.T) userstore.UserStore {
@@ -67,9 +65,8 @@ func TestPostgresImportedCompletionAfterSameSecondPartial(t *testing.T) {
 }
 
 // TestPostgresAtomicJellycompatProgress runs the leaf UserData edit conformance
-// test against the Postgres backend; the SQLite backend runs it in
-// internal/userdb. A trigger scoped to this test's user rejects position 321.
-// Skips unless SILO_TEST_DATABASE_URL is set.
+// test against the Postgres backend. A trigger scoped to this test's user
+// rejects position 321. Skips unless SILO_TEST_DATABASE_URL is set.
 func TestPostgresAtomicJellycompatProgress(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
@@ -251,4 +248,16 @@ func TestPostgresPlaybackReports(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestPostgresSettingsWriterSerialization(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunSettingsWriterSerialization(t, func(t *testing.T) userstore.UserStore {
+		return newStore(pool, seedTestUser(t, pool, "settings-writers"))
+	})
+}
+
+func TestPostgresImportedHistoryConcurrent(t *testing.T) {
+	pool := testPool(t)
+	storetest.ImportedHistoryConcurrent(t, newStore(pool, seedTestUser(t, pool, "imported-history")))
 }

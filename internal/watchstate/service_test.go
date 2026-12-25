@@ -2,15 +2,14 @@ package watchstate
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 type testStoreProvider struct {
@@ -111,8 +110,7 @@ func TestImportedWatchIfNewerAgainstExistingResume(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store, db := newTestUserStore(t)
-			defer func() { _ = db.Close() }()
+			store := pgstoretest.New(t)
 			createWatchstateProfile(t, store)
 			if err := store.SetProgressAt(context.Background(), "profile-1", "movie-1", 1200, 7200, false, tc.resumeAt); err != nil {
 				t.Fatalf("SetProgressAt: %v", err)
@@ -141,8 +139,7 @@ func TestImportedWatchIfNewerAgainstExistingResume(t *testing.T) {
 }
 
 func TestImportedWatchIfNewerSuppressesHiddenOlderWatch(t *testing.T) {
-	store, db := newTestUserStore(t)
-	defer db.Close()
+	store := pgstoretest.New(t)
 	createWatchstateProfile(t, store)
 
 	hiddenBefore := time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC)
@@ -188,19 +185,6 @@ func TestImportedWatchIfNewerSuppressesHiddenOlderWatch(t *testing.T) {
 	}
 }
 
-func newTestUserStore(t *testing.T) (userstore.UserStore, *sql.DB) {
-	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := userdb.InitSchema(db); err != nil {
-		db.Close()
-		t.Fatalf("InitSchema: %v", err)
-	}
-	return userdb.NewSQLiteUserStore(db), db
-}
-
 func createWatchstateProfile(t *testing.T, store userstore.UserStore) {
 	t.Helper()
 	if err := store.CreateProfile(context.Background(), userstore.Profile{ID: "profile-1", Name: "Profile"}); err != nil {
@@ -213,8 +197,7 @@ func createWatchstateProfile(t *testing.T, store userstore.UserStore) {
 // leave the series partially watched, because each episode committed on its
 // own. The mark must now be all-or-nothing.
 func TestManualMarkWatchedSeriesIsAtomicOnCancel(t *testing.T) {
-	store, db := newTestUserStore(t)
-	t.Cleanup(func() { _ = db.Close() })
+	store := pgstoretest.New(t)
 
 	targets := make([]LeafWatchTarget, 0, 40)
 	for i := 1; i <= 40; i++ {

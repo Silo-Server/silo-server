@@ -96,8 +96,7 @@ func isPluginDestinationNameViolation(err error) bool {
 // before its cascade reaches the profile and its destinations, so the two
 // wait on each other in one order and can't deadlock. An account deleted
 // before that refuses the create with ErrPluginDestinationProfileGone.
-// Profiles may live outside PostgreSQL, so the profile is checked by the
-// service, through the user store, not here.
+// The service checks the profile through the user store, not here.
 func (r *PluginDestinationRepository) InsertWithLimit(ctx context.Context, d PluginDestination, maxPerProfile int) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

@@ -42,7 +42,7 @@ func (s *interestTrackingStore) UpdateWatchlistBatch(
 	if err != nil {
 		return nil, nil, err
 	}
-	// SQLite has committed. Finish cleanup even if the client disconnects.
+	// The store has committed. Finish cleanup even if the client disconnects.
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := tx.Commit(commitCtx); err != nil {

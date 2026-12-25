@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,8 +17,8 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/policy"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore/pgstoretest"
 )
 
 // Hold the body after the real viewer gate has verified the parent's token.
@@ -144,13 +143,8 @@ func hashPIN(t *testing.T, pin string) string {
 
 func slowBodyHousehold(t *testing.T, ctx context.Context, engine *policy.Engine, setup string) (http.Handler, userstore.UserStore, *revisionUsers, map[string]string) {
 	t.Helper()
-	db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	db.DB.SetMaxOpenConns(1)
-	store := userdb.NewSQLiteUserStore(db.DB)
+	pool := pgstoretest.Pool(t)
+	userID, store := pgstoretest.Account(t, pool)
 	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "child", Name: "Child", MaxContentRating: "PG"}} {
 		if err := store.CreateProfile(ctx, p); err != nil {
 			t.Fatal(err)
@@ -162,7 +156,7 @@ func slowBodyHousehold(t *testing.T, ctx context.Context, engine *policy.Engine,
 		}
 	}
 	if setup == "policy legacy revision zero" {
-		if _, err := db.DB.ExecContext(ctx, "UPDATE profiles SET pin_revision = 0 WHERE id = 'parent'"); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE user_profiles SET pin_revision = 0 WHERE user_id = $1 AND id = 'parent'", userID); err != nil {
 			t.Fatal(err)
 		}
 	}

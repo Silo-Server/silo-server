@@ -1,0 +1,2 @@
+# Old receipts of setting changes are deleted, so they don't pile up.
+./internal/userstore TestSettingMutationSweeperDeletesExpiredReceipts

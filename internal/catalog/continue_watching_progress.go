@@ -362,9 +362,8 @@ func splitProgressSnapshots(snapshots []ProgressSnapshot) ([]string, []time.Time
 	return contentIDs, updatedAts
 }
 
-// The snapshots arrive as unnest arrays instead of joins against
-// user_watch_progress because per-user progress may live in a SQLite store
-// rather than this Postgres database. Specials (season 0) have no airing
+// The snapshots arrive as unnest arrays because the caller already read them
+// from the user store. Specials (season 0) have no airing
 // position, so only a later special supersedes a special, and a special never
 // supersedes a regular episode.
 func buildSupersededEpisodeProgressQuery() string {

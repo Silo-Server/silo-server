@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -61,87 +60,82 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	sqlite := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()}))
-	t.Cleanup(func() { _ = sqlite.Close() })
+	provider := pgstore.NewPostgresProvider(pool)
 	item := f.ids[1]
 	id := 740000000 + f.account
 	f.exec(t, "UPDATE media_items SET tmdb_id=$2 WHERE content_id=$1", item, strconv.Itoa(id))
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), "DELETE FROM watchlist_titles WHERE tmdb_id=$1", id) })
-	for name, provider := range map[string]userstore.UserStoreProvider{"postgres": pgstore.NewPostgresProvider(pool), "sqlite": sqlite} {
-		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			store, err := provider.ForUser(ctx, f.account)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	store, err := provider.ForUser(ctx, f.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := catalog.NewItemRepository(f.pool)
+	titles := watchlist.NewTitles(pool, repo, provider, nil, nil)
+	at := time.Now().UTC().Truncate(time.Second)
+	for _, tc := range watchlistRemovalCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := f.ids[0] + tc.name
+			if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: tc.name}); err != nil {
+				t.Fatal(err)
+			}
+			viewer := PersonalListViewer{UserID: f.account, ProfileID: profile, Access: catalog.AccessFilter{AllowedLibraryIDs: []int{f.library}}}
+			var dispatch removalEvents
+			h := &PersonalDataHandler{storeProvider: provider, itemRepo: repo, watchlistTitles: titles, localListDispatcher: &dispatch}
+			add := func() {
+				t.Helper()
+				if ok, err := store.AddToWatchlistAt(ctx, profile, item, at); err != nil || !ok {
+					t.Fatalf("add = %v, %v", ok, err)
+				}
+			}
+			if tc.library {
+				add()
+			}
+			if tc.readd {
+				dispatch.afterFirst = add
+			}
+			if tc.title {
+				if _, _, err := titles.AddSnapshot(ctx, viewer.watchlistViewer(), watchlist.Snapshot{MediaType: "movie", TMDBID: id, Title: "Movie"}, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			observed, err := h.ObserveWatchlistTitle(ctx, viewer, "movie", id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			repo := catalog.NewItemRepository(f.pool)
-			titles := watchlist.NewTitles(pool, repo, provider, nil, nil)
-			at := time.Now().UTC().Truncate(time.Second)
-			for _, tc := range watchlistRemovalCases() {
-				t.Run(tc.name, func(t *testing.T) {
-					profile := f.ids[0] + name + tc.name
-					if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: tc.name}); err != nil {
-						t.Fatal(err)
-					}
-					viewer := PersonalListViewer{UserID: f.account, ProfileID: profile, Access: catalog.AccessFilter{AllowedLibraryIDs: []int{f.library}}}
-					var dispatch removalEvents
-					h := &PersonalDataHandler{storeProvider: provider, itemRepo: repo, watchlistTitles: titles, localListDispatcher: &dispatch}
-					add := func() {
-						t.Helper()
-						if ok, err := store.AddToWatchlistAt(ctx, profile, item, at); err != nil || !ok {
-							t.Fatalf("add = %v, %v", ok, err)
-						}
-					}
-					if tc.library {
-						add()
-					}
-					if tc.readd {
-						dispatch.afterFirst = add
-					}
-					if tc.title {
-						if _, _, err := titles.AddSnapshot(ctx, viewer.watchlistViewer(), watchlist.Snapshot{MediaType: "movie", TMDBID: id, Title: "Movie"}, at); err != nil {
-							t.Fatal(err)
-						}
-					}
-					observed, err := h.ObserveWatchlistTitle(ctx, viewer, "movie", id)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if tc.partial {
-						// A promoter could write through the user store and stop before deleting the source.
-						if ok, err := store.AddPromotedWatchlistEntry(ctx, profile, item, at, observed.PromotionSource()); err != nil || !ok {
-							t.Fatalf("partial promotion = %v, %v", ok, err)
-						}
-					}
-					if tc.late {
-						add()
-					}
-					if tc.promote {
-						want := 1
-						if tc.late {
-							want = 0
-						}
-						if moved, err := titles.PromoteProfile(ctx, viewer.watchlistViewer()); err != nil || len(moved) != want {
-							t.Fatalf("promotion = %v, %v", moved, err)
-						}
-					}
-					if tc.replace {
-						if ok, err := store.RemoveFromWatchlist(ctx, profile, item); err != nil || !ok {
-							t.Fatalf("replace = %v, %v", ok, err)
-						}
-						add()
-					}
-					if err := h.RemoveWatchlistTitle(ctx, viewer, "movie", id, observed); err != nil {
-						t.Fatal(err)
-					}
-					entry, err := store.GetWatchlistEntry(ctx, profile, item)
-					if err != nil || (entry == nil) != tc.wantRemoved {
-						t.Errorf("entry = %+v, %v, want removed %v", entry, err, tc.wantRemoved)
-					}
-					dispatch.check(t, tc.wantExport, viewer, item)
-				})
+			if tc.partial {
+				// A promoter could write through the user store and stop before deleting the source.
+				if ok, err := store.AddPromotedWatchlistEntry(ctx, profile, item, at, observed.PromotionSource()); err != nil || !ok {
+					t.Fatalf("partial promotion = %v, %v", ok, err)
+				}
 			}
+			if tc.late {
+				add()
+			}
+			if tc.promote {
+				want := 1
+				if tc.late {
+					want = 0
+				}
+				if moved, err := titles.PromoteProfile(ctx, viewer.watchlistViewer()); err != nil || len(moved) != want {
+					t.Fatalf("promotion = %v, %v", moved, err)
+				}
+			}
+			if tc.replace {
+				if ok, err := store.RemoveFromWatchlist(ctx, profile, item); err != nil || !ok {
+					t.Fatalf("replace = %v, %v", ok, err)
+				}
+				add()
+			}
+			if err := h.RemoveWatchlistTitle(ctx, viewer, "movie", id, observed); err != nil {
+				t.Fatal(err)
+			}
+			entry, err := store.GetWatchlistEntry(ctx, profile, item)
+			if err != nil || (entry == nil) != tc.wantRemoved {
+				t.Errorf("entry = %+v, %v, want removed %v", entry, err, tc.wantRemoved)
+			}
+			dispatch.check(t, tc.wantExport, viewer, item)
 		})
 	}
 }

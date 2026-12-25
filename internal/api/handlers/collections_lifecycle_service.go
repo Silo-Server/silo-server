@@ -446,8 +446,7 @@ func (h *CollectionHandler) DeletePersonalCollectionImageWithAccess(ctx context.
 // refreshCollage builds, in the background, the collage the profile viewing
 // under viewer sees for c when c has no uploaded or imported poster, so it
 // is ready before the next read. Only the creator changes a collection, so
-// that profile's filter is the owner's. Stores kept outside Postgres have no
-// collage.
+// that profile's filter is the owner's.
 func (h *CollectionHandler) refreshCollage(store userstore.UserStore, userID int, c *userstore.Collection, viewer catalog.AccessFilter) {
 	usercollections.RefreshCollage(h.Collages, store, userID, c, viewer)
 }

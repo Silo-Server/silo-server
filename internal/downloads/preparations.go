@@ -104,8 +104,8 @@ type PreparationList struct {
 	Items  []Preparation
 }
 
-// ProfileNamesFunc resolves one account's profile ids to display names.
-// Profiles may live outside Postgres, so the reader cannot join them.
+// ProfileNamesFunc resolves one account's profile ids to display names
+// through the user store.
 type ProfileNamesFunc func(ctx context.Context, userID int) (map[string]string, error)
 
 // PreparationReader reads the admin view of the preparation queue.

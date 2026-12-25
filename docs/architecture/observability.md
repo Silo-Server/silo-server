@@ -179,7 +179,7 @@ Canonical component values (usually the first path segment under `internal/`; `a
 `progresssync`, `proxy`, `ratelimit`, `recommendations`, `requests`, `s3client`, `scanner`,
 `scanqueue`, `sections`, `settingsresolve`, `stream_telemetry`, `subsync`, `subtitles`,
 `taskmanager`, `tcpcongestion`, `telemetry`, `themedelivery`, `tonemap`, `transcodenode`,
-`trickplay`, `tuning`, `uploads`, `userdb`, `watchlist`, `watchsync`, `watchtogether`,
+`trickplay`, `tuning`, `uploads`, `watchlist`, `watchsync`, `watchtogether`,
 `webhooksync`, `worker`.
 
 Two API-handler surfaces predate this rule and log a domain component instead of `api`:
@@ -457,15 +457,12 @@ includes retry backoff; it is not the age of the oldest immediately runnable job
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 
-`streamapp_userdb_pool_open`, `streamapp_userdb_pool_evictions_total` and
-`streamapp_scanner_files_total` now have producers in their owning packages. The
+`streamapp_scanner_files_total` has its producer in its owning package. The
 former middleware declarations had no production writers. The unwritten
-`streamapp_userdb_restore_duration_seconds`,
 `streamapp_playback_active_sessions`, `streamapp_reconciliation_lag_seconds`,
-`streamapp_matcher_resolved_total` and `streamapp_litestream_sync_errors_total`
-placeholders are omitted rather than used as health signals. Existing playback,
-stream telemetry, matcher queue and workload metrics provide measured coverage;
-the placeholder Litestream implementation cannot report replication health.
+and `streamapp_matcher_resolved_total` placeholders are omitted rather than
+used as health signals. Existing playback, stream telemetry, matcher queue and
+workload metrics provide measured coverage.
 
 Names and units of existing measured metrics are preserved. New application
 instruments use `silo_`; Go/process collectors retain upstream names. One

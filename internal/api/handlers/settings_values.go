@@ -101,9 +101,7 @@ func NewSettingValuesHandler(
 }
 
 // maxEffectiveContentIDs bounds the combined library_ids and series_ids of one
-// effective-values request. SQLite expands each id into a bound parameter, and
-// its host-parameter budget is shared with the keys — 999 on older builds — so
-// the request boundary keeps a crafted batch from failing resolution outright.
+// effective-values request, so a crafted batch cannot ask for unbounded work.
 const maxEffectiveContentIDs = 200
 
 // maxResponseValueBytes bounds the stored values one v2 settings read returns.

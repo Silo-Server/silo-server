@@ -241,7 +241,7 @@ func (s *PostgresUserStore) DeleteDeviceSetting(ctx context.Context, profileID, 
 // DeleteAllDeviceSettings clears everything one device holds for one profile.
 // It is the forget-device path, so it drops the canonical profile_device values
 // alongside the legacy string overrides: device identity columns are not foreign
-// keys in either backend, so nothing else would.
+// keys, so nothing else would.
 func (s *PostgresUserStore) DeleteAllDeviceSettings(ctx context.Context, profileID, deviceID string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

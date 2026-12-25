@@ -1,3 +1,5 @@
+# Without an audio language set, each title plays in its original language.
+./internal/catalog TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

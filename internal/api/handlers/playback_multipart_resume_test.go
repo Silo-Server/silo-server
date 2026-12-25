@@ -25,6 +25,7 @@ import (
 type partServer struct {
 	t       *testing.T
 	handler *PlaybackHandler
+	db      *playbackDB
 	store   userstore.UserStore
 	files   map[int]*models.MediaFile
 	caller  PlaybackCaller
@@ -43,9 +44,10 @@ func newPartServer(t *testing.T, files ...*models.MediaFile) *partServer {
 	t.Helper()
 	handler := audioLimitsHandlerV3(playback.SessionLimits{}, files[0], files...)
 	stubCopySeekAnchorV3(handler)
-	s := &partServer{t: t, handler: handler, store: newPlaybackTestStore(t), files: map[int]*models.MediaFile{},
-		caller: PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}}
-	handler.StoreProvider = testUserStoreProvider{store: s.store}
+	db := newPlaybackDB(t)
+	s := &partServer{t: t, handler: handler, db: db, store: db.store, files: map[int]*models.MediaFile{},
+		caller: PlaybackCaller{UserID: db.userID, ProfileID: "profile-1", InstallationID: serviceInstallation}}
+	handler.StoreProvider, handler.PlanStoreV3 = testUserStoreProvider{store: db.store}, db.plans
 	for _, file := range files {
 		s.files[file.ID] = file
 	}
@@ -53,10 +55,13 @@ func newPartServer(t *testing.T, files ...*models.MediaFile) *partServer {
 	return s
 }
 
+func (s *partServer) ctx() context.Context { return playbackContextFor(s.db.userID) }
+
 // reloadCatalog makes the handler see the current files.
 func (s *partServer) reloadCatalog() {
 	var listed []*models.MediaFile
 	for _, file := range s.files {
+		s.db.addFile(s.t, file.ID)
 		listed = append(listed, file)
 	}
 	s.handler.fileResolver = mapPlaybackFileResolver{files: s.files}
@@ -71,7 +76,7 @@ func (s *partServer) start(fileID int, configure ...func(*playback.StartRequestV
 	for _, apply := range configure {
 		apply(&request)
 	}
-	started, err := s.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), s.caller, request)
+	started, err := s.handler.StartPlaybackV2(s.ctx(), s.caller, request)
 	if err != nil || started.PlaybackPlan == nil {
 		s.t.Fatalf("start file %d: %v, %+v", fileID, err, started.Terminal)
 	}
@@ -92,14 +97,14 @@ func olderClient(request *playback.StartRequestV3) {
 
 func (s *partServer) report(session string, sequence int64, position float64) {
 	s.t.Helper()
-	if _, err := s.handler.ApplyProgressV2(newAuthorizedPlaybackContext(), s.caller, session, PlaybackProgressCommand{Sequence: sequence, Position: position}); err != nil {
+	if _, err := s.handler.ApplyProgressV2(s.ctx(), s.caller, session, PlaybackProgressCommand{Sequence: sequence, Position: position}); err != nil {
 		s.t.Fatal(err)
 	}
 }
 
 func (s *partServer) stop(session string, sequence int64, position float64) {
 	s.t.Helper()
-	if _, err := s.handler.StopPlaybackV2(newAuthorizedPlaybackContext(), s.caller, session, PlaybackStopCommand{StopID: uuid.NewString(), Sequence: sequence, Position: &position}); err != nil {
+	if _, err := s.handler.StopPlaybackV2(s.ctx(), s.caller, session, PlaybackStopCommand{StopID: uuid.NewString(), Sequence: sequence, Position: &position}); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -236,12 +241,11 @@ func TestMultipartStopSeesAReleasedHold(t *testing.T) {
 		t.Fatalf("attempt = %+v, %v, want it held until 155", before, err)
 	}
 	s.report(session, 1, 40)
-	attempts := s.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	receipt, _, err := attempts.StopAttempt(t.Context(), session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 20})
+	receipt, _, err := s.db.plans.StopAttempt(t.Context(), session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.handler.finalizeStopV2(newAuthorizedPlaybackContext(), attempts, before, session, receipt)
+	s.handler.finalizeStopV2(s.ctx(), s.db.plans, before, session, receipt)
 	s.wantSaved("rewinding and stopping", 140, false)
 }
 

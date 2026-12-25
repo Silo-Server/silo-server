@@ -90,7 +90,6 @@ const (
 	WarningDisabled               = "disabled"
 	WarningNoRecentBackup         = "no_recent_backup"
 	WarningDestinationUnavailable = "destination_unavailable"
-	WarningSQLiteUserStore        = "sqlite_user_store"
 	WarningToolsMissing           = "pg_dump_missing"
 	WarningToolsTooOld            = "pg_dump_too_old"
 	// WarningNoBackupsAtDestination: backups completed recently, but none
@@ -162,9 +161,6 @@ func (s *Service) list(ctx context.Context) (Listing, error) {
 	}
 	if !listing.Enabled {
 		listing.Warnings = append(listing.Warnings, Warning{Code: WarningDisabled, Message: "Nightly backups are off."})
-	}
-	if s.sqliteUserStore() {
-		listing.Warnings = append(listing.Warnings, Warning{Code: WarningSQLiteUserStore, Message: ErrSQLiteUserStore.Error()})
 	}
 	if listing.Encrypted && !listing.KeyConfirmed {
 		listing.Warnings = append(listing.Warnings, Warning{Code: WarningKeyNotConfirmed,

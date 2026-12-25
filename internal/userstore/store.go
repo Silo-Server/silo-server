@@ -78,8 +78,7 @@ type PreferenceSettingsTransactioner interface {
 // AuditedProfileWriter is implemented by a PreferenceSettingsWriter that runs
 // in the server's PostgreSQL transaction. A domain audit row recorded through
 // AuditTx commits or rolls back with the profile write, and GetProfile reads
-// the profile inside that transaction. The SQLite backend has no such
-// transaction, so its profile writes record no domain audit rows.
+// the profile inside that transaction.
 type AuditedProfileWriter interface { //nolint:iface // implemented by pgstore, asserted by the profile handlers
 	AuditTx() pgx.Tx
 	GetProfile(ctx context.Context, id string) (*Profile, error)
@@ -98,13 +97,13 @@ type AuditedProfileDeleter interface { //nolint:iface // implemented by pgstore,
 // ProfileAvatarHashRecorder stores the source hash of an avatar uploaded
 // before the server kept one: RecordProfileAvatarSourceSHA256 writes sha only
 // while the profile still shows avatar and has no hash, and reports whether
-// it wrote. The SQLite backend keeps no avatar hashes.
+// it wrote.
 type ProfileAvatarHashRecorder interface { //nolint:iface // implemented by pgstore, asserted by the profile handlers
 	RecordProfileAvatarSourceSHA256(ctx context.Context, id, avatar, sha string) (bool, error)
 }
 
-// UserStore defines the interface for per-user data storage.
-// Both SQLite and Postgres backends implement this interface.
+// UserStore defines the interface for per-user data storage. pgstore
+// implements it.
 type UserStore interface {
 	// Profiles
 	CreateProfile(ctx context.Context, p Profile) error
@@ -378,10 +377,9 @@ type UserStore interface {
 	// operation — and reports whether a row existed.
 	DeleteSettingValue(ctx context.Context, id SettingIdentity) (bool, error)
 
-	// The scoped deletes below are application-enforced cleanup for identities
-	// this table cannot reference: the per-user SQLite store declares no foreign
-	// keys, and libraries, series and devices are not FK targets in Postgres
-	// either. Each removes only the rows scoped to the named entity.
+	// The scoped deletes below clean up what no foreign key covers: this table
+	// references neither libraries, series nor devices. Each removes only the
+	// rows scoped to the named entity.
 	DeleteSettingValuesForProfile(ctx context.Context, profileID string) (int64, error)
 	DeleteSettingValuesForDevice(ctx context.Context, profileID, deviceID string) (int64, error)
 	DeleteSettingValuesForLibrary(ctx context.Context, libraryID int) (int64, error)

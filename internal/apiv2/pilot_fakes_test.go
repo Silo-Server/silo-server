@@ -1065,7 +1065,7 @@ func (f fakeDevices) SessionMayManageKeys(context.Context, *auth.Claims) error {
 // households.
 func (f fakeDevices) ActsAsVerifiedMainProfile(ctx context.Context, userID int, profileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error) {
 	rule := handlers.NewAuthHandler(nil, nil, nil)
-	rule.SetHouseholdStores(fakeHouseholds{}, false)
+	rule.SetHouseholdStores(fakeHouseholds{})
 	return rule.ActsAsVerifiedMainProfile(ctx, userID, profileID, verify)
 }
 

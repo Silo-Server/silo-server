@@ -56,16 +56,23 @@ type oldSchemaDatabase struct {
 
 func newOldSchemaDatabase(t *testing.T) oldSchemaDatabase {
 	t.Helper()
+	tools, err := backup.FindTools(t.Context())
+	if err != nil {
+		t.Skipf("PostgreSQL client tools: %v", err)
+	}
+	db := newOldSchemaDatabaseWithoutTools(t)
+	db.tools = tools
+	return db
+}
+
+func newOldSchemaDatabaseWithoutTools(t *testing.T) oldSchemaDatabase {
+	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
 	var db oldSchemaDatabase
-	var err error
-	if db.tools, err = backup.FindTools(ctx); err != nil {
-		t.Skipf("PostgreSQL client tools: %v", err)
-	}
 	admin, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)

@@ -600,7 +600,7 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 		}
 		if !shared {
 			// Different pending titles can resolve to the same item. Order
-			// their promotions even if a SQLite removal separates the inserts.
+			// their promotions even if a removal separates the inserts.
 			if _, err := conn.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer,
 				hashtext('watchlist-promotion:' || $2 || ':' || $3))`, v.UserID, v.ProfileID, contentID); err != nil {
 				return false, fmt.Errorf("locking watchlist promotion: %w", err)
@@ -620,7 +620,7 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 			}
 		}
 		if !shared {
-			// A SQLite batch may have removed an earlier entry. Replace its
+			// A batch may have removed an earlier entry. Replace its
 			// date and aliases in this promotion's transaction, also on retry.
 			if err := ForgetPromotion(ctx, conn, v.UserID, v.ProfileID, contentID); err != nil {
 				return false, err
