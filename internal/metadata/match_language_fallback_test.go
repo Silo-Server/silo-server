@@ -115,6 +115,10 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 			wantOutcome: MatchOutcomeCandidateRejected, wantSearches: []string{"en:Unrelated"},
 		},
 		{
+			name: "book searches once", language: "ru", hints: &MatchHints{Title: "Lantern Man", Year: 2022, Type: "ebook"},
+			search: lanternMen("1"), wantOutcome: MatchOutcomeCandidateRejected, wantSearches: []string{"ru:Lantern Man"},
+		},
+		{
 			name: "two works sharing the English title stay unmatched", language: "ru", hints: movie("Lantern Man"),
 			search: lanternMen("1", "2"), wantOutcome: MatchOutcomeCandidateRejected,
 			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},

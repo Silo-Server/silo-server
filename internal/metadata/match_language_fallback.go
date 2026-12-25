@@ -19,10 +19,14 @@ type matchAttempt struct {
 	candidates []MatchCandidate
 }
 
-// needsEnglishTitles reports whether a library in language can miss a folder's
-// English title: some providers return titles only in the language asked for and
-// the original one.
-func needsEnglishTitles(language string) bool {
+// needsEnglishTitles reports whether a library in language can miss the English
+// title of a movie or series folder: some providers return titles only in the
+// language asked for and the original one. Books are left out because their
+// results carry none of the provider IDs addEnglishTitles needs.
+func needsEnglishTitles(contentType, language string) bool {
+	if contentType != matchContentTypeMovie && contentType != matchContentTypeSeries {
+		return false
+	}
 	base := baseMetadataLanguage(language)
 	return base != "" && base != matchFallbackLanguage
 }

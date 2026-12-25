@@ -2086,7 +2086,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				tryAttempt(attempt, matchFallbackLanguage)
 			}
 		}
-		englishTitles := titleSearchFallback && needsEnglishTitles(searchQuery.Language)
+		englishTitles := titleSearchFallback && needsEnglishTitles(contentType, searchQuery.Language)
 		if !matched && englishTitles && !hasTransientMatchError(providerMatchErrors) {
 			tryEnglishTitles(attempts[0])
 		}
