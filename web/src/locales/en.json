@@ -140477,6 +140477,12 @@
       "value": "Watch Party"
     }
   ],
+  "web.partyGuest.ended.comeBack": [
+    {
+      "type": 0,
+      "value": "To come back, open your link again or ask the host for a new one."
+    }
+  ],
   "web.partyGuest.ended.newLink": [
     {
       "type": 0,
@@ -140554,7 +140560,7 @@
   "web.partyGuest.join.full": [
     {
       "type": 0,
-      "value": "This party is full. Ask the host to make room, then try again."
+      "value": "This party is full. If the host makes room, they may need to send you a new link."
     }
   ],
   "web.partyGuest.join.name": [
@@ -167697,7 +167703,7 @@
   "web.watchTogether.guests.removeBody": [
     {
       "type": 0,
-      "value": "Their video stops, and the link they used stops working for everyone."
+      "value": "Their video stops, and the link they used stops working for everyone. To let others in, create a new one."
     }
   ],
   "web.watchTogether.guests.removeLabel": [

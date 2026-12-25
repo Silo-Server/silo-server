@@ -82,7 +82,7 @@ func (h *WatchPartyGuestHandler) CreateWatchPartyGuestInvite(ctx context.Context
 	return h.Room.Service.CreateGuestInvite(ctx, roomID, userID, profileID, reusable)
 }
 
-// ListWatchPartyGuests lists the room's unused invites and guests for its host,
+// ListWatchPartyGuests lists the room's usable invites and guests for its host,
 // and how many it may have.
 func (h *WatchPartyGuestHandler) ListWatchPartyGuests(ctx context.Context, roomID string, userID int, profileID string) ([]watchtogether.GuestView, int, error) {
 	return h.Room.Service.ListGuests(ctx, roomID, userID, profileID)

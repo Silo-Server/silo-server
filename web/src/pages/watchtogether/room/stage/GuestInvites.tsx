@@ -26,6 +26,7 @@ import { useGuestInvites } from "../../hooks/useGuestInvites";
 interface NewLink {
   guestId: string;
   url: string;
+  reusable: boolean;
   copied: boolean;
   madeAt: number;
 }
@@ -89,7 +90,7 @@ export function GuestInvites({
         if (closings.current !== opened) return;
         const url = buildWatchTogetherInviteUrl(invite_path);
         if (!url) return;
-        setLink({ guestId: guest.id, url, copied: false, madeAt });
+        setLink({ guestId: guest.id, url, reusable: guest.reusable, copied: false, madeAt });
         void copy(url);
       },
       onError: (cause) => {
@@ -146,10 +147,20 @@ export function GuestInvites({
                 : t("web.watchTogether.guests.copyFailed")}
             </p>
             <div className="space-y-2">
-              <Label htmlFor={linkId}>{t("web.watchTogether.guests.link")}</Label>
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor={linkId}>{t("web.watchTogether.guests.link")}</Label>
+                <span id={`${linkId}-who`} className="text-muted-foreground text-xs">
+                  {t(
+                    link.reusable
+                      ? "web.watchTogether.guests.anyone"
+                      : "web.watchTogether.guests.onePerson",
+                  )}
+                </span>
+              </div>
               <div className="flex gap-2">
                 <Input
                   id={linkId}
+                  aria-describedby={`${linkId}-who`}
                   dir="ltr"
                   readOnly
                   value={link.url}
@@ -170,7 +181,7 @@ export function GuestInvites({
             aria-label={t("web.watchTogether.guests.who")}
             className="gap-2"
             value={reusable ? "anyone" : "one"}
-            disabled={full}
+            disabled={full || create.isPending}
             onValueChange={(value) => setReusable(value === "anyone")}
           >
             <RadioCardItem

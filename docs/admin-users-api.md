@@ -104,7 +104,7 @@ full.
 the Watch Parties it hosts. On an account it is a nullable override (`null` inherits the access
 group), and an access group created without a value allows it. It has an effect only while the
 `watch_party.guests_enabled` server setting is on. Taking it away ends the account's guests
-and unused invitations at once and for good ([Watch Party guests](auth-api.md#watch-party-guests)).
+and open invitations at once and for good ([Watch Party guests](auth-api.md#watch-party-guests)).
 
 `POST /api/v2/admin/users` returns 201 with `{ "id": "..." }` and `Location`.
 Default-profile creation, when requested, uses the existing transactional

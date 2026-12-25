@@ -141,6 +141,9 @@ it("makes a link for anyone, which takes no place and stays while people join", 
   expect(createGuestInvite).toHaveBeenCalledWith("room", true);
   expect(screen.getByRole("button", { name: "Create guest link" })).toBeEnabled();
   expect(screen.getByText(/^This replaces/)).toBeInTheDocument();
+  // The link on screen says whom it lets in, whatever is chosen for the next one.
+  fireEvent.click(screen.getByRole("radio", { name: /^One person/ }));
+  expect(screen.getByLabelText("Guest link")).toHaveAccessibleDescription("Anyone with the link");
 
   guests.push({ ...alex, id: "kim", display_name: "Kim" });
   await act(() => client.refetchQueries());

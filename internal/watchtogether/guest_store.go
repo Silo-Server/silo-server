@@ -287,7 +287,7 @@ func passTaken(err error) bool {
 func (g *GuestStore) reusableInviteRoom(ctx context.Context, invite []byte) (string, error) {
 	var roomID string
 	err := g.pool.QueryRow(ctx, `SELECT g.room_id FROM watch_together_guests g
-		WHERE g.invite_hash = $1 AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()`, invite).Scan(&roomID)
+		WHERE g.invite_hash = $1 AND g.claimed_at IS NULL AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()`, invite).Scan(&roomID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrGuestInviteInvalid
 	}
@@ -311,7 +311,7 @@ func (g *GuestStore) claimReusable(ctx context.Context, room Room, invite, pass 
 			(id, room_id, host_user_id, host_profile_id, invite_hash, expires_at, claimed_at, display_name, pass_hash)
 		SELECT $2, g.room_id, g.host_user_id, g.host_profile_id, g.invite_hash, g.expires_at, now(), $3, $4
 		FROM watch_together_guests g
-		WHERE g.invite_hash = $1 AND g.room_id = $5 AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()
+		WHERE g.invite_hash = $1 AND g.claimed_at IS NULL AND g.room_id = $5 AND g.reusable AND g.ended_at IS NULL AND g.expires_at > now()
 		FOR UPDATE`, invite, seat.GuestID, name, pass, room.ID)
 	if passTaken(err) {
 		return GuestPrincipal{}, ErrGuestPassReused
@@ -619,7 +619,7 @@ func (g *GuestStore) endBySession(ctx context.Context, sessionID, reason string)
 		seat AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = $2
 			WHERE id = (SELECT guest_id FROM stream) AND ended_at IS NULL RETURNING id),
 		invite AS (UPDATE watch_together_guests SET ended_at = now(), end_reason = 'revoked'
-			WHERE reusable AND ended_at IS NULL
+			WHERE claimed_at IS NULL AND reusable AND ended_at IS NULL
 				AND invite_hash = (SELECT invite_hash FROM watch_together_guests WHERE id = (SELECT guest_id FROM stream))),
 		revoked AS (UPDATE watch_together_guest_streams SET revoked_at = now()
 			WHERE attempt_id = (SELECT attempt_id FROM stream) AND revoked_at IS NULL)

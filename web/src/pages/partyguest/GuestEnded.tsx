@@ -22,10 +22,11 @@ export function GuestEnded({ reason }: { reason: PartyGuestEndReason }) {
       title={t(TITLES[reason])}
       // A party that is over or closed to guests has no new link to ask for.
       description={
-        TITLES[reason] === "web.partyGuest.ended.title" ||
-        TITLES[reason] === "web.partyGuest.ended.removed"
-          ? t("web.partyGuest.ended.newLink")
-          : undefined
+        reason === "left"
+          ? t("web.partyGuest.ended.comeBack")
+          : TITLES[reason] === "web.partyGuest.ended.removed"
+            ? t("web.partyGuest.ended.newLink")
+            : undefined
       }
     />
   );

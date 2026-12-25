@@ -1670,7 +1670,7 @@ of the token and the pass.
 - The place ends when the guest leaves, the host removes them, the party ends, an
   administrator ends their stream, `watch_party.guests_enabled` is turned off or removed, or
   the host's account is disabled or loses `watch_party_guests_allowed`. Database triggers end
-  the places and unused invitations in the transaction that makes such a change, so turning
+  the places and every open invitation in the transaction that makes such a change, so turning
   the setting or permission back on does not let anyone in again.
 - The stream references in a guest's media URLs are signed, not encrypted, and contain the
   host's numeric account ID. The ID is no credential.

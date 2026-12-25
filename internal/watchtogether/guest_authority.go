@@ -111,8 +111,8 @@ type PartyGuestAuthority interface {
 	// FinishGuestStream marks a stream ended, revoking it too when revoke is
 	// set. Call it only once the session is stopped and its deny marker written.
 	FinishGuestStream(ctx context.Context, attemptID string, revoke bool) error
-	// EndGuestBySession ends the seat whose stream has this session and revokes
-	// the stream. isGuest is false when the session is not a guest's.
+	// EndGuestBySession ends the seat whose stream has this session, and revokes
+	// the stream and the reusable invite the guest came with. isGuest is false when the session is not a guest's.
 	EndGuestBySession(ctx context.Context, sessionID, reason string) (isGuest bool, err error)
 	// GuestNames maps those of the sessions that are guests' to their names.
 	GuestNames(ctx context.Context, sessionIDs []string) (map[string]string, error)
