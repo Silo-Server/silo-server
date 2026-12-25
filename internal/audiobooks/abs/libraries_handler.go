@@ -965,30 +965,6 @@ func buildLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, l
 	return li
 }
 
-// slugify produces a stable ID-from-name, identical to the plugin's translate.go
-// implementation so derived IDs round-trip consistently.
-func slugify(name string) string {
-	var b strings.Builder
-	prevDash := true
-	for _, r := range strings.ToLower(name) {
-		switch {
-		case isLetterOrDigit(r):
-			b.WriteRune(r)
-			prevDash = false
-		default:
-			if !prevDash && b.Len() > 0 {
-				b.WriteRune('-')
-				prevDash = true
-			}
-		}
-	}
-	return strings.TrimRight(b.String(), "-")
-}
-
-func isLetterOrDigit(r rune) bool {
-	return (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')
-}
-
 // includeHas tests whether an "include" comma-separated query value contains
 // the given key.
 func includeHas(raw, want string) bool {

@@ -12,6 +12,7 @@ import {
 import type { AdminPlaybackHistoryItem, AdminSession } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -615,6 +616,7 @@ export function SessionDetailSheet({
                     <dd className="mt-1 font-medium">
                       {routeNodes.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1">
+                          <SiloDirectBadge session={session} />
                           <PlaybackRouteBadges
                             session={adminSession}
                             showLocation={false}

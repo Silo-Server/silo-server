@@ -42,6 +42,8 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Leases of task runs in progress, the backup's own among them: a
 	// restored lease would record a run of the backed-up server as interrupted.
 	"task_execution_leases",
+	// A pending player must claim capacity again on the restored server.
+	"playback_remote_capacity",
 	// Provisioning status and placement from the current deployment must not
 	// be replayed by a restored backup.
 	tablePluginProvisionStatus, "plugin_provision_placement",
@@ -53,7 +55,11 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"marker_season_checks",
 	// When each account was last sent a profile set wake: a one-minute
 	// limit, meaningless by the time a backup is restored.
-	"push_profile_set_wakes"}
+	"push_profile_set_wakes",
+	// Dialogue transcripts, digests, recaps and their translations: derived
+	// from media files, rebuilt on demand.
+	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
+	"dialogue_digest_translations"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -61,7 +67,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
 	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history ai_usage_daily anime_ids
-	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
+	audiobook_chapter_overrides audiobook_series book_info_files autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
@@ -77,7 +83,7 @@ var restoredDataTables = strings.Fields(`
 	media_issue_activity media_issue_reports media_issue_tracker_inbound media_issue_tracker_outbox media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
-	overlay_images page_sections people playback_plan_outcomes playback_start_refusals
+	overlay_images page_sections people playback_plan_outcomes playback_remote_profiles playback_start_refusals
 	plugin_archives plugin_capabilities plugin_installations
 	 plugin_task_bindings podcast_feeds 
 	 profile_series_interest profile_series_notification_mutes profile_set_detached_overrides profile_set_edits request_group_limits
@@ -115,7 +121,7 @@ var serverStateTables = strings.Fields(`
 	metadata_translation_jobs node_heartbeats notification_backfill_state
 	notification_content_seed_state notification_deliveries notification_inbox_clocks
 	notification_library_seed_state page_section_revisions page_section_scope_revisions
-	playback_connections playback_plan_outcome_cleanup_cursor playback_route_events playback_session_lifecycle playback_sessions_sync
+	playback_connections playback_plan_outcome_cleanup_cursor playback_remote_history playback_route_events playback_session_lifecycle playback_sessions_sync
 	playback_shuffle_items playback_shuffles playback_stop_commits playback_v3_attempts playback_v3_replans
 	plugin_event_deliveries  policy_generation progress_bootstrap_items
 	progress_bootstrap_snapshots push_delivery_attempts recommendation_cache release_events

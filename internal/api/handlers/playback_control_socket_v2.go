@@ -34,10 +34,12 @@ import (
 // upgrade:
 //
 //   - a caller that is not the session's account and profile is refused (403);
-//   - the session must exist in this replica's manager. A mint that misses
-//     there reads the durable playback attempt: an ended attempt is gone for
-//     good (410), a live one is only not rebuilt here yet (503, retry), and
-//     no attempt at all is 404. The upgrade itself stays 404;
+//   - the session must exist in this replica's manager. A mint or upgrade that
+//     misses there reads the durable playback attempt and rebuilds a live one
+//     from its stored recipe. A mint answers an ended attempt as gone for good
+//     (410), a live one it could not rebuild as retryable (503), and no attempt
+//     at all as 404. The upgrade answers 404 for an ended or absent one and 503
+//     for the rest;
 //   - a reconnect resumes the lane only for the same owner and installation;
 //     a different installation is refused while the lane is held (409);
 //   - ack and result frames are routed only while the registration that
@@ -62,12 +64,11 @@ const (
 
 // Errors the control-socket seam reports; each transport renders its own shape.
 var (
-	ErrPlaybackControlSocketUnavailable   = errors.New("playback control socket unavailable")
-	ErrPlaybackControlSocketNotOwner      = errors.New("playback session belongs to another account or profile")
-	ErrPlaybackControlSocketInstallation  = errors.New("playback installation does not match the session")
-	ErrPlaybackControlSocketStale         = errors.New("playback control authority is stale")
-	ErrPlaybackControlSocketLaneHeld      = errors.New("playback control lane is held by another installation")
-	ErrPlaybackControlSocketInvalidTicket = evt.ErrSocketTicket
+	ErrPlaybackControlSocketUnavailable  = errors.New("playback control socket unavailable")
+	ErrPlaybackControlSocketNotOwner     = errors.New("playback session belongs to another account or profile")
+	ErrPlaybackControlSocketInstallation = errors.New("playback installation does not match the session")
+	ErrPlaybackControlSocketStale        = errors.New("playback control authority is stale")
+	ErrPlaybackControlSocketLaneHeld     = errors.New("playback control lane is held by another installation")
 	// ErrPlaybackControlSocketSessionEnded: the session's durable attempt was
 	// stopped, so no later request rebuilds it and the client should stop.
 	ErrPlaybackControlSocketSessionEnded = errors.New("playback session has ended")
@@ -77,8 +78,9 @@ var (
 	// ErrPlaybackControlSocketSessionEnded.
 	ErrPlaybackControlSocketPausedTimeout = errors.New("playback session was paused for too long")
 	// ErrPlaybackControlSocketSessionResuming: the attempt is still live but
-	// this replica has no in-memory session for it yet. The player's next media
-	// request rebuilds it, so the client should retry.
+	// this replica could not restore its session: no recipe is stored for its
+	// current plan. The player's next media request may still rebuild it, so the
+	// client should retry.
 	ErrPlaybackControlSocketSessionResuming = errors.New("playback session is not active on this replica yet")
 )
 
@@ -240,10 +242,7 @@ func (h *PlaybackControlSocketV2) Mint(ctx context.Context, identity evt.SocketI
 	}
 	identity.AccessFingerprint = eventsScopeFingerprint(scope)
 	identity.EffectiveRole = claims.Role
-	binding, err := h.admit(ctx, identity, playbackSessionID, installationID, nil)
-	if errors.Is(err, playback.ErrSessionNotFound) {
-		err = h.missingSessionError(ctx, identity, playbackSessionID)
-	}
+	binding, err := h.admitOrRestore(ctx, identity, playbackSessionID, installationID, nil)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -307,10 +306,50 @@ func (h *PlaybackControlSocketV2) startedBy(ctx context.Context, playbackSession
 	return attempt.LoginSessionID, nil
 }
 
-// missingSessionError tells a session that ended from one this replica has not
-// rebuilt yet, using the durable attempt the progress route also reads. A
-// restart empties the in-memory map, and the player's next media request
-// rebuilds a live session under the same id; an ended one never returns. Only
+// admitOrRestore is admit for a session this replica may have lost its copy
+// of. It restores a control-only copy of a live one, because no other request
+// may ever rebuild it: a proxy can serve the media, or the player can already
+// hold the whole file.
+//
+// Such a copy does not follow a stop on another server, so the durable attempt
+// has the last word on every ticket and handshake that did not find a session
+// this server plays, even if a media request rebuilds one meanwhile.
+func (h *PlaybackControlSocketV2) admitOrRestore(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
+	binding, plays, err := h.admitCopy(ctx, identity, playbackSessionID, installationID, expected)
+	if errors.Is(err, playback.ErrSessionNotFound) {
+		state := h.missingSessionError(ctx, identity, playbackSessionID)
+		if !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
+			return PlaybackControlBinding{}, state
+		}
+		// A request the installation check would refuse must not restore anything.
+		if installationID != "" && installationID != h.Playback.InstallationID {
+			return PlaybackControlBinding{}, ErrPlaybackControlSocketInstallation
+		}
+		restored, restoreErr := h.Playback.restoreForControlV3(ctx, playbackSessionID, identity.UserID)
+		if restoreErr != nil {
+			return PlaybackControlBinding{}, ErrPlaybackControlSocketUnavailable
+		}
+		if !restored {
+			return PlaybackControlBinding{}, state
+		}
+		binding, err = h.admit(ctx, identity, playbackSessionID, installationID, expected)
+		if errors.Is(err, playback.ErrSessionNotFound) {
+			err = state
+		}
+	}
+	if err != nil || plays {
+		return binding, err
+	}
+	if state := h.missingSessionError(ctx, identity, playbackSessionID); !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
+		return PlaybackControlBinding{}, state
+	}
+	return binding, nil
+}
+
+// missingSessionError tells a session that ended from a live one this replica
+// does not play, using the durable attempt the progress route also reads. A
+// restart empties the in-memory map; a live session is restored under the same
+// id (admitOrRestore), and an ended one never returns. Only
 // the owner learns which case applies: any other caller, an absent attempt,
 // and a store with no attempt service all get the not-found they got before.
 func (h *PlaybackControlSocketV2) missingSessionError(ctx context.Context, identity evt.SocketIdentity, playbackSessionID string) error {
@@ -348,30 +387,42 @@ func (h *PlaybackControlSocketV2) missingSessionError(ctx context.Context, ident
 // account and profile, and that the presented installation matches the
 // server's. When expected is non-nil (upgrade), the current binding must
 // equal the one the ticket captured.
-func (h *PlaybackControlSocketV2) admit(_ context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
-	session, err := h.Playback.sessionMgr.GetSession(playbackSessionID)
+func (h *PlaybackControlSocketV2) admit(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
+	binding, _, err := h.admitCopy(ctx, identity, playbackSessionID, installationID, expected)
+	return binding, err
+}
+
+// admitCopy is admit, and reports whether the copy it admitted is of a session
+// this server plays rather than a control-only one.
+func (h *PlaybackControlSocketV2) admitCopy(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (binding PlaybackControlBinding, plays bool, err error) {
+	session, err := playback.ControllableSession(h.Playback.sessionMgr, playbackSessionID)
 	if err != nil {
-		return PlaybackControlBinding{}, err
+		return PlaybackControlBinding{}, false, err
+	}
+	// Another server can have ended the session while this one still holds a
+	// copy, which its own idle sweep drops later.
+	if h.Playback.StreamDeny.Denied(ctx, playbackSessionID) {
+		return PlaybackControlBinding{}, false, playback.ErrSessionNotFound
 	}
 	if session == nil || session.UserID != identity.UserID || session.ProfileID == "" || session.ProfileID != identity.ProfileID {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketNotOwner
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketNotOwner
 	}
 	// A claimed installation must be this server's; a bridge-started client
 	// presents none.
 	if installationID != "" && installationID != h.Playback.InstallationID {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketInstallation
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketInstallation
 	}
-	binding := PlaybackControlBinding{PlaybackSessionID: session.ID, InstallationID: installationID}
+	binding = PlaybackControlBinding{PlaybackSessionID: session.ID, InstallationID: installationID}
 	if expected != nil && *expected != binding {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketStale
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketStale
 	}
 	h.laneMu.Lock()
 	lane := h.lanes[session.ID]
 	h.laneMu.Unlock()
 	if lane != nil && (lane.userID != identity.UserID || lane.profileID != identity.ProfileID || lane.installationID != binding.InstallationID) {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketLaneHeld
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketLaneHeld
 	}
-	return binding, nil
+	return binding, !session.ControlOnly, nil
 }
 
 // ServeHTTP performs the documented handshake for GET .../control/ws.
@@ -418,9 +469,9 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	expected := ticket.Binding
-	if _, err := h.admit(validated, ticket.Identity, sessionID, ticket.Binding.InstallationID, &expected); err != nil {
+	if _, err := h.admitOrRestore(validated, ticket.Identity, sessionID, ticket.Binding.InstallationID, &expected); err != nil {
 		switch {
-		case errors.Is(err, playback.ErrSessionNotFound):
+		case errors.Is(err, playback.ErrSessionNotFound), errors.Is(err, ErrPlaybackControlSocketSessionEnded), errors.Is(err, ErrPlaybackControlSocketPausedTimeout):
 			http.Error(w, "playback session not found", http.StatusNotFound)
 		case errors.Is(err, ErrPlaybackControlSocketNotOwner):
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -453,8 +504,19 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		_ = conn.Close()
 		return
 	}
+	// A connection this one replaced was ready; this one is after its hello.
+	if h.Playback.followControlConnection(sessionID) {
+		h.Playback.syncSessionsNow(context.Background(), "realtime_takeover")
+	}
 	lane := &playbackControlLane{registration: registration, userID: claims.UserID, profileID: ticket.Identity.ProfileID, installationID: expected.InstallationID, close: func() { _ = conn.Close() }}
 	h.laneMu.Lock()
+	if !h.Playback.RealtimeHub.Holds(registration) {
+		// A newer connection took the hub's lane since; this one must not
+		// replace it here.
+		h.laneMu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	previous := h.lanes[sessionID]
 	h.lanes[sessionID] = lane
 	h.laneMu.Unlock()
@@ -467,7 +529,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			delete(h.lanes, sessionID)
 		}
 		h.laneMu.Unlock()
-		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.setRealtimeConnectionState(sessionID, false) {
+		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.followControlConnection(sessionID) {
 			h.Playback.syncSessionsNow(context.Background(), "realtime_disconnect")
 		}
 		closer.close(context.Cause(ctx))
@@ -485,6 +547,8 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	// Re-check login authority and session ownership without extending the
 	// deadline; loss of either closes an otherwise healthy socket. A lost
 	// session or lane names no close code, so it ends without a close frame.
+	// A live play whose copy this server dropped is restored instead: the open
+	// connection keeps it controllable.
 	interval := h.checkInterval
 	if interval <= 0 {
 		interval = playbackControlCheckInterval
@@ -493,7 +557,10 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		if _, _, err := h.Validate(checkCtx, ticket.Identity); err != nil {
 			return err
 		}
-		_, err := h.admit(checkCtx, ticket.Identity, sessionID, expected.InstallationID, &expected)
+		_, err := h.admitOrRestore(checkCtx, ticket.Identity, sessionID, expected.InstallationID, &expected)
+		if errors.Is(err, ErrPlaybackControlSocketUnavailable) && !h.Playback.StreamDeny.Denied(checkCtx, sessionID) {
+			return nil // The attempt could not be read; the next check decides.
+		}
 		return err
 	})
 	for {
@@ -511,7 +578,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			// from this connection no longer belong to the session.
 			return
 		}
-		if err := h.Playback.handleRealtimeClientMessage(sessionID, data); err != nil {
+		if err := h.Playback.handleRealtimeClientMessage(registration, sessionID, data); err != nil {
 			slog.WarnContext(r.Context(), "invalid realtime client message", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
 	}

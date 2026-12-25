@@ -1,0 +1,9 @@
+# Seek previews and skip buttons answer for the wrong file or the wrong part of
+# a split movie, or serve an audiobook the Jellyfin API refuses.
+./internal/jellycompat TestItemVersionsMatchTheDetailDB
+# A failed library read shows as a missing poster, or tells a caller without
+# access which libraries exist.
+./internal/jellycompat TestLibraryImageReadFailuresDB
+# A restricted profile's watched list repeats or drops titles between pages, or
+# its total counts titles hidden from the profile.
+./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
