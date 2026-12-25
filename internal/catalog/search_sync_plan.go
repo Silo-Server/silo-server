@@ -78,7 +78,7 @@ func catalogSearchVectorDigest(vectors map[string][]float32) string {
 	return hex.EncodeToString(hash.Sum(nil)[:searchDigestBytes])
 }
 
-// searchWritePlan is what one run sends to the active index.
+// searchWritePlan is what one round sends to the active index.
 type searchWritePlan struct {
 	// upserts are posted whole. A document whose vector the index already holds
 	// has Vectors cleared, so it is posted without `_vectors`.

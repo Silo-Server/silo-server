@@ -280,8 +280,8 @@ func (e *remuxStderr) snapshot() (tail string, demuxError bool) {
 	return strings.TrimSpace(string(e.tail)), e.demuxError
 }
 
-// errRemuxSourceEndedEarly reports an FFmpeg run that exited 0 after its
-// demuxer failed, so its output ends before the source does.
+// errRemuxSourceEndedEarly reports an FFmpeg run whose demuxer failed, so its
+// output ends before the source does, even when FFmpeg exits 0.
 var errRemuxSourceEndedEarly = errors.New("ffmpeg stopped reading the source on a demux error")
 
 // RemuxDVMode makes Profile 7 handling an explicit byte-level recipe choice.
