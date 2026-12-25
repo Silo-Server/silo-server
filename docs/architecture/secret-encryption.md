@@ -100,9 +100,15 @@ bucket, can still be restored into a new install:
      --accept-lost-credentials --accept-superuser
    ```
 
-   If it stops because the backup records another storage location, add
-   `--database-only` and copy the files yourself, as below. That happens when the
-   old install used its own artwork path or dates from before the omnibus image.
+   If it stops because the backup records another storage location (the old
+   install used its own artwork path or dates from before the omnibus image), run
+   it again with `--database-only`, then unpack the backup's files yourself:
+
+   ```sh
+   docker compose exec silo /command/s6-setuidgid silo tar -xf /config/silo/<backup>/blobs.tar \
+     --strip-components=1 -C /config/silo/artwork
+   ```
+
    When it has finished, `docker compose restart silo` starts Silo again.
 
 Accounts, profiles, watch history and libraries come back, and everyone signs in
@@ -122,10 +128,9 @@ again. The rest needs work:
 - **Settings that describe the server are the new install's:** public URLs,
   storage, search and AI providers. So is any access or delivery setting that is
   stricter there; the command names those.
-- **`--database-only` or a `before-upgrade` backup brings back no files.** For
-  uploaded artwork, avatars, branding and subtitles, copy everything except
-  `backups/` from the old artwork directory into the new one while Silo is
-  stopped.
+- **A `before-upgrade` backup holds no files.** For uploaded artwork, avatars,
+  branding and subtitles, copy everything except `backups/` from the old artwork
+  directory into the new one while Silo is stopped.
 
 **Backups in an S3 bucket are lost.** Every object of an S3 backup is encrypted
 with a key derived from `SECRET_KEY` (HKDF-SHA256, info
