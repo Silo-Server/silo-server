@@ -16,7 +16,7 @@ import (
 // A refused request is a *StatusError whose Reason is one of the
 // ProxyRefusal* reasons. A core that does not serve a route answers 404
 // (from before the route) or 501 with no reason. Any other failure, the
-// core's or the network's, is worth retrying.
+// core's or the network's, is worth retrying, except where a method says not to.
 type ProxyCore interface {
 	// AuthorizeProxyGrant asks for the decision on one header-authenticated
 	// media request. A refused viewer is a response with Allow false, not an
@@ -32,7 +32,9 @@ type ProxyCore interface {
 	ReportArtifactMissing(ctx context.Context, downloadToken string) error
 	// LeaseDownloadBudget reserves download bytes.
 	LeaseDownloadBudget(ctx context.Context, req DownloadBudgetRequest) (*DownloadBudgetResponse, error)
-	// HoldDownloadTransfer takes, renews or gives back a download's slot.
+	// HoldDownloadTransfer takes, renews or gives back a download's slot. Only a
+	// renewal may be sent again when its answer is lost: the core would count a
+	// repeated take or release as another response's.
 	HoldDownloadTransfer(ctx context.Context, req DownloadTransferRequest) (*DownloadTransferResponse, error)
 }
 
