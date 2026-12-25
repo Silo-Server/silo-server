@@ -115,9 +115,9 @@ function viewAt(index: number): FakeFoliateView {
   return view;
 }
 
-function relocateEvent(current: number, cfi?: string) {
+function relocateEvent(current: number, cfi?: string, reason?: string) {
   return new CustomEvent("relocate", {
-    detail: { cfi, location: { current, total: 10 } },
+    detail: { cfi, reason, location: { current, total: 10 } },
   });
 }
 
@@ -402,6 +402,64 @@ describe("FoliateBookReader open flow", () => {
       });
     },
   );
+
+  it("keeps the saved place when only the layout of the other file changes", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    mocks.progress.mockImplementation(async (options?: RequestInit) =>
+      options?.method === "PUT"
+        ? JSON.parse(String(options.body))
+        : { file_id: "8", location: "epubcfi(/6/8)", progress: 0.4 },
+    );
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    const view = viewAt(0);
+
+    // Closing the side panel or resizing the window re-lays out the same place.
+    vi.useFakeTimers();
+    await act(async () => {
+      view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10!/4/4)", "anchor"));
+      // The renderer's scroll listener then reports the same place once more.
+      view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10!/4/4)", "container-scroll"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(0);
+
+    await act(async () => {
+      // Tabbing to a link on a later page moves the reader without a page turn.
+      view.dispatchEvent(relocateEvent(5, "epubcfi(/6/12)", "container-scroll"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(1);
+  });
+
+  it("opens at the saved percentage when another client's location cannot be followed", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    // The Android reader saves PDF and comic places like this.
+    mocks.progress.mockResolvedValue({ file_id: "7", location: "page:9", progress: 0.4 });
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    const view = viewAt(0);
+    expect(view.init).not.toHaveBeenCalled();
+    expect(view.goToFraction.mock.calls).toEqual([[0.4]]);
+  });
+
+  it("opens the other file where a finished book is being read again", async () => {
+    mocks.loaderOpen.mockImplementation(async () => ({ book: makeBook("A") }));
+    // The server keeps a finished book's progress while it is read again.
+    mocks.progress.mockResolvedValue({ file_id: "7", location: "epubcfi(/6/8)", progress: 0.95 });
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    await act(async () => {
+      viewAt(0).dispatchEvent(relocateEvent(3, "epubcfi(/6/10)", "page"));
+    });
+    await act(async () => {
+      root.render(ui(makeFile(8, "b.pdf")));
+    });
+    expect(viewAt(1).goToFraction.mock.calls).toEqual([[0.4]]);
+  });
 
   // Each search parks until its gate opens, then yields `count` results. It
   // ignores the abort signal so the handle itself must drop a superseded run.
