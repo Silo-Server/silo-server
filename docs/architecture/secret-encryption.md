@@ -72,9 +72,13 @@ every server has at least one: `auth.jwt_secret`. Restore the original key. The
 it was taken with (`key_check`), and `silo secret check` prints a key's check
 value, so you can tell whether a saved key is the right one without showing it.
 
-If the key is gone, there is no supported way to start on that database.
+If the key is gone, do not delete the database. There is no supported way to
+start Silo on it, but the key encrypts only credentials and other secrets.
+Accounts, profiles, watch history and libraries are not encrypted, so they are
+still in the database even if you have no backup to restore.
+
 An unencrypted backup, which is one kept on the server's disk rather than in a
-bucket, can still be restored into a new install:
+bucket, can be restored into a new install:
 
 1. Copy one backup's folder, the one that holds `manifest.json`, out of the old
    data directory (`config/silo/artwork/backups/<server-id>/<backup>` under
@@ -83,7 +87,10 @@ bucket, can still be restored into a new install:
    Prefer a nightly or manual backup: one whose name ends in `-before-upgrade`
    holds [only the database](backups.md#restoring-one).
 2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
-   empty data directory, and start it once. Create no account.
+   empty data directory. Keep Silo's ports closed to everyone else until the
+   restore finishes: anyone who can reach a server with no accounts can create
+   its first administrator. Start Silo once, create no account, and move to
+   step 3 as soon as it is up.
 3. Stop Silo but leave PostgreSQL running, then run the
    [full restore](backups.md#full-restore) with `--accept-lost-credentials`. The
    new key cannot verify the backup, so the command also needs
@@ -100,10 +107,11 @@ bucket, can still be restored into a new install:
      --accept-lost-credentials --accept-superuser
    ```
 
-   If it stops because the backup records another storage location (the old
-   install used its own artwork path or dates from before the omnibus image), run
-   it again with `--database-only`, then unpack the backup's files into the default
-   artwork directory, with `SILO_ARTWORK_PATH` unset on the new install:
+   If it stops because the backup records another storage location (for example,
+   the old install used its own artwork path), run it again with
+   `--database-only`. The new install must use default local storage, with
+   `SILO_ARTWORK_PATH` and the S3 storage settings unset. Unpack the backup's
+   files into the default artwork directory:
 
    ```sh
    docker compose exec silo /command/s6-setuidgid silo tar -xf /config/silo/<backup>/blobs.tar \
@@ -116,8 +124,23 @@ bucket, can still be restored into a new install:
 
    When it has finished, `docker compose restart silo` starts Silo again.
 
-Accounts, profiles, watch history and libraries come back, and everyone signs in
-again. The rest needs work:
+Accounts, profiles, watch history and libraries come back as they were when the
+backup was taken, and everyone signs in again.
+
+Before you let people back in, check who has access:
+
+- **Access changes made since the backup are undone.** Accounts disabled or
+  demoted since then have their old access again, changed passwords go back to
+  the old ones, and revoked app keys work again. Review administrators, disabled
+  accounts, passwords and devices.
+- **Custom access policies come back turned off.** Their restrictions do not
+  apply until you review and turn them on. The command names them.
+- **External sign-in providers and account links are removed.** Someone who
+  signed in only that way cannot sign in until you help them. The command lists
+  accounts with no way to sign in. If no administrator can sign in, see
+  [the recovery commands](../admin-users-api.md#server-owner).
+
+The rest needs work:
 
 - **Credentials for other services are cleared.** The command names the settings
   to enter again, such as the email password and metadata API keys, but not the
@@ -127,12 +150,19 @@ again. The rest needs work:
   install has it on: turn each on after entering its credentials.
 - **Plugins come back turned off** and without their configuration, TMDB and TVDB
   included.
-- **Some things are left out:** API keys, pending invitations, watch-sync
-  connections, sign-in providers, notification destinations, and proxy and
-  transcode nodes. Add them again; nodes need new keys.
+- **Some things are left out:** API keys, pending invitations, invite codes,
+  watch-sync connections, Plex and Jellyfin webhook sync, autoscan webhooks,
+  audiobook RSS feed links, notification destinations, plugin catalogs you added,
+  and proxy and transcode nodes. Add them again; nodes need new keys.
 - **Settings that describe the server are the new install's:** public URLs,
-  storage, search and AI providers. So is any access or delivery setting that is
-  stricter there; the command names those.
+  storage, search, AI providers, hardware acceleration, transcode and download
+  folders, and the backup schedule and destination. So is any access or delivery
+  setting that is stricter there; the command names those.
+- **Dialogue processing comes back turned off** on libraries that used it. The
+  command names them.
+- **Online marker lookups wait** until an administrator finishes the setup wizard.
+- **Apps report that the server's key changed** when they connect over the local
+  network: that key is [derived from `SECRET_KEY`](backups.md#separate-mode).
 - **A `before-upgrade` backup holds no files.** For uploaded artwork, avatars,
   branding and subtitles, copy everything except `backups/` from the old artwork
   directory into the new one while Silo is stopped.
@@ -237,7 +267,10 @@ request-signing key (`stream_nodes.node_key_ciphertext`, AAD
 `stream_nodes:node_key_ciphertext:<id>`) is written encrypted when it is issued
 and has no plaintext backfill; after a `SECRET_KEY` change it no longer decrypts
 and the node counts as keyless until an admin issues it a new key (see
-[transcode nodes](transcode-nodes.md#node-keys)). Plugin runtime configuration is encrypted as one opaque
+[transcode nodes](transcode-nodes.md#node-keys)). Both notes describe a single
+value that no longer decrypts. A server whose settings were encrypted with
+another key does not start at all (see [Key loss](#key-loss)). Plugin runtime
+configuration is encrypted as one opaque
 row-bound envelope rather than by manifest field. Consequently, runtime code
 must use `RuntimeConfigStore`; database JSON-member queries and indexes are not
 supported for `plugin_runtime_configs.config_value`.
