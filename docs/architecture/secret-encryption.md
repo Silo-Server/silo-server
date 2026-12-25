@@ -60,28 +60,59 @@ Treat `SECRET_KEY` like a CA private key:
 - Keep it in a secrets manager / sealed secret / password manager, not in the
   repo or in the same bucket as your Postgres backups.
 - Rotating the *deployment* (new host, restored DB) requires the **same**
-  `SECRET_KEY`. Restoring a database backup onto a node with a different
-  `SECRET_KEY` makes every encrypted secret unreadable.
+  `SECRET_KEY`. Silo refuses to start on a database encrypted with a different
+  one.
 
 ### Key loss
 
-If `SECRET_KEY` is lost, the encrypted secrets are **unrecoverable** — that is the
-point of keeping the key out of the database. Recovery means re-entering the
-affected credentials:
+Without the `SECRET_KEY` a database was encrypted with, Silo **does not start**
+on it. Startup reads every setting and stops at one it cannot decrypt, and
+every server has at least one: `auth.jwt_secret`. Restore the original key. The
+`manifest.json` of each of Silo's own backups records the check value of the key
+it was taken with (`key_check`), and `silo secret check` prints a key's check
+value, so you can tell whether a saved key is the right one without showing it.
 
-- Re-enter Sonarr/Radarr and Autoscan API keys, S3 keys, watch-sync connections,
-  history-import tokens, subtitle provider credentials, and plugin runtime
-  configuration.
-- `auth.jwt_secret` becomes unreadable, so all existing sessions are invalid and
-  users must log in again (a new secret is generated on next boot if the row is
-  cleared — see below).
-- **Backups in an S3 bucket are lost too.** Every object of an S3 backup is
-  encrypted with a key derived from `SECRET_KEY` (HKDF-SHA256, info
-  `silo/backup-encryption/v1`; see
-  [backups.md](backups.md#encryption)), and nothing else can decrypt it. That
-  is why the Backups page asks the admin to confirm an off-server copy of the
-  key before S3 backups start. Local backups are not encrypted beyond the
-  values inside the database, which are lost as above.
+If the key is gone, there is no supported way to start on that database.
+An unencrypted backup, which is one kept on the server's disk rather than in a
+bucket, can still be restored into a new install:
+
+1. Copy the backup folder out of the old install's data directory, and keep that
+   directory until the restored server works. The backup sits beside the
+   database there (`config/silo/artwork/backups` under `SILO_DATA_ROOT` with
+   `docker-compose.yml`), so clearing the directory for a new install deletes it.
+2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
+   empty data directory, and start it once. Create no account. Then stop Silo but
+   leave PostgreSQL running.
+3. Run `silo backup restore --from <backup> --accept-lost-credentials` (see
+   [Full restore](backups.md#full-restore)). The new key cannot verify the
+   backup, so the command also needs `--accept-superuser` when the database role
+   is a superuser, as it is in both Compose files. Use it only for a backup you
+   trust.
+
+Accounts, profiles, watch history and libraries come back, and everyone signs in
+again. The rest needs work:
+
+- **Credentials for other services are cleared.** The command names the settings
+  to enter again, such as the email password and metadata API keys. It does not
+  name the request servers, autoscan connections, subtitle providers, history
+  import sources and issue trackers it cleared, so check each of those pages.
+  All but the autoscan connections also come back turned off, and email stays
+  off unless the new install has it on: turn each on after entering its
+  credentials.
+- **Plugins come back turned off** and without their configuration, TMDB and TVDB
+  included.
+- **Some things are left out:** API keys, pending invitations, watch-sync
+  connections, sign-in providers, notification destinations, and proxy and
+  transcode nodes. Add them again; nodes need new keys.
+- **Settings that describe the server are the new install's:** public URLs,
+  storage, search and AI providers. So is any access or delivery setting that is
+  stricter there; the command names those.
+
+**Backups in an S3 bucket are lost.** Every object of an S3 backup is encrypted
+with a key derived from `SECRET_KEY` (HKDF-SHA256, info
+`silo/backup-encryption/v1`; see [backups.md](backups.md#encryption)), and
+nothing else can decrypt it. That is why the Backups page asks the admin to
+confirm an off-server copy of the key before S3 backups start.
 
 ## Rollout (automatic backfill)
 
