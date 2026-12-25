@@ -247,7 +247,7 @@ Blob keys come from the snapshot's references, never from listing the store:
 
 | Source | Store |
 |---|---|
-| Item, season, episode, and person artwork whose source is `upload://` (`metadata.UploadedArtworkColumns`) | assets |
+| Item, season, episode, and person artwork whose source is `upload://`, and posters uploaded for arranged seasons (`metadata.UploadedArtworkKeyQueries`) | assets |
 | Admin collection posters and backdrops, personal collection posters | assets |
 | Library posters (`media_folders.poster_path`) | assets |
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
