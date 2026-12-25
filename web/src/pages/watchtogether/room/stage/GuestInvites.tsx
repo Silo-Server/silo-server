@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from "react";
 import { Copy } from "lucide-react";
-import QRCode from "react-qr-code";
 import type { WatchTogetherGuest } from "@/api/v2/watchTogetherGuests";
 import { v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { QrCodeImage } from "@/components/QrCodeImage";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +18,6 @@ import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
-import { scanCodeLayout } from "@/lib/scanCode";
 import { buildWatchTogetherInviteUrl, type WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
 import { useGuestInvites } from "../../hooks/useGuestInvites";
 
@@ -149,7 +148,7 @@ export function GuestInvites({
                 </Button>
               </div>
             </div>
-            <LinkQRCode url={link.url} />
+            <QrCodeImage text={link.url} label={t("web.watchTogether.guests.qr")} />
           </div>
         ) : null}
 
@@ -255,22 +254,5 @@ export function GuestInvites({
         />
       </DialogContent>
     </Dialog>
-  );
-}
-
-function LinkQRCode({ url }: { url: string }) {
-  const t = useT();
-  const { pixels, margin } = scanCodeLayout(url);
-  return (
-    <div className="flex justify-center">
-      <div className="shrink-0 rounded-md bg-white" style={{ padding: margin }}>
-        <QRCode
-          value={url}
-          size={pixels}
-          role="img"
-          aria-label={t("web.watchTogether.guests.qr")}
-        />
-      </div>
-    </div>
   );
 }
