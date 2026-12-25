@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/naming"
@@ -29,8 +30,12 @@ var (
 	episodeReleaseSuffixPattern = regexp.MustCompile(
 		`(?i)(?:^|[ ._-])(?:2160p|1080p|720p|576p|480p|webrip|web[ ._-]?dl|bluray|blu[ ._-]?ray|bdrip|hdtv|sdtv|dvdrip|remux|x26[45]|h26[45]|hevc|av1|aac|ac3|eac3|dts(?:[ ._-]?hd)?|flac|hdr10?|dolby[ ._-]?vision)(?:$|[ ._-])`,
 	)
-	episodeGenericTitlePattern   = regexp.MustCompile(`(?i)^(?:tba|tbd|pilot|episode|episode\s+\d+|ep\.?\s*\d+|part\s+\d+|chapter\s+\d+|\d+)$`)
-	episodeTechnicalTitlePattern = regexp.MustCompile(`(?i)^(?:\d{3,4}p|web(?:rip|dl)?|bluray|hdtv|remux|x26[45]|h26[45]|hevc)(?:\b|[ ._-])`)
+	// sonarrTitleWordQualityPattern matches the Sonarr quality names that are
+	// also title words, at the end of a title, with any revision words after
+	// them ({Quality Full} writes Proper or vN, then REAL).
+	sonarrTitleWordQualityPattern = regexp.MustCompile(`(?i) (?:dvd|raw-hd|unknown)(?: (?:proper|repack|v[0-9]+))?(?: real)?$`)
+	episodeGenericTitlePattern    = regexp.MustCompile(`(?i)^(?:tba|tbd|pilot|episode|episode\s+\d+|ep\.?\s*\d+|part\s+\d+|chapter\s+\d+|\d+)$`)
+	episodeTechnicalTitlePattern  = regexp.MustCompile(`(?i)^(?:\d{3,4}p|web(?:rip|dl)?|bluray|hdtv|remux|x26[45]|h26[45]|hevc)(?:\b|[ ._-])`)
 )
 
 type localEpisodeMatchHint struct {
@@ -47,8 +52,13 @@ type episodeCandidateValidation struct {
 	matches         int
 	exactMatches    int
 	similarityTotal float64
-	evaluated       bool
-	err             error
+	// named counts compared local titles that hold a word, not just a date or
+	// part number. related counts those that could name the provider's episode,
+	// a looser test than matches.
+	named     int
+	related   int
+	evaluated bool
+	err       error
 }
 
 type episodeValidationProvider struct {
@@ -115,6 +125,8 @@ func validateSeriesMatchByEpisodes(
 		if validation.err != nil {
 			errs = append(errs, validation.err)
 		}
+	}
+	for _, validation := range validations {
 		// Every contender must have been checked successfully. Otherwise a
 		// temporarily unavailable rival could be incorrectly treated as a zero.
 		if !validation.evaluated || validation.err != nil {
@@ -166,8 +178,13 @@ func validateSeriesMatchByEpisodes(
 	return &winner, errs
 }
 
+// episodeValidationContenders returns the candidates worth checking against the
+// provider's episodes, best first, and whether the cap left none out. Candidates
+// known only by their own provider's ID, such as a Sportarr league, are used only
+// when none has a TMDB, TVDB or IMDb ID, so they can't tie or block one that does.
 func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate) ([]MatchCandidate, bool) {
 	scored := make([]scoredMatchCandidate, 0, len(candidates))
+	var providerOnly []scoredMatchCandidate
 	for _, candidate := range candidates {
 		annotateCandidateMatch(&candidate, hints)
 		titleSimilarity, _ := bestCandidateTitleSimilarity(hints.Title, candidate, 0)
@@ -175,10 +192,18 @@ func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate)
 		crossProviderYearCandidate := hints.Year != 0 && candidate.Year == hints.Year &&
 			candidateCorroboratingSourceCount(candidate) >= 2
 		if (!exactTitleCandidate && !crossProviderYearCandidate) ||
-			!candidateTypeMatchesHint(hints.Type, candidate.ContentType) || providerIDRichness(candidate.ProviderIDs) == 0 {
+			!candidateTypeMatchesHint(hints.Type, candidate.ContentType) {
 			continue
 		}
-		scored = append(scored, scoredMatchCandidate{candidate: candidate, score: candidate.MatchScore})
+		entry := scoredMatchCandidate{candidate: candidate, score: candidate.MatchScore}
+		if providerIDRichness(candidate.ProviderIDs) > 0 {
+			scored = append(scored, entry)
+		} else if candidateHasSourceProviderID(candidate) {
+			providerOnly = append(providerOnly, entry)
+		}
+	}
+	if len(scored) == 0 {
+		scored = providerOnly
 	}
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
 	exhaustive := len(scored) <= maxEpisodeValidationCandidates
@@ -190,6 +215,15 @@ func episodeValidationContenders(hints *MatchHints, candidates []MatchCandidate)
 		out = append(out, candidate.candidate)
 	}
 	return out, exhaustive
+}
+
+// candidateHasSourceProviderID reports whether a corroborating provider that
+// returned the candidate also gave it an ID of its own.
+func candidateHasSourceProviderID(candidate MatchCandidate) bool {
+	return slices.ContainsFunc(candidate.Sources, func(source string) bool {
+		source = strings.ToLower(strings.TrimSpace(source))
+		return !nonCorroboratingSources[source] && strings.TrimSpace(candidate.ProviderIDs[source]) != ""
+	})
 }
 
 func selectEpisodeValidationProviders(candidate MatchCandidate, providers []Provider) []episodeValidationProvider {
@@ -328,6 +362,12 @@ func validateEpisodeCandidate(
 				continue
 			}
 			validation.compared++
+			if episodeTitleHasWord(localEpisode.Title) {
+				validation.named++
+				if episodeTitlesRelated(localEpisode.Title, providerEpisode.Title) {
+					validation.related++
+				}
+			}
 			similarity := episodeTitleSimilarity(localEpisode.Title, providerEpisode.Title)
 			if similarity < 0.8 {
 				continue
@@ -376,6 +416,12 @@ func episodeCoordinateEvidenceIsSufficient(
 	// same-title show from another year often shares S01E01 and S02E01.
 	if hintYear != 0 && validation.candidate.Year != 0 &&
 		absYearDelta(validation.candidate.Year, hintYear) > 2 {
+		return false
+	}
+	// A sports league numbers every event of a year from 1, so files numbered
+	// another way still find an event at each number, but not the right one. At
+	// least half of the file titles must fit theirs.
+	if providerIDRichness(validation.candidate.ProviderIDs) == 0 && validation.related*2 < validation.named {
 		return false
 	}
 	// Two coordinates spread across two seasons carry meaningful series-shape
@@ -556,6 +602,30 @@ func isGenericEpisodeMatchTitle(title string) bool {
 func isDistinctiveSingleEpisodeTitle(title string) bool {
 	normalized := normalizeTitleForScoring(title)
 	return !isGenericEpisodeMatchTitle(normalized) && utf8.RuneCountInString(normalized) >= 10 && len(strings.Fields(normalized)) >= 2
+}
+
+// episodeTitleHasWord reports whether a title has a word without digits, which
+// "2025-12-27", "pt1" and "1080i" lack.
+func episodeTitleHasWord(title string) bool {
+	return slices.ContainsFunc(strings.Fields(normalizeTitleForScoring(title)), func(word string) bool {
+		return !strings.ContainsFunc(word, unicode.IsDigit)
+	})
+}
+
+// episodeTitlesRelated reports whether every word of one title is in the other,
+// as in "Collision 125" and "Collision #125 Christmas Collision".
+func episodeTitlesRelated(left, right string) bool {
+	leftWords := strings.Fields(normalizeTitleForScoring(left))
+	rightWords := strings.Fields(normalizeTitleForScoring(right))
+	if len(leftWords) > len(rightWords) {
+		leftWords, rightWords = rightWords, leftWords
+	}
+	for _, word := range leftWords {
+		if !slices.Contains(rightWords, word) {
+			return false
+		}
+	}
+	return len(leftWords) > 0
 }
 
 func episodeTitleSimilarity(left, right string) float64 {

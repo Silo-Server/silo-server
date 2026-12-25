@@ -5,6 +5,18 @@ MAIN_CHECKOUT_ROOT := $(if $(GIT_COMMON_DIR),$(abspath $(GIT_COMMON_DIR)/..))
 SHARED_MAKEFILE_LOCAL := $(if $(GIT_COMMON_DIR),$(abspath $(GIT_COMMON_DIR)/../Makefile.local))
 DEFAULT_PLUGIN_SDK_DIR := $(abspath ../silo-plugin-sdk)
 SHARED_PLUGIN_SDK_DIR := $(if $(MAIN_CHECKOUT_ROOT),$(abspath $(MAIN_CHECKOUT_ROOT)/../silo-plugin-sdk))
+# Go's build cache keys each package on its directory unless paths are trimmed, so
+# every new worktree would recompile the whole server. CI sets its own GOFLAGS and
+# always builds in the same directory.
+ifndef CI
+GOFLAGS_SET := $(shell go env GOFLAGS 2>/dev/null)
+export GOFLAGS := $(strip $(GOFLAGS_SET) $(if $(filter -trimpath%,$(GOFLAGS_SET)),,-trimpath))
+# Trimmed test binaries are the same in every worktree, so Go could replay a pass
+# from another one.
+GO_TEST_FLAGS ?= -count=1
+# These lint the cgo packages too, which need full paths (see scripts/lint-changed.sh).
+lint lint-router-recovery: export GOFLAGS += -trimpath=false
+endif
 # The Goose CLI only creates and validates migration files here. Skip the
 # other database drivers when building it on a fresh runner.
 GOOSE := go run -tags=no_clickhouse,no_libsql,no_mssql,no_mysql,no_sqlite3,no_vertica,no_ydb github.com/pressly/goose/v3/cmd/goose@v3.27.1
@@ -126,7 +138,7 @@ test: test-go test-web
 
 GO_TEST_PACKAGES ?= ./...
 test-go: embed-stub
-	go test $(GO_TEST_PACKAGES)
+	go test $(GO_TEST_FLAGS) $(GO_TEST_PACKAGES)
 
 # Run the DB-backed query-budget pins listed in $(DB_PINS) and the database
 # contracts in $(DB_CONTRACTS), in one pass, against the migrated, disposable
@@ -144,7 +156,7 @@ test-db-pins: embed-stub
 
 # Run what one Go test job in CI runs: its share of the packages without a
 # database, then of the listed database tests, from the same test binaries.
-# TEST_SHARD=2/4 picks a shard. It needs the same database as test-db-pins.
+# TEST_SHARD=2/6 picks a shard. It needs the same database as test-db-pins.
 .PHONY: test-shard
 TEST_SHARD ?= all
 test-shard: embed-stub
@@ -169,10 +181,8 @@ test-web:
 # The client repos are siblings of this one (see CLAUDE.md); a missing checkout
 # is skipped rather than failing, so a server-only developer can still run this.
 #
-# The conformance fixture (contracts/settings/v1/conformance.json) travels with
-# the bindings: the vendored copy in web/src/lib is what the web runner reads.
-# The Kotlin and Swift copies land together with their runners in the client
-# repos, which will pick their own test-resource paths.
+# The conformance fixture (contracts/settings/v1/conformance.json) is not copied
+# here: the Kotlin and Swift copies live with their runners in the client repos.
 SILO_ANDROID_DIR ?= $(abspath ../silo-android)
 SILO_APPLE_DIR ?= $(abspath ../silo-apple)
 
@@ -182,7 +192,6 @@ settings-bindings:
 	gofmt -w internal/settingskeys/keys.go
 	go run ./cmd/settingsgen -lang ts -out web/src/lib/settingsContract.ts
 	@cd web && pnpm exec prettier --write src/lib/settingsContract.ts >/dev/null
-	cp contracts/settings/v1/conformance.json web/src/lib/settingsConformance.json
 	@if [ -d "$(SILO_ANDROID_DIR)" ]; then \
 		go run ./cmd/settingsgen -lang kotlin \
 			-out "$(SILO_ANDROID_DIR)/shared/src/commonMain/kotlin/org/siloserver/silo/model/settings/SettingKeys.kt"; \
@@ -209,8 +218,6 @@ verify-settings-bindings:
 	go run ./cmd/settingsgen -lang go | gofmt > "$$CHECK_DIR/keys.go" && \
 	diff -u internal/settingskeys/keys.go "$$CHECK_DIR/keys.go" \
 		|| { echo "::error::internal/settingskeys/keys.go is stale; run make settings-bindings"; exit 1; }
-	@diff -u web/src/lib/settingsConformance.json contracts/settings/v1/conformance.json \
-		|| { echo "::error::web/src/lib/settingsConformance.json is stale; run make settings-bindings"; exit 1; }
 	@echo "settings bindings are current"
 
 # The half that needs pnpm: regenerate the web binding, format it the way the

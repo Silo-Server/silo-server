@@ -295,15 +295,17 @@ func TrickplaySidecarOwner(path string) (string, bool) {
 	return "", false
 }
 
-// walkSidecars collects what a video walk records of each directory it
-// reads; nil records nothing.
+// walkSidecars collects what a walk records of each directory it reads; nil
+// records nothing. A video walk records metadata and trickplay, an ebook walk
+// only bookInfo, the info files its ignore rules let through.
 type walkSidecars struct {
 	metadata  SidecarListing
 	trickplay TrickplaySidecarListing
+	bookInfo  bookInfoListing
 }
 
 func newWalkSidecars() *walkSidecars {
-	return &walkSidecars{metadata: make(SidecarListing), trickplay: make(TrickplaySidecarListing)}
+	return &walkSidecars{metadata: make(SidecarListing), trickplay: make(TrickplaySidecarListing), bookInfo: make(bookInfoListing)}
 }
 
 func (l *walkSidecars) record(dir string, entries []os.DirEntry) {

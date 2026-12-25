@@ -71,16 +71,17 @@ and the sync job's change check hash the same bytes.
 1. **Speech levels.** For each sampled window, ffmpeg decodes one audio
    stream, band-limits it to the speech band, and the runner reduces it to one
    level per 10 ms (`mediasample` speech output). The stream is the first one
-   in the subtitle's language, else the default. When it gives no speech or no
-   match, up to three more are tried, since that track is often a dub or
-   commentary that a translated subtitle does not follow, and untagged tracks
-   can't be told apart. They are ranked: main tracks (not commentary or audio
+   in the subtitle's language, else the default. When the file can't
+   decode it, or it gives no speech or no match, up to three more are tried:
+   that track is often a dub or commentary that a translated subtitle does not
+   follow, and untagged tracks can't be told apart. The extra tracks are ranked: main tracks (not commentary or audio
    description, by title) in the subtitle's language, then the default track
    when it is a main track, then the other main tracks, then the other tracks
    in the subtitle's language, then the rest. The first that matches wins. A stream the file
-   can't decode is skipped; any other read failure on one fails the job
-   (`unavailable` or `error`) when no stream matches, rather than ending
-   `no_match` on audio nobody heard. A stream with a numbered layout from 3.0 to 7.1
+   can't decode is skipped, and the job ends `no_audio` when that is every
+   stream tried. Any other read failure on the first stream fails the job at
+   once; on a later one it fails the job (`unavailable` or `error`) when no
+   stream matches, rather than ending `no_match` on audio nobody heard. A stream with a numbered layout from 3.0 to 7.1
    (or six or more channels and no recorded layout) is read from its centre channel, which carries the dialogue; a file whose centre channel cannot be
    read falls back to a downmix of every channel.
 2. **Windows.** Files of 45 minutes or more are sampled as 12 windows of
@@ -144,8 +145,8 @@ correction. Tuning constants, and the measurements behind them, live in
 
 Decoding one file's speech takes about 45 CPU-seconds of ffmpeg, once per
 file and stream; the cached levels take about 150 KB per stream. A sync whose
-first stream finds no match decodes up to three more streams before it ends
-`no_match`; each is cached as well. Each alignment then takes about
+first stream finds no match, or can't be decoded, decodes up to three more
+streams before it ends `no_match` or `no_audio`; each is cached as well. Each alignment then takes about
 0.2 CPU-seconds on the API server, or about 0.4 when the window search finds
 nothing and the joint search runs. A server runs two sync jobs at a time.
 
@@ -189,9 +190,10 @@ stale-job reaping. A job reaped after a crash ends `failed`; it is not resumed.
   the job row, which never touches the subtitle's revision. Decoding speech
   takes almost all of a job's time, so each decoded window advances progress;
   speech already cached skips straight to matching. A job that tries another
-  stream goes back to `analyzing`, then `matching`, for that stream.
+  stream goes back to `analyzing`, then `matching` once that stream is read.
 - **Failures.** A failed job names why in `failure`: `subtitle_changed`,
-  `no_audio` (the file has no audio the decoder can read), `unavailable`
+  `no_audio` (the file has no audio track, every track the job tried is
+  damaged, or the file's duration is unknown), `unavailable`
   (no node or server could decode it now, it backed off, or it was
   interrupted; a later attempt can pass), or `error`.
 - **Notification.** Each step of a job (queued, every progress update, the
