@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/database"
 )
 
 const (
@@ -451,6 +453,11 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 // and delete anchors and leave others out. The caller skips the ones it gets by
 // ID and already holds the rest, so the statement has no parameter-sized filter
 // that a reused generic plan would scan once per row.
+//
+// Each execution is planned for its own titles. A run's rounds repeat the
+// statement on one connection, and with statistics older than the backlog the
+// generic plan PostgreSQL would switch to tests every pending row against
+// contentIDs: 20 ms became 4.8 s for 5,000 titles and 55,000 pending events.
 func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, provider string, contentIDs []string, limit int) ([]SearchIndexEvent, error) {
 	if r == nil || r.pool == nil || len(contentIDs) == 0 || limit <= 0 {
 		return nil, nil
@@ -463,7 +470,7 @@ func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, p
 		  AND action <> 'rename'
 		  AND content_id = ANY($2::text[])
 		LIMIT $3
-	`, provider, contentIDs, limit)
+	`, database.PlanPerRunArgs(r.pool, []any{provider, contentIDs, limit})...)
 	if err != nil {
 		if isSearchIndexSchemaUnavailable(err) {
 			return nil, nil

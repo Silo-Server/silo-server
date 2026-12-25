@@ -490,7 +490,7 @@ func (fx *searchSyncFixture) requireProcessed(want bool, ids ...int64) {
 	}
 }
 
-// One run reads the oldest ready events and every pending upsert and delete
+// One round reads the oldest ready events and every pending upsert and delete
 // event of their titles, so a hot title is sent once, not once per batch, and
 // the title reconciles against PostgreSQL whatever the event actions say.
 func TestSearchIndexSyncMergesTitlesAcrossBatchesDB(t *testing.T) {
@@ -549,8 +549,8 @@ func TestSearchIndexSyncMergesTitlesAcrossBatchesDB(t *testing.T) {
 	})
 }
 
-// An event that commits after a run read its titles carries a change the run's
-// documents may not hold, so the run must leave it pending for the next run.
+// An event that commits after a round read its titles carries a change the
+// round's documents may not hold, so the round must leave it pending.
 func TestSearchIndexSyncLeavesALateCommitPendingDB(t *testing.T) {
 	fx := newSearchSyncFixture(t, 10)
 	ctx := t.Context()

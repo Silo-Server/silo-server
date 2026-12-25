@@ -272,8 +272,8 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 }
 
 // searchIndexSyncBudget is how long a sync run keeps starting rounds. It is
-// checked between rounds, so the round it ends in still finishes. It bounds how
-// long one run holds the maintenance lock, not how many events it may sync.
+// checked between rounds, so it never interrupts one. It bounds how long a run
+// keeps going under the maintenance lock, not how many events it may sync.
 const searchIndexSyncBudget = 45 * time.Second
 
 // searchIndexBacklogBatchMultiple sets how many events a sync run's rounds after
@@ -303,8 +303,8 @@ const searchIndexRebuildLockRetry = time.Second
 //
 // Each round marks its own events, so a failure keeps what the earlier rounds
 // synced. A run with a deadline (a trigger's maximum runtime) starts no round in
-// the second half of its time, so that limit does not cut off a round the run
-// did not have to start.
+// the second half of its time, so that limit is less likely to cut off a round
+// the run did not have to start. A round it does cut off stays pending.
 func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
 	stats.DocumentCount = state.DocumentCount

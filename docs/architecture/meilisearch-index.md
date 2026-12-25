@@ -52,7 +52,8 @@ with `sync_batch_size` lowered to 50 it is 500. The run ends when:
 - a round fails, which fails the run and keeps what the earlier rounds synced;
 - 45 seconds have passed, or half the time left when the rounds began if the
   task's trigger sets a maximum runtime. The run checks this between rounds, so
-  the last round always finishes and a run can take longer than that.
+  it interrupts no round, and a run can take longer than that. A maximum
+  runtime can still cut off the last round, whose events then stay pending.
 
 What is still pending waits for the next run, a minute after this one ends by
 default. The run holds the maintenance lock throughout, and checks that the
