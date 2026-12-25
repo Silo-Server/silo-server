@@ -3282,12 +3282,12 @@ Servers save the list about every 30 seconds, so new transfers and active
 counts lag by as much; rows are ordered by `started_at` (when the first request
 arrived), newest first. A transfer whose `file_size` is known counts as ended
 (`active: false`, `ended_at` set to `last_byte_at`) at the next save once at
-least `file_size` bytes have been sent and `open_requests` is `0`. Other
-transfers stay active after their last request because clients resume:
-telemetry holds them five minutes, then the row closes about two minutes later
-with `ended_at` set to its last byte. Such a transfer can stay active about 8
-minutes after finishing; `open_requests` of `0` means no request was being
-answered at the last save. Requesting the same file after telemetry forgets it
+least `file_size` bytes have been sent and `open_requests` is `0`. Any other
+transfer closes about two minutes after its last request ends, with `ended_at`
+set to its last byte; `open_requests` of `0` means no request was being
+answered at the last save. Telemetry remembers the transfer for five minutes:
+if the client requests more of the same file within those five minutes, its row
+reopens and continues. Requesting the same file after telemetry forgets it
 starts a new row. Finished rows are kept 90 days, deleted with their account
 and omitted from backups. Each account keeps at most 20,000 finished rows:
 every 10 minutes servers delete rows beyond that, fewest bytes sent first, so
