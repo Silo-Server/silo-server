@@ -24,6 +24,18 @@ func fakeBookCard() handlers.CollectionItemView {
 	return card
 }
 
+// fakeReadBookCard is the card of a book whose ebook the profile used last.
+func fakeReadBookCard() handlers.CollectionItemView {
+	card := handlers.CollectionItemView{ContentID: "book-ol-27449", PlayContentID: "1840000000000000005", Type: "book", Title: "A Bridge Between", Year: 2019, Genres: []string{"Adventure"}, Status: "matched",
+		Authors: []string{"Iris Vale"},
+		Book: &handlers.BookCardView{Formats: []string{"audiobook", "ebook"}, Format: "ebook", PageCount: 280, ProgressRatio: new(0.4),
+			Audiobook: &handlers.BookCardAudiobook{ContentID: "1840000000000000004", DurationSeconds: 28800, ProgressRatio: new(0.1)}}}
+	if err := json.Unmarshal([]byte(`{"sort_metrics":{"runtime_minutes":480}}`), &card); err != nil {
+		panic(err)
+	}
+	return card
+}
+
 // fakeBookDetail is the page of that book: two recordings, one of them in two
 // files, and an ebook in two formats.
 func fakeBookDetail() *catalogpkg.ItemDetail {
@@ -74,7 +86,7 @@ func catalogBooksFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "get_catalog_item_book", operationID: "getCatalogItem", method: http.MethodGet, path: Prefix + "/catalog/items/" + fakeBookID, headers: reader, status: http.StatusOK, assertHeaders: content,
 			schema: "#/components/schemas/CatalogItemDetail", scenario: "The page of a book in a series: two recordings with narrators, files, chapters and progress, and an ebook in two formats."},
-		{name: "list_catalog_items_books", operationID: "listCatalogItems", method: http.MethodGet, path: Prefix + "/catalog?type=book&sort=-runtime&limit=1", headers: reader, status: http.StatusOK, assertHeaders: content,
-			schema: "#/components/schemas/CatalogBrowseCollection", scenario: "A book's card names its formats and describes the edition that its play button opens; sorted by length, it names its longest recording's."},
+		{name: "list_catalog_items_books", operationID: "listCatalogItems", method: http.MethodGet, path: Prefix + "/catalog?type=book&sort=-runtime&limit=2", headers: reader, status: http.StatusOK, assertHeaders: content,
+			schema: "#/components/schemas/CatalogBrowseCollection", scenario: "A book's card names its formats and describes the edition that its play button opens; where that is an ebook, it names the audiobook for devices that cannot open it. Sorted by length, it names its longest recording's."},
 	}
 }

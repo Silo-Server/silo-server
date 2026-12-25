@@ -5,6 +5,10 @@
 -- audiobooks and ebooks that belong to none. A book has no files, so its length is
 -- that of its longest audiobook in the library.
 --
+-- format is '' for the groups of all books. A library that shows both formats also
+-- has 'audiobook' rows, the groups of its books with an audiobook, for the devices
+-- that play nothing else.
+--
 -- Everything else is as migration 20261115202419 describes it, and
 -- internal/catalog/audiobook_groups.go must keep matching this view.
 -- book_formats are the formats the library showed at the last refresh. After an
@@ -27,10 +31,18 @@ WITH lengths AS (
     ) edition
     GROUP BY library_id, content_id
 ),
+audiobooks AS (
+    SELECT DISTINCT mil.media_folder_id AS library_id, COALESCE(be.work_content_id, mi.content_id) AS content_id
+    FROM public.media_items mi
+    JOIN public.media_item_libraries mil ON mil.content_id = mi.content_id
+    LEFT JOIN public.book_editions be ON be.edition_content_id = mi.content_id
+    WHERE mi.type = 'audiobook'
+),
 books AS (
     SELECT
         mil.media_folder_id AS library_id,
         folder.book_formats,
+        audiobooks.content_id IS NOT NULL AS has_audiobook,
         mi.content_id,
         NULLIF(mi.poster_path, '') IS NOT NULL AS has_poster,
         COALESCE(NULLIF(mi.sort_title, ''), mi.title) AS sort_title,
@@ -41,6 +53,9 @@ books AS (
     LEFT JOIN lengths
            ON lengths.library_id = mil.media_folder_id
           AND lengths.content_id = mi.content_id
+    LEFT JOIN audiobooks
+           ON audiobooks.library_id = mil.media_folder_id
+          AND audiobooks.content_id = mi.content_id
     WHERE folder.type = 'books'
       AND mi.type IN ('book', 'audiobook', 'ebook')
       AND NOT EXISTS (SELECT 1 FROM public.book_editions be WHERE be.edition_content_id = mi.content_id)
@@ -57,6 +72,7 @@ members AS (
     SELECT
         b.library_id,
         b.book_formats,
+        b.has_audiobook,
         CASE ip.kind WHEN 7 THEN 'author' ELSE 'narrator' END AS group_by,
         LOWER(BTRIM(p.name)) AS group_key,
         MIN(BTRIM(p.name)) AS name,
@@ -69,11 +85,12 @@ members AS (
     JOIN public.item_people ip ON ip.content_id = b.content_id AND ip.kind IN (7, 8)
     JOIN public.people p ON p.id = ip.person_id
     -- Two credits of a book can be people whose names differ in case only.
-    GROUP BY b.library_id, b.book_formats, ip.kind, LOWER(BTRIM(p.name)), b.content_id, b.has_poster, b.sort_title, b.duration_seconds
+    GROUP BY b.library_id, b.book_formats, b.has_audiobook, ip.kind, LOWER(BTRIM(p.name)), b.content_id, b.has_poster, b.sort_title, b.duration_seconds
     UNION ALL
     SELECT
         b.library_id,
         b.book_formats,
+        b.has_audiobook,
         'series',
         LOWER(BTRIM(s.series_name)),
         BTRIM(s.series_name),
@@ -88,6 +105,7 @@ members AS (
 SELECT
     library_id,
     group_by,
+    listed.format,
     group_key,
     MIN(name) AS name,
     COUNT(*)::int AS item_count,
@@ -95,15 +113,17 @@ SELECT
     array_agg(content_id ORDER BY has_poster DESC, series_index NULLS LAST, sort_title, content_id) AS content_ids,
     book_formats
 FROM members
-GROUP BY library_id, book_formats, group_by, group_key
+JOIN (VALUES ('', FALSE), ('audiobook', TRUE)) AS listed (format, audiobooks_only)
+  ON NOT listed.audiobooks_only OR (members.has_audiobook AND cardinality(members.book_formats) > 1)
+GROUP BY library_id, book_formats, group_by, listed.format, group_key
 WITH DATA;
 
 CREATE UNIQUE INDEX audiobook_group_stats_key
-    ON public.audiobook_group_stats (library_id, group_by, group_key);
+    ON public.audiobook_group_stats (library_id, group_by, format, group_key);
 CREATE INDEX audiobook_group_stats_count
-    ON public.audiobook_group_stats (library_id, group_by, item_count DESC, group_key);
+    ON public.audiobook_group_stats (library_id, group_by, format, item_count DESC, group_key);
 CREATE INDEX audiobook_group_stats_duration
-    ON public.audiobook_group_stats (library_id, group_by, total_duration_seconds DESC, group_key);
+    ON public.audiobook_group_stats (library_id, group_by, format, total_duration_seconds DESC, group_key);
 ANALYZE public.audiobook_group_stats;
 
 UPDATE public.audiobook_group_stats_refresh SET refreshed_at = now();

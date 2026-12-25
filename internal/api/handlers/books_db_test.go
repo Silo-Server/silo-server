@@ -680,7 +680,8 @@ func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
 
 // The card of a book says which formats the viewer can open and describes the
 // edition the profile used last, the same on a browse page, in a row and in a
-// personal list. It says nothing of an edition the viewer may not see.
+// personal list. Beside an ebook it names the audiobook, for a device that cannot
+// open the ebook. It says nothing of an edition the viewer may not see.
 func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	f := newBookFixture(t)
 	ctx := t.Context()
@@ -724,6 +725,12 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 			if position != nil {
 				out += fmt.Sprintf(" %.0f of %.0f", *position, *duration)
 			}
+			if other := card.Audiobook; other != nil {
+				out += fmt.Sprintf(", or %s %ds", strings.TrimPrefix(other.ContentID, strings.TrimSuffix(f.book, "book")), other.DurationSeconds)
+				if other.ProgressRatio != nil {
+					out += fmt.Sprintf(" at %.0f%%", *other.ProgressRatio*100)
+				}
+			}
 			return out
 		}
 		got := map[string]string{}
@@ -761,16 +768,17 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 
 	check("before it is opened", "[audiobook ebook] audiobook 36720s 0p")
 	read(0.71)
-	check("after reading", "[audiobook ebook] ebook 0s 474p at 71%")
+	check("after reading", "[audiobook ebook] ebook 0s 474p at 71%, or 1-audio 36720s")
 	listen(f.audiobook, 14688)
 	check("after listening", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
 	listen(f.away, 30000)
 	check("after listening to a hidden recording", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
 	read(1)
-	check("after finishing the ebook", "[audiobook ebook] ebook 0s 474p")
+	check("after finishing the ebook", "[audiobook ebook] ebook 0s 474p, or 1-audio 36720s")
 	listen(f.audiobook, 20000)
 	check("after listening to a finished book", "[audiobook ebook] audiobook 36720s 0p")
 	read(0.3)
+	check("after reading it again", "[audiobook ebook] ebook 0s 474p at 30%, or 1-audio 36720s at 54%")
 	listen(f.audiobook, 25000)
 	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
 	check("once the recording's file is gone", "[audiobook ebook] ebook 0s 474p at 30%")

@@ -36765,6 +36765,37 @@
         ],
         "type": "object"
       },
+      "BookCardAudiobook": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "The edition to play",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into it. Absent unless it is part way, and on a book finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "type": "object"
+      },
       "BookChapter": {
         "additionalProperties": false,
         "properties": {
@@ -38480,6 +38511,10 @@
       "CatalogItemBook": {
         "additionalProperties": false,
         "properties": {
+          "audiobook": {
+            "$ref": "#/components/schemas/BookCardAudiobook",
+            "description": "The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, else the one the book's text is from, else the first. Only when format is ebook, and absent when the viewer can play none"
+          },
           "duration_seconds": {
             "description": "An audiobook's length. Absent when unknown",
             "examples": [
@@ -204994,6 +205029,24 @@
               ],
               "examples": [
                 "author"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "description": "audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book",
+              "enum": [
+                "book",
+                "audiobook",
+                "ebook"
+              ],
+              "examples": [
+                "audiobook"
               ],
               "type": "string"
             }

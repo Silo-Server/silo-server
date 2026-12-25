@@ -935,6 +935,9 @@ collections, and Home and library rows has:
 - `book`, with the `formats` of the book, and the `format`, `duration_seconds` or
   `page_count`, and `progress_ratio` of that edition. A book finished in any edition has
   no ratio.
+- `book.audiobook` when that edition is an ebook and the viewer can also play an
+  audiobook: its `content_id`, `duration_seconds` and `progress_ratio`. A device that
+  cannot open ebooks plays and describes this one.
 - `position_seconds` and `duration_seconds` while that edition is an audiobook the
   profile is part way through. This holds in every listing above.
 
@@ -981,7 +984,8 @@ its book. Its `series` and `related` rows list books, as the book's do: `played`
 series of the books library in `library_id`, by `group_by`. Each group counts its books,
 adds up the length of each book's longest audiobook, and counts the books the profile
 finished or is part way through. `sort` takes `name` (the default), `count` or
-`duration`, and `q` matches the start of the name. It replaces `listAudiobookGroups`.
+`duration`, and `q` matches the start of the name. `type=audiobook` and `type=ebook`
+group only the books with an edition in that format. It replaces `listAudiobookGroups`.
 
 ## Badges on section cards
 

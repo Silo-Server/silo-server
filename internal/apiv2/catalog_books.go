@@ -13,6 +13,19 @@ import (
 
 // CatalogItemBook is what a book's card says about its editions.
 type CatalogItemBook struct {
+	BookCardMembers
+	Audiobook *BookCardAudiobook `json:"audiobook,omitempty" doc:"The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, else the one the book's text is from, else the first. Only when format is ebook, and absent when the viewer can play none"`
+}
+
+// BookCardAudiobook is an audiobook beside the ebook that a card describes.
+type BookCardAudiobook struct {
+	ContentID       string   `json:"content_id" doc:"The edition to play"`
+	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Absent when unknown" example:"37440"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into it. Absent unless it is part way, and on a book finished in any edition" example:"0.42"`
+}
+
+// BookCardMembers are what the card and the page of a book both have.
+type BookCardMembers struct {
 	Formats         []string `json:"formats" enum:"audiobook,ebook" doc:"The formats of the editions the viewer may see, audiobook first" example:"[\"audiobook\",\"ebook\"]"`
 	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition that play_content_id names: the one the profile used last, else an audiobook before an ebook. The members below describe it" example:"audiobook"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"An audiobook's length. Absent when unknown" example:"37440"`
@@ -24,13 +37,17 @@ func catalogItemBookOf(b *handlers.BookCardView) *CatalogItemBook {
 	if b == nil {
 		return nil
 	}
-	return &CatalogItemBook{Formats: NonNil(b.Formats), Format: b.Format, DurationSeconds: b.DurationSeconds, PageCount: b.PageCount, ProgressRatio: b.ProgressRatio}
+	out := &CatalogItemBook{BookCardMembers: BookCardMembers{Formats: NonNil(b.Formats), Format: b.Format, DurationSeconds: b.DurationSeconds, PageCount: b.PageCount, ProgressRatio: b.ProgressRatio}}
+	if a := b.Audiobook; a != nil {
+		out.Audiobook = &BookCardAudiobook{ContentID: a.ContentID, DurationSeconds: a.DurationSeconds, ProgressRatio: a.ProgressRatio}
+	}
+	return out
 }
 
 // BookDetail is what the page of a book shows besides what every item has. It
 // starts with the members of the book's card.
 type BookDetail struct {
-	CatalogItemBook
+	BookCardMembers
 	PlayContentIDs BookPlayContentIDs      `json:"play_content_ids" doc:"The edition that a button for each format opens. The one that is also play_content_id belongs to the main button"`
 	Authors        []catalogpkg.BookPerson `json:"authors" doc:"In credit order; empty, never null"`
 	Narrators      []catalogpkg.BookPerson `json:"narrators" doc:"Everyone who reads one of the editions; the narrators of one recording are on its edition. Empty, never null"`

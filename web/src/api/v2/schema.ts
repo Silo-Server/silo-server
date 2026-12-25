@@ -31950,6 +31950,22 @@ export interface components {
        */
       url: string;
     };
+    BookCardAudiobook: {
+      /** @description The edition to play */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /**
+       * Format: double
+       * @description How far the profile is into it. Absent unless it is part way, and on a book finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
+    };
     BookChapter: {
       /**
        * Format: double
@@ -32759,6 +32775,8 @@ export interface components {
       year?: number;
     };
     CatalogItemBook: {
+      /** @description The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, else the one the book's text is from, else the first. Only when format is ebook, and absent when the viewer can play none */
+      audiobook?: components["schemas"]["BookCardAudiobook"];
       /**
        * Format: int64
        * @description An audiobook's length. Absent when unknown
@@ -134315,6 +134333,8 @@ export interface operations {
         sort?: "name" | "count" | "duration";
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
+        /** @description audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book */
+        type?: "book" | "audiobook" | "ebook";
       };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */

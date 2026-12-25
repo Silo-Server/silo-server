@@ -30,6 +30,18 @@ type BookCardView struct {
 	// PositionSeconds and PositionOfSeconds are the place in an audiobook that is
 	// part way and the length it was measured against, for the card's own position.
 	PositionSeconds, PositionOfSeconds *float64
+	// Audiobook is the audiobook to play and describe on a device that cannot open
+	// the ebook which the rest is about; nil when the rest is about an audiobook, or
+	// the book has none with a file.
+	Audiobook *BookCardAudiobook
+}
+
+// BookCardAudiobook is what a BookCardView says about an audiobook beside the ebook
+// it describes. Its members mean what they do there.
+type BookCardAudiobook struct {
+	ContentID       string
+	DurationSeconds int
+	ProgressRatio   *float64
 }
 
 // bookCards describes the books among items for their cards. An item that is no
@@ -82,11 +94,16 @@ func newBookCard(editions []catalog.CardEdition, progress map[string]editionProg
 	}
 	edition := catalog.DescribedEdition(editions, uses)
 	card.Format, card.DurationSeconds, card.PageCount = edition.Type, edition.DurationSeconds, edition.PageCount
-	if p, ok := progress[edition.ContentID]; ok && !p.userData.Played && p.userData.PositionSeconds > 0 && p.userData.DurationSeconds > 0 {
-		card.ProgressRatio = new(min(p.userData.PositionSeconds/p.userData.DurationSeconds, 1))
-		if edition.Type == itemTypeAudiobook {
-			card.PositionSeconds, card.PositionOfSeconds = new(p.userData.PositionSeconds), new(p.userData.DurationSeconds)
+	card.ProgressRatio = progress[edition.ContentID].ratio()
+	if edition.Type == itemTypeAudiobook {
+		if card.ProgressRatio != nil {
+			at := progress[edition.ContentID].userData
+			card.PositionSeconds, card.PositionOfSeconds = new(at.PositionSeconds), new(at.DurationSeconds)
 		}
+		return card
+	}
+	if audiobook := catalog.OpenedEdition(editions, itemTypeAudiobook, uses); audiobook != nil {
+		card.Audiobook = &BookCardAudiobook{ContentID: audiobook.ContentID, DurationSeconds: audiobook.DurationSeconds, ProgressRatio: progress[audiobook.ContentID].ratio()}
 	}
 	return card
 }
@@ -113,6 +130,11 @@ func (c *BookCardView) unlessPlayed(state *itemUserStateResponse) *BookCardView 
 	}
 	finished := *c
 	finished.ProgressRatio, finished.PositionSeconds, finished.PositionOfSeconds = nil, nil, nil
+	if c.Audiobook != nil {
+		audiobook := *c.Audiobook
+		audiobook.ProgressRatio = nil
+		finished.Audiobook = &audiobook
+	}
 	return &finished
 }
 

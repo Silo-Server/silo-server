@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -45,6 +46,9 @@ type AudiobookGroupsQuery struct {
 	LibraryID    int
 	GroupBy      AudiobookGroupBy
 	SearchPrefix string
+	// Format keeps to books with an edition in it, audiobook or ebook, as the media
+	// scope of that name does; "" groups every book.
+	Format       string
 	IncludeTotal bool
 	// Sort is one of "name" (default), "count", "duration".
 	Sort         string
@@ -231,11 +235,16 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 	}, nil
 }
 
-// appendAudiobookGroupAccess applies the viewer's access to the books mi of a
-// query joined to their memberships in libraryID: works, and the audiobooks and
-// ebooks that belong to none.
-func appendAudiobookGroupAccess(libraryID int, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	read, viewer := ItemRead{Listed: true, OnePerBook: true, Types: MediaScopeItemTypes(bookItemType)}.inLibrary(libraryID, filter)
+// audiobookGroupItemTypes are the item types that q groups: works, and the
+// audiobooks and ebooks that belong to none.
+func audiobookGroupItemTypes(q AudiobookGroupsQuery) []string {
+	return MediaScopeItemTypes(cmp.Or(q.Format, bookItemType))
+}
+
+// appendAudiobookGroupAccess applies the viewer's access, and q's format, to the
+// books mi of a query joined to their memberships in q's library.
+func appendAudiobookGroupAccess(q AudiobookGroupsQuery, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	read, viewer := ItemRead{Listed: true, OnePerBook: true, Types: audiobookGroupItemTypes(q)}.inLibrary(q.LibraryID, filter)
 	ApplyItemAccess("mi", read, viewer, conditions, args, argIdx)
 }
 
@@ -246,7 +255,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 
 	limit, fetchLimit, offset := audiobookGroupsPageSize(q, maxLimit)
 
-	args := []any{q.LibraryID, MediaScopeItemTypes(bookItemType)}
+	args := []any{q.LibraryID, audiobookGroupItemTypes(q)}
 	argIdx := 3
 
 	conditions := []string{
@@ -262,7 +271,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 			IncludeTotal: q.IncludeTotal,
 		}, nil
 	}
-	appendAudiobookGroupAccess(q.LibraryID, filter, &conditions, &args, &argIdx)
+	appendAudiobookGroupAccess(q, filter, &conditions, &args, &argIdx)
 
 	// nameColumn is the raw group name. Its LOWER(BTRIM) form is the group
 	// identity that cursors and the author/narrator/series filters round-trip.

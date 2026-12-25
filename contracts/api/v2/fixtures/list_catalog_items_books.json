@@ -1,5 +1,5 @@
 {
-  "window_cursor": "-bq69FpPz9M1BtlfZOlk64NbkgqgFpAdXEpbkd8f-GRRJcj1BSYWwL4yANFsto43NjQXuyQ2Lb1yR1H4yD_0AaDfMXk1za8uTkq6-aAd1Ads69zw8Ngj4ZGAVyFj7bUnIBbFsSrQoJNt",
+  "window_cursor": "0U3oYYgKuwY9C1FJG2WQnXsRu3Qda8JO5M7hqe6O-sW7kJzkfxln16vJzQdsyT4qB6r5mwAoDzP7FFZX-siYvLjzzc_-IQpx48eul3ZZDAZ6f7hD76mnySaeS1BuHRRsqXFNJJ2lfXl_",
   "items": [
     {
       "content_id": "book-ol-27448",
@@ -28,12 +28,43 @@
       "authors": [
         "Iris Vale"
       ]
+    },
+    {
+      "content_id": "book-ol-27449",
+      "play_content_id": "1840000000000000005",
+      "type": "book",
+      "title": "A Bridge Between",
+      "year": 2019,
+      "genres": [
+        "Adventure"
+      ],
+      "status": "matched",
+      "sort_metrics": {
+        "runtime_minutes": 480
+      },
+      "book": {
+        "formats": [
+          "audiobook",
+          "ebook"
+        ],
+        "format": "ebook",
+        "page_count": 280,
+        "progress_ratio": 0.4,
+        "audiobook": {
+          "content_id": "1840000000000000004",
+          "duration_seconds": 28800,
+          "progress_ratio": 0.1
+        }
+      },
+      "authors": [
+        "Iris Vale"
+      ]
     }
   ],
   "page": {
     "has_more": false
   },
-  "total": 1,
+  "total": 2,
   "total_exact": true,
   "effective_sort": {
     "field": "title",

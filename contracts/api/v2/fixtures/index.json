@@ -11763,10 +11763,10 @@
     {
       "name": "list_catalog_items_books",
       "operation_id": "listCatalogItems",
-      "scenario": "A book's card names its formats and describes the edition that its play button opens; sorted by length, it names its longest recording's.",
+      "scenario": "A book's card names its formats and describes the edition that its play button opens; where that is an ebook, it names the audiobook for devices that cannot open it. Sorted by length, it names its longest recording's.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog?type=book&sort=-runtime&limit=1",
+        "path": "/api/v2/catalog?type=book&sort=-runtime&limit=2",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"

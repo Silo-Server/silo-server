@@ -37,7 +37,7 @@ func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catal
 	view := handlers.CatalogBrowseView{Total: 3, TotalExact: true, Snapshot: "2026-01-02T03:04:05.678Z",
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
 	if req.Query.MediaScope == "book" {
-		view.Items, view.Total = []handlers.CollectionItemView{fakeBookCard()}, 1
+		view.Items, view.Total = []handlers.CollectionItemView{fakeBookCard(), fakeReadBookCard()}, 2
 		return view, nil
 	}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}

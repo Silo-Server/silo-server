@@ -198,6 +198,15 @@ type editionProgress struct {
 	usedAt   time.Time
 }
 
+// ratio is how far the profile is into the edition, nil unless it is part way.
+func (p editionProgress) ratio() *float64 {
+	at := p.userData
+	if at == nil || at.Played || at.PositionSeconds <= 0 || at.DurationSeconds <= 0 {
+		return nil
+	}
+	return new(min(at.PositionSeconds/at.DurationSeconds, 1))
+}
+
 // editionProgressStore is where a profile's progress on editions is. Without
 // audiobooks there is no profile.
 type editionProgressStore struct {

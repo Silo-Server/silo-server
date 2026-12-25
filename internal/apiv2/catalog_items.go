@@ -83,6 +83,7 @@ type CatalogFacetSearchInput struct {
 type BookGroupsInput struct {
 	LibraryID ID     `query:"library_id" required:"true" doc:"The books library" example:"3"`
 	GroupBy   string `query:"group_by" required:"true" enum:"author,narrator,series" example:"author"`
+	Type      string `query:"type" enum:"book,audiobook,ebook" doc:"audiobook and ebook group the books with an edition in that format, as on listCatalogItems; default book, which is every book" example:"audiobook"`
 	Sort      string `query:"sort" enum:"name,count,duration" doc:"Default name"`
 	Q         string `query:"q" doc:"Case-insensitive prefix on the group name"`
 	SkipTotal bool   `query:"skip_total" doc:"true skips the exact count; the total is then an estimate"`
@@ -1146,9 +1147,13 @@ func (reg *Registry) listBookGroups(ctx context.Context, cursors *Cursors, in *B
 	scope := CursorScope{
 		OperationID: opListBookGroups,
 		Security:    strconv.Itoa(claims.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
-		Filter:      "library_id=" + strconv.Itoa(libraryID) + "&group_by=" + in.GroupBy + "&q=" + in.Q + "&image_size=" + in.ImageSize + in.widthsCursorFilter() + "&limit=" + strconv.Itoa(in.Limit),
+		Filter:      "library_id=" + strconv.Itoa(libraryID) + "&group_by=" + in.GroupBy + "&type=" + in.Type + "&q=" + in.Q + "&image_size=" + in.ImageSize + in.widthsCursorFilter() + "&limit=" + strconv.Itoa(in.Limit),
 		Sort:        in.Sort,
 		Tiebreaker:  "group_key",
+	}
+	format := ""
+	if in.Type != "book" {
+		format = in.Type
 	}
 	var after *catalogpkg.AudiobookGroupCursor
 	if in.Cursor != "" {
@@ -1158,7 +1163,7 @@ func (reg *Registry) listBookGroups(ctx context.Context, cursors *Cursors, in *B
 		}
 	}
 	query := catalogpkg.AudiobookGroupsQuery{
-		LibraryID: libraryID, GroupBy: groupBy, SearchPrefix: strings.TrimSpace(in.Q),
+		LibraryID: libraryID, GroupBy: groupBy, Format: format, SearchPrefix: strings.TrimSpace(in.Q),
 		IncludeTotal: !in.SkipTotal,
 		Sort:         in.Sort, Limit: in.Limit, CursorPaging: true, After: after,
 	}

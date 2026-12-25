@@ -247,6 +247,19 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 		}
 	})
 
+	// The view has the groups of audiobooks, and leaves those of ebooks to the live
+	// query in a library with both formats.
+	t.Run("one format", func(t *testing.T) {
+		result := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, Format: "audiobook", Sort: "count", Limit: 1, IncludeTotal: true}, f.access(), true)
+		if len(result.Groups) != 1 || result.Total != 4 {
+			t.Fatalf("groups %v of %d, want Stephen King of 4", audiobookGroupKeys(result.Groups), result.Total)
+		}
+		checkKingGroup(t, result.Groups[0])
+		if ebooks := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, Format: "ebook"}, f.access(), false); len(ebooks.Groups) != 0 {
+			t.Fatalf("groups of ebooks %v, want none", audiobookGroupKeys(ebooks.Groups))
+		}
+	})
+
 	for _, c := range []struct {
 		name    string
 		allowed []int

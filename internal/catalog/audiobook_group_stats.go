@@ -11,47 +11,57 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
 // audiobook_group_stats (migration
 // 20261224081038_group_books_by_author_and_series.sql) holds every books
 // library's author, narrator and series groups with their book counts,
 // listening time and member books, so a page of groups is an indexed read
-// instead of a grouping of every credit in the library. It counts every book of
-// a library as of its last refresh, so it answers only a viewer without library
-// or maturity limits; the live query answers everyone else. The viewer's
-// progress counts and the cover posters are read per request.
+// instead of a grouping of every credit in the library. Of a library with both
+// formats it also holds the groups of the books with an audiobook, for the
+// devices that play nothing else. It counts every book of a library as of its
+// last refresh, so it answers only a viewer without library or maturity limits;
+// the live query answers everyone else. The viewer's progress counts and the
+// cover posters are read per request.
 
 // listAudiobookGroupsFromStats answers a cursor page from
 // audiobook_group_stats. served is false when the live query must answer
 // instead: the viewer has library or maturity limits, the view has not reached
-// the library yet, or it holds the library's groups from before an admin
-// changed which formats the library shows.
+// the library yet, it holds the library's groups from before an admin changed
+// which formats the library shows, or q asks for the ebooks of a library that also
+// shows audiobooks.
 func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (result AudiobookGroupsResult, served bool, err error) {
-	if !audiobookGroupStatsServe(q.LibraryID, filter) {
+	if !audiobookGroupStatsServe(q, filter) {
+		return AudiobookGroupsResult{}, false, nil
+	}
+	var formats []string
+	err = pool.QueryRow(ctx, `
+		SELECT folder.book_formats FROM media_folders folder
+		WHERE folder.id = $1 AND folder.type = 'books'
+		  AND folder.book_formats = (
+			SELECT stats.book_formats FROM audiobook_group_stats stats
+			WHERE stats.library_id = $1 AND stats.group_by = $2 LIMIT 1
+		  )`, q.LibraryID, string(q.GroupBy)).Scan(&formats)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AudiobookGroupsResult{}, false, nil
+	}
+	if err != nil {
+		return AudiobookGroupsResult{}, false, fmt.Errorf("checking audiobook group stats: %w", err)
+	}
+	if slices.Equal(formats, []string{q.Format}) {
+		q.Format = "" // Every book of the library has it.
+	}
+	if q.Format == librarykind.FormatEbook {
 		return AudiobookGroupsResult{}, false, nil
 	}
 	plan, err := buildAudiobookGroupStatsSQL(q, filter, maxLimit)
 	if err != nil {
 		return AudiobookGroupsResult{}, false, err
-	}
-	var current bool
-	if err := pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM media_folders folder
-			WHERE folder.id = $1 AND folder.type = 'books'
-			  AND folder.book_formats = (
-				SELECT stats.book_formats FROM audiobook_group_stats stats
-				WHERE stats.library_id = $1 AND stats.group_by = $2 LIMIT 1
-			  )
-		)`, q.LibraryID, string(q.GroupBy)).Scan(&current); err != nil {
-		return AudiobookGroupsResult{}, false, fmt.Errorf("checking audiobook group stats: %w", err)
-	}
-	if !current {
-		return AudiobookGroupsResult{}, false, nil
 	}
 	result, err = runAudiobookGroupsPlan(ctx, pool, q, plan)
 	return result, err == nil, err
@@ -63,14 +73,14 @@ func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q Aud
 // see, so it serves only a viewer without library limits whose access
 // conditions on the library's books are those of any viewer. Any condition a new
 // access rule adds sends its viewers to the live query.
-func audiobookGroupStatsServe(libraryID int, filter AccessFilter) bool {
+func audiobookGroupStatsServe(q AudiobookGroupsQuery, filter AccessFilter) bool {
 	if filter.AllowedLibraryIDs != nil || len(filter.DisabledLibraryIDs) > 0 {
 		return false
 	}
 	conditions := func(filter AccessFilter) (conditions []string) {
 		var args []any
 		argIdx := 1
-		appendAudiobookGroupAccess(libraryID, filter, &conditions, &args, &argIdx)
+		appendAudiobookGroupAccess(q, filter, &conditions, &args, &argIdx)
 		return conditions
 	}
 	return slices.Equal(conditions(filter), conditions(AccessFilter{}))
@@ -94,9 +104,9 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 	}
 	limit, fetchLimit, _ := audiobookGroupsPageSize(q, maxLimit)
 
-	args := []any{q.LibraryID, string(q.GroupBy)}
-	argIdx := 3
-	statsWhere := "library_id = $1 AND group_by = $2"
+	args := []any{q.LibraryID, string(q.GroupBy), q.Format}
+	argIdx := 4
+	statsWhere := "library_id = $1 AND group_by = $2 AND format = $3"
 	if search := audiobookGroupSearchPattern(q.SearchPrefix); search != "" {
 		statsWhere += fmt.Sprintf(` AND group_key LIKE $%d ESCAPE '\'`, argIdx)
 		args = append(args, search)

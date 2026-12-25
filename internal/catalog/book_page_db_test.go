@@ -881,7 +881,7 @@ func TestBooksBesideABookOfHiddenEditionsDB(t *testing.T) {
 
 // The rows of a book's page, the tabs of its library and Next in series show
 // each book once, as the book, on the page of an edition too. Finishing the ebook
-// finishes the book.
+// finishes the book. A tab for one format has the books with an edition in it.
 func TestBooksBesideABookDB(t *testing.T) {
 	b := newBookTable(t)
 	b.addBooks()
@@ -937,9 +937,9 @@ func TestBooksBesideABookDB(t *testing.T) {
 		}
 	}
 
-	groups := func(t *testing.T, by catalog.AudiobookGroupBy, filter catalog.AccessFilter) string {
+	groups := func(t *testing.T, by catalog.AudiobookGroupBy, format string) string {
 		t.Helper()
-		result, err := catalog.ListAudiobookGroups(t.Context(), b.pool, catalog.AudiobookGroupsQuery{LibraryID: b.libraries["open"], GroupBy: by, CursorPaging: true}, filter)
+		result, err := catalog.ListAudiobookGroups(t.Context(), b.pool, catalog.AudiobookGroupsQuery{LibraryID: b.libraries["open"], GroupBy: by, Format: format, CursorPaging: true}, b.viewer(nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -950,12 +950,20 @@ func TestBooksBesideABookDB(t *testing.T) {
 		return strings.Join(names, ", ")
 	}
 	check := func(t *testing.T) {
-		if got, want := groups(t, catalog.AudiobookGroupByAuthor, b.viewer(nil)), "other author 2 books 0 s 0 finished, print author 2 books 200 s 1 finished, "+
+		if got, want := groups(t, catalog.AudiobookGroupByAuthor, ""), "other author 2 books 0 s 0 finished, print author 2 books 200 s 1 finished, "+
 			"secret author 1 books 100 s 0 finished, shared author 2 books 100 s 0 finished, third author 1 books 100 s 0 finished"; got != want {
 			t.Errorf("authors: %s\nwant %s", got, want)
 		}
-		if got, want := groups(t, catalog.AudiobookGroupBySeries, b.viewer(nil)), "Saga 2 books 200 s 1 finished, secret saga 1 books 100 s 0 finished"; got != want {
+		if got, want := groups(t, catalog.AudiobookGroupBySeries, ""), "Saga 2 books 200 s 1 finished, secret saga 1 books 100 s 0 finished"; got != want {
 			t.Errorf("series: %s\nwant %s", got, want)
+		}
+		if got, want := groups(t, catalog.AudiobookGroupByAuthor, "audiobook"), "print author 2 books 200 s 1 finished, "+
+			"secret author 1 books 100 s 0 finished, shared author 1 books 100 s 0 finished, third author 1 books 100 s 0 finished"; got != want {
+			t.Errorf("authors of audiobooks: %s\nwant %s", got, want)
+		}
+		if got, want := groups(t, catalog.AudiobookGroupByAuthor, "ebook"), "other author 2 books 0 s 0 finished, print author 1 books 100 s 1 finished, "+
+			"secret author 1 books 100 s 0 finished, shared author 2 books 100 s 0 finished, third author 1 books 100 s 0 finished"; got != want {
+			t.Errorf("authors of ebooks: %s\nwant %s", got, want)
 		}
 	}
 	t.Run("tabs, live", check)

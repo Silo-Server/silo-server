@@ -288,7 +288,9 @@ results only.
 
 The Authors, Narrators and Series tabs count books. A viewer without limits reads them
 from the materialized view `audiobook_group_stats`, and everyone else from a live query
-that must keep matching it. The view is as old as its last refresh, which follows a scan
+that must keep matching it. Of a library with both formats the view also has the groups
+of the books with an audiobook, for apps that play nothing else. The tabs of its ebooks alone
+come from the live query. The view is as old as its last refresh, which follows a scan
 within about a minute and any other change within about ten. After an admin switches a
 format on or off, the live query answers until then. A book is as long there as its longest
 audiobook.
