@@ -2808,7 +2808,7 @@ func (h *ItemsHandler) HandleNextUp(w http.ResponseWriter, r *http.Request) {
 
 	// Parse date cutoff
 	if rawCutoff := qp.Get("nextUpDateCutoff"); rawCutoff != "" {
-		if t, err := time.Parse(time.RFC3339, rawCutoff); err == nil {
+		if t, err := parseJellyfinDate(rawCutoff); err == nil {
 			q.DateCutoff = &t
 		}
 	}
