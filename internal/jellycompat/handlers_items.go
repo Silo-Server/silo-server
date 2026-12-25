@@ -424,16 +424,12 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Jellyfin Web's genre and studio pages request the genre or studio itself
-	// before listing its titles. This does not check the viewer's access: a
-	// caller who builds the ID of a guessed name can learn that this server has
-	// listed that name. The title list is filtered by access.
 	if genre, err := h.codec.DecodeStringID(EncodedIDGenre, rawID); err == nil {
-		writeJSONWithETag(w, r, baseItemDTO{ID: rawID, Type: "Genre", Name: genre, ServerID: h.mapper.serverID})
+		h.handleNameItem(w, r, session, baseItemDTO{ID: rawID, Type: "Genre", Name: genre}, "genres")
 		return
 	}
 	if studio, err := h.codec.DecodeStringID(EncodedIDStudio, rawID); err == nil {
-		writeJSONWithETag(w, r, baseItemDTO{ID: rawID, Type: "Studio", Name: studio, ServerID: h.mapper.serverID})
+		h.handleNameItem(w, r, session, baseItemDTO{ID: rawID, Type: "Studio", Name: studio}, "studios")
 		return
 	}
 
@@ -553,6 +549,26 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 			}
 		}
 	}
+}
+
+// handleNameItem answers a genre or studio ID. Jellyfin Web's genre and studio
+// pages request it before listing the titles. A name on no title the viewer can
+// see reads as unknown, as a person does. This counts titles because the genre
+// and studio lists are capped, so a name missing from them can still be visible.
+func (h *ItemsHandler) handleNameItem(w http.ResponseWriter, r *http.Request, session *Session, item baseItemDTO, browseParam string) {
+	titles, err := h.content.BrowseItems(r.Context(), session, url.Values{
+		browseParam: {item.Name}, "limit": {"1"}, "count_only": {"true"},
+	})
+	if err != nil {
+		writeCompatUpstreamError(w, err)
+		return
+	}
+	if titles.Total == 0 {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
+	item.ServerID = h.mapper.serverID
+	writeJSONWithETag(w, r, item)
 }
 
 // handlePersonItem serves GET /Items/{id} when the ID decodes as a person.

@@ -6,14 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
-// genresContentService serves fixed genre and studio filters; other methods
-// panic.
+// genresContentService serves a catalog with one visible title for each genre
+// and studio; methods it does not override panic or return nothing.
 type genresContentService struct {
 	countingContentService
 	genres, studios []string
@@ -23,9 +24,18 @@ func (s *genresContentService) ListItemFilters(context.Context, *Session, url.Va
 	return &upstreamItemFiltersResponse{Genres: s.genres, Studios: s.studios}, nil
 }
 
+func (s *genresContentService) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
+	total := 0
+	if slices.Contains(s.genres, params.Get("genres")) || slices.Contains(s.studios, params.Get("studios")) {
+		total = 1
+	}
+	return &upstreamBrowseResponse{Total: total}, nil
+}
+
 // Jellyfin Web opens a genre or studio page by requesting that genre or studio
 // as an item, reads its Type to choose GenreIds or StudioIds, and never leaves
-// its loading spinner when the request fails.
+// its loading spinner when the request fails. A name only other viewers can see
+// must read as unknown.
 func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 	cfg, err := config.LoadFromDB(map[string]string{})
 	if err != nil {
@@ -37,38 +47,48 @@ func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 	if err := sessions.Put(Session{Token: token, StreamAppUserID: 1, ProfileID: "p1", PseudoUserID: userID}); err != nil {
 		t.Fatalf("seed session: %v", err)
 	}
-	router := NewRouter(Dependencies{Config: cfg, SessionStore: sessions, ContentService: &genresContentService{
-		genres: []string{"Science Fiction"}, studios: []string{"Studio Ghibli"},
+	codec := NewResourceIDCodec()
+	router := NewRouter(Dependencies{Config: cfg, SessionStore: sessions, IDCodec: codec, ContentService: &genresContentService{
+		genres: []string{"Science Fiction"}, studios: []string{"Studio Ghibli", "007"},
 	}})
-	get := func(path string, into any) {
+	get := func(path string, wantStatus int, into any) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("X-Emby-Token", token)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d, want 200; body=%s", path, rec.Code, rec.Body.String())
+		if rec.Code != wantStatus {
+			t.Fatalf("GET %s = %d, want %d; body=%s", path, rec.Code, wantStatus, rec.Body.String())
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}
 	}
-	for _, tc := range []struct{ list, wantType, wantName string }{
-		{"/Genres", "Genre", "Science Fiction"},
-		{"/Studios", "Studio", "Studio Ghibli"},
+	itemPath := "/Users/" + userID.String() + "/Items/"
+	for _, tc := range []struct {
+		list, wantType string
+		kind           EncodedIDType
+		wantNames      []string
+	}{
+		{"/Genres", "Genre", EncodedIDGenre, []string{"Science Fiction"}},
+		{"/Studios", "Studio", EncodedIDStudio, []string{"Studio Ghibli", "007"}},
 	} {
 		t.Run(tc.wantType, func(t *testing.T) {
 			var list queryResultDTO
-			get(tc.list, &list)
-			if len(list.Items) != 1 {
-				t.Fatalf("GET %s returned %d items, want 1", tc.list, len(list.Items))
+			get(tc.list, http.StatusOK, &list)
+			if len(list.Items) != len(tc.wantNames) {
+				t.Fatalf("GET %s returned %d items, want %d", tc.list, len(list.Items), len(tc.wantNames))
 			}
-			id := list.Items[0].ID
-			var item baseItemDTO
-			get("/Users/"+userID.String()+"/Items/"+id, &item)
-			if item.ID != id || item.Type != tc.wantType || item.Name != tc.wantName || item.ServerID != list.Items[0].ServerID {
-				t.Fatalf("item = %q %q %q on server %q, want %q %q %q on %q", item.ID, item.Type, item.Name, item.ServerID, id, tc.wantType, tc.wantName, list.Items[0].ServerID)
+			for i, listed := range list.Items {
+				var item baseItemDTO
+				get(itemPath+listed.ID, http.StatusOK, &item)
+				if item.ID != listed.ID || item.Type != tc.wantType || item.Name != tc.wantNames[i] || item.ServerID != listed.ServerID {
+					t.Errorf("item = %q %q %q on server %q, want %q %q %q on %q", item.ID, item.Type, item.Name, item.ServerID, listed.ID, tc.wantType, tc.wantNames[i], listed.ServerID)
+				}
 			}
+			// Encoding registers the name, as another viewer's list would.
+			var hidden map[string]any
+			get(itemPath+codec.EncodeStringID(tc.kind, "Hidden"), http.StatusNotFound, &hidden)
 		})
 	}
 }
