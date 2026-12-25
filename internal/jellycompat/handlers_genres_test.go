@@ -14,7 +14,7 @@ import (
 )
 
 // genresContentService serves a catalog with one visible title for each genre
-// and studio; methods it does not override panic or return nothing.
+// and studio; its other methods come from countingContentService.
 type genresContentService struct {
 	countingContentService
 	genres, studios []string
@@ -58,7 +58,7 @@ func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 	router := NewRouter(Dependencies{Config: cfg, SessionStore: sessions, IDCodec: codec, ContentService: &genresContentService{
 		genres: []string{"Science Fiction"}, studios: []string{"Studio Ghibli", "007"},
 	}})
-	get := func(path string, wantStatus int, into any) {
+	get := func(t *testing.T, path string, wantStatus int, into any) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("X-Emby-Token", token)
@@ -82,13 +82,13 @@ func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 	} {
 		t.Run(tc.wantType, func(t *testing.T) {
 			var list queryResultDTO
-			get(tc.list, http.StatusOK, &list)
+			get(t, tc.list, http.StatusOK, &list)
 			if len(list.Items) != len(tc.wantNames) {
 				t.Fatalf("GET %s returned %d items, want %d", tc.list, len(list.Items), len(tc.wantNames))
 			}
 			for i, listed := range list.Items {
 				var item baseItemDTO
-				get(itemPath+listed.ID, http.StatusOK, &item)
+				get(t, itemPath+listed.ID, http.StatusOK, &item)
 				if item.ID != listed.ID || item.Type != tc.wantType || item.Name != tc.wantNames[i] || item.ServerID != listed.ServerID {
 					t.Errorf("item = %q %q %q on server %q, want %q %q %q on %q", item.ID, item.Type, item.Name, item.ServerID, listed.ID, tc.wantType, tc.wantNames[i], listed.ServerID)
 				}
@@ -98,7 +98,7 @@ func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 			// the visible name it contains.
 			for _, name := range []string{"Hidden", "Hidden|" + tc.wantNames[0]} {
 				var hidden map[string]any
-				get(itemPath+codec.EncodeStringID(tc.kind, name), http.StatusNotFound, &hidden)
+				get(t, itemPath+codec.EncodeStringID(tc.kind, name), http.StatusNotFound, &hidden)
 			}
 		})
 	}
