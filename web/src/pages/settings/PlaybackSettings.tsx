@@ -34,6 +34,7 @@ import {
 import { normalizeQualityPreferenceV3 } from "@/player/protocol-v3";
 import { toast } from "sonner";
 import { LearnedLimitRow, PlaybackConnection } from "./PlaybackConnection";
+import { LiveTVPlaybackSettings } from "./LiveBufferSetting";
 import { NextUpPromptSetting } from "./NextUpPromptSetting";
 
 /**
@@ -760,6 +761,7 @@ export default function PlaybackSettings() {
         <StillWatchingSetting />
       </SettingsGroup>
 
+      <LiveTVPlaybackSettings />
       <SeekControls />
 
       <BrowserDecodingSetting />

@@ -1,0 +1,18 @@
+{
+  "subject": {
+    "kind": "user",
+    "user_id": "7",
+    "name": "sam"
+  },
+  "mode": "restricted",
+  "allowances": [
+    {
+      "target": {
+        "kind": "all"
+      },
+      "channels": 1,
+      "granted_by_user_id": "2",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    }
+  ]
+}

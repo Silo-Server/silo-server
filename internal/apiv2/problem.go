@@ -82,6 +82,18 @@ var TypeBackupUnauthenticated = ProblemType{"backup_unauthenticated", http.Statu
 // restart the API servers first.
 var TypeNodeDeploymentManaged = ProblemType{"node_deployment_managed", http.StatusConflict, "Node managed by deployment configuration"}
 
+// What a live TV session answers beside the shared types. A stream limit
+// names which limit in errors[0].code (livetv.LimitScope): source, server,
+// account, conversion_off, conversion_limit or conversion_too_slow.
+var (
+	TypeTVStreamLimitReached = ProblemType{"tv_stream_limit_reached", http.StatusConflict, "TV stream limit reached"}
+	TypeTVSessionEnded       = ProblemType{"tv_session_ended", http.StatusGone, "TV session ended"}
+	TypeTVUnsupportedSource  = ProblemType{"tv_unsupported_source", http.StatusUnprocessableEntity, "TV source unsupported"}
+	TypeTVEpochRetired       = ProblemType{"tv_epoch_retired", http.StatusGone, "TV epoch retired"}
+	TypeTVSourceRefused      = ProblemType{"tv_source_refused", http.StatusUnprocessableEntity, "TV source refused"}
+	TypeTVStreamStopped      = ProblemType{"tv_stream_stopped", http.StatusConflict, "TV stream stopped"}
+)
+
 // App key sign-in refusals (docs/architecture/app-keys.md, "Problems").
 var (
 	// TypeChallengeInvalid: the challenge a signed request names is unknown,
@@ -190,7 +202,7 @@ var (
 	TypeDependencyUnavailable                         = ProblemType{"dependency_unavailable", http.StatusServiceUnavailable, "Dependency unavailable"}
 	TypeClientUpgradeRequired                         = ProblemType{"client_upgrade_required", http.StatusGone, "Client upgrade required"}
 	TypeProfileSetStale                               = ProblemType{"profile_set_stale", http.StatusConflict, "Profile set stale"}
-	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeChallengeInvalid, TypeSignatureInvalid, TypeOriginMismatch, TypeKeyDenied, TypeProviderSignInRequired, TypeRecentSignInRequired, TypeAppGrantInvalid, TypeAppGrantExpired, TypeProfileSetStale, TypeMainProfileRequired, TypeAppCodeInvalid, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict}
+	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeChallengeInvalid, TypeSignatureInvalid, TypeOriginMismatch, TypeKeyDenied, TypeProviderSignInRequired, TypeRecentSignInRequired, TypeAppGrantInvalid, TypeAppGrantExpired, TypeProfileSetStale, TypeMainProfileRequired, TypeAppCodeInvalid, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict, TypeTVStreamLimitReached, TypeTVSessionEnded, TypeTVUnsupportedSource, TypeTVEpochRetired, TypeTVSourceRefused, TypeTVStreamStopped}
 	defaultTypeByStatus                               = map[int]ProblemType{}
 	problemContentType                                = "application/problem+json"
 	_                               error             = (*Problem)(nil)
@@ -282,7 +294,8 @@ func (p *Problem) WithReason(reason string) *Problem {
 }
 
 // WithRetryAfter adds `Retry-After` in delta-seconds, the form the contract
-// mandates for 429 and applicable 503 responses.
+// mandates for 429 and applicable 503 responses, and for a
+// tv_stream_limit_reached that passes by itself (conversion_too_slow).
 func (p *Problem) WithRetryAfter(seconds int) *Problem {
 	if seconds < 1 {
 		seconds = 1

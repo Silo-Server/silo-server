@@ -18,10 +18,18 @@ export class PlayerFetchError extends Error {
     message: string,
     public code?: string,
     public rawBody?: string,
+    /** The answer's `Retry-After`, in seconds, when it carried one. */
+    public retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "PlayerFetchError";
   }
+}
+
+/** A `Retry-After` header given in seconds; undefined when absent or not a number of seconds. */
+export function retryAfterSecondsOf(response: Response): number | undefined {
+  const seconds = Number(response.headers.get("Retry-After")?.trim() || NaN);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 /** Why the server ended a playback session for good. */

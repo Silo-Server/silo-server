@@ -44,6 +44,8 @@ export interface HomeRow {
   shown: boolean;
   /** A row the profile added itself ("Yours"). Always false on the admin surface. */
   own: boolean;
+  /** Profile: an On Now row of its own whose channels it is no longer shown (Home leaves it out). */
+  unavailable?: boolean;
   /** Profile: the server's own name for a row this profile renamed. */
   renamedFrom?: string;
   /** The catalog key of `renamedFrom` when the server wrote that name itself. */

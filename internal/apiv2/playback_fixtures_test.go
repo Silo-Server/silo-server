@@ -125,6 +125,28 @@ func fixtureInitialPlaybackFeatures() []string {
 		"sequenced_progress_v1"}
 }
 
+// playbackOriginFixtureCases are the starts that carry the optional origin
+// label: one after tuning a TV channel, and the two the label makes invalid.
+func playbackOriginFixtureCases() []fixtureCase {
+	var start map[string]any
+	fixturePlaybackRead("tv-start_request.json", &start)
+	start["file_id"], start["profile_id"], start["installation_id"] = "42", "p-owner", playbackTestInstallation
+	tvBody := fixturePlaybackJSON(start)
+	start["origin"] = "cinema"
+	unknownBody := fixturePlaybackJSON(start)
+	start["origin"], start["progress_persistence"] = "tv", "server"
+	serverProgressBody := fixturePlaybackJSON(start)
+	add := func(name, body, schema, scenario string, status int) fixtureCase {
+		return fixtureCase{name: name, operationID: "startPlayback", method: http.MethodPost, path: Prefix + "/playback/start", body: body,
+			schema: "#/components/schemas/" + schema, scenario: scenario, status: status, headers: viewerHeaders(), assertHeaders: []string{"Content-Type", "Cache-Control"}}
+	}
+	return []fixtureCase{
+		add("playback_start_tv", tvBody, "PlaybackDecision", "A start after tuning a TV channel: the tuned position, client-owned progress, the tuned file pinned, and origin tv. The plan is the one the same start gets without the label.", 201),
+		add("playback_start_unknown_origin", unknownBody, "Problem", "An origin the server does not know is a validation failure naming the member.", 422),
+		add("playback_start_tv_server_progress", serverProgressBody, "Problem", "A TV play that would write the channel's position as the title's resume point is refused: origin tv requires progress_persistence client.", 422),
+	}
+}
+
 func remotePlaybackFixtureCases() []fixtureCase {
 	cases := []fixtureCase{}
 	add := func(name, id, method, path, body, schema, scenario string, status int, headers map[string]string) {

@@ -1,0 +1,32 @@
+# Replacing a TV collection's channels stores the list whole at dense
+# positions or not at all, and a deleted profile's TV favorites, hidden
+# collections and grants go with it while another profile's stay.
+./internal/livetv/channellogo TestASourceThatIsOffGetsItsLogoFromTheSharedStoreDB
+./internal/livetv/channellogo TestASourceThatIsOffIsNeverAskedForItsLogoDB
+./internal/livetv/channellogo TestAnAdminLogoURLServesWhatViewersCannotSeeDB
+./internal/livetv/channellogo TestTheAdminReadFindsEveryLiveChannelsSourceLogoDB
+
+# Live TV sources: the store, the admin service and its scheduled refresh,
+# the routes end to end, and the redaction gate for source addresses.
+./internal/livetv/channellogo TestStoreReadsPlaylistLogoThenGuideIconDB
+
+# Live TV streams, channel removal, guide matching and viewing history.
+./internal/livetv/channellogo TestALeaseLeavesThePoolFreeDB
+./internal/livetv/channellogo TestASharedGuideIDLendsNoIconDB
+./internal/livetv/channellogo TestPGIndexDropsClearsAndForgetsDB
+./internal/livetv/channellogo TestPGIndexKeepsALogosPlateDB
+./internal/livetv/channellogo TestPGIndexKeepsTheSharedStoreDB
+./internal/livetv/channellogo TestPGLeaseIsHeldByOneServerDB
+./internal/livetv/channellogo TestPostponingWaitsForACollectorDB
+./internal/livetv/channellogo TestProgramStoreReadsWhatThePublisherSealedDB
+./internal/livetv/channellogo TestReRetiringAnImagePushesItsDeletionOutDB
+./internal/livetv/channellogo TestStoreAnswersWhatToWarmDB
+./internal/livetv/channellogo TestTVImageNamespaceSaysWhatIsLiveDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/livetv/channellogo TestAChannelJustTurnedOffIsAdminOnlyAtOnceDB
+./internal/livetv/channellogo TestASourceTurnedOffIsNotAskedWhileAnOlderViewLastsDB
+./internal/livetv/channellogo TestAStoredLogoTheStoreCannotReadNowIsNotReadyDB
+./internal/livetv/channellogo TestAnAdminOnlyLogoStaysOutOfTheSharedStoreDB
+./internal/livetv/channellogo TestNoAdminLogoURLsWhileLiveChannelsAreOffDB
+./internal/livetv/channellogo TestStoredLogoReadsAreSharedDB

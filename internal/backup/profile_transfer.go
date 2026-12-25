@@ -84,7 +84,7 @@ func (e *InvalidProfileExportError) Unwrap() error { return e.Err }
 var accessFieldNames = func() map[string]bool {
 	out := map[string]bool{}
 	for _, name := range strings.Fields(`account accounts profiles profile username email password_hash pin_hash role
-		permissions policy group effective_policy library_ids allowed_library_ids library_restrictions_enabled
+		permissions policy group effective_policy live_tv_targets library_ids allowed_library_ids library_restrictions_enabled
 		max_content_rating max_advisory_age require_advisory_age requests_blocked excluded_tags max_playback_quality is_child is_primary is_owner`) {
 		out[name] = true
 	}
@@ -237,6 +237,9 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 		exp, err := dt.Export(ctx, tx, owner, keep)
 		if err != nil {
 			return nil, fmt.Errorf("exporting %s: %w", dt.ID(), err)
+		}
+		if exp.Omit {
+			continue
 		}
 		if size += len(exp.Data); size > MaxProfileImportBytes {
 			return nil, ErrProfileExportTooLarge
@@ -429,6 +432,15 @@ func refusePreferenceAccessFields(raw json.RawMessage) error {
 	return nil
 }
 
+// vetter is a data type whose import of a profile's own export needs to know
+// what the profile may have, which only a read outside the import's
+// transaction can say. Vet reads it before that transaction opens, so
+// nothing is read outside the transaction while it is open; the import finds
+// the answer in Target.Vetted.
+type vetter interface {
+	Vet(ctx context.Context, owner userdata.Owner, data json.RawMessage) (any, error)
+}
+
 // Import merges a profile export into the signed-in profile, in one
 // transaction, with the restore's merge rules.
 func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, data []byte) (*ProfileImportResult, error) {
@@ -446,6 +458,20 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	serverID, err := t.serverID(ctx)
 	if err != nil {
 		return nil, err
+	}
+	owner := userdata.Owner{UserID: scope.UserID, ProfileID: scope.ProfileID}
+	// What the profile may have, read before the transaction: while it is
+	// open nothing is read outside it (a pool of one connection waits on none).
+	vetted := map[string]any{}
+	for _, dt := range userDataTypes {
+		raw, ok := doc.Data[dt.ID()]
+		vetter, vets := dt.(vetter)
+		if !ok || !vets {
+			continue
+		}
+		if vetted[dt.ID()], err = vetter.Vet(ctx, owner, raw); err != nil {
+			return nil, fmt.Errorf("vetting %s: %w", dt.ID(), err)
+		}
 	}
 	tx, err := t.pool.Begin(ctx)
 	if err != nil {
@@ -509,6 +535,7 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 		SameServer: result.SameServer, Items: recorded, Now: t.now().UTC(),
 		Library:   func(id int) (int, bool) { return id, libraries[id] },
 		Untrusted: true,
+		Vetted:    vetted,
 	}
 	target.Collections = transferCollections(tx, target, doc.Data[userdata.Collections], scope.AllowedLibraryIDs)
 	for _, dt := range userDataTypes {

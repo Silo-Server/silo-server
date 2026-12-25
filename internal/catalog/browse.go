@@ -232,6 +232,28 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 	return total, nil
 }
 
+// BrowseContentIDs returns the content ids of the items a browse of filters
+// lists, in one statement and without their rows, for a caller that needs the
+// whole listing rather than a page of it. It returns at most limit ids, the
+// items the catalog has had longest first (created_at, then content_id), and
+// does not use the filters' Sort, Order, Limit and Offset.
+//
+// The read runs on db, the pool or a transaction, so a caller that already
+// holds a transaction does not take a second connection for it.
+func (r *BrowseRepository) BrowseContentIDs(ctx context.Context, db RowQuerier, filters BrowseFilters, limit int) ([]string, error) {
+	plan, earlyEmpty, err := r.buildBrowsePlan(filters)
+	if err != nil || earlyEmpty {
+		return nil, err
+	}
+	query, args := plan.contentIDsSQL(limit)
+	rows, _ := db.Query(ctx, query, args...)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("browse content ids: %w", err)
+	}
+	return ids, nil
+}
+
 // BrowseRecentlyAddedAcrossLibraries serves a recently_added browse spanning
 // multiple libraries by running the proven single-library index path once per
 // library and merging the already-sorted results in memory. Each per-library
@@ -434,6 +456,18 @@ func (p browseQueryPlan) countSQL() (string, []any) {
 		p.fromClause, p.whereClause, p.groupByClause,
 	)
 	return sql, args
+}
+
+// contentIDsSQL renders the id-only query over the plan's FROM and WHERE. It
+// groups by the primary key alone, which removes the rows a library join
+// repeats without carrying the item columns through the grouping and the sort.
+func (p browseQueryPlan) contentIDsSQL(limit int) (string, []any) {
+	args := append([]any{}, p.args...)
+	sql := fmt.Sprintf(
+		"SELECT mi.content_id FROM %s %s GROUP BY mi.content_id ORDER BY mi.created_at, mi.content_id LIMIT $%d",
+		p.fromClause, p.whereClause, len(args)+1,
+	)
+	return sql, append(args, limit)
 }
 
 // after returns the plan for the rows that seek keeps, less the first skip of

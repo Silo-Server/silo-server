@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "must be between 0 and 3600",
+  "instance": "urn:silo:request:00000000000000000000037d",
+  "errors": [
+    {
+      "location": "body.timeshift_window_seconds",
+      "code": "invalid",
+      "detail": "must be between 0 and 3600"
+    }
+  ]
+}

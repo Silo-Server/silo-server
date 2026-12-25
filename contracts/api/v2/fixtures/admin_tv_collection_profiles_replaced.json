@@ -1,0 +1,12 @@
+{
+  "collection_id": "col-1",
+  "profiles": [
+    {
+      "user_id": "7",
+      "profile_id": "p-child",
+      "user_name": "sam",
+      "profile_name": "p-child",
+      "is_child": true
+    }
+  ]
+}

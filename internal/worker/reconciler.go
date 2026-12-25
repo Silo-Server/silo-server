@@ -43,15 +43,17 @@ type SessionSync struct {
 	ClientUserAgent      string
 	DeviceID             string
 	DevicePlatform       string
-	AudioTrackIndex      int
-	TranscodeAudio       bool
-	StreamBitrateKbps    int
-	TranscodeNodeURL     string
-	TargetResolution     string
-	TargetVideoCodec     string
-	OutputContainer      string
-	OutputProtocol       string
-	TargetAudioCodec     string
+	// Origin is "tv" for a play started from a TV channel, else empty.
+	Origin            string
+	AudioTrackIndex   int
+	TranscodeAudio    bool
+	StreamBitrateKbps int
+	TranscodeNodeURL  string
+	TargetResolution  string
+	TargetVideoCodec  string
+	OutputContainer   string
+	OutputProtocol    string
+	TargetAudioCodec  string
 	// TargetAudioChannels is the encoded output channel count when audio is
 	// re-encoded; 0 means the node did not report one. Admin views must not
 	// substitute the source count for it.
@@ -246,8 +248,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				 routing_egress, routing_egress_node_id, routing_egress_node_url,
 				 position_seconds, is_paused, has_websocket, compat_origin, routing_network_provider,
 				 output_container, output_protocol, stream_location, device_id, device_platform, timeline_duration_seconds,
-				 adaptation_reasons, subtitle, plan_id, position_updated_at, media_transport)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49)
+				 adaptation_reasons, subtitle, plan_id, origin, position_updated_at, media_transport)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50)
 			ON CONFLICT (session_id) DO UPDATE SET
 				user_id             = EXCLUDED.user_id,
 				profile_id          = EXCLUDED.profile_id,
@@ -295,6 +297,7 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				adaptation_reasons  = EXCLUDED.adaptation_reasons,
 				subtitle            = EXCLUDED.subtitle,
 				plan_id             = EXCLUDED.plan_id,
+				origin              = EXCLUDED.origin,
 				position_updated_at = EXCLUDED.position_updated_at,
 				media_transport     = EXCLUDED.media_transport,
 				last_sync_at        = NOW()
@@ -492,6 +495,7 @@ const nodeSessionsSnapshotSQL = `
 			COALESCE(adaptation_reasons, '{}'),
 			subtitle,
 			COALESCE(plan_id, ''),
+			COALESCE(origin, ''),
 			position_updated_at,
 			COALESCE(media_transport, '')
 		FROM playback_sessions_sync
@@ -561,6 +565,7 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			&s.AdaptationReasons,
 			&s.Subtitle,
 			&s.PlanID,
+			&s.Origin,
 			&positionUpdatedAt,
 			&s.MediaTransport,
 		); err != nil {
@@ -598,6 +603,7 @@ func sessionSnapshotsEqual(left, right []SessionSync) bool {
 			left[i].ClientUserAgent != right[i].ClientUserAgent ||
 			left[i].DeviceID != right[i].DeviceID ||
 			left[i].DevicePlatform != right[i].DevicePlatform ||
+			left[i].Origin != right[i].Origin ||
 			left[i].AudioTrackIndex != right[i].AudioTrackIndex ||
 			left[i].TranscodeAudio != right[i].TranscodeAudio ||
 			left[i].StreamBitrateKbps != right[i].StreamBitrateKbps ||
@@ -669,7 +675,7 @@ var sessionSyncColumns = []string{
 	"routing_egress", "routing_egress_node_id", "routing_egress_node_url",
 	"position_seconds", "is_paused", "has_websocket", "compat_origin", "routing_network_provider",
 	"output_container", "output_protocol", "stream_location", "device_id", "device_platform",
-	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id", "position_updated_at",
+	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id", "origin", "position_updated_at",
 	"media_transport",
 }
 
@@ -691,7 +697,7 @@ func sessionSyncValues(s SessionSync, sessionNode string) []any {
 		nullableString(s.OutputContainer), nullableString(s.OutputProtocol), s.StreamLocation,
 		nullableString(s.DeviceID), nullableString(s.DevicePlatform),
 		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID),
-		nullableTime(s.PositionUpdatedAt), nullableString(s.MediaTransport)}
+		nullableString(s.Origin), nullableTime(s.PositionUpdatedAt), nullableString(s.MediaTransport)}
 }
 
 // nullableStrings stores an empty list as NULL, as the other optional

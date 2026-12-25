@@ -1,0 +1,14 @@
+{
+  "id": "guide-1",
+  "etag": "\"0d0fdd3011e8ab907801692b.3s9zfl5cy6n8r\"",
+  "name": "Guide",
+  "enabled": false,
+  "config_present": true,
+  "address_file": "guide/guide.xml",
+  "refresh_interval_seconds": 21600,
+  "status": "never_refreshed",
+  "channel_count": 0,
+  "program_count": 0,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z"
+}

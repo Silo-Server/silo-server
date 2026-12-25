@@ -659,6 +659,19 @@ jobs:
             echo "LD_LIBRARY_PATH=$RUNNER_TEMP/pg-client/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
           fi
 
+      # Shard 1 runs internal/api, whose live TV tests play a channel through
+      # FFmpeg; the hosted image has none, and a skipped listed test fails the job.
+      - name: Install FFmpeg
+        if: matrix.shard == 1
+        run: |
+          apt_options=(
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+            -o Dir::Etc::sourceparts=-
+          )
+          sudo apt-get "${apt_options[@]}" update
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+            apt-get "${apt_options[@]}" install -y --no-install-recommends ffmpeg
+
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
@@ -666,6 +679,17 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
+
+      # A branch without the list or the packages has none of these tests.
+      - name: Run the live TV FFmpeg tests
+        if: matrix.shard == 1 && hashFiles('scripts/ci/ffmpeg-tests.txt') != ''
+        run: go run ./scripts/ci/dbpins -shared -list scripts/ci/ffmpeg-tests.txt
+
+      # The concurrency tests of these packages prove nothing without the race
+      # detector.
+      - name: Run the live TV concurrency tests with the race detector
+        if: matrix.shard == 3 && hashFiles('internal/livetv/hub/*.go') != ''
+        run: env -u SILO_TEST_DATABASE_URL go test -race -count=1 ./internal/livetv/hub/ ./internal/livetv/session/
 
       # Go contracts reads types from source, which needs cgo's output for every
       # package. Tests don't read it, so the save below would drop it.

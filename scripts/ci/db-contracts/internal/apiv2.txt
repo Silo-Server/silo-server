@@ -72,3 +72,27 @@
 ./internal/apiv2 TestAnOpenedEpisodeIsTranslatedOnceDB
 # An episode's page offers to catch up a profile that finished the episode before or stopped in this one, not on a later episode's page, whose recap would spoil it.
 ./internal/apiv2 TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB
+
+# What is on now is the tune's answer and the guide's next program for every
+# kind of profile, at the same statement count for a channel of films and one
+# of one-minute clips. A program summary says to a profile only what the
+# catalog item read says, for any number of items at one statement count. A
+# channel's colour and logo are stored, move the lineup revision, and the
+# logo's objects follow the channel.
+./internal/apiv2 TestTVReadsRunAFixedNumberOfStatementsDB
+
+# A guide row's blocks of short programs are the same blocks through any
+# window, page and limit; they hold only programs the profile may play, and
+# a program it may not play parts the run; tune, on-now and the program read
+# still answer single programs at the guide page's statement count; a channel
+# written before the setting has the default; a day of a clips channel is a
+# block a half-hour.
+./internal/apiv2 TestTVGuideOfAClipsChannelDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/apiv2 TestHomeRowsIsAboutWhatTheProfileIsShownDB
+./internal/apiv2 TestOnNowRowWritesAreGuardedDB
+./internal/apiv2 TestOnNowRowsLiveApartFromSectionsDB
+./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
+./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
+./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB

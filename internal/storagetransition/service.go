@@ -1144,7 +1144,7 @@ var operationalPrefixes = append(append([]string(nil), operationalArtifactPrefix
 // uploads that cannot be downloaded again from a provider. Artwork uploaded for
 // a title or person shares its prefix with sidecar copies, so the database
 // names it instead; see uploadedArtworkDirectories.
-var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles"}
+var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles", "tv-channel-images"}
 
 // operationalStore mirrors blobstore.Open: a private bucket owns diagnostics,
 // job artifacts, and avatars whatever the backend is, a local backend without

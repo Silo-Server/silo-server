@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "row-1",
+      "title": "News now",
+      "source": "group",
+      "group": "News",
+      "item_limit": 20,
+      "after": null,
+      "own": false,
+      "hidden": false,
+      "available": true
+    },
+    {
+      "id": "row-2",
+      "title": "",
+      "source": "favorites",
+      "item_limit": 12,
+      "after": "section-continue",
+      "own": true,
+      "hidden": false,
+      "available": true
+    }
+  ]
+}

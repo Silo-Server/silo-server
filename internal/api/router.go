@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -62,6 +63,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -121,6 +123,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -190,6 +193,9 @@ type Dependencies struct {
 	ArtworkBackend  string           // resolved blob storage backend name
 	ArtworkDelivery ArtworkDelivery
 	ArtworkSigner   *artworkurl.Signer
+	// liveCore is set by newChiRouter and filled in once the router has built
+	// its live TV core (adoptLiveHop).
+	liveCore *atomic.Pointer[liveTV]
 	// presetAvatars is built from FrontendFS by newChiRouter.
 	presetAvatars   *profileavatar.PresetImages
 	ArtworkResolver artworkurl.Resolver
@@ -616,6 +622,11 @@ func NewRouter(deps Dependencies) http.Handler {
 func newChiRouter(deps Dependencies) chi.Router {
 	declareNativeMediaRoutes()
 	r := chi.NewRouter()
+	// Every place that ends a login session or a profile calls the revoker;
+	// live TV sessions end with it (tv_live.go).
+	liveEnder := &liveSessionEnder{inner: deps.DirectRevoker}
+	deps.DirectRevoker = liveEnder
+	deps.liveCore = &liveEnder.live
 
 	if deps.TMDB == nil {
 		tmdbAPIKey := ""
@@ -964,6 +975,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if effective, ok := access.GetResolvedUserPolicy(ctx, userID); ok {
 				return playback.SessionLimits{
 					MaxStreams:               effective.MaxStreams,
+					ReservedLiveStreams:      effective.ReservedLiveStreams,
+					ConditionalLiveStreams:   effective.ConditionalLiveStreams,
+					LiveStreamPriority:       effective.LiveStreamPriority,
 					MaxTranscodes:            effective.MaxTranscodes,
 					TranscodingDisabled:      !effective.TranscodeAllowed,
 					AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
@@ -979,6 +993,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			}
 			return playback.SessionLimits{
 				MaxStreams:               effective.MaxStreams,
+				ReservedLiveStreams:      effective.ReservedLiveStreams,
+				ConditionalLiveStreams:   effective.ConditionalLiveStreams,
+				LiveStreamPriority:       effective.LiveStreamPriority,
 				MaxTranscodes:            effective.MaxTranscodes,
 				TranscodingDisabled:      !effective.TranscodeAllowed,
 				AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
@@ -3055,6 +3072,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 	}
 	v2deps := v2Dependencies(deps, authMiddleware, viewerAccessMiddleware, actingAdmin, metadataCurationAccess, metadataCurationLibraries, markerEditAccess, settingsRepo)
+	if settingValuesHandler != nil {
+		v2deps.TVLiveBufferDefault = settingValuesHandler.TVLiveBufferDefault
+	}
 	v2deps.CompatConnectInfo = compatConnectInfoHandler
 	// Server identity is public discovery data, so it reads through the raw
 	// settings repo: a SECRET_KEY rotation must not change who the server is.
@@ -3394,9 +3414,18 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.WatchTogetherAvailable = true
 		}
 	}
+	// Viewer pages, tunes and subscribed sockets share one lineup cache.
+	// Tunes and sockets verify it against the writer pool on every read.
+	var tvProjector *tv.Projector
+	if deps.DB != nil {
+		tvProjector = tv.NewProjector(tv.NewRepository(deps.DB))
+	}
 	if deps.EventsHub != nil {
 		events := handlers.NewEventsHandler(deps.EventsHub, adminJobsHandler, deps.TaskManager, deps.ScanRegistry, deps.LibraryScanQueue, historyImportSvc)
 		events.SetNotificationsSystem(deps.Notifications)
+		if tvProjector != nil {
+			events.SetTVLineups(tvProjector)
+		}
 		v2deps.EventsCapability = events
 		if sessionRepo != nil && userRepo != nil {
 			var socketKeys handlers.SocketAPIKeys
@@ -3585,6 +3614,144 @@ func newChiRouter(deps Dependencies) chi.Router {
 		rateLimitHandler = handlers.NewRateLimitHandler(settingsRepo, deps.RateLimitMW, deps.EventBus, restartStatus, deps.RedisBootstrapAvailable)
 		v2deps.AdminRateLimits = rateLimitHandler
 		v2deps.AdminRateLimitsWrite = rateLimitHandler
+		if tvSettings, ok := settingsRepo.(handlers.TVSettingsStore); ok {
+			tvSettingsHandler := handlers.NewTVSettingsHandler(tvSettings)
+			var liveEvents *tv.Events
+			var tvViewerHandler *handlers.TVViewerHandler
+			if tvProjector != nil {
+				tvSettingsHandler.SetProjector(tvProjector)
+				// A typed nil handler must not become a non-nil source.
+				var tvTimezones handlers.TVTimezoneSource
+				if settingValuesHandler != nil {
+					tvTimezones = settingValuesHandler
+				}
+				// Every TV change is published as a cue through the realtime
+				// hub, which relays it to the other servers' connections.
+				tvSettingsReader := tv.NewSettingsReader(tvSettings)
+				var tvEvents *tv.Events
+				if deps.EventsHub != nil {
+					tvEvents = tv.NewEvents(deps.EventsHub, tvSettingsReader)
+					// The pages of a viewer's lineup are served from a short
+					// cache, dropped by every cue: those this server
+					// publishes at once, and those of every server through
+					// the hub. A router with no application context to end
+					// the watch keeps the cache off.
+					if deps.AppContext != nil && deps.AppContext.Done() != nil {
+						tvEvents.OnPublish(tvProjector.Drop)
+						tvEvents.OnSourceUpdated(tvProjector.AdminChannels().Drop)
+						tv.WatchLineupCues(deps.AppContext, deps.EventsHub, tvProjector)
+						// The cache's budget is tv.lineup_cache_mib, which
+						// each server reads every 30 seconds.
+						tv.WatchLineupCacheBudget(deps.AppContext, tvSettingsReader, tvProjector, 30*time.Second)
+					}
+				}
+				liveEvents = tvEvents
+				tvViewerHandler = handlers.NewTVViewerHandler(tvProjector, tvTimezones)
+				tvViewerHandler.SetEvents(tvEvents)
+				tvViewerHandler.SetGroupsShown(func(ctx context.Context) (bool, error) {
+					settings, err := tvSettingsReader.Settings(ctx)
+					return settings.ShowSourceGroups, err
+				})
+				tvViewerHandler.SetCatalog(detailSvc, episodeRepo)
+				tvViewerHandler.SetArtwork(deps.ArtworkResolver)
+				if profileHandler != nil {
+					profileHandler.SetTVEvents(tvEvents)
+				}
+				v2deps.TVViewer = tvViewerHandler
+				// The On Now rows on Home: their channels as the profile's TV
+				// sees them, their places among its Home sections.
+				tvHomeRows := &handlers.TVHomeRowsHandler{Store: tv.NewRepository(deps.DB),
+					Sources: handlers.TVOnNowSources{Settings: tvSettingsHandler, Projector: tvProjector}}
+				if sectionHandler != nil {
+					tvHomeRows.Sections = sectionHandler
+				}
+				if viewerResolver != nil {
+					tvHomeRows.Scopes = viewerResolver
+				}
+				v2deps.TVHomeRows = tvHomeRows
+				tv.SetHomeRowsAccess(tvHomeRows.HomeRowsAccess)
+				tvMaterializer := tv.NewMaterializer(tv.NewRepository(deps.DB),
+					tv.NewCatalogCandidates(catalog.NewBrowseRepository(deps.DB), deps.DB), slog.Default())
+				// One starter for every reason a background build is asked
+				// for, so the requests fold into one run.
+				tvStarter := tvScheduleStarter(deps.AppContext, deps.TaskManager, tvMaterializer, tvSettingsReader, tvEvents)
+				tvAdminHandler := handlers.NewTVAdminHandler(deps.DB, tvMaterializer)
+				tvAdminHandler.SetEvents(tvEvents)
+				tvAdminHandler.SetAdminChannels(tvProjector.AdminChannels())
+				tvAdminHandler.SetArtwork(deps.Blobs.Assets, deps.ArtworkResolver)
+				tvAdminHandler.SetScheduleStarter(tvStarter.Start)
+				v2deps.AdminTV = tvAdminHandler
+				// Live TV access: allowances, the explanation (which resolves
+				// a profile's scope as its own request would), the counts
+				// the settings warn with, and the account and group writes
+				// that change who holds which allowances.
+				v2deps.AdminTVAccess = tvAdminHandler
+				if viewerResolver != nil {
+					tvAdminHandler.SetAccessExplainer(tvProjector, func(ctx context.Context, userID int, profileID string) (access.Scope, error) {
+						return viewerResolver.Resolve(ctx, access.ResolveInput{UserID: userID, ProfileID: profileID, SkipPINVerification: true})
+					})
+				}
+				tvSettingsHandler.SetAccessRepository(tv.NewRepository(deps.DB))
+				if adminHandler != nil {
+					adminHandler.TVAccess = tvAdminHandler
+				}
+				if accessGroupHandler != nil {
+					accessGroupHandler.TVAccess = tvAdminHandler
+				}
+				tvSettingsHandler.SetEvents(tvEvents)
+				tvSettingsHandler.SetScheduleStarter(tvStarter.Start)
+				tvAppCtx := deps.AppContext
+				if tvAppCtx == nil {
+					tvAppCtx = context.Background()
+				}
+				// A channel that plays a synced collection follows its syncs.
+				go tv.WatchCollectionSyncs(tvAppCtx, tvMaterializer, tvSettingsReader, tvEvents, tv.CollectionSyncPoll)
+				// A scan that changed a library publishes scan_complete with
+				// its id. Observing the publish acts on each scan once, on the
+				// node that ran it, with or without Redis.
+				if observed, ok := deps.EventBus.(interface {
+					ObservePublishes(cache.PublishObserver)
+				}); ok {
+					tvRefresher := tv.NewScheduleRefresher(tvMaterializer, tvSettingsReader, tvEvents, tv.ScheduleRefreshDelay)
+					observed.ObservePublishes(func(channel string, event cache.Event) {
+						if channel != cache.ChannelCatalog || event.Type != cache.EventScanComplete {
+							return
+						}
+						if libraryID, err := strconv.Atoi(event.Payload); err == nil {
+							tvRefresher.LibraryChanged(libraryID)
+						}
+					})
+					go tvRefresher.Run(tvAppCtx)
+				}
+			}
+			v2deps.TV = tvSettingsHandler
+			v2deps.AdminTVSettings = tvSettingsHandler
+			live := liveTVFor(deps, tv.NewSettingsReader(tvSettings), liveEvents, viewerResolver)
+			live.install(&v2deps)
+			if live.coordinator != nil {
+				r.With(live.coordinator.requireTVPeer).Post("/api/internal/tv/control", live.coordinator.serveControl)
+			}
+			tvAdmin, _ := v2deps.AdminTV.(*handlers.TVAdminHandler)
+			installChannelLogos(live, &v2deps, tvViewerHandler, tvAdmin)
+			installProgramImages(live, &v2deps, tvViewerHandler)
+			tvSettingsHandler.SetLiveReady(live.ready)
+			tvSettingsHandler.SetLiveTurnedOn(live.liveTurnedOn)
+			if tvAdmin != nil {
+				tvAdmin.SetLiveChannelsTurnedOn(live.editTurnedOn)
+				if sources := v2deps.AdminTVSources; sources != nil {
+					tvAdmin.SetLiveChannelSwitch(func(ctx context.Context, sourceID string, all bool, channelIDs []string, enabled bool) (int, error) {
+						change := livetv.ChannelSwitch{Enabled: enabled, All: all}
+						if !all {
+							change.ChannelIDs = channelIDs
+						}
+						switched, err := sources.SwitchSourceChannels(ctx, sourceID, change)
+						return switched.Changed, err
+					})
+				}
+			}
+			tvSettingsHandler.SetSettingsWritten(live.settingsWritten)
+			liveEnder.live.Store(live)
+		}
 	}
 	var emailHandler *handlers.EmailHandler
 	if settingsRepo != nil {
@@ -4107,6 +4274,12 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 		r.Use(clientip.Middleware(deps.ClientIPResolver))
 	}
 
+	// A live TV request forwarded by another API server is recorded under the
+	// client and request it is there.
+	if deps.liveCore != nil {
+		r.Use(adoptLiveHop(deps.liveCore))
+	}
+
 	// Ingress token from network access provider plugins: validated and
 	// stripped before anything can log or forward it; an unknown token is
 	// refused outright. Requests without it stay on the default access path.
@@ -4190,6 +4363,11 @@ func skipNativeMediaCompression(r *http.Request) bool {
 	case len(p) == 4 && p[2] == "stream" && p[3] != "":
 		return true
 	case len(p) == 6 && p[2] == "stream" && p[3] != "" && p[4] == "subtitles" && strings.HasSuffix(strings.ToLower(p[5]), ".sup"):
+		return true
+	case len(p) >= 6 && p[2] == "tv" && p[3] == "live" && p[4] == "s":
+		// Live TV delivery: segments are already compressed video and are
+		// sent from disk, which a compressing writer would undo, and a
+		// playlist keeps its Content-Length.
 		return true
 	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
 		return !strings.HasSuffix(strings.ToLower(p[6]), ".vtt")
@@ -4674,6 +4852,34 @@ func newDiscordNotificationsHandler(deps Dependencies) *handlers.DiscordNotifica
 	h := handlers.NewDiscordNotificationsHandler(deps.Notifications, deps.PublicURL)
 	h.Stores = deps.UserStoreProvider
 	return h
+}
+
+// tvScheduleStarter is what starts a background build of every scheduled TV
+// channel's timeline: when TV channels are turned on, so the guide is not
+// empty until the hourly run, and when an admin write left a timeline
+// unbuilt. It runs the schedule task, which records the run; a process
+// without the task builds the timelines itself. Each channel is built under
+// its own lock, so a build that another server starts at the same time does
+// no harm. Builds stop with appCtx, the server's lifetime. events, which may
+// be nil, is told which channels' guides a build made here changed; the task
+// tells of its own.
+func tvScheduleStarter(appCtx context.Context, taskManager *taskmanager.TaskManager, materializer *tv.Materializer, settings *tv.SettingsReader, events *tv.Events) *tv.ScheduleStarter {
+	if appCtx == nil {
+		appCtx = context.Background()
+	}
+	var startTask func() error
+	if taskManager != nil {
+		startTask = func() error {
+			_, err := taskManager.StartTask(tv.ScheduleTaskKey)
+			return err
+		}
+	}
+	return tv.NewScheduleStarter(appCtx, settings.Enabled, startTask, func(ctx context.Context) error {
+		changed, err := materializer.MaterializeAllWhile(ctx, settings.Enabled)
+		// The channels in changed were written, whatever failed after them.
+		events.ScheduleChanged(ctx, changed)
+		return err
+	})
 }
 
 // boxSetSyncStarter starts the box set sync task when a library turns box

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { keepToastsAbove } from "@/lib/toastClearance";
 
 interface AccessGroupSaveBarProps {
   onDiscard: () => void;
@@ -42,6 +43,7 @@ export function AccessGroupSaveBar({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  useLayoutEffect(() => keepToastsAbove(bar.current), []);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
