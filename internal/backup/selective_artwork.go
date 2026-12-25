@@ -3,7 +3,10 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,6 +16,125 @@ import (
 
 // Item artwork and branding, the collections section's items that restore
 // stored objects.
+
+// artworkSlot is the table and columns of one kind of artwork, and
+// shownArtwork what a catalog row has in them.
+type (
+	artworkSlot  struct{ table, path, source string }
+	shownArtwork struct{ path, source string }
+)
+
+// planArtwork is planArtworks for one image.
+func (p *planner) planArtwork(ctx context.Context, a ItemArtworkEntry) (PreviewItem, error) {
+	items, err := p.planArtworks(ctx, []ItemArtworkEntry{a})
+	if err != nil {
+		return PreviewItem{}, err
+	}
+	return items[0], nil
+}
+
+// planArtworks compares images with this server, in order. It reads their
+// catalog rows, and checks the files of those shown as in the backup, for all
+// of them together: a server can have tens of thousands of uploaded images.
+func (p *planner) planArtworks(ctx context.Context, entries []ItemArtworkEntry) ([]PreviewItem, error) {
+	items := make([]PreviewItem, len(entries))
+	slots := make([]artworkSlot, len(entries))
+	ids := map[artworkSlot][]string{}
+	for i, a := range entries {
+		item := &items[i]
+		*item = PreviewItem{ID: a.itemID(), Kind: KindItemArtwork, Label: strings.TrimSpace(a.Title + " " + a.ImageType)}
+		if !p.rs.HasBlob(a.Path) {
+			item.Status, item.Reason, item.MissingBlobs = ItemNotOnThisServer, ReasonFileMissing, []string{a.Path}
+			item.Message = "The image was missing when the backup was taken."
+			continue
+		}
+		table, pathColumn, sourceColumn, ok := artworkColumns(a)
+		if !ok {
+			item.Status, item.Reason = ItemNotOnThisServer, ReasonItemNotOnThisServer
+			item.Message = "This server cannot show this image on that item."
+			continue
+		}
+		slots[i] = artworkSlot{table, pathColumn, sourceColumn}
+		ids[slots[i]] = append(ids[slots[i]], a.ContentID)
+	}
+	shown := map[artworkSlot]map[string]shownArtwork{}
+	for slot, contentIDs := range ids {
+		var err error
+		if shown[slot], err = readShownArtwork(ctx, p.q, slot, contentIDs); err != nil {
+			return nil, err
+		}
+	}
+	families := map[int][]string{}
+	var keys []string
+	for i, a := range entries {
+		item := &items[i]
+		if item.Status != "" {
+			continue
+		}
+		here, ok := shown[slots[i]][a.ContentID]
+		switch {
+		case !ok:
+			item.Status, item.Reason = ItemNotOnThisServer, ReasonItemNotOnThisServer
+			item.Message = "The item is not in this server's catalog."
+		case here == shownArtwork{a.Path, a.Source}:
+			families[i] = p.rs.blobFamily(a.Path)
+			keys = append(keys, families[i]...)
+		default:
+			item.Status, item.Selectable = ItemDiffers, true
+		}
+	}
+	missing, err := p.s.missingHere(ctx, storeAssets, keys)
+	if err != nil {
+		return nil, err
+	}
+	for i, family := range families {
+		items[i] = sameUnlessMissing(items[i], family, missing)
+	}
+	return items, nil
+}
+
+// readShownArtwork reads what the rows contentIDs have in slot, by content id.
+func readShownArtwork(ctx context.Context, q queryer, slot artworkSlot, contentIDs []string) (map[string]shownArtwork, error) {
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT content_id, COALESCE(%s, ''), COALESCE(%s, '') FROM %s WHERE content_id = ANY($1)`, slot.path, slot.source, slot.table), contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading artwork in %s: %w", slot.table, err)
+	}
+	defer rows.Close()
+	out := map[string]shownArtwork{}
+	for rows.Next() {
+		var id string
+		var a shownArtwork
+		if err := rows.Scan(&id, &a.path, &a.source); err != nil {
+			return nil, fmt.Errorf("reading artwork in %s: %w", slot.table, err)
+		}
+		out[id] = a
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading artwork in %s: %w", slot.table, err)
+	}
+	return out, nil
+}
+
+// sameUnlessMissing is item shown here as it is in the backup: the same,
+// unless one of keys, the files the backup carries for it, is in missing, the
+// sorted keys missing from this server's assets storage. Then restoring it
+// writes them back (applier.writeBlob, which never replaces an object) and
+// changes nothing else.
+func sameUnlessMissing(item PreviewItem, keys, missing []string) PreviewItem {
+	n := 0
+	for _, key := range keys {
+		if _, gone := slices.BinarySearch(missing, key); gone {
+			n++
+		}
+	}
+	if n == 0 {
+		item.Status, item.Reason = ItemOnThisServer, ReasonSame
+		return item
+	}
+	item.Status, item.Selectable, item.Reason = ItemDiffers, true, ReasonFilesMissingHere
+	item.Message = fmt.Sprintf("%d of its files are missing on this server. Restoring writes them back.", n)
+	return item
+}
 
 func (a *applier) artworkEntry(id string) *ItemArtworkEntry {
 	return indexed(a.rs.Collections.ItemArtwork, a.rs.lookup().artwork, id)
