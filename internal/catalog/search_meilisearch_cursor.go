@@ -27,8 +27,7 @@ func (p *MeilisearchSearchProvider) cursorConfig() string {
 
 func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
 	if req.Continuation != nil && req.Continuation.Provider == SearchProviderPostgres {
-		// The initial request chose PostgreSQL; never change its ranking later. The reverse
-		// does not happen: a search that needs PostgreSQL gets no session.
+		// The initial request chose PostgreSQL; never change its ranking later.
 		return p.fallback.Search(ctx, req)
 	}
 	if req.Limit < 1 || req.Limit > 200 {
@@ -55,9 +54,6 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 			return nil, ErrCatalogCursorChanged
 		}
 		position, sessionID = cursor.Position, cursor.SessionID
-	} else if req.needsDatabase() {
-		req.operators = true
-		return p.fallback.Search(ctx, req)
 	} else {
 		var err error
 		session, err = p.createRankingSession(ctx, req, config)

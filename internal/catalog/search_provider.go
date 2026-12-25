@@ -92,23 +92,25 @@ type CatalogSearchRequest struct {
 	// SessionAccount is the account whose retained search sessions store
 	// this search's ranking; zero uses Access.UserID.
 	SessionAccount int
-	// operators has PostgreSQL apply the quoted phrases and the exclusions of Query
-	// (needsDatabase).
-	operators bool
 }
 
-// needsDatabase reports whether PostgreSQL must answer the search in place of Meilisearch.
-// That one knows the text of all editions of a book, and would tell a viewer who may not
-// see one of them whether it has a phrase, or has an excluded word.
-func (r CatalogSearchRequest) needsDatabase() bool {
-	return limitedReader(r.Access, compactNonEmptyStrings(r.ItemTypes)) != nil && hasSearchOperators(r.Query)
+// limitedReader is limitedReader for the items that the search can return.
+func (r CatalogSearchRequest) limitedReader() *AccessFilter {
+	return limitedReader(r.Access, compactNonEmptyStrings(r.ItemTypes))
 }
 
-func (r CatalogSearchRequest) parse() parsedSearchQuery {
-	if r.operators {
-		return parseSearchOperators(r.Query)
+// mayTellHiddenWords reports whether the search could tell its viewer that a word is in the
+// text of an edition they may not see, if Meilisearch compared how often words occur: it
+// counts them in the whole index, whatever the search is limited to. That goes for a search
+// for movies too. A client that shows no books to anyone, as the Jellyfin ones, hides
+// nothing by that.
+func (r CatalogSearchRequest) mayTellHiddenWords() bool {
+	viewer := r.Access.viewer()
+	viewer.AllowedContentIDs = nil
+	if slices.Contains(viewer.ExcludedMediaTypes, bookItemType) {
+		viewer.ExcludedMediaTypes = nil
 	}
-	return parseSearchQuery(r.Query)
+	return viewer.NarrowsCatalog() && !noneHoldsBooks(nil)
 }
 
 // hitAccess is the viewer's access for a read of the hits by ID, which does not
@@ -188,7 +190,7 @@ func (p *PostgresSearchProvider) Search(ctx context.Context, req CatalogSearchRe
 	if req.CursorPaging {
 		return p.searchCursorPage(ctx, req)
 	}
-	items, total, hasMore, totalExact, err := p.itemRepo.searchPage(ctx, req.parse(), req.ItemTypes, req.Limit, req.Offset, req.Access, !req.SkipTotal)
+	items, total, hasMore, totalExact, err := p.itemRepo.SearchPage(ctx, req.Query, req.ItemTypes, req.Limit, req.Offset, req.Access, !req.SkipTotal)
 	if err != nil {
 		return nil, err
 	}

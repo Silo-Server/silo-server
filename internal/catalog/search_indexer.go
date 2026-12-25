@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,8 +84,8 @@ const meilisearchIndexingTimeout = 2 * time.Minute
 // catalogSearchListedSQL leaves out of the search documents and the semantic
 // coverage counts the rows that search never returns by themselves: a manga's
 // chapters, reached through their series, which would otherwise flood the index,
-// and an edition that has a book. An edition's document is deleted when it gets
-// one. The predicate expects media_items to be aliased as `mi`.
+// and an edition that has a book, whose documents are another matter
+// (editionDocumentWhere). The predicate expects media_items to be aliased as `mi`.
 var catalogSearchListedSQL = MangaChapterExclusionWhere("mi") + " AND " + LinkedEditionExclusionWhere("mi")
 
 type CatalogSearchIndexer struct {
@@ -400,15 +399,25 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	return ids, compactNonEmptyStrings(titles), nil
 }
 
-// withBooksOfTitles is titles and the book of each edition among them. A book's
-// document holds the titles of its editions, and an edition that has a book has
-// no document of its own.
+// withBooksOfTitles is titles, with the books and editions that belong together with one
+// of them. The document of a book has text of all its editions, theirs has what an admin
+// locked on the book, and how many there are decides which documents exist.
 func (i *CatalogSearchIndexer) withBooksOfTitles(ctx context.Context, titles []string) ([]string, error) {
-	books, err := BooksOfEditions(ctx, i.pool, titles)
+	rows, err := i.pool.Query(ctx, `
+		SELECT DISTINCT unnest(ARRAY[be.work_content_id, be.edition_content_id])
+		FROM book_editions be
+		WHERE be.work_content_id = ANY(ARRAY(
+			SELECT unnest($1::text[])
+			UNION
+			SELECT link.work_content_id FROM book_editions link WHERE link.edition_content_id = ANY($1::text[])))`, titles)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading the books and editions of titles: %w", err)
 	}
-	return compactNonEmptyStrings(slices.AppendSeq(slices.Clone(titles), maps.Values(books))), nil
+	related, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the books and editions of titles: %w", err)
+	}
+	return compactNonEmptyStrings(slices.Concat(titles, related)), nil
 }
 
 // reconcileTitles loads titles from PostgreSQL, compares them with what the
@@ -801,37 +810,38 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 		return stats, err
 	}
 
-	lastID := ""
 	queuedTasks := make([]queuedMeilisearchTask, 0, settings.RebuildQueueDepth)
-	for {
-		docs, err := i.LoadDocumentsAfter(ctx, lastID, settings.RebuildBatchSize, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
+	submit := func(payload catalogSearchDocumentPayload) error {
+		taskID, err := client.AddDocuments(ctx, buildIndexUID, payload.body)
 		if err != nil {
-			return stats, err
+			return err
 		}
-		if len(docs) == 0 {
-			break
-		}
-		err = forEachCatalogSearchDocumentPayload(docs, meilisearchMaxDocumentPayloadBytes, func(payload catalogSearchDocumentPayload) error {
-			taskID, err := client.AddDocuments(ctx, buildIndexUID, payload.body)
-			if err != nil {
-				return err
-			}
-			queuedTasks = append(queuedTasks, queuedMeilisearchTask{
-				task:     taskID,
-				docCount: len(payload.docs),
-				vecCount: catalogSearchVectorDocumentCount(payload.docs),
-			})
-			submitted := stats.DocumentCount + queuedDocumentCount(queuedTasks)
-			reportSearchIndexProgress(progress, rebuildIndexingPercent(submitted, totalDocs), fmt.Sprintf("Submitted %d of %d catalog items", submitted, totalDocs))
-			if len(queuedTasks) >= settings.RebuildQueueDepth {
-				return waitNextMeilisearchTask(ctx, client, &queuedTasks, &stats, progress, totalDocs)
-			}
-			return nil
+		queuedTasks = append(queuedTasks, queuedMeilisearchTask{
+			task:     taskID,
+			docCount: len(payload.docs),
+			vecCount: catalogSearchVectorDocumentCount(payload.docs),
 		})
-		if err != nil {
-			return stats, err
+		submitted := stats.DocumentCount + queuedDocumentCount(queuedTasks)
+		reportSearchIndexProgress(progress, rebuildIndexingPercent(submitted, totalDocs), fmt.Sprintf("Submitted %d of %d catalog items", submitted, totalDocs))
+		if len(queuedTasks) >= settings.RebuildQueueDepth {
+			return waitNextMeilisearchTask(ctx, client, &queuedTasks, &stats, progress, totalDocs)
 		}
-		lastID = docs[len(docs)-1].ContentID
+		return nil
+	}
+	for _, loadAfter := range []catalogSearchDocumentLoader{i.LoadDocumentsAfter, i.loadEditionDocumentsAfter} {
+		for lastID := ""; ; {
+			docs, err := loadAfter(ctx, lastID, settings.RebuildBatchSize, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
+			if err != nil {
+				return stats, err
+			}
+			if len(docs) == 0 {
+				break
+			}
+			if err := forEachCatalogSearchDocumentPayload(docs, meilisearchMaxDocumentPayloadBytes, submit); err != nil {
+				return stats, err
+			}
+			lastID = docs[len(docs)-1].ContentID
+		}
 	}
 	for len(queuedTasks) > 0 {
 		if err := waitNextMeilisearchTask(ctx, client, &queuedTasks, &stats, progress, totalDocs); err != nil {
@@ -1177,8 +1187,8 @@ var catalogSearchMeilisearchSettingsFingerprint = func() string {
 // schema version bump; the sync task applies it in place.
 func catalogSearchMeilisearchIndexSettings() map[string]any {
 	return map[string]any{
-		"displayedAttributes":  []string{"content_id", "type"},
-		"filterableAttributes": []string{"type", "library_ids", "edition_formats", "edition_rating_ages", "edition_advisory_ages"},
+		"displayedAttributes":  []string{"content_id", "type", "edition_id"},
+		"filterableAttributes": []string{"type", "library_ids", "editions", "edition_formats", "edition_rating_age", "edition_advisory_age"},
 		// The overview and tagline are not indexed. A word that appears
 		// once in a synopsis made unrelated titles outrank the one searched
 		// for, and descriptive searches drew enough synopsis hits to bury
@@ -1270,14 +1280,27 @@ type catalogSearchDocument struct {
 	Keywords      []string `json:"keywords,omitempty"`
 	People        []string `json:"people,omitempty"`
 	LibraryIDs    []int32  `json:"library_ids,omitempty"`
-	// Only a book has these: what its editions have, each value once, for
-	// meilisearchBookFilter. Ages are minimum ages, noEditionAge for an edition
-	// without one.
-	EditionFormats      []string             `json:"edition_formats,omitempty"`
-	EditionRatingAges   []int32              `json:"edition_rating_ages,omitempty"`
-	EditionAdvisoryAges []int32              `json:"edition_advisory_ages,omitempty"`
-	SchemaVersion       int                  `json:"schema_version"`
-	Vectors             map[string][]float32 `json:"_vectors,omitempty"`
+	// Only a book has these. A viewer with limits must not find a book by the text of an
+	// edition that they may not see, so they search documents that have the text of one
+	// edition each, and the database says whether they may see it. Editions tells the two
+	// kinds of documents of a book with several editions apart: the one under the book's
+	// ID has the text of all of them, for everyone else (documentOfAllEditions), and each
+	// edition has one under its own ID (documentOfOneEdition). The single document of a
+	// book with one edition serves both, and Editions is empty.
+	//
+	// EditionID is the edition that a document has the text of, unless it has that of all,
+	// and the ages are the minimum ages of that edition, noEditionAge for none. The
+	// formats, as the libraries, are those of the whole book: a search in one of them
+	// finds a book there by any edition that the viewer may see.
+	Editions           string               `json:"editions,omitempty"`
+	EditionID          string               `json:"edition_id,omitempty"`
+	EditionFormats     []string             `json:"edition_formats,omitempty"`
+	EditionRatingAge   *int32               `json:"edition_rating_age,omitempty"`
+	EditionAdvisoryAge *int32               `json:"edition_advisory_age,omitempty"`
+	SchemaVersion      int                  `json:"schema_version"`
+	Vectors            map[string][]float32 `json:"_vectors,omitempty"`
+	// VectorOf is the item whose embedding the document has, "" for none.
+	VectorOf string `json:"-"`
 	// Popularity orders hits that tie on every other ranking rule. Always
 	// sent: Meilisearch leaves a custom ranking rule undefined for documents
 	// that lack its attribute.
@@ -1294,8 +1317,12 @@ type catalogSearchDocument struct {
 	VectorDigest string `json:"vector_digest,omitempty"`
 }
 
-// noEditionAge stands in a book's document for an edition without an age.
-const noEditionAge = -1
+const (
+	documentOfAllEditions = "all"
+	documentOfOneEdition  = "one"
+	// noEditionAge stands in the document of a book for an edition without an age.
+	noEditionAge = -1
+)
 
 // catalogSearchTypeRank is a document's type_rank: 1 for an episode, 0 for
 // every other type. An episode often has the same title as a film or series
@@ -1307,6 +1334,10 @@ func catalogSearchTypeRank(itemType string) int {
 	}
 	return 0
 }
+
+// catalogSearchDocumentLoader returns up to limit documents, in the order of their IDs, that
+// come after one. It returns none at the end.
+type catalogSearchDocumentLoader func(ctx context.Context, afterContentID string, limit int, itemTypes []string, embedder string, semanticEnabled, binaryQuantized bool) ([]catalogSearchDocument, error)
 
 func (i *CatalogSearchIndexer) LoadDocumentsAfter(ctx context.Context, afterContentID string, limit int, itemTypes []string, embedder string, semanticEnabled, binaryQuantized bool) ([]catalogSearchDocument, error) {
 	if i == nil || i.pool == nil || limit <= 0 {
@@ -1324,21 +1355,43 @@ func (i *CatalogSearchIndexer) LoadDocumentsAfter(ctx context.Context, afterCont
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	docs, err := scanCatalogSearchDocuments(rows)
 	if err != nil {
 		return nil, err
 	}
-	setCatalogSearchDocumentSchemaVersion(docs, catalogSearchMeilisearchSchemaVersion(embedder, itemTypes, semanticEnabled, binaryQuantized))
-	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
-		return nil, err
-	}
-	if err := setCatalogSearchDocumentDigests(docs); err != nil {
-		return nil, err
-	}
-	return docs, nil
+	return docs, i.finishDocuments(ctx, docs, itemTypes, embedder, semanticEnabled, binaryQuantized)
 }
 
+// loadEditionDocumentsAfter is LoadDocumentsAfter for the documents of single editions.
+func (i *CatalogSearchIndexer) loadEditionDocumentsAfter(ctx context.Context, afterContentID string, limit int, itemTypes []string, embedder string, semanticEnabled, binaryQuantized bool) ([]catalogSearchDocument, error) {
+	docs, err := i.loadEditionDocuments(ctx, itemTypes, "be.edition_content_id > $1", "LIMIT $2", afterContentID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return docs, i.finishDocuments(ctx, docs, itemTypes, embedder, semanticEnabled, binaryQuantized)
+}
+
+func (i *CatalogSearchIndexer) loadEditionDocuments(ctx context.Context, itemTypes []string, where, limit string, args ...any) ([]catalogSearchDocument, error) {
+	if types := normalizeCatalogSearchItemTypes(itemTypes); len(types) > 0 && !slices.Contains(types, bookItemType) {
+		return nil, nil
+	}
+	rows, err := i.pool.Query(ctx, editionSearchDocumentSQL(where, limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	return scanCatalogSearchDocuments(rows)
+}
+
+func (i *CatalogSearchIndexer) finishDocuments(ctx context.Context, docs []catalogSearchDocument, itemTypes []string, embedder string, semanticEnabled, binaryQuantized bool) error {
+	setCatalogSearchDocumentSchemaVersion(docs, catalogSearchMeilisearchSchemaVersion(embedder, itemTypes, semanticEnabled, binaryQuantized))
+	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
+		return err
+	}
+	return setCatalogSearchDocumentDigests(docs)
+}
+
+// LoadDocumentsByIDs returns the documents that the index holds under contentIDs. A linked
+// edition can have one too; the documents of a book are those of withBooksOfTitles.
 func (i *CatalogSearchIndexer) LoadDocumentsByIDs(ctx context.Context, contentIDs []string, itemTypes []string, embedder string, semanticEnabled, binaryQuantized bool) ([]catalogSearchDocument, error) {
 	contentIDs = compactNonEmptyStrings(contentIDs)
 	if i == nil || i.pool == nil || len(contentIDs) == 0 {
@@ -1356,19 +1409,16 @@ func (i *CatalogSearchIndexer) LoadDocumentsByIDs(ctx context.Context, contentID
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	docs, err := scanCatalogSearchDocuments(rows)
 	if err != nil {
 		return nil, err
 	}
-	setCatalogSearchDocumentSchemaVersion(docs, catalogSearchMeilisearchSchemaVersion(embedder, itemTypes, semanticEnabled, binaryQuantized))
-	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
+	ofEditions, err := i.loadEditionDocuments(ctx, itemTypes, "be.edition_content_id = ANY($1)", "", contentIDs)
+	if err != nil {
 		return nil, err
 	}
-	if err := setCatalogSearchDocumentDigests(docs); err != nil {
-		return nil, err
-	}
-	return docs, nil
+	docs = append(docs, ofEditions...)
+	return docs, i.finishDocuments(ctx, docs, itemTypes, embedder, semanticEnabled, binaryQuantized)
 }
 
 // mixedCatalogSearchDocumentSQL first pages narrow IDs across both physical
@@ -1422,7 +1472,12 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				-- metadata refresh), so the indexed value refreshes when the
 				-- document is reindexed for another reason or rebuilt.
 				COALESCE(popularity.votes, 0),
-				editions.formats, editions.rating_ages, editions.advisory_ages
+				CASE WHEN mi.type = 'book' AND editions.only_one IS NULL THEN '%[8]s' ELSE '' END,
+				COALESCE(editions.only_one, ''),
+				editions.formats,
+				CASE WHEN editions.only_one IS NOT NULL THEN editions.rating_age END,
+				CASE WHEN editions.only_one IS NOT NULL THEN editions.advisory_age END,
+				mi.content_id AS vector_of
 			FROM candidates c
 			JOIN media_items mi ON c.type <> 'episode' AND mi.content_id = c.content_id
 			-- A book is found by the titles and aliases of its editions too. A change
@@ -1448,7 +1503,8 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 			-- of an attribute higher, so a search for a name puts the titles
 			-- that person leads ahead of ones they have a small part in. An
 			-- alphabetical list would instead favor items with short casts.
-			-- A book has the people of all its editions, as it has their titles.
+			-- A book has the people of all its editions, as it has their titles. Its
+			-- own are copied from those, unless an admin locked them.
 			LEFT JOIN LATERAL (
 				SELECT array_agg(credited.name ORDER BY credited.billing, credited.kind, credited.name) AS names
 				FROM (
@@ -1458,7 +1514,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 					FROM item_people ip
 					JOIN people p ON p.id = ip.person_id
 					WHERE ip.content_id = ANY(ARRAY(
-						SELECT mi.content_id
+						SELECT mi.content_id WHERE mi.type <> 'book' OR mi.locked_fields && ARRAY[%[9]d, %[10]d]
 						UNION ALL
 						SELECT be.edition_content_id FROM book_editions be WHERE be.work_content_id = mi.content_id
 					  ))
@@ -1478,8 +1534,9 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 			) popularity ON true
 			LEFT JOIN LATERAL (
 				SELECT array_agg(DISTINCT edition.type) AS formats,
-				       array_agg(DISTINCT COALESCE(edition.content_rating_age, %[7]d)) AS rating_ages,
-				       array_agg(DISTINCT COALESCE(edition.advisory_age, %[7]d)) AS advisory_ages
+				       CASE WHEN COUNT(*) = 1 AND bool_and(be.shown_order = 1) THEN MIN(be.edition_content_id) END AS only_one,
+				       MIN(COALESCE(edition.content_rating_age, %[7]d)) AS rating_age,
+				       MIN(COALESCE(edition.advisory_age, %[7]d)) AS advisory_age
 				FROM book_editions be
 				JOIN media_items edition ON edition.content_id = be.edition_content_id
 				WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
@@ -1501,7 +1558,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[],
 				COALESCE(libraries.ids, ARRAY[]::integer[]),
 				0::bigint,
-				NULL::text[], NULL::integer[], NULL::integer[]
+				'', '', NULL::text[], NULL::integer, NULL::integer, ''
 			FROM candidates c
 			JOIN episodes e ON c.type = 'episode' AND e.content_id = c.content_id
 			LEFT JOIN LATERAL (
@@ -1512,10 +1569,72 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 		) documents
 		ORDER BY content_id ASC`,
 		mediaPredicate, catalogSearchListedSQL, mediaTypePredicate,
-		episodePredicate, episodeTypePredicate, limitClause, noEditionAge)
+		episodePredicate, episodeTypePredicate, limitClause, noEditionAge, documentOfAllEditions,
+		fieldCastLocked, fieldCrewLocked)
+}
+
+// editionDocumentWhere holds for a link be whose edition has a document of its own: all
+// but the only edition of a book that is described by it, which mixedCatalogSearchDocumentSQL
+// finds as only_one.
+const editionDocumentWhere = `(be.shown_order <> 1 OR EXISTS (
+			SELECT 1 FROM book_editions other
+			WHERE other.work_content_id = be.work_content_id AND other.edition_content_id <> be.edition_content_id))`
+
+// editionSearchDocumentSQL is mixedCatalogSearchDocumentSQL for the documents of single
+// editions, those of the links be that where holds for. Each is the document that the book w
+// would have if e were its only edition. The book would then have the text of e, except what
+// an admin locked on it. The titles by which others know the book are translations of that
+// of its source edition, and go to that one, as its embedding does.
+func editionSearchDocumentSQL(where, limit string) string {
+	shown := func(column string) string {
+		return fmt.Sprintf("CASE WHEN %d = ANY(w.locked_fields) THEN w.%[2]s ELSE e.%[2]s END", bookTextLocks[column], column)
+	}
+	return fmt.Sprintf(`
+		WITH candidates AS (
+			SELECT be.edition_content_id, be.work_content_id, be.shown_order = 1 AS is_source
+			FROM book_editions be
+			WHERE %[1]s AND %[2]s
+			ORDER BY be.edition_content_id
+			%[3]s
+		)
+		SELECT e.content_id, w.type,
+			COALESCE(%[4]s, ''), COALESCE(%[5]s, ''), COALESCE(%[6]s, ''),
+			ARRAY(
+				SELECT DISTINCT named.title FROM (
+					SELECT unnest(ARRAY[e.title, e.original_title]) AS title
+					UNION ALL
+					SELECT mia.title FROM media_item_aliases mia
+					WHERE mia.content_id = e.content_id OR c.is_source AND mia.content_id = w.content_id
+				) named
+				WHERE btrim(named.title) <> '' ORDER BY named.title
+			),
+			COALESCE(%[7]s, 0), COALESCE(%[8]s, '{}'::text[]),
+			COALESCE(w.studios, '{}'::text[]), COALESCE(w.networks, '{}'::text[]), COALESCE(w.countries, '{}'::text[]), COALESCE(w.keywords, '{}'::text[]),
+			ARRAY(
+				SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id
+				WHERE ip.content_id = ANY(ARRAY(SELECT e.content_id UNION ALL SELECT w.content_id WHERE w.locked_fields && ARRAY[%[9]d, %[10]d]))
+				  AND p.name <> ''
+				GROUP BY p.name
+				ORDER BY min(COALESCE(ip.sort_order, 2147483647)), min(ip.kind), p.name
+			),
+			ARRAY(SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = w.content_id ORDER BY 1),
+			COALESCE((SELECT max(rs.votes) FROM media_item_rating_sources rs WHERE rs.content_id = w.content_id), 0),
+			'%[11]s', e.content_id,
+			ARRAY(SELECT DISTINCT sibling.type FROM book_editions be JOIN media_items sibling ON sibling.content_id = be.edition_content_id
+				WHERE be.work_content_id = w.content_id ORDER BY 1),
+			COALESCE(e.content_rating_age, %[12]d), COALESCE(e.advisory_age, %[12]d),
+			CASE WHEN c.is_source THEN w.content_id ELSE '' END
+		FROM candidates c
+		JOIN media_items e ON e.content_id = c.edition_content_id
+		JOIN media_items w ON w.content_id = c.work_content_id
+		ORDER BY e.content_id`,
+		where, editionDocumentWhere, limit,
+		shown("title"), shown("sort_title"), shown("original_title"), shown("year"), shown("genres"),
+		fieldCastLocked, fieldCrewLocked, documentOfOneEdition, noEditionAge)
 }
 
 func scanCatalogSearchDocuments(rows pgx.Rows) ([]catalogSearchDocument, error) {
+	defer rows.Close()
 	var docs []catalogSearchDocument
 	for rows.Next() {
 		var doc catalogSearchDocument
@@ -1535,9 +1654,12 @@ func scanCatalogSearchDocuments(rows pgx.Rows) ([]catalogSearchDocument, error) 
 			&doc.People,
 			&doc.LibraryIDs,
 			&doc.Popularity,
+			&doc.Editions,
+			&doc.EditionID,
 			&doc.EditionFormats,
-			&doc.EditionRatingAges,
-			&doc.EditionAdvisoryAges,
+			&doc.EditionRatingAge,
+			&doc.EditionAdvisoryAge,
+			&doc.VectorOf,
 		); err != nil {
 			return nil, err
 		}
@@ -1559,8 +1681,8 @@ func (i *CatalogSearchIndexer) attachDocumentVectors(ctx context.Context, docs [
 	}
 	ids := make([]string, 0, len(docs))
 	for _, doc := range docs {
-		if doc.Type != "episode" && strings.TrimSpace(doc.ContentID) != "" {
-			ids = append(ids, doc.ContentID)
+		if doc.VectorOf != "" {
+			ids = append(ids, doc.VectorOf)
 		}
 	}
 	var vectors map[string][]float32
@@ -1592,8 +1714,9 @@ func (i *CatalogSearchIndexer) activeModel(ctx context.Context) (string, error) 
 	return model, nil
 }
 
-// countIndexedVectors counts the documents of itemTypes that carry a vector,
-// the way attachDocumentVectors chooses them.
+// countIndexedVectors counts the items of itemTypes whose documents carry a vector,
+// the way attachDocumentVectors chooses them. A book is one, whatever documents its
+// editions have.
 func (i *CatalogSearchIndexer) countIndexedVectors(ctx context.Context, itemTypes []string) (int, error) {
 	model, err := i.activeModel(ctx)
 	if err != nil {
@@ -1643,17 +1766,12 @@ func setCatalogSearchDocumentVectors(docs []catalogSearchDocument, vectors map[s
 	}
 	count := 0
 	for idx := range docs {
-		if docs[idx].Type == "episode" {
-			// Episodes are keyword-only, but a userProvided embedder requires
-			// every document to either supply vectors or opt out explicitly
-			// with `_vectors.<embedder>: null`; omitting _vectors entirely
-			// fails the whole indexing task.
-			docs[idx].Vectors = map[string][]float32{embedder: nil}
-			continue
-		}
-		vector := vectors[docs[idx].ContentID]
+		// Episodes are keyword-only, but a userProvided embedder requires
+		// every document to either supply vectors or opt out explicitly
+		// with `_vectors.<embedder>: null`; omitting _vectors entirely
+		// fails the whole indexing task.
 		docs[idx].Vectors = map[string][]float32{embedder: nil}
-		if len(vector) > 0 {
+		if vector := vectors[docs[idx].VectorOf]; len(vector) > 0 {
 			docs[idx].Vectors[embedder] = vector
 			count++
 		}
@@ -1748,6 +1866,11 @@ func countCatalogSearchEligibleDocuments(ctx context.Context, q *pgxpool.Pool, i
 			 JOIN media_items si ON si.content_id = e.series_id AND si.type = 'series'
 			 WHERE ($1::text[] IS NULL OR 'episode' = ANY($1))
 			   AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id))
+			+
+			(SELECT COUNT(*)
+			 FROM book_editions be
+			 WHERE `+editionDocumentWhere+`
+			   AND ($1::text[] IS NULL OR 'book' = ANY($1)))
 	`, typeArg).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count catalog search eligible documents: %w", err)
 	}

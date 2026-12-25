@@ -1078,9 +1078,9 @@ func TestRefreshPendingWorksOffEveryBatchDB(t *testing.T) {
 	}
 }
 
-// The search index lists a book instead of its editions. So a new link must tell
-// it about the edition as well, and so must the end of a link, or the edition
-// would stay listed twice, or not at all, until the index is rebuilt.
+// The search documents of a book and of its editions depend on their links. A new link
+// queues the book, which stands for all of its editions, and the end of one queues the
+// edition too, or that would stay listed twice, or not at all, until the index is rebuilt.
 func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
 	s := newShelf(t)
 	first := s.add(book{title: "The Long Road", author: "Ada Marsh"})
@@ -1090,7 +1090,9 @@ func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
 	tx.run(`INSERT INTO server_settings (key, value) VALUES ('catalog.search.provider', 'meilisearch') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	queued := func() []string {
 		t.Helper()
-		rows, err := tx.Query(t.Context(), `WITH mine AS (DELETE FROM catalog_search_index_events WHERE content_id LIKE $1 RETURNING content_id)
+		rows, err := tx.Query(t.Context(), `WITH mine AS (
+				DELETE FROM catalog_search_index_events
+				WHERE content_id LIKE $1 OR content_id IN (SELECT work_content_id FROM book_editions WHERE edition_content_id LIKE $1) RETURNING content_id)
 			SELECT DISTINCT content_id FROM mine ORDER BY 1`, s.tag+"%")
 		if err != nil {
 			t.Fatal(err)
@@ -1110,12 +1112,12 @@ func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
 		return workID
 	}
 	workID := ensure()
-	if got := queued(); !slices.Equal(got, []string{first, second}) {
-		t.Fatalf("editions queued for a new link = %q, want both", got)
+	if got := queued(); !slices.Equal(got, []string{workID}) {
+		t.Fatalf("queued for a new link = %q, want the book", got)
 	}
 	ensure()
 	if got := queued(); len(got) > 0 {
-		t.Fatalf("editions queued again for a link they have = %q", got)
+		t.Fatalf("queued again for links that are there = %q", got)
 	}
 	tx.run(`DELETE FROM media_items WHERE content_id = $1`, workID)
 	if got := queued(); !slices.Equal(got, []string{first, second}) {
