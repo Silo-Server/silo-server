@@ -433,7 +433,7 @@ func (a *sheetAssembler) staleSamples() int {
 		key := keys[next-1]
 		latest := key + keyframeMatchSeconds
 		if a.verifyKeyframes {
-			// A remuxed AVI can time its frames a little after their packets.
+			// H.264 in AVI can time its frames a little after their packets.
 			latest = at + sampleMatchSeconds
 		}
 		i, _ := slices.BinarySearch(frames, key-keyframeMatchSeconds)

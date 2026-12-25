@@ -575,18 +575,20 @@ must use the returned height and reject chunks whose geometry differs.
   stretch of more than 2 seconds without video packets starts between them
   (the demuxer skipping a zeroed region of a damaged file, which may hide
   the sample's own keyframe). Frames may come a little after their packets,
-  as in an AVI remuxed without presentation times. The window fails if every
-  sample is filled, or if a keyframe packet has no time, since that leaves
-  those samples unknown. It demuxes with `+noparse`, because FFmpeg's parser
-  clears the keyframe flag of a packet it cannot read, and a lost keyframe
-  would then not count. A list that logged a dropped keyframe skips the
-  check, damaged or not: the message explains the loss, and the check would
-  refuse a file that flags ordinary pictures as keyframes. Damage that
-  failed a file before this read mostly still fails it, after one extra read
-  of the failing chunk's span in each attempt. It can publish within the
-  fill limit, when a keyframe is damaged but still decodes, or when a gap of
-  under 2 seconds swallows a Matroska keyframe whole. Direct window reads
-  and other codecs still need a dropped-keyframe message for an extra read.
+  as H.264 in AVI often does. The window fails if every sample is filled, or
+  if a keyframe packet has no time, since that leaves those samples unknown.
+  It demuxes with `+noparse`, because FFmpeg's parser clears the keyframe
+  flag of a packet it cannot read, and a lost keyframe would then not count.
+  A list that logged a dropped keyframe skips the check, damaged or not: the
+  message explains the loss, and the check would refuse a file that flags
+  ordinary pictures as keyframes. Damage that failed a file before this read
+  mostly still fails it, after one extra read of the failing chunk's span in
+  each attempt. It can publish within the fill limit, when a keyframe is
+  damaged but still decodes, when a gap of under 2 seconds swallows a
+  Matroska keyframe whole, or when an AVI loses a stretch of any length: its
+  packets are timed by count, so there is no gap and later cells show
+  pictures from after their time. Direct window reads and other codecs still
+  need a dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists

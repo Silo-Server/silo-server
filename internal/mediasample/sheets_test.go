@@ -296,8 +296,8 @@ func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
 		{"keyframes lost without a message", "", whole, keys, slices.Concat(packets[:7], packets[9:]), []int{10, 40, 70, 100}},
 		// The demuxer skips a zeroed stretch and the keyframes in it.
 		{"hole in the file", "", whole[:2], keys[:2], packets[:13], nil},
-		{"damaged keyframes", invalid, whole[:1], keys, packets, nil},
-		// A remuxed AVI can time its frames after their packets.
+		{"damaged keyframes", invalid, []fakeSheetFrame{whole[0], whole[3]}, keys, packets, nil},
+		// H.264 in AVI can time its frames after their packets.
 		{"frames later than their packets", "", late, keys, packets, []int{10, 40, 70, 100}},
 		// Ordinary pictures flagged as keyframes would fail the check.
 		{"logged drop", dropped + invalid, whole, secondsFrom(0, 4, 9), packets, []int{10, 40, 70, 100}},
