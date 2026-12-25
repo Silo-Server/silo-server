@@ -558,7 +558,10 @@ export function useItemMetadataResetPending(contentId: string) {
 type WatchedMutationItem = Pick<
   ItemDetail,
   "content_id" | "type" | "series_id" | "season_number" | "user_data"
->;
+> & {
+  /** The library a book was opened from. It can decide which edition a mark of the book is for. */
+  libraryId?: number;
+};
 
 interface WatchedMark {
   item: WatchedMutationItem;
@@ -573,15 +576,24 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
     mutationKey: PERSONAL_STATE_WRITE_KEY,
     // A mark made offline waits for the connection, while the page can move on
     // to another item. So each mark carries its own.
-    mutationFn: ({ item, played }: WatchedMark) =>
+    mutationFn: ({ item, played }: WatchedMark) => {
+      const request = {
+        path: { id: item.content_id },
+        query:
+          item.type === "book" && item.libraryId
+            ? { library_id: String(item.libraryId) }
+            : undefined,
+        keepalive: true,
+      };
       // Marking a series expands to every episode server-side. keepalive
       // lets the browser finish the request after a navigation or tab close,
       // so a large series no longer depends on the user staying on the page.
       // The server applies the mark in one transaction, so a request that
       // never arrives leaves nothing marked rather than a partial subset.
-      played
-        ? v2("POST /api/v2/watched/{id}", { path: { id: item.content_id }, keepalive: true })
-        : v2("DELETE /api/v2/watched/{id}", { path: { id: item.content_id }, keepalive: true }),
+      return played
+        ? v2("POST /api/v2/watched/{id}", request)
+        : v2("DELETE /api/v2/watched/{id}", request);
+    },
     onMutate: async ({ item, played }) => {
       // Marking watched no longer always flips the flag (a rewatch stays
       // watched), so remember what to restore.

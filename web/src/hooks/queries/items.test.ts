@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
   updateCatalogItemDetail: vi.fn(),
   useMutation: vi.fn(),
   useQueryClient: vi.fn(),
+  v2: vi.fn(),
+}));
+
+vi.mock("@/api/v2/request", async () => ({
+  ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
+  v2: mocks.v2,
 }));
 
 vi.mock("@tanstack/react-query", async () => {
@@ -42,6 +48,7 @@ import { useWatchedStateMutation } from "./items";
 
 type WatchedMark = { item: Parameters<typeof useWatchedStateMutation>[0]; played: boolean };
 type WatchedMutationOptions = {
+  mutationFn?: (mark: WatchedMark) => Promise<unknown>;
   onMutate?: (mark: WatchedMark) => Promise<unknown>;
   onError?: (error: unknown, mark: WatchedMark, context?: unknown) => void;
 };
@@ -117,6 +124,22 @@ describe("item query helpers", () => {
       user_state: { played: false, is_favorite: true, in_watchlist: true },
     });
     expect(mocks.toastError).toHaveBeenCalledWith("boom");
+  });
+
+  // The server can keep versions to the library a title is opened from. The mark of a book
+  // is then for the edition that its page opens there.
+  it.each([
+    ["book", true, "POST /api/v2/watched/{id}", { library_id: "7" }],
+    ["book", false, "DELETE /api/v2/watched/{id}", { library_id: "7" }],
+    ["movie", true, "POST /api/v2/watched/{id}", undefined],
+  ] as const)("names the library a %s was opened from, played %s", (type, played, call, query) => {
+    const item = { content_id: "item-1", type, libraryId: 7 };
+    useWatchedStateMutation(item);
+    void (mocks.useMutation.mock.lastCall?.[0] as WatchedMutationOptions).mutationFn?.({
+      item,
+      played,
+    });
+    expect(mocks.v2).toHaveBeenLastCalledWith(call, expect.objectContaining({ query }));
   });
 
   it("keeps a rewatch watched when marking it watched again fails", async () => {

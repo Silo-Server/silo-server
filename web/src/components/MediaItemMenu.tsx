@@ -1090,6 +1090,7 @@ function MediaItemMenuEngine({
     content_id: contentId,
     type: mediaType,
     user_data: currentUserState ? { played: currentUserState.played } : undefined,
+    libraryId,
   });
   const favoriteMutation = useToggleFavorite(workId ?? contentId);
   const watchlistMutation = useToggleWatchlist(workId ?? contentId);
