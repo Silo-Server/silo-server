@@ -201,7 +201,14 @@ func TestMergedDuplicateEpisodeKeepsIssueReportsDB(t *testing.T) {
 	insertIssueTestEpisode(t, pool, series, "duplicate-season-"+uuid.NewString(), duplicate, 1, 1)
 	insertIssueTestEpisode(t, pool, series, "kept-season-"+uuid.NewString(), kept, 2, 1)
 	mine, theirs := reporters.report(t, 0, issues.KindEpisode, duplicate), reporters.report(t, 1, issues.KindEpisode, kept)
-	if _, err := pool.Exec(ctx, `UPDATE media_issues SET series_content_id = 'gone' WHERE id = $1`, mine.Issue.ID); err != nil {
+	// This one meets no issue on the kept episode.
+	alone, err := reporters.service.Create(ctx, reporters.viewers[0], issues.CreateInput{
+		SubmissionID: uuid.NewString(), Target: issues.Target{Kind: issues.KindEpisode, ContentID: duplicate}, Category: issues.CategoryAudio,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_issues SET series_content_id = 'gone' WHERE target_content_id = $1`, duplicate); err != nil {
 		t.Fatal(err)
 	}
 
@@ -212,6 +219,7 @@ func TestMergedDuplicateEpisodeKeepsIssueReportsDB(t *testing.T) {
 	}
 	joined := reporters.readable(t, 0, mine, kept)
 	reporters.readable(t, 1, theirs, kept)
+	reporters.readable(t, 0, alone, kept)
 	if joined.Issue.ReportCount != 2 {
 		t.Errorf("reports on the surviving issue = %d, want both", joined.Issue.ReportCount)
 	}
@@ -313,6 +321,65 @@ func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A movie is corrected to a title that left the library with an issue still
+// open. The catalog has the old title until the refresh that follows, and the
+// other reporter must not be shown it: they may never have been able to open it.
+func TestRenameOntoReportedTitleKeepsItsNameDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	wrong, right := insertIssueTestMovies(t, pool)
+	mine, theirs := reporters.report(t, 0, issues.KindMovie, wrong), reporters.report(t, 1, issues.KindMovie, right)
+	// Filed, so this issue is the one that is kept.
+	if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'sent', external_id = 'ext-' || id WHERE id = $1`, mine.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, right); err != nil {
+		t.Fatal(err)
+	}
+	if err := identifyMoveService(pool).renameContentID(ctx, wrong, right, false); err != nil {
+		t.Fatal(err)
+	}
+	for viewer, before := range []issues.ReportView{mine, theirs} {
+		if got := reporters.readable(t, viewer, before, right).Issue; got.ID != mine.Issue.ID || got.Title != "Movie" {
+			t.Errorf("report %d is on issue %s, titled %q; want %s, titled as the other reporter knew it", viewer, got.ID, got.Title, mine.Issue.ID)
+		}
+	}
+}
+
+// Two copies of a show merge while someone reports an episode that already has
+// an issue. The episode keeps its ID, so the report still joins, and it must not
+// put the series that is gone back on the issue: every reporter would lose it.
+func TestReportDuringMergeKeepsSeriesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	source, _, _ := insertRenumberTestSeries(t, pool, 620_000_000, "Copy")
+	canonical, _, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Show")
+	episode := "merged-episode-" + uuid.NewString()
+	insertIssueTestEpisode(t, pool, source, "merged-season-"+uuid.NewString(), episode, 1, 1)
+	first := reporters.report(t, 0, issues.KindEpisode, episode)
+
+	merged := false
+	hooked := smallPool(t, 2, queryHook(func(sql string, _ []any) {
+		if merged || !strings.Contains(sql, "INSERT INTO media_issues (") {
+			return
+		}
+		merged = true
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, true, conflictMerge{}); err != nil {
+			t.Errorf("merge: %v", err)
+		}
+	}))
+	during := *reporters
+	during.service = issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil)
+	second := during.report(t, 1, issues.KindEpisode, episode)
+	if !merged {
+		t.Fatal("the report did not reach its write")
+	}
+	reporters.readable(t, 0, first, episode)
+	reporters.readable(t, 1, second, episode)
 }
 
 // noticeSink records the reports whose reporters were told of an entry.

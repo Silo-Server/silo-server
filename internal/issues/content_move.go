@@ -33,13 +33,23 @@ const mergedTrackersReason = "This issue joined one that was waiting for a diffe
 // moved series follows it by its number, so call this after the catalog rows
 // themselves have moved, in the same transaction.
 func MoveContentIDs(ctx context.Context, tx pgx.Tx, pairs []reattribute.IDPair) error {
+	return moveContentIDs(ctx, tx, pairs, false)
+}
+
+// RenameContentIDs is MoveContentIDs for a title that keeps its row under a new
+// ID. The row has its old title until the caller writes the new one.
+func RenameContentIDs(ctx context.Context, tx pgx.Tx, pairs []reattribute.IDPair) error {
+	return moveContentIDs(ctx, tx, pairs, true)
+}
+
+func moveContentIDs(ctx context.Context, tx pgx.Tx, pairs []reattribute.IDPair, renamed bool) error {
 	moved := make(map[string]string, len(pairs))
 	touched := make([]string, 0, 2*len(pairs))
 	for _, pair := range pairs {
 		moved[pair.From] = pair.To
 		touched = append(touched, pair.From, pair.To)
 	}
-	return retarget(ctx, tx, touched, func(it movingIssue) (string, string, error) {
+	return retarget(ctx, tx, touched, renamed, func(it movingIssue) (string, string, error) {
 		series := it.seriesID
 		if to, ok := moved[series]; ok {
 			series = to
@@ -72,7 +82,7 @@ func MoveSplitFiles(ctx context.Context, tx pgx.Tx, from, to string, fileIDs []i
 	for _, pair := range episodes {
 		episodeTo[pair.From] = pair.To
 	}
-	return retarget(ctx, tx, []string{from, to}, func(it movingIssue) (string, string, error) {
+	return retarget(ctx, tx, []string{from, to}, false, func(it movingIssue) (string, string, error) {
 		fileMoved := slices.Contains(fileIDs, it.fileID)
 		switch {
 		case it.kind == KindMovie && it.contentID == from && fileMoved:
@@ -97,6 +107,9 @@ type movingIssue struct {
 	// inTracker is whether an outside tracker may hold a copy, which is what
 	// keeps an issue with no reports (media_issue_reports_drop_orphan_issue).
 	inTracker bool
+	// renamed is whether the catalog may still have the old title on the
+	// issue's new target (RenameContentIDs).
+	renamed bool
 }
 
 const movingIssueSQL = `SELECT id, target_kind, target_content_id, COALESCE(series_content_id, ''), COALESCE(season_number, 0),
@@ -140,7 +153,7 @@ func (it movingIssue) mergeRank() int {
 // retarget gives every issue on the touched content IDs, or on a season or
 // episode of them, the target and series that target answers. The issues are
 // locked first, in id order.
-func retarget(ctx context.Context, tx pgx.Tx, touched []string, target func(movingIssue) (contentID, seriesID string, err error)) error {
+func retarget(ctx context.Context, tx pgx.Tx, touched []string, renamed bool, target func(movingIssue) (contentID, seriesID string, err error)) error {
 	rows, err := tx.Query(ctx, movingIssueSQL+`
 		WHERE target_content_id = ANY($1::text[])
 		   OR (series_content_id IS NOT NULL AND series_content_id = ANY($1::text[]))
@@ -160,7 +173,7 @@ func retarget(ctx context.Context, tx pgx.Tx, touched []string, target func(movi
 		if contentID == it.contentID && seriesID == it.seriesID {
 			continue
 		}
-		it.contentID, it.seriesID = contentID, seriesID
+		it.contentID, it.seriesID, it.renamed = contentID, seriesID, renamed
 		if err := moveIssue(ctx, tx, it); err != nil {
 			return err
 		}
@@ -228,6 +241,9 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 			return fmt.Errorf("issues: merge issues of one title: %w", err)
 		}
 	}
+	if err := titleJoinedIssue(ctx, tx, keep, holder, it); err != nil {
+		return err
+	}
 	if drop.inTracker {
 		note := mergedIssueNote
 		store := &Store{newID: idgen.NextID}
@@ -251,19 +267,45 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 			return err
 		}
 	}
-	switch snap, err := resolveTarget(ctx, tx, Target{Kind: it.kind, ContentID: it.contentID}); {
-	case err == nil:
-		return refreshSnapshot(ctx, tx, keep.id, snap)
-	case !errors.Is(err, ErrNotFound):
-		return err
-	}
-	// A season or episode no scan has found yet reads as a receipt. holder may
-	// still name a series that is gone.
+	// holder may still name a series that is gone.
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET series_content_id = NULLIF($2, ''), revision = revision + 1, updated_at = now()
 		WHERE id = $1`, keep.id, it.seriesID); err != nil {
 		return fmt.Errorf("issues: update merged issue: %w", err)
 	}
 	return nil
+}
+
+// titleJoinedIssue records the title keep is on now, before holder and it are
+// joined under it: the one recorded may be a title that holder's reporters, or
+// it's, could never open.
+func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIssue) error {
+	if it.renamed {
+		// holder was reported under the title the new ID belongs to.
+		if _, err := tx.Exec(ctx, `UPDATE media_issues k SET season_number = h.season_number, episode_number = h.episode_number,
+			numbering = h.numbering, title_snapshot = h.title_snapshot, year_snapshot = h.year_snapshot,
+			episode_title_snapshot = h.episode_title_snapshot, episode_air_date = h.episode_air_date,
+			provider_ids = h.provider_ids, episode_provider_ids = h.episode_provider_ids
+			FROM media_issues h WHERE k.id = $1 AND h.id = $2 AND k.id <> h.id`, keep.id, holder.id); err != nil {
+			return fmt.Errorf("issues: title merged issue: %w", err)
+		}
+		return nil
+	}
+	snap, err := resolveTarget(ctx, tx, Target{Kind: it.kind, ContentID: it.contentID})
+	if errors.Is(err, ErrNotFound) && it.seriesID != "" {
+		// No scan has found the season or episode yet: its series is there.
+		snap, err = resolveTarget(ctx, tx, Target{Kind: KindSeries, ContentID: it.seriesID})
+		snap.SeriesContentID, snap.SeasonNumber = it.seriesID, &it.season
+		if it.kind == KindEpisode {
+			snap.EpisodeNumber = &it.episode
+		}
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return refreshSnapshot(ctx, tx, keep.id, snap)
 }
 
 // childUnder is the content ID of a season or episode issue whose series is

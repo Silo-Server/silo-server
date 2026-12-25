@@ -31,6 +31,12 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# Correcting a movie to a title someone else reported shows them its old, wrong
+# title, which they may not be allowed to open.
+./internal/metadata TestRenameOntoReportedTitleKeepsItsNameDB
+# Reporting an episode while two copies of its show merge blanks every report on
+# that episode.
+./internal/metadata TestReportDuringMergeKeepsSeriesDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

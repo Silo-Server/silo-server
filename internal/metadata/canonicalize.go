@@ -133,7 +133,7 @@ func (s *MetadataService) reanchorContentID(
 // composition under `to` (see seriesChildRenames). FK children follow via ON
 // UPDATE CASCADE; silo_rename_content_ids also sweeps the unconstrained soft
 // references, except reported issues, which may have to merge with one already
-// on the new id (issues.MoveContentIDs). Everything moves in one transaction.
+// on the new id (issues.RenameContentIDs). Everything moves in one transaction.
 func (s *MetadataService) renameContentID(ctx context.Context, from, to string, withSeriesChildren bool) error {
 	if s.dbPool == nil {
 		return fmt.Errorf("rename content id requires database pool")
@@ -183,7 +183,7 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	for i := range sources {
 		pairs[i] = reattribute.IDPair{From: sources[i], To: targets[i]}
 	}
-	if err := issues.MoveContentIDs(ctx, tx, pairs); err != nil {
+	if err := issues.RenameContentIDs(ctx, tx, pairs); err != nil {
 		return fmt.Errorf("rename content_id %s -> %s: %w", from, to, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, from, to); err != nil {

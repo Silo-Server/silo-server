@@ -81,7 +81,8 @@ follows (`catalog.EpisodeNumberingSQL`, which markers share).
 A corrected match renames a title or merges it into another
 ([deterministic-content-id.md](deterministic-content-id.md)), and its issues
 follow in the same transaction. No foreign key does this, so code that
-replaces a content ID calls `issues.MoveContentIDs`, and a file split calls
+replaces a content ID calls `issues.MoveContentIDs`, or
+`issues.RenameContentIDs` when the title keeps its row, and a file split calls
 `issues.MoveSplitFiles`. `silo_rename_content_ids` deliberately skips these
 columns: it deletes any row that collides on the new ID, which would drop an
 issue's reports.
@@ -126,7 +127,10 @@ An issue's snapshot (title, year, numbers, provider IDs) keeps what was
 recorded when the problem was reported until another report joins the issue,
 directly or through a merge. Then it updates to the title as the catalog has it
 now: the earlier title may be one the person joining could never open, and
-showing it would tell them that someone else reported first.
+showing it would tell them that someone else reported first. When a rename
+causes the join, the catalog still has the old title, so the issue takes the
+title recorded under the new ID. When no scan has found the season or episode
+yet, it takes its series' title.
 
 ## Versions
 

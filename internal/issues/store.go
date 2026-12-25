@@ -230,7 +230,15 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 		return createResult{}, err
 	}
 	if !inserted {
-		if err := refreshSnapshot(ctx, tx, gotID, snap); err != nil {
+		// Read again now that the issue is locked: its series may have been
+		// merged into another since the first read.
+		snap, err := resolveTarget(ctx, tx, Target{Kind: snap.Kind, ContentID: snap.ContentID})
+		if err == nil {
+			err = refreshSnapshot(ctx, tx, gotID, snap)
+		} else if errors.Is(err, ErrNotFound) {
+			_, err = tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, gotID)
+		}
+		if err != nil {
 			return createResult{}, err
 		}
 		// A report joining a mirrored issue adds its words to the tracker's
