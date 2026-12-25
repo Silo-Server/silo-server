@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // "Preserve personal uploads" copies every size of the artwork uploaded for
@@ -36,6 +37,7 @@ func TestPreserveUploadsCopiesUploadedArtworkDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, id)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE name = $1`, id)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path LIKE 'local/%/' || $1 || '%'`, id)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM storage_transition_checkpoints WHERE transition_id = $1`, id)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM storage_transition_cursors WHERE transition_id = $1`, id)
 	})
@@ -79,6 +81,11 @@ func TestPreserveUploadsCopiesUploadedArtworkDB(t *testing.T) {
 	source.onFence = func() {
 		// An upload that finished after the first pass read the rows.
 		exec(insertMovie, id+"-late", upload("local/movies/"+id+"-late/3c/poster"), "upload://sha256:3c")
+		// One whose files are stored but whose row is not saved yet.
+		unsaved := upload("local/movies/" + id + "-unsaved/4d/poster")
+		if err := catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision(t.Context(), unsaved, "poster", nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
 	settings := stagedSettings(t, stagedTarget{ID: id, Policy: PolicyPreserveUploads, Values: map[string]string{

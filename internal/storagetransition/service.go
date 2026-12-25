@@ -1078,8 +1078,6 @@ func (s *Service) copyTransitionData(ctx context.Context, staged stagedTarget, p
 			}
 		}
 		if policy == PolicyPreserveUploads {
-			// Last, so the fenced pass reads the rows as late as it can: an
-			// upload stored just before the fence may still be saving its row.
 			directories, err := s.uploadedArtworkDirectories(ctx)
 			if err != nil {
 				return pass, err

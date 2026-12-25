@@ -24,18 +24,27 @@ const uploadedArtworkScope = "public:uploaded-artwork"
 // prefix listing's.
 const uploadedArtworkPage = 50
 
+// unsavedArtworkSQL selects the local artwork recorded for storing in the last
+// 15 minutes. The image cache records an image before it writes the first file,
+// and an upload saves its row after the last, so the fenced pass finds here an
+// upload whose files are in the source and whose row is not saved yet. Sidecar
+// copies made in that time are copied too; one no row names is collected later.
+const unsavedArtworkSQL = `SELECT original_path FROM public.artwork_revision_gc_candidates
+	WHERE original_path LIKE 'local/%' AND updated_at > now() - interval '15 minutes'`
+
 // objectLister returns the page of source objects after cursor and the cursor
 // of the next page, which is empty after the last one.
 type objectLister func(ctx context.Context, cursor string) ([]blobstore.ObjectInfo, string, error)
 
 // uploadedArtworkDirectories returns the sorted directories of the artwork
-// uploaded for items, seasons, episodes and people. One statement reads every
-// table, so a poster whose row moves between two of them is not missed.
+// uploaded for items, seasons, episodes and people, including uploads whose row
+// is still being saved. One statement reads every table, so a poster whose row
+// moves between two of them is not missed.
 func (s *Service) uploadedArtworkDirectories(ctx context.Context) ([]string, error) {
 	if s.pool == nil {
 		return nil, nil
 	}
-	var selects []string
+	selects := []string{unsavedArtworkSQL}
 	for _, query := range metadata.UploadedArtworkKeyQueries() {
 		selects = append(selects, query.SQL)
 	}

@@ -379,7 +379,10 @@ after an admission-session failure.
 
 Copy policies run an unfenced bulk pass followed by a full delta pass while
 public and private source mutations are fenced. The delta pass re-enumerates
-from the beginning, and reads the uploads above from the database again.
+from the beginning, and reads the uploads above from the database again. It
+also takes `local/` artwork recorded with the revision collector in the last 15
+minutes, which covers an upload whose files are stored but whose row is not saved
+yet.
 PostgreSQL checkpoint rows record each bulk-pass listing
 fingerprint and its execution ID, then mark rows seen by the fenced pass. Receipt
 writes are batched once per listed page and also flush after 256 MiB or ten
