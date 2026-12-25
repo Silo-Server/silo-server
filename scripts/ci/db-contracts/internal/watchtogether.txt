@@ -1,0 +1,19 @@
+# Turning guests off, or taking the permission from a host's account or group, ends every invitation and guest for good, also one made at that moment.
+./internal/watchtogether TestGuestAccessEndsForGoodDB
+# A guest attaches only their own stream to the party, not the host's.
+./internal/watchtogether TestGuestAttachesOnlyTheirStreamDB
+./internal/watchtogether TestGuestInviteDuringSwitchOffDB
+# An invitation stops working when it expires, is cancelled or its party ends.
+./internal/watchtogether TestGuestInviteEndsWithItsRoomOrTimeDB
+# An invitation lets one person in, also when many try at once, and a repeated claim keeps their seat.
+./internal/watchtogether TestGuestInviteSeatsOnePersonDB
+# Two servers cannot invite more guests than the party may have.
+./internal/watchtogether TestGuestLimitHoldsForConcurrentInvitesDB
+# A guest has one stream at a time, and a retried start gives the same one.
+./internal/watchtogether TestGuestStartReplacesTheirLastDB
+# A guest's stream stops when the party moves on or its host stops watching or signs out.
+./internal/watchtogether TestGuestStreamFollowsThePartyDB
+# Only a party's host can invite, see and remove its guests.
+./internal/watchtogether TestGuestsAreManagedByTheirHostDB
+# A guest the host removes is disconnected on every server and cannot come back.
+./internal/watchtogether TestRemovedGuestLeavesEveryServerDB

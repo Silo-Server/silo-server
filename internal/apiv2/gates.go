@@ -399,7 +399,7 @@ func (d *denialWriter) problem() *Problem {
 		// delivery handlers give that session, not a sign-in problem.
 		p = NewProblem(TypePlaybackSessionEnded, "The playback session has ended.")
 	case apimw.CodePartyGuestEnded:
-		p = NewProblem(TypeWatchPartyGuestEnded, "Your place in this party has ended.").WithReason(d.reason)
+		p = watchPartyGuestEnded(d.reason)
 	case legacyBadRequestCode:
 		p = badRequestProblem(d.reason)
 	case TypeInternalError.ID:

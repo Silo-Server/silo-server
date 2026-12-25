@@ -52,8 +52,8 @@ CREATE UNIQUE INDEX watch_together_guest_streams_session_id_key ON watch_togethe
 CREATE INDEX idx_watch_together_guest_streams_open ON watch_together_guest_streams (created_at, attempt_id)
     WHERE ended_at IS NULL;
 
-ALTER TABLE access_groups ADD COLUMN watch_party_guests_allowed boolean NOT NULL DEFAULT true;
-ALTER TABLE users ADD COLUMN watch_party_guests_allowed boolean;  -- NULL inherits the group
+ALTER TABLE access_groups ADD COLUMN IF NOT EXISTS watch_party_guests_allowed boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS watch_party_guests_allowed boolean;  -- NULL inherits the group
 
 -- Losing the feature ends seats and invites in the same transaction, whichever
 -- code path wrote it.

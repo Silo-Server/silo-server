@@ -62,7 +62,7 @@ func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 const allColumns = `id, email, username, password_hash, local_password_login_enabled, password_change_required, role, permissions, enabled,
 	library_ids, max_playback_quality, access_policy_revision,
 	max_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps, transcode_allowed, audio_transcode_allowed, max_profiles, download_allowed,
-	download_transcode_allowed, requests_allowed, access_group_id, is_owner, break_glass, created_at, updated_at`
+	download_transcode_allowed, requests_allowed, watch_party_guests_allowed, access_group_id, is_owner, break_glass, created_at, updated_at`
 
 // userLogin receives users.email, users.username, and users.password_hash,
 // all nullable: an account can have only one of a username and an email, and
@@ -118,6 +118,7 @@ func scanUser(row pgx.Row) (*models.User, error) {
 		&u.DownloadAllowed,
 		&u.DownloadTranscodeAllowed,
 		&u.RequestsAllowed,
+		&u.WatchPartyGuestsAllowed,
 		&u.AccessGroupID,
 		&u.IsOwner,
 		&u.BreakGlass,
@@ -163,6 +164,7 @@ func scanUsers(rows pgx.Rows) ([]*models.User, error) {
 			&u.DownloadAllowed,
 			&u.DownloadTranscodeAllowed,
 			&u.RequestsAllowed,
+			&u.WatchPartyGuestsAllowed,
 			&u.AccessGroupID,
 			&u.IsOwner,
 			&u.BreakGlass,
@@ -219,6 +221,7 @@ func createUser(ctx context.Context, db interface {
 		"library_ids", "max_playback_quality", "max_streams", "max_transcodes", "max_remote_stream_bitrate_kbps", "max_local_stream_bitrate_kbps",
 		"transcode_allowed", "audio_transcode_allowed", "max_profiles", "download_allowed", "download_transcode_allowed",
 		"requests_allowed",
+		"watch_party_guests_allowed",
 	}
 	args := []any{
 		// A blank email or username is NULL: two accounts without one must
@@ -242,6 +245,7 @@ func createUser(ctx context.Context, db interface {
 		input.DownloadAllowed,
 		input.DownloadTranscodeAllowed,
 		input.RequestsAllowed,
+		input.WatchPartyGuestsAllowed,
 	}
 
 	accessGroupID := input.AccessGroupID
@@ -512,6 +516,7 @@ func updateUser(ctx context.Context, db interface {
 		{column: "download_allowed", set: input.DownloadAllowed.Set, value: input.DownloadAllowed.Value},
 		{column: "download_transcode_allowed", set: input.DownloadTranscodeAllowed.Set, value: input.DownloadTranscodeAllowed.Value},
 		{column: "requests_allowed", set: input.RequestsAllowed.Set, value: input.RequestsAllowed.Value},
+		{column: "watch_party_guests_allowed", set: input.WatchPartyGuestsAllowed.Set, value: input.WatchPartyGuestsAllowed.Value},
 		{column: "access_group_pinned", set: input.AccessGroupPinned != nil, value: input.AccessGroupPinned},
 		breakGlassUpdateColumn(input),
 	}

@@ -1232,6 +1232,12 @@ GET /api/v2/theme/branding	non-media
 GET /api/v2/theme/capabilities	non-media
 GET /api/v2/user/libraries	non-media
 GET /api/v2/user/libraries/capabilities	non-media
+POST /api/v2/watch-party-guest/claim	non-media
+POST /api/v2/watch-party-guest/lookup	non-media
+DELETE /api/v2/watch-party-guest/session	non-media
+GET /api/v2/watch-party-guest/session	non-media
+GET /api/v2/watch-party-guest/ws	non-media
+POST /api/v2/watch-party-guest/ws-ticket	non-media
 GET /api/v2/watch-providers	non-media
 POST /api/v2/watch-providers/{provider}/auth/api-key	non-media
 POST /api/v2/watch-providers/{provider}/auth/device-code	non-media
@@ -1247,6 +1253,9 @@ POST /api/v2/watch-together/join	non-media
 POST /api/v2/watch-together/rooms	non-media
 DELETE /api/v2/watch-together/rooms/{room_id}	non-media
 GET /api/v2/watch-together/rooms/{room_id}	non-media
+POST /api/v2/watch-together/rooms/{room_id}/guest-invites	non-media
+GET /api/v2/watch-together/rooms/{room_id}/guests	non-media
+DELETE /api/v2/watch-together/rooms/{room_id}/guests/{guest_id}	non-media
 POST /api/v2/watch-together/rooms/{room_id}/member-state	non-media
 GET /api/v2/watch-together/rooms/{room_id}/picker	non-media
 POST /api/v2/watch-together/rooms/{room_id}/playback/start	non-media
@@ -2526,6 +2535,12 @@ GET /api/v2/theme/branding	non-media
 GET /api/v2/theme/capabilities	non-media
 GET /api/v2/user/libraries	non-media
 GET /api/v2/user/libraries/capabilities	non-media
+POST /api/v2/watch-party-guest/claim	non-media
+POST /api/v2/watch-party-guest/lookup	non-media
+DELETE /api/v2/watch-party-guest/session	non-media
+GET /api/v2/watch-party-guest/session	non-media
+GET /api/v2/watch-party-guest/ws	non-media
+POST /api/v2/watch-party-guest/ws-ticket	non-media
 GET /api/v2/watch-providers	non-media
 POST /api/v2/watch-providers/{provider}/auth/api-key	non-media
 POST /api/v2/watch-providers/{provider}/auth/device-code	non-media
@@ -2541,6 +2556,9 @@ POST /api/v2/watch-together/join	non-media
 POST /api/v2/watch-together/rooms	non-media
 DELETE /api/v2/watch-together/rooms/{room_id}	non-media
 GET /api/v2/watch-together/rooms/{room_id}	non-media
+POST /api/v2/watch-together/rooms/{room_id}/guest-invites	non-media
+GET /api/v2/watch-together/rooms/{room_id}/guests	non-media
+DELETE /api/v2/watch-together/rooms/{room_id}/guests/{guest_id}	non-media
 POST /api/v2/watch-together/rooms/{room_id}/member-state	non-media
 GET /api/v2/watch-together/rooms/{room_id}/picker	non-media
 POST /api/v2/watch-together/rooms/{room_id}/playback/start	non-media

@@ -793,7 +793,8 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7, a `watch_party_guests_allowed` policy in version 9) is refused. A set
+without that policy reads it as allowed, as every account was before it existed. A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1396,7 +1397,8 @@ permissions, and every policy override `internal/access/groups.go` resolves
 (`library_ids`, with NULL kept distinct from an empty list,
 `max_playback_quality`, `max_streams`, `max_transcodes`, both stream bitrate
 caps, `transcode_allowed`, `audio_transcode_allowed`, `max_profiles`,
-`download_allowed`, `download_transcode_allowed`, `requests_allowed`); the
+`download_allowed`, `download_transcode_allowed`, `requests_allowed`,
+`watch_party_guests_allowed`); the
 access group's name and policy; and the account's effective policy in the
 backup. `is_owner` and `break_glass` are never carried.
 

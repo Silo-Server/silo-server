@@ -254,7 +254,7 @@ type Problem struct {
 	Detail   string         `json:"detail" doc:"Safe occurrence-specific explanation; not for control flow" example:"The request did not pass validation; see errors."`
 	Instance string         `json:"instance" format:"uri" doc:"urn:silo:request:<request-id>, matching the X-Request-ID response header" example:"urn:silo:request:000000000000000000000003"`
 	Errors   []ProblemError `json:"errors,omitempty" doc:"Field-level validation details"`
-	Reason   string         `json:"reason,omitempty" enum:"admin,no_progress" doc:"Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added."`
+	Reason   string         `json:"reason,omitempty" enum:"admin,no_progress,watch_party,left,removed,revoked,expired,room_ended,disabled,not_allowed" doc:"On playback_session_ended from progress and replan, who ended the session when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. watch_party: a Watch Party guest's stream ended with the party's title, its host's playback or the guest's place in it. On watch_party_guest_ended, why the guest's place ended. left: the guest left. removed: the host removed them. room_ended: the party ended. disabled: the server no longer allows guests. not_allowed: the host may no longer have guests. admin: an administrator ended their stream. Absent otherwise; more values may be added."`
 
 	headers http.Header
 }

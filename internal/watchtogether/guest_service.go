@@ -36,13 +36,15 @@ func (s *Service) guestStore() (*GuestStore, error) {
 
 // asGuestHost runs fn as an operation on an open room the caller hosts.
 func asGuestHost[T any](ctx context.Context, s *Service, roomID string, userID int, profileID string, fn func(context.Context, *GuestStore, *liveRoom, Room) (T, error)) (T, error) {
+	var none T
 	store, err := s.guestStore()
 	if err != nil {
-		var none T
 		return none, err
 	}
+	if _, err := uuid.Parse(roomID); err != nil {
+		return none, ErrRoomNotFound
+	}
 	return withRoomOperation(ctx, s, roomID, func(ctx context.Context) (T, error) {
-		var none T
 		room, live, err := s.getOrLoadLiveRoom(ctx, roomID)
 		if err != nil {
 			return none, err

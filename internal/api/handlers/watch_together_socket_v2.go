@@ -90,25 +90,15 @@ func (h *WatchTogetherSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 	roomID := chi.URLParam(r, "room_id")
-	if roomID == "" || r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" {
+	if roomID == "" {
 		http.Error(w, "invalid handshake", http.StatusBadRequest)
 		return
 	}
-	protocols := websocket.Subprotocols(r)
-	if len(protocols) != 2 || protocols[0] != watchtogether.RoomSocketProtocol || !strings.HasPrefix(protocols[1], eventsTicketProtocolPrefix) {
-		http.Error(w, "required subprotocol missing", http.StatusBadRequest)
+	ticket, ok := socketTicket(w, r, watchtogether.RoomSocketProtocol)
+	if !ok {
 		return
 	}
-	if !websocket.IsWebSocketUpgrade(r) || r.Header.Get("Sec-WebSocket-Version") != "13" {
-		http.Error(w, "invalid upgrade", http.StatusBadRequest)
-		return
-	}
-	key, err := base64.StdEncoding.DecodeString(r.Header.Get("Sec-WebSocket-Key"))
-	if err != nil || len(key) != 16 {
-		http.Error(w, "invalid upgrade", http.StatusBadRequest)
-		return
-	}
-	credential, err := h.Tickets.Consume(r.Context(), strings.TrimPrefix(protocols[1], eventsTicketProtocolPrefix), roomID)
+	credential, err := h.Tickets.Consume(r.Context(), ticket, roomID)
 	if err != nil {
 		http.Error(w, "invalid room credential", http.StatusUnauthorized)
 		return
@@ -153,4 +143,28 @@ func (h *WatchTogetherSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request
 		return err
 	})
 	h.Room.serveRoomConnection(ctx, conn, roomID, claims.UserID, credential.Session.ProfileID, credential.OtherApp, claims.SessionID, func() { closer.close(context.Cause(ctx)) })
+}
+
+// socketTicket returns the ticket of a well-formed handshake that offers
+// protocol and one ticket, or refuses the request.
+func socketTicket(w http.ResponseWriter, r *http.Request, protocol string) (string, bool) {
+	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" {
+		http.Error(w, "invalid handshake", http.StatusBadRequest)
+		return "", false
+	}
+	protocols := websocket.Subprotocols(r)
+	if len(protocols) != 2 || protocols[0] != protocol || !strings.HasPrefix(protocols[1], eventsTicketProtocolPrefix) {
+		http.Error(w, "required subprotocol missing", http.StatusBadRequest)
+		return "", false
+	}
+	if !websocket.IsWebSocketUpgrade(r) || r.Header.Get("Sec-WebSocket-Version") != "13" {
+		http.Error(w, "invalid upgrade", http.StatusBadRequest)
+		return "", false
+	}
+	key, err := base64.StdEncoding.DecodeString(r.Header.Get("Sec-WebSocket-Key"))
+	if err != nil || len(key) != 16 {
+		http.Error(w, "invalid upgrade", http.StatusBadRequest)
+		return "", false
+	}
+	return strings.TrimPrefix(protocols[1], eventsTicketProtocolPrefix), true
 }

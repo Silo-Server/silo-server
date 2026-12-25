@@ -219,6 +219,7 @@ func adminFullAccess() EffectiveUserPolicy {
 		TranscodeAllowed:         true,
 		AudioTranscodeAllowed:    true,
 		RequestsAllowed:          true,
+		WatchPartyGuestsAllowed:  true,
 		MaxProfiles:              DefaultMaxProfiles,
 	}
 }
@@ -229,7 +230,7 @@ func adminFullAccess() EffectiveUserPolicy {
 // any limit, and narrower values never do.
 func TestWiderThan(t *testing.T) {
 	limit := EffectiveUserPolicy{LibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p", MaxStreams: 2, MaxTranscodes: 1,
-		MaxRemoteStreamBitrateKbps: 8000, MaxLocalStreamBitrateKbps: 0, MaxProfiles: 3, Permissions: []string{"marker_edit"}, RequestsAllowed: true}
+		MaxRemoteStreamBitrateKbps: 8000, MaxLocalStreamBitrateKbps: 0, MaxProfiles: 3, Permissions: []string{"marker_edit"}, RequestsAllowed: true, WatchPartyGuestsAllowed: true}
 	cases := []struct {
 		name   string
 		change func(*EffectiveUserPolicy)
