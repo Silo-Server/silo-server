@@ -307,9 +307,11 @@ func TestStateWritesRaceRenamesDB(t *testing.T) {
 			twin := s.add(book{title: fmt.Sprintf("Twin %d", round), author: author, path: fmt.Sprintf("%02d/c/d/x.m4b", round), openLibrary: 10 + round, source: claimSourceFile})
 			s.ensure(twin)
 			seen[round] = edition
-			merge := s.begin()
 			acts = append(acts,
-				func() error { return errors.Join(merge.merge(edition, twin), merge.Commit(t.Context())) },
+				func() error {
+					merge := s.begin()
+					return errors.Join(merge.merge(edition, twin), merge.Commit(t.Context()))
+				},
 				func() error { _, err := r.store.AddFavorite(t.Context(), r.profile, edition); return err },
 			)
 			continue
