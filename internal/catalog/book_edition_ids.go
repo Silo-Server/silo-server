@@ -64,6 +64,20 @@ func MovedBookIDs(ctx context.Context, q rowQuerier, ids []string) (map[string]s
 	return moved, nil
 }
 
+// BookIDsMovedSince returns where the state is of those ids that a book or an edition
+// gave up after at. By now such an ID can be that of another book.
+func BookIDsMovedSince(ctx context.Context, q rowQuerier, ids []string, at time.Time) (map[string]string, error) {
+	moved, err := queryIDPairs(ctx, q, `
+		SELECT saved.id, public.book_state_item(saved.id, first.id - 1)
+		FROM (SELECT DISTINCT unnest($1::text[]) AS id) saved
+		CROSS JOIN LATERAL (SELECT min(m.id) AS id FROM book_state_moves m WHERE m.from_id = saved.id AND m.moved_at > $2) first
+		WHERE first.id IS NOT NULL`, ids, at)
+	if err != nil {
+		return nil, fmt.Errorf("finding books by the IDs they had: %w", err)
+	}
+	return moved, nil
+}
+
 // PresentItemIDs returns ids with the item that stands for each now, in order and
 // once: the book of an edition, the present ID of a book that has another one by
 // now, and any other ID unchanged. It is for lists of IDs that were saved.
@@ -82,9 +96,9 @@ func PresentItemIDs(ctx context.Context, q rowQuerier, ids []string) ([]string, 
 
 // queryIDPairs reads the rows of a query that takes ids and returns two IDs, the
 // first as the key.
-func queryIDPairs(ctx context.Context, q rowQuerier, sql string, ids []string) (map[string]string, error) {
+func queryIDPairs(ctx context.Context, q rowQuerier, sql string, ids []string, args ...any) (map[string]string, error) {
 	pairs := make(map[string]string)
-	rows, err := q.Query(ctx, sql, ids)
+	rows, err := q.Query(ctx, sql, append([]any{ids}, args...)...)
 	if err != nil {
 		return nil, err
 	}

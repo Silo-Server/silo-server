@@ -44,6 +44,8 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 		{"neighbors in a series", book("the long road", "Ada Marsh", "Roads", one), book("the short road", "Ada Marsh", "Roads", two), 0},
 		{"box set at its first book's position", book("the long road", "Ada Marsh", "Roads", one), book("roads trilogy", "Ada Marsh", "Roads", one), 0},
 		{"numbered box set", book("the long road", "Ada Marsh", "Roads", one), book("roads books 1 3", "Ada Marsh", "Roads", one), 0},
+		{"a set and a volume whose number is written almost like it", book("Roads 1-4", "Ada Marsh", "", nil), book("Roads 1.4", "Ada Marsh", "", nil), 0},
+		{"one title, its numbers separated in two ways", book("The 9-11 Road", "Ada Marsh", "", nil), book("The 9/11 Road", "Ada Marsh", "", nil), ruleTitleAuthor},
 		{"parts of one recording", book("the long road part 1", "Ada Marsh", "Roads", one), book("the long road part 2", "Ada Marsh", "Roads", one), 0},
 		{"one ISBN, a subtitle", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("the long road a journey", "Ada Marsh", "", nil)), ruleEditionID},
 		{"one ISBN, the series in front", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("roads book 1 the long road", "Ada Marsh", "", nil)), ruleEditionID},

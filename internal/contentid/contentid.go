@@ -39,6 +39,7 @@
 package contentid
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
@@ -244,17 +245,12 @@ type BookAnchors struct {
 // carry one ISBN, and a path can hold another book later. Without the title, the
 // next one would get the ID of a deleted book, and with it that book's favorites.
 func LocalBookIDs(anchors BookAnchors) []string {
-	// Neither part can hold the colon that ends it.
+	// A position holds no colon, and the title comes last.
 	which := ":"
 	if anchors.Position != nil {
 		which += strconv.FormatFloat(*anchors.Position, 'f', -1, 64)
 	}
-	which += ":" + strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, anchors.Title)
+	which += ":" + titleKey(anchors.Title)
 	var ids []string
 	if isbn := strings.TrimSpace(anchors.ISBN); isbn != "" {
 		ids = append(ids, ForLocal("book:isbn:"+isbn+which))
@@ -266,6 +262,34 @@ func LocalBookIDs(anchors BookAnchors) []string {
 		ids = append(ids, ForLocal("book:path:"+path+which))
 	}
 	return ids
+}
+
+// titleKey is a title in lower case with one space for whatever separates its words.
+// Between two digits the separator stays: "Roads 1-4" is a set, and neither "Roads 1.4"
+// nor "Roads 14" is.
+func titleKey(title string) string {
+	var key, separator strings.Builder
+	var last rune
+	for _, r := range strings.ToLower(norm.NFC.String(title)) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			if unicode.Is(unicode.Pd, r) {
+				r = '-' // any kind of dash
+			}
+			separator.WriteRune(r)
+			continue
+		}
+		if separator.Len() > 0 && key.Len() > 0 {
+			between := " "
+			if unicode.IsDigit(last) && unicode.IsDigit(r) {
+				between = cmp.Or(strings.Join(strings.Fields(separator.String()), ""), " ")
+			}
+			key.WriteString(between)
+		}
+		separator.Reset()
+		key.WriteRune(r)
+		last = r
+	}
+	return key.String()
 }
 
 // AnchorPrecedence returns the providers whose IDs anchor an item of itemType,

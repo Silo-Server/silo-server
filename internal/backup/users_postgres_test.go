@@ -948,13 +948,36 @@ func TestProfileTransferFollowsBooksDB(t *testing.T) {
 	if err != nil || now == before {
 		t.Fatalf("book = %s, %v, want another ID than %s", now, err, before)
 	}
-	res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
-	if err != nil {
-		t.Fatal(err)
+	want := func(step string) {
+		t.Helper()
+		res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		favorites, err := collectStringsArgs(ctx, pool, `SELECT media_item_id FROM user_favorites WHERE user_id = $1 AND profile_id = $2`, user, dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(favorites, []string{now}) || len(res.Unmatched) != 0 {
+			t.Fatalf("%s: favorites %q and unmatched %v; want the book under its new ID and none", step, favorites, res.Unmatched)
+		}
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, user, dst, now); n != 1 || len(res.Unmatched) != 0 {
-		t.Fatalf("%d favorites on the book under its new ID, and unmatched %v; want 1 and none", n, res.Unmatched)
+	want("the book has another ID")
+
+	// Another book takes the ID that the first gave up.
+	other := "bkpto-" + sfx
+	dbExec(t, pool, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'ebook', $2, 'matched')`, other, "Harbor "+sfx)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, other)
+	})
+	dbExec(t, pool, `UPDATE media_items SET title = 'Tides' WHERE content_id = $1`, edition)
+	dbExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, other, lib)
+	dbExec(t, pool, `UPDATE media_files SET file_path = '/moved' || file_path WHERE content_id = $1`, edition)
+	dbExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path) VALUES ($1, $2, $3)`, other, lib, "/"+sfx+"/harbor.epub")
+	if taken, err := books.EnsureWork(ctx, other); err != nil || taken != before {
+		t.Fatalf("the other book = %s, %v, want the free ID %s", taken, err, before)
 	}
+	want("another book has its earlier ID")
 }
 
 // seedCollectionSorts gives profile sort preferences on three admin
@@ -1104,7 +1127,7 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 
 	source := "episode-elsewhere-" + suffix
 	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
-		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil)
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

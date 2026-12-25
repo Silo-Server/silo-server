@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,9 +17,9 @@ import (
 // itemResolver maps a document's content ids to this server's catalog. A
 // content id this catalog holds is the same item (content ids are
 // deterministic). One that a book of this server gave up is that book, under
-// the id it has now. Any other is matched by the provider ids the document
-// recorded, through the history import matcher. Items it cannot map are
-// recorded by title for the report.
+// the id it has now, also when another book has taken the old one. Any other is
+// matched by the provider ids the document recorded, through the history import
+// matcher. Items it cannot map are recorded by title for the report.
 type itemResolver struct {
 	refs      map[string]ItemRef
 	present   map[string]bool
@@ -33,7 +34,9 @@ type itemResolver struct {
 // resolving reads nothing per item. Both read through q: the caller's
 // transaction already holds a connection, and a read that waited on the
 // pool for another could wait forever.
-func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string) (*itemResolver, error) {
+//
+// writtenAt is when this server wrote the document, or zero when another did.
+func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, writtenAt time.Time) (*itemResolver, error) {
 	r := &itemResolver{refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
 	ids := map[string]bool{}
@@ -46,6 +49,16 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	}
 	if len(ids) == 0 {
 		return r, nil
+	}
+	if !writtenAt.IsZero() {
+		moved, err := catalog.BookIDsMovedSince(ctx, q, slices.Collect(maps.Keys(ids)), writtenAt)
+		if err != nil {
+			return nil, err
+		}
+		if err := r.matchMoved(ctx, q, moved); err != nil {
+			return nil, err
+		}
+		maps.DeleteFunc(ids, func(id string, _ bool) bool { return moved[id] != "" })
 	}
 	// One index lookup per id in each table: written as EXISTS per id with
 	// OR, Postgres hashes every key of a large table for each account.
@@ -79,10 +92,14 @@ func (r *itemResolver) followBooks(ctx context.Context, q queryer, ids []string)
 	if err != nil {
 		return err
 	}
+	return r.matchMoved(ctx, q, moved)
+}
+
+// matchMoved matches each id in moved to its new one, unless that book is gone since.
+func (r *itemResolver) matchMoved(ctx context.Context, q queryer, moved map[string]string) error {
 	if len(moved) == 0 {
 		return nil
 	}
-	// The book can be gone since.
 	here, err := collectStringsArgs(ctx, q, `SELECT content_id FROM media_items WHERE content_id = ANY($1::text[])`, slices.Collect(maps.Values(moved)))
 	if err != nil {
 		return fmt.Errorf("finding books by their earlier ids: %w", err)

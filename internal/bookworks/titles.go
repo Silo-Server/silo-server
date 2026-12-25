@@ -63,7 +63,8 @@ var (
 
 	// rangePattern matches the title as it is written: the normalized "1 5" can
 	// be 1-5 or 1.5. A date such as 9-11-01 is no range.
-	rangePattern = regexp.MustCompile(`(?:^|[^0-9.–—/-])([0-9]{1,3}(?:\.[0-9]+)?) ?[-–—] ?([0-9]{1,3}(?:\.[0-9]+)?)(?:$|[^0-9–—/-])`)
+	rangePattern   = regexp.MustCompile(`(?:^|[^0-9.–—/-])([0-9]{1,3}(?:\.[0-9]+)?) ?[-–—] ?([0-9]{1,3}(?:\.[0-9]+)?)(?:$|[^0-9–—/-])`)
+	decimalPattern = regexp.MustCompile(`[0-9]+\.[0-9]+`)
 )
 
 func splitTitle(normalized, written string) *titleParts {
@@ -104,6 +105,19 @@ func titleKind(normalized, written string) (kind, extent string) {
 		kind += "about"
 	}
 	return kind, extent
+}
+
+// rangeAgainstDecimal reports whether the numbers that set gives as a range are one
+// number in volume. "Roads 1-4" and "Roads 1.4" have the same normalized title.
+func rangeAgainstDecimal(set, volume string) bool {
+	m := rangePattern.FindStringSubmatch(set)
+	if m == nil {
+		return false
+	}
+	decimal := strconv.FormatFloat(numberOf(m[1]+"."+m[2]), 'f', -1, 64)
+	return slices.ContainsFunc(decimalPattern.FindAllString(volume, -1), func(number string) bool {
+		return strconv.FormatFloat(numberOf(number), 'f', -1, 64) == decimal
+	})
 }
 
 // namesTwoVolumes reports whether a title lists volumes by their numbers, as

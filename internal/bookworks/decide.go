@@ -479,7 +479,7 @@ func differentBooks(a, b *edition) bool {
 // a text about one, and the other is not, or covers other books or parts.
 func differentKinds(a, b *edition) bool {
 	if a.title == b.title {
-		return false
+		return rangeAgainstDecimal(a.written, b.written) || rangeAgainstDecimal(b.written, a.written)
 	}
 	x, y := a.titleParts(), b.titleParts()
 	return x.kind != y.kind || x.extent != "" && y.extent != "" && x.extent != y.extent
