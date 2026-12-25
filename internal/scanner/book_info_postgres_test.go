@@ -1353,13 +1353,18 @@ func TestUnchangedAudiobookSkipQueriesDB(t *testing.T) {
 }
 
 // A reading place belongs to the book. When the format it was saved in is deleted, it
-// moves to the format the book still has, at the same fraction.
+// moves to a format the book still has, at the same fraction.
 func TestDeletedEbookFormatKeepsReadingPlaceDB(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		remove func(lib *bookInfoLibrary)
 	}{
 		{"trash", func(lib *bookInfoLibrary) {
+			// Neither an EPUB in another library nor one that is missing takes the place.
+			other := newBookScanTestFolder(lib.t, lib.pool, "ebooks")
+			lib.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, base_type, container, missing_since)
+				VALUES ($1, $2, $3, 1, 'ebook', 'epub', NULL), ($1, $4, $5, 2, 'ebook', 'epub', now())`,
+				lib.id("Both.fb2"), other.ID, lib.path("../other library/Both.epub"), lib.folder.ID, lib.path("Missing.epub"))
 			lib.remove("Both.epub")
 			lib.scan()
 			lib.exec(`UPDATE media_files SET missing_since = now() - interval '2 hours' WHERE file_path = $1`, lib.path("Both.epub"))

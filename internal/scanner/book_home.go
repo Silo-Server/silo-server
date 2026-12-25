@@ -493,7 +493,7 @@ func keepEbookTx(ctx context.Context, tx pgx.Tx, file *models.MediaFile) error {
 func moveEbookRowTx(ctx context.Context, tx pgx.Tx, id int, path string) error {
 	if _, err := tx.Exec(ctx, `WITH deleted AS (
 		DELETE FROM media_files WHERE file_path = $1 AND id <> $2 AND missing_since IS NOT NULL
-		RETURNING id
+		RETURNING id, media_folder_id
 	)`+catalog.KeepReadingPlacesCTE+`
 	SELECT count(*) FROM deleted`, path, id); err != nil {
 		return fmt.Errorf("clear path of moved ebook: %w", err)

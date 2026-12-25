@@ -974,7 +974,7 @@ func (r *FolderRepository) DeleteWithStats(
 				WHERE id IN (
 					SELECT id FROM media_files WHERE media_folder_id = $1 LIMIT $2
 				)
-				RETURNING id, extra_id
+				RETURNING id, extra_id, media_folder_id
 			)`+ClearEmptiedExtraStillsCTE+KeepReadingPlacesCTE+`
 			SELECT count(*) FROM deleted`, id, folderChildDeleteBatch).Scan(&deleted)
 		return deleted, e

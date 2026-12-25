@@ -3243,7 +3243,7 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 		args = append(args, clauseArgs...)
 	}
 	query += `
-		RETURNING mf.id, mf.extra_id
+		RETURNING mf.id, mf.extra_id, mf.media_folder_id
 	)` + catalog.ClearEmptiedExtraStillsCTE + catalog.KeepReadingPlacesCTE + `
 	SELECT count(*) FROM deleted`
 	var deleted int
