@@ -223,7 +223,7 @@ export interface OverlayPreset {
   sourceChips: boolean;
   fontWeight: number;
   uppercase: boolean;
-  badgeClass: string; // Tailwind classes also provide a fixed-size legacy-browser fallback
+  badgeClass: string;
   badgeStyle: (accentColor: string | undefined) => CSSProperties;
   fontSize: number;
   paddingInline: number;

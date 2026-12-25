@@ -1,18 +1,15 @@
 import { Check } from "lucide-react";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import { numberText, useT } from "@/i18n";
 
 import {
-  applyLegacyWatchStatusScale,
   resolveStaticWatchStatus,
-  supportsContainerQueryUnits,
   unstartedEpisodeCount,
   watchStatusCss,
   type CardOverlayVariant,
   type ResolvedWatchStatus,
-  type ScalingMode,
   type WatchStatusState,
 } from "./overlayScale";
 
@@ -58,34 +55,16 @@ function StandaloneWatchStatus({
   status: ResolvedWatchStatus;
   variant: CardOverlayVariant;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const scaling: ScalingMode = supportsContainerQueryUnits() ? "container" : "legacy";
-  const css = watchStatusCss(variant, scaling);
-
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el || scaling !== "legacy" || typeof ResizeObserver === "undefined") return;
-    const update = (width: number, height: number) =>
-      applyLegacyWatchStatusScale(el, width, height, variant);
-    const rect = el.getBoundingClientRect();
-    update(rect.width, rect.height);
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) update(entry.contentRect.width, entry.contentRect.height);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [scaling, variant]);
+  const css = watchStatusCss(variant);
 
   return (
     <div
-      ref={containerRef}
       dir="ltr"
       className="@container/card-watch-status pointer-events-none absolute inset-0 z-10 flex items-start justify-end"
       style={{ containerType: "size" }}
     >
       <div style={{ paddingTop: css.inset, paddingRight: css.inset }}>
-        <WatchStatusBadge status={status} variant={variant} scalingMode={scaling} />
+        <WatchStatusBadge status={status} variant={variant} />
       </div>
     </div>
   );
@@ -94,14 +73,12 @@ function StandaloneWatchStatus({
 export function WatchStatusBadge({
   status,
   variant,
-  scalingMode,
 }: {
   status: ResolvedWatchStatus;
   variant: CardOverlayVariant;
-  scalingMode: ScalingMode;
 }) {
   const t = useT();
-  const css = watchStatusCss(variant, scalingMode);
+  const css = watchStatusCss(variant);
 
   if (status.kind === "played") {
     const style: CSSProperties = {
