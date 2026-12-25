@@ -2170,8 +2170,13 @@ quota or a cumulative downloaded-byte quota. It counts registered downloads
 registration. An account pays for a file once per period whether it registers
 the file, downloads it directly, or both, and whichever client asks; separate
 registrations of the same file (for example, on different devices) still count
-one each. A request that delivers none of the file costs nothing, and deleting
-or canceling a registration does not refund a file that was already sent.
+one each. While the quota is full, registering a file that was already
+downloaded directly is refused with `429`, although that file is paid for. A
+registered download stays paid for as long as it is registered, so fetching it
+after the period it was registered in costs nothing more; once the registration
+is deleted, a link that still works counts like a direct download. A request
+that delivers none of the file costs nothing, and deleting or canceling a
+registration does not refund a file that was already sent.
 
 Audiobookshelf-compatible (beta) book downloads are exempt from both limits
 because one book can span many files. Playback streams are unaffected, and
