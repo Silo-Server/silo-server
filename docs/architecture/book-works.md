@@ -429,6 +429,10 @@ For a restricted viewer, Meilisearch search differs in three ways:
   This applies to every search by a restricted viewer on a server with books,
   including searches for movies (`mayTellHiddenWords`).
 
+Everyone else keeps dropping the most common words first. The documents of single
+editions count toward that frequency, as each edition's own document did before
+books, so which word is dropped can change when editions are linked.
+
 One trace remains. Meilisearch can split a single typed word into two, choosing
 the split whose parts appear next to each other most often in the index. A
 hidden title can change where that split falls, but only when a visible title
