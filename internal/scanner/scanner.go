@@ -660,9 +660,13 @@ func walkLogicalTree(
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
-		// Only publish the final walk, so both maps use the winning alias.
-		sidecars.metadata.merge(walk.sidecars.metadata)
-		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		// Only publish the final walk, so every map uses the winning alias.
+		if mode == walkModeEbook {
+			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
+		} else {
+			sidecars.metadata.merge(walk.sidecars.metadata)
+			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		}
 	}
 	return nil
 }
@@ -940,7 +944,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		w.recordFailure(ctx, "read directory", logicalPath, physicalPath, err)
 		return nil
 	}
-	if w.sidecars != nil {
+	if w.sidecars != nil && w.mode != walkModeEbook {
 		w.mu.Lock()
 		w.sidecars.record(logicalPath, entries)
 		w.mu.Unlock()
@@ -957,7 +961,8 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	// allocate their own backing array instead of racing on childRules.
 	childRules = childRules[:len(childRules):len(childRules)]
 
-	var localFiles []string
+	var localFiles, bookInfoNames []string
+	recordsBookInfo := w.sidecars != nil && w.mode == walkModeEbook
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
@@ -965,6 +970,10 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		name := entry.Name()
 		childLogical := filepath.Join(logicalPath, name)
 		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
+			continue
+		}
+		if recordsBookInfo && !entry.IsDir() && isBookInfoName(name) {
+			bookInfoNames = append(bookInfoNames, name)
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -1000,9 +1009,12 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
 		}
 	}
-	if len(localFiles) > 0 {
+	if len(localFiles) > 0 || len(bookInfoNames) > 0 {
 		w.mu.Lock()
 		w.files = append(w.files, localFiles...)
+		if recordsBookInfo {
+			w.sidecars.bookInfo.add(logicalPath, bookInfoNames)
+		}
 		w.mu.Unlock()
 	}
 	return nil
@@ -2880,17 +2892,33 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 		return err
 	}
 
+	// Every book scan runs this over the whole folder, so roots that already
+	// name their item are left unwritten. The comparison stays outside the
+	// DISTINCT ON: inside, a root holding two items would swap its owner on
+	// every scan. The inner order keeps that owner fixed. The outer one has
+	// overlapping scans lock roots in the same order, so they don't deadlock.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
-		SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
-			mf.media_folder_id, mf.canonical_root_path, mf.content_id
-		FROM media_files mf
-		JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.missing_since IS NULL
-		  AND mf.content_id IS NOT NULL
-		  AND COALESCE(mf.canonical_root_path, '') <> ''
-		  AND mi.type IN ('audiobook', 'podcast')
+		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
+		FROM (
+			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
+				mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			FROM media_files mf
+			JOIN media_items mi ON mi.content_id = mf.content_id
+			WHERE mf.media_folder_id = $1
+			  AND mf.missing_since IS NULL
+			  AND mf.content_id IS NOT NULL
+			  AND COALESCE(mf.canonical_root_path, '') <> ''
+			  AND mi.type IN ('audiobook', 'podcast')
+			ORDER BY mf.media_folder_id, mf.canonical_root_path, mf.content_id
+		) present
+		WHERE NOT EXISTS (
+			SELECT 1 FROM media_item_roots mir
+			WHERE mir.media_folder_id = present.media_folder_id
+			  AND mir.canonical_root_path = present.canonical_root_path
+			  AND mir.content_id = present.content_id
+		)
+		ORDER BY present.media_folder_id, present.canonical_root_path
 		ON CONFLICT (media_folder_id, canonical_root_path)
 		DO UPDATE SET content_id = EXCLUDED.content_id,
 			last_seen_at = NOW()

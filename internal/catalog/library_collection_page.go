@@ -53,19 +53,32 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 	if err != nil || executor == nil {
 		return nil, 0, err
 	}
+	if scope := membership.Query.MediaScope; opts.MoviesOnly && scope != "" && scope != MediaScopeVideo && scope != "movie" {
+		return []string{}, 0, nil
+	}
 	// The collection's own order and the fallback for hidden ratings read
 	// date added from the libraries named by the query.
 	ownDates := membership.Live && (opts.OwnOrder || r.isHiddenOwnFallback(ctx, c, qs))
 	if ownDates {
 		def.LibraryIDs = membership.Query.LibraryIDs
 	}
+	reader := executor
 	switch {
 	case opts.MoviesOnly && ownDates && !membership.capped():
 		// Every match is a member, so list the query itself. Testing
 		// membership in a subquery sorts the whole collection for one page.
 		def = membership.Query
-		def.Sort, def.Limit = qs, nil
-		executor.SourceWhere, executor.SourceArgs = "mi.type = 'movie'", nil
+		// The scope picks the movies. A source condition would keep the
+		// executor from listing rare matches first (listingMatches).
+		def.Sort, def.Limit, def.MediaScope = qs, nil, "movie"
+		executor = r.queryExecutorForScope(def.MediaScope, nil)
+		rows := limit + 1
+		if limit <= 0 {
+			rows = maxListingRows
+		}
+		if reader, err = executor.listingMatches(ctx, def, access, rows, max(offset, 0)); err != nil {
+			return nil, 0, err
+		}
 	case opts.MoviesOnly:
 		executor.SourceWhere += " AND mi.type = 'movie'"
 	}
@@ -93,7 +106,7 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		limit = total
 	}
 
-	plan, err := executor.buildPreviewPagePlan(def, access, limit, offset)
+	plan, err := reader.buildPreviewPagePlan(def, access, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -140,7 +153,7 @@ func (r *CatalogResolver) libraryCollectionSource(ctx context.Context, c *models
 	// media items relation with no type test.
 	executor := r.queryExecutorForScope(membership.Query.MediaScope, nil)
 	if membership.Live {
-		predicate, args, err := collectionDefinitionPredicate(
+		predicate, args, err := listedDefinitionPredicate(ctx,
 			r.queryExecutorForScope(membership.Query.MediaScope, nil), membership.Query, stripCatalogUserScope(access))
 		if err != nil {
 			return nil, membership, err

@@ -1,0 +1,48 @@
+# An audiobook's metadata.json and folder tag set its metadata and work id, an
+# edited or removed one is noticed without probing the audio again, and a broken
+# one does not lose the book.
+./internal/scanner TestAudiobookInfoFilesDB
+
+# An admin's edit of a book and a scan of it wait for each other.
+./internal/scanner TestBookScanWaitsForAdminEditDB
+
+# An ebook file that leaves or moves takes along what only it or its info file gave.
+./internal/scanner TestEbookFileLeavesWithItsInfoDB
+
+# A folder's info file never joins two different books, nor do work ids that differ.
+./internal/scanner TestEbookFolderInfoStaysWithItsBookDB
+
+# A matched ebook keeps its ISBN; an unmatched one has the one its files give.
+./internal/scanner TestEbookInfoFileISBNDB
+
+# Ebooks follow their info files, and one broken file or value does not lose a book.
+./internal/scanner TestEbookInfoFilesDB
+
+# An info file nobody can open keeps what it said and does not block the others.
+./internal/scanner TestEbookUnreadableInfoFileDB
+
+# A copy of an audiobook whose library root is offline does not take its item.
+./internal/scanner TestAudiobookUnderOfflineRootKeepsItsItemDB
+
+# Two identical ebooks never share an item, though one joined it while the other was away.
+./internal/scanner TestEbookBackBesideItsCopyDB
+
+# A scan that publishes a book never waits for a second connection.
+./internal/scanner TestMovedBookNeedsOneConnectionDB
+
+# Two folders of a merged audiobook do not overwrite each other at every scan.
+./internal/scanner TestMergedAudiobookFoldersDB
+
+# A renamed audiobook keeps its item and progress; a copy of it is another book.
+./internal/scanner TestMovedAudiobookKeepsItsItemDB
+
+# An edit made without a lock survives an info file written again with the same content.
+./internal/scanner TestBookFilesChangeOnlyWhatTheySayDB
+
+# A book write that fails halfway is not taken for done.
+./internal/scanner TestFailedBookWritePublishesNothingDB
+
+# Two servers reading one ebook end with one item that says what its info file says now.
+./internal/scanner TestOverlappingEbookReadsDB
+# A manga chapter keeps ignoring its info file after the file was repaired.
+./internal/scanner TestMangaChapterReadsRepairedInfoFileDB

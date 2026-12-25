@@ -123,6 +123,19 @@ describe("useSubtitleTracks", () => {
     expect(cue.text).toBe("hello");
   });
 
+  it("shows the characters a cue's references stand for", async () => {
+    const line = "<i>\nSalt &amp; Pepper</i>&nbsp;&lt;b&gt; &#39;5 <b 6&#39;\nTom & Jerry";
+    fetchMock.mockResolvedValue(vttResponse(`WEBVTT\n\n00:01.000 --> 00:02.000\n${line}\n\n`));
+    const { result } = renderTracks({ origin: 0, durationRef: { current: 7200 } });
+    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(1));
+
+    const track = createdTracks[0]!;
+    track.activeCues = [track.cues[0]!];
+    act(() => track.addEventListener.mock.calls.find(([type]) => type === "cuechange")![1]());
+
+    expect(result.current).toEqual(["\nSalt & Pepper\u00a0<b> '5 <b 6'\nTom & Jerry"]);
+  });
+
   it("shifts existing cues in place when the stream origin changes, without refetching", async () => {
     fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:01:40.000 --> 00:01:44.000\nhello\n\n"));
 

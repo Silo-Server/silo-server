@@ -27,11 +27,14 @@ func CheckRuleFunctions(ctx context.Context, pool *pgxpool.Pool) error {
 // as rare and pick a much slower plan. The Dolby Vision predicate renders a
 // literal IS TRUE or IS FALSE, so it does not depend on a bound value, but it
 // can sit beside a parameterized rule, so a statement that carries it is
-// planned per run too. It tests the final statement text, so a predicate nested in a source
-// predicate, a display filter, or a base relation is seen too. Statements
-// without these predicates keep their cached statements and pay nothing.
+// planned per run too. So are a count split into its alternatives
+// (countAlternatives) and a page of listed matches (listingMatches), where a
+// generic plan reads every file for a language that few files have. It tests
+// the final statement text, so a predicate nested in a source predicate, a
+// display filter, or a base relation is seen too. Other statements keep their
+// cached statements and pay nothing.
 func ruleQueryArgs(pool *pgxpool.Pool, sql string, args []any) []any {
-	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) {
+	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) && !strings.Contains(sql, countAlternativesAlias) && !strings.Contains(sql, listedMatchesName) {
 		return args
 	}
 	return database.PlanPerRunArgs(pool, args)

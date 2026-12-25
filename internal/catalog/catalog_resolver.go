@@ -183,6 +183,9 @@ type CatalogResolver struct {
 	seekAnchors *seekAnchorCache
 	// letterIndexes serves the A-Z bar; see letterIndexCache.
 	letterIndexes *letterIndexCache
+	// listingEstimates spares later pages an estimate; see
+	// newListingEstimateCache.
+	listingEstimates *listingEstimateCache
 	// ratingPolicy tells which optional ratings clients are shown, so a saved,
 	// default or own sort by a hidden one is skipped. Nil shows only IMDb and TMDB.
 	ratingPolicy *ratingsources.Policy
@@ -207,11 +210,12 @@ func (r *CatalogResolver) WithWatchlistPromoter(p WatchlistPromoter) *CatalogRes
 
 func NewCatalogResolver(browseRepo *BrowseRepository, itemRepo *ItemRepository) *CatalogResolver {
 	r := &CatalogResolver{
-		browseRepo:     browseRepo,
-		itemRepo:       itemRepo,
-		searchProvider: NewPostgresSearchProvider(itemRepo),
-		seekAnchors:    newSeekAnchorCache(),
-		letterIndexes:  newLetterIndexCache(),
+		browseRepo:       browseRepo,
+		itemRepo:         itemRepo,
+		searchProvider:   NewPostgresSearchProvider(itemRepo),
+		seekAnchors:      newSeekAnchorCache(),
+		letterIndexes:    newLetterIndexCache(),
+		listingEstimates: newListingEstimateCache(),
 	}
 	if browseRepo != nil {
 		r.facets = browseRepo.facetFetcher()
@@ -309,7 +313,9 @@ func (r *CatalogResolver) WithSearchProvider(provider CatalogSearchProvider) *Ca
 }
 
 func (r *CatalogResolver) queryExecutorForScope(scope string, snapshot *time.Time) *QueryExecutor {
-	return newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor := newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor.ListingEstimates = r.listingEstimates
+	return executor
 }
 
 // newScopeQueryExecutor returns an executor over scope's base relation:
@@ -2637,37 +2643,6 @@ func intersectContentIDs(ids []string, allowed []string) []string {
 	return intersection
 }
 
-func (r *CatalogResolver) fetchAllBrowseCandidates(ctx context.Context, req CatalogRequest, access AccessFilter) ([]*models.MediaItem, error) {
-	filters, earlyEmpty, err := catalogBrowseFilters(req, access)
-	if err != nil {
-		return nil, err
-	}
-	if earlyEmpty {
-		return []*models.MediaItem{}, nil
-	}
-
-	allItems := make([]*models.MediaItem, 0)
-	page := filters
-	page.Limit = 100
-	page.Offset = 0
-	page.Sort = "created_at"
-	page.Order = "desc"
-
-	for {
-		result, err := r.browseRepo.Browse(ctx, page)
-		if err != nil {
-			return nil, fmt.Errorf("browsing catalog items: %w", err)
-		}
-		allItems = append(allItems, result.Items...)
-		if len(allItems) >= result.Total || len(result.Items) == 0 {
-			break
-		}
-		page.Offset += page.Limit
-	}
-
-	return allItems, nil
-}
-
 func (r *CatalogResolver) fetchAllSearchCandidates(ctx context.Context, req CatalogRequest, access AccessFilter) ([]*models.MediaItem, error) {
 	searchAccess, itemTypes, earlyEmpty := catalogSearchAccess(req, access)
 	if earlyEmpty {
@@ -3407,100 +3382,6 @@ func catalogItemReleaseDate(item *models.MediaItem) string {
 		return strings.TrimSpace(*item.FirstAirDate)
 	}
 	return ""
-}
-
-func sortCatalogItems(items []*models.MediaItem, sortConfig QuerySort) {
-	slices.SortStableFunc(items, func(a, b *models.MediaItem) int {
-		if a == nil && b == nil {
-			return 0
-		}
-		if a == nil {
-			return 1
-		}
-		if b == nil {
-			return -1
-		}
-
-		direction := 1
-		if sortConfig.Order == "desc" {
-			direction = -1
-		}
-
-		switch sortConfig.Field {
-		case "title":
-			left := strings.ToLower(firstNonEmptySearchValue(a.SortTitle, a.Title))
-			right := strings.ToLower(firstNonEmptySearchValue(b.SortTitle, b.Title))
-			if left == right {
-				left = strings.ToLower(a.Title)
-				right = strings.ToLower(b.Title)
-			}
-			if cmp := strings.Compare(left, right); cmp != 0 {
-				return cmp * direction
-			}
-		case "year":
-			if a.Year != b.Year {
-				if a.Year < b.Year {
-					return -1 * direction
-				}
-				return 1 * direction
-			}
-		case "rating_imdb":
-			left := -1.0
-			right := -1.0
-			if a.RatingIMDB != nil {
-				left = *a.RatingIMDB
-			}
-			if b.RatingIMDB != nil {
-				right = *b.RatingIMDB
-			}
-			if left != right {
-				if left < right {
-					return -1 * direction
-				}
-				return 1 * direction
-			}
-		case "release_date":
-			left := catalogItemReleaseDate(a)
-			right := catalogItemReleaseDate(b)
-			if left != right {
-				return strings.Compare(left, right) * direction
-			}
-		case "last_air_date":
-			var left, right string
-			if a.LastAirDate != nil {
-				left = strings.TrimSpace(*a.LastAirDate)
-			}
-			if b.LastAirDate != nil {
-				right = strings.TrimSpace(*b.LastAirDate)
-			}
-			if left == "" && right != "" {
-				return 1
-			}
-			if left != "" && right == "" {
-				return -1
-			}
-			if left != right {
-				return strings.Compare(left, right) * direction
-			}
-		case "added_at":
-			left := a.CreatedAt
-			right := b.CreatedAt
-			if a.AddedAt != nil {
-				left = *a.AddedAt
-			}
-			if b.AddedAt != nil {
-				right = *b.AddedAt
-			}
-			if !left.Equal(right) {
-				if left.Before(right) {
-					return -1 * direction
-				}
-				return 1 * direction
-			}
-		}
-
-		return strings.Compare(a.ContentID, b.ContentID)
-	})
 }
 
 func paginateCatalogItems(items []*models.MediaItem, offset, limit int) []*models.MediaItem {

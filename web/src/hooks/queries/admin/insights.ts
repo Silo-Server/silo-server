@@ -20,11 +20,8 @@ import {
 } from "@/pages/admin-insights/insightsHelpers";
 import { adminKeys } from "../keys";
 
-export type AdminInsightsCapabilities = V2Result<"GET /api/v2/admin/insights/capabilities">;
 export type AdminInsightsActivity = V2Result<"GET /api/v2/admin/insights/activity">;
-export type AdminInsightsPeople = V2Result<"GET /api/v2/admin/insights/people">;
 export type AdminInsightsDevices = V2Result<"GET /api/v2/admin/insights/devices">;
-export type AdminInsightsBandwidth = V2Result<"GET /api/v2/admin/insights/bandwidth">;
 export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
@@ -244,22 +241,6 @@ export function useAdminInsightsActivity(
     adminKeys.insightsActivity(query as Record<string, unknown>),
     (profileContext, signal) =>
       v2("GET /api/v2/admin/insights/activity", {
-        query: withRefreshFlag(query),
-        profileContext,
-        signal,
-      }),
-    options,
-  );
-}
-
-export function useAdminInsightsPeople(
-  query: AdminInsightsPeopleQuery,
-  options: InsightTabQueryOptions = {},
-) {
-  return useAdminInsightQuery(
-    adminKeys.insightsPeople(query as Record<string, unknown>),
-    (profileContext, signal) =>
-      v2("GET /api/v2/admin/insights/people", {
         query: withRefreshFlag(query),
         profileContext,
         signal,
