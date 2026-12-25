@@ -155,6 +155,13 @@ func (b *bookTable) refresh(edition string) {
 	}
 }
 
+// source stores that the book has its text from the edition.
+func (b *bookTable) source(book, edition string) {
+	b.t.Helper()
+	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id(book), b.id(edition))
+	b.exec(`UPDATE book_editions SET shown_order = CASE edition_content_id WHEN $2 THEN 1 ELSE 2 END WHERE work_content_id = $1`, b.id(book), b.id(edition))
+}
+
 func (b *bookTable) viewer(limit func(*catalog.AccessFilter)) catalog.AccessFilter {
 	filter := catalog.AccessFilter{UserID: b.userID, ProfileID: "reader"}
 	if limit != nil {
@@ -333,7 +340,7 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 	if err != nil || len(kept) != 1 || !strings.Contains(kept[0].Title, "secret") {
 		t.Fatalf("the book before = %+v, %v", kept, err)
 	}
-	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("print"))
+	b.source("book", "print")
 	b.exec(`UPDATE media_items book SET (title, sort_title, original_title, overview, tagline, genres, year, release_date, poster_path, poster_thumbhash)
 		= (print.title, print.sort_title, print.original_title, print.overview, print.tagline, print.genres, print.year, print.release_date, print.poster_path, print.poster_thumbhash)
 		FROM media_items print WHERE book.content_id = $1 AND print.content_id = $2`, b.id("book"), b.id("print"))
@@ -343,7 +350,7 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 			t.Errorf("limited by %s, a kept page shows %s", limit, dump)
 		}
 	}
-	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("secret"))
+	b.source("book", "secret")
 
 	// The book has no cover when that of the hidden edition is gone, and another
 	// edition's stands in.

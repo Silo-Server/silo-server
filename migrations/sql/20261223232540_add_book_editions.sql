@@ -10,6 +10,11 @@ CREATE TABLE public.book_editions (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     link_source text NOT NULL,
     confidence double precision NOT NULL DEFAULT 1,
+    -- The place of the edition among those of its work (catalog.BestEditionOrder). The
+    -- work has the text and cover of the first, 1. A viewer who may not see that one is
+    -- shown the first that they may. The default keeps an edition last until the refresh
+    -- of its work, in the transaction that links it, gives it a place.
+    shown_order smallint NOT NULL DEFAULT 32767,
     -- When the edition came to this work. The earliest counts when they part.
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
@@ -19,7 +24,7 @@ CREATE TABLE public.book_editions (
     CONSTRAINT book_editions_confidence_check CHECK (confidence >= 0 AND confidence <= 1)
 );
 
-CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id);
+CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id, shown_order, edition_content_id);
 
 -- What a work holds besides its media_items row. chosen_edition_id is an
 -- admin's choice of the edition the work's text and cover come from, and

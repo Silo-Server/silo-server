@@ -87,7 +87,7 @@ func (f *Fetcher) continueBookCards(ctx context.Context, store userstore.UserSto
 
 // booksOfEditions returns the books of the editions among ids, by edition.
 func (f *Fetcher) booksOfEditions(ctx context.Context, ids []string, viewer catalog.AccessFilter) (map[string]editionBook, error) {
-	conditions := []string{"source.content_id = bw.source_edition_id"}
+	conditions := []string{"source.content_id = first.edition_content_id"}
 	args := []any{ids}
 	argIdx := 2
 	catalog.ApplyItemAccess("source", catalog.ItemRead{Listed: true, ByKey: true, Types: editionTypes}, viewer, &conditions, &args, &argIdx)
@@ -96,7 +96,7 @@ func (f *Fetcher) booksOfEditions(ctx context.Context, ids []string, viewer cata
 		       EXISTS (SELECT 1 FROM media_items source WHERE `+strings.Join(conditions, " AND ")+`)
 		FROM book_editions be
 		JOIN media_items book ON book.content_id = be.work_content_id
-		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
+		LEFT JOIN book_editions first ON first.work_content_id = be.work_content_id AND first.shown_order = 1
 		WHERE be.edition_content_id = ANY($1::text[])`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading the books of Continue cards: %w", err)

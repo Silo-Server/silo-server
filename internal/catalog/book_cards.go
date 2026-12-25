@@ -73,14 +73,13 @@ func cardEditions(ctx context.Context, q rowQuerier, bookIDs []string, libraryID
 	// count.
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := q.Query(ctx, `
-		SELECT be.work_content_id, edition.content_id, edition.type, (bw.source_edition_id = edition.content_id) IS TRUE,
+		SELECT be.work_content_id, edition.content_id, edition.type, `+isSourceSQL+`,
 		       files.found > 0,
 		       CASE edition.type WHEN 'audiobook' THEN files.total ELSE 0 END,
 		       CASE edition.type WHEN 'ebook' THEN files.longest ELSE 0 END,
 		       files.ids
 		FROM book_editions be
 		JOIN media_items edition ON edition.content_id = be.edition_content_id
-		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
 		CROSS JOIN LATERAL (
 			SELECT COUNT(*) AS found, COALESCE(SUM(GREATEST(mf.duration, 0)), 0)::int AS total,
 			       COALESCE(MAX(mf.duration), 0) AS longest, `+fileIDs+` AS ids

@@ -135,7 +135,7 @@ func TestSearchFindsABookByWhatTheViewerSeesDB(t *testing.T) {
 		($2, 'audiobook', 'Thistledown Meridian', 'Distelwolle', 'Lighthouses, a cartographer and more lighthouses.', '{Nautical}', 17),
 		($3, 'ebook', 'Vellichor Harbour', 'Windjammer', 'Umbrellas, an apothecary and more umbrellas.', '{Whimsical}', 8)`, book, recording, ebook)
 	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $4), ($2, $4), ($1, $5), ($3, $5)`, book, recording, ebook, closed, open)
-	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($2, $1, 'manual'), ($3, $1, 'manual')`, book, recording, ebook)
+	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order) VALUES ($2, $1, 'manual', 1), ($3, $1, 'manual', 2)`, book, recording, ebook)
 	exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, book, recording)
 	exec(`INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
 		VALUES ($1, 'Flocon Errant', 'fr', 'localized', 'test', ''), ($2, 'Silberdistel', 'de', 'alternate', 'test', ''), ($3, 'Boekenhaven', 'nl', 'alternate', 'test', '')`, book, recording, ebook)

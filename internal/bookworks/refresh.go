@@ -132,22 +132,37 @@ func worksAndSources(all []refreshed, keep func(refreshed) bool) (works, sources
 	return works, sources
 }
 
+// placeInOrder is the shown_order that the edition be of a book should have. The
+// column's default comes after every place.
+var placeInOrder = `LEAST(row_number() OVER (PARTITION BY be.work_content_id ORDER BY ` + catalog.BestEditionOrder + `), 32766)::smallint`
+
 // refreshWorks sets the own fields of works from their editions: text, cover,
 // authors and series from the source edition, and narrators from all of them.
 //
-// The source is the first edition in catalog.BestEditionOrder.
+// The source is the first edition in catalog.BestEditionOrder. The place of every
+// edition in it is stored with the choice: queries for viewers who may not see the
+// source read the next one from there.
 func (s *Service) refreshWorks(ctx context.Context, tx pgx.Tx, workIDs []string) error {
 	if len(workIDs) == 0 {
 		return nil
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT ON (be.work_content_id) be.work_content_id, edition.content_id, w.locked_fields
-		FROM book_editions be
-		JOIN media_items edition ON edition.content_id = be.edition_content_id
-		JOIN media_items w ON w.content_id = be.work_content_id
-		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
-		WHERE be.work_content_id = ANY($1::text[])
-		ORDER BY be.work_content_id, `+catalog.BestEditionOrder, workIDs)
+		WITH ordered AS (
+			SELECT be.work_content_id, be.edition_content_id, be.shown_order AS stored, `+placeInOrder+` AS place
+			FROM book_editions be
+			JOIN media_items edition ON edition.content_id = be.edition_content_id
+			LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
+			WHERE be.work_content_id = ANY($1::text[])
+		), placed AS (
+			UPDATE book_editions be SET shown_order = ordered.place
+			FROM ordered
+			WHERE be.edition_content_id = ordered.edition_content_id AND ordered.place <> ordered.stored
+		)
+		SELECT ordered.work_content_id, ordered.edition_content_id, w.locked_fields
+		FROM ordered
+		JOIN media_items w ON w.content_id = ordered.work_content_id
+		WHERE ordered.place = 1
+		ORDER BY ordered.work_content_id`, workIDs)
 	if err != nil {
 		return fmt.Errorf("choosing the source editions of works %q: %w", workIDs, err)
 	}

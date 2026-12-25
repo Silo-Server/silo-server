@@ -167,7 +167,7 @@ func TestTasteNamesNoGenreOfAHiddenEditionDB(t *testing.T) {
 	pool := newEngineTestPool(t)
 	const name = "rating or library"
 	book, hidden, seen := shelf.ID(name), shelf.Edition(name, 0), shelf.Edition(name, 1)
-	shelf.Exec(t, `INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, book, hidden)
+	shelf.DescribeBy(t, name, 0)
 	shelf.Exec(t, `UPDATE media_items SET genres = CASE content_id WHEN $1 THEN '{Seen}'::text[] ELSE '{Hidden}' END WHERE content_id = ANY($2)`, seen, []string{book, hidden, seen})
 	ratings := catalog.NewRatingsRepo(pool)
 	engine := NewEngine(pool, ratings, catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool), pgstore.NewPostgresProvider(pool), config.RecommendationsConfig{}).

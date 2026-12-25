@@ -42,10 +42,9 @@ func (b bookSearch) ownText(alias string, field int) []string {
 // bookID is from.
 func (b bookSearch) showsSource(bookID string) string {
 	return `EXISTS (
-				SELECT 1 FROM book_works bw
-				JOIN book_editions be ON be.edition_content_id = bw.source_edition_id AND be.work_content_id = bw.work_content_id
+				SELECT 1 FROM book_editions be
 				JOIN media_items edition ON edition.content_id = be.edition_content_id
-				WHERE bw.work_content_id = ` + bookID + ` AND ` + b.editions + `)`
+				WHERE be.work_content_id = ` + bookID + ` AND ` + isSourceSQL + ` AND ` + b.editions + `)`
 }
 
 // aliases selects the aliases mia that match, each with the item it finds. For a
@@ -62,11 +61,12 @@ func (b bookSearch) aliases(match string) string {
 	return `SELECT COALESCE(link.work_content_id, mia.content_id) AS content_id, mia.normalized_title
 			FROM media_item_aliases mia
 			LEFT JOIN book_editions link ON link.edition_content_id = mia.content_id
-			LEFT JOIN book_works bw ON bw.work_content_id = mia.content_id
-			WHERE ` + match + ` AND CASE WHEN link.work_content_id IS NULL AND bw.work_content_id IS NULL THEN TRUE ELSE EXISTS (
+			LEFT JOIN book_works book ON book.work_content_id = mia.content_id
+			WHERE ` + match + ` AND CASE WHEN link.work_content_id IS NOT NULL THEN EXISTS (
 				SELECT 1 FROM media_items edition
 				JOIN book_editions be ON be.edition_content_id = edition.content_id
-				WHERE edition.content_id = COALESCE(link.edition_content_id, bw.source_edition_id) AND ` + b.editions + ` OFFSET 0) END`
+				WHERE edition.content_id = link.edition_content_id AND ` + b.editions + ` OFFSET 0)
+			WHEN book.work_content_id IS NOT NULL THEN ` + b.showsSource("mia.content_id") + ` ELSE TRUE END`
 }
 
 // titles selects the titles of the editions that the viewer may see and that match, a

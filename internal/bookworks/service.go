@@ -348,8 +348,8 @@ func (s *Service) pendingWorks(ctx context.Context, afterID string) (editions []
 	return editions, last, nil
 }
 
-// refreshOutdated lets each book choose its source again that another edition
-// should describe now: one that was matched or got a cover since. Whatever does
+// refreshOutdated lets each book order its editions again whose stored order is not
+// the one it should have: one was matched or got a cover since. Whatever does
 // that to an edition mostly calls EnsureWork itself; an uploaded cover does not.
 // refreshed is called with the works of each batch.
 func (s *Service) refreshOutdated(ctx context.Context, refreshed func(works []string)) error {
@@ -369,22 +369,27 @@ func (s *Service) refreshOutdated(ctx context.Context, refreshed func(works []st
 	return failed
 }
 
-// outdatedSources returns the edition that should describe the book, of up to
-// limit books that another one describes, or of all when limit is 0. It sorts all
-// editions at once, which takes a second or two for 100,000 books; asking book by
-// book takes several times as long.
+// outdatedSources returns an edition of up to limit books whose editions should be in
+// another order, or of all of them when limit is 0. The first of that order describes
+// the book, and the others come next for viewers who may not see it. It sorts all
+// editions at once, which takes a second or two for 100,000 books; asking book by book
+// takes several times as long.
 func (s *Service) outdatedSources(ctx context.Context, limit int) ([]string, error) {
 	editions, err := s.list(ctx, `
 		SELECT best.edition
 		FROM (
-			SELECT DISTINCT ON (be.work_content_id) edition.content_id AS edition, bw.source_edition_id AS source
-			FROM book_editions be
-			JOIN book_works bw ON bw.work_content_id = be.work_content_id
-			JOIN media_items edition ON edition.content_id = be.edition_content_id
-			ORDER BY be.work_content_id, `+catalog.BestEditionOrder+`
+			SELECT MIN(ordered.edition) FILTER (WHERE ordered.place = 1) AS edition
+			FROM (
+				SELECT be.work_content_id AS work, be.edition_content_id AS edition, be.shown_order AS stored, `+placeInOrder+` AS place
+				FROM book_editions be
+				JOIN book_works bw ON bw.work_content_id = be.work_content_id
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE bw.source_edition_id IS NOT NULL
+			) ordered
+			GROUP BY ordered.work
+			HAVING bool_or(ordered.place <> ordered.stored)
 		) best
-		WHERE best.edition <> best.source
-		  AND `+catalog.InBooksLibraryWhere("best.edition")+`
+		WHERE `+catalog.InBooksLibraryWhere("best.edition")+`
 		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = best.edition)
 		LIMIT NULLIF($1::int, 0)`, limit)
 	if err != nil {
