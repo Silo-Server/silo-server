@@ -343,15 +343,19 @@ func nullableIDFromIntPtr(v *int) *ID {
 	return new(IDFromInt(int64(*v)))
 }
 
+func isPartyGuestProfile(profileID string) bool {
+	_, guest := playback.PartyGuestID(profileID)
+	return guest
+}
+
 func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlaybackHistoryEntry {
 	reasons := row.AdaptationReasons
 	if reasons == nil {
 		reasons = []string{}
 	}
-	_, partyGuest := playback.PartyGuestID(row.ProfileID)
 	return AdminPlaybackHistoryEntry{
 		SessionID: row.SessionID, UserID: IDFromInt(int64(row.UserID)), Username: row.Username,
-		ProfileID: row.ProfileID, ProfileName: row.ProfileName, WatchPartyGuest: partyGuest, MediaItemID: row.MediaItemID,
+		ProfileID: row.ProfileID, ProfileName: row.ProfileName, WatchPartyGuest: isPartyGuestProfile(row.ProfileID), MediaItemID: row.MediaItemID,
 		MediaFileID: IDFromInt(int64(row.MediaFileID)), MediaTitle: row.MediaTitle, MediaType: row.MediaType,
 		PlayMethod: row.PlayMethod, StartedAt: NewInstant(row.StartedAt), EndedAt: NewInstant(row.EndedAt),
 		EndPositionSeconds: row.EndPositionSeconds, DurationSeconds: row.DurationSeconds, Completed: row.Completed, PlayedSeconds: row.PlayedSeconds,

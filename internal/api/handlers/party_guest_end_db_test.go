@@ -370,6 +370,25 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 		}
 	})
 
+	run("a guest who was refused has a name", func(t *testing.T, w *partyGuestWorld) {
+		w.exec(`INSERT INTO playback_start_refusals(user_id,profile_id,media_item_id,media_file_id,reason)
+			VALUES($1,$2,'item',$4,'stream_limit_reached'),($1,$3,'item',$4,'stream_limit_reached')`,
+			w.user, w.guest.ProfileID(), playback.PartyGuestProfileID(uuid.NewString()), w.file.ID)
+		problems, err := queryAdminInsightsProblems(t.Context(), pool, AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"}, Legacy: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]bool{}
+		for _, refusal := range problems.Refusals {
+			if refusal.UserID == w.user {
+				names[refusal.ProfileName] = true
+			}
+		}
+		if len(names) != 2 || !names["Ada"] || !names[""] {
+			t.Fatalf("refused guests are named %v, want Ada and one without a name", names)
+		}
+	})
+
 	run("a guest only reaches their own stream", func(t *testing.T, w *partyGuestWorld) {
 		server := w.server(nil)
 		session := w.mustStart(server, "attempt-played")

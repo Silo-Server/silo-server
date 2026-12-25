@@ -34,6 +34,9 @@ const (
 	deprecationLink   = "link"
 	deprecationSunset = "sunset"
 	securityScheme    = "bearerAuth"
+	// guestSecurityScheme is the only credential of a watch_party_guest
+	// operation, and no other operation takes it.
+	guestSecurityScheme = "watchPartyGuestPass"
 )
 
 const (
@@ -208,14 +211,21 @@ func lintSecurity(fail func(string, ...any), where string, op operation) {
 		}
 		return
 	}
+	scheme, foreign := securityScheme, guestSecurityScheme
+	if class == apiv2.ClassWatchPartyGuest {
+		scheme, foreign = foreign, scheme
+	}
 	found := false
 	for _, req := range op.Security {
-		if _, ok := req[securityScheme]; ok {
+		if _, ok := req[scheme]; ok {
 			found = true
+		}
+		if _, ok := req[foreign]; ok {
+			fail("%s: class %s must not accept the %s security scheme", where, class, foreign)
 		}
 	}
 	if !found {
-		fail("%s: class %s requires the %s security scheme", where, class, securityScheme)
+		fail("%s: class %s requires the %s security scheme", where, class, scheme)
 	}
 }
 

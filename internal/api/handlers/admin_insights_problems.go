@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // The Insights Problems read: which closed playback sessions failed to start,
@@ -807,6 +809,12 @@ refusal_summary AS (
 )
 `
 
+// refusalProfileNameSQL names a refusal group. A guest who never got to play has
+// no recorded name, only the one on their seat; without that it is empty.
+var refusalProfileNameSQL = `CASE WHEN ` + notPartyGuestSQL("g.profile_id") + ` THEN ` + insightsProfileNameSQL("g") + `
+	ELSE COALESCE(pn.profile_name, (SELECT seat.display_name FROM watch_together_guests seat
+		WHERE '` + playback.PartyGuestProfilePrefix + `' || seat.id::text = g.profile_id), '') END`
+
 func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, arg func(any) int) string {
 	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(hours => $%d)`, arg(insightsRefusalRetentionDays*24))}
 	// A refused start never ran a plan.
@@ -866,7 +874,7 @@ func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{JOINS}", joins,
 		"{WHERE}", strings.Join(conds, " AND "),
 		"{GROUP_KEY}", groupKey,
-		"{PROFILE_NAME}", insightsProfileNameSQL("g"),
+		"{PROFILE_NAME}", refusalProfileNameSQL,
 		"{PROFILE_JOIN}", insightsProfileJoinSQL("g", q.profilesOutsidePostgres),
 		"{MAX_CLIENTS}", strconv.Itoa(insightsProblemsMaxClients),
 		"{REFUSAL_MATCH}", fmt.Sprintf("($%[1]d::text = '' OR kind = $%[1]d)", arg(q.RefusalKind)),

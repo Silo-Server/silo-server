@@ -68,7 +68,7 @@ type WatchPartyGuestClaimOutput struct {
 
 type WatchPartyGuestAudioTrack struct {
 	Index    int    `json:"index" doc:"The audio_track_index of a playback start"`
-	Language string `json:"language,omitempty"`
+	Language string `json:"language,omitempty" doc:"Language tag (BCP 47)"`
 	Label    string `json:"label,omitempty"`
 	Codec    string `json:"codec,omitempty"`
 	Channels int    `json:"channels,omitempty"`
@@ -83,9 +83,9 @@ type WatchPartyGuestTitle struct {
 	EpisodeNumber     int                         `json:"episode_number,omitempty"`
 	Year              int                         `json:"year,omitempty"`
 	DurationSeconds   float64                     `json:"duration_seconds"`
-	PosterURL         string                      `json:"poster_url,omitempty"`
+	PosterURL         string                      `json:"poster_url,omitempty" format:"uri-reference"`
 	PosterThumbhash   string                      `json:"poster_thumbhash,omitempty"`
-	BackdropURL       string                      `json:"backdrop_url,omitempty"`
+	BackdropURL       string                      `json:"backdrop_url,omitempty" format:"uri-reference"`
 	BackdropThumbhash string                      `json:"backdrop_thumbhash,omitempty"`
 	AudioTracks       []WatchPartyGuestAudioTrack `json:"audio_tracks"`
 }

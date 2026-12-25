@@ -1234,6 +1234,12 @@ GET /api/v2/user/libraries	non-media
 GET /api/v2/user/libraries/capabilities	non-media
 POST /api/v2/watch-party-guest/claim	non-media
 POST /api/v2/watch-party-guest/lookup	non-media
+GET /api/v2/watch-party-guest/playback/capabilities	non-media
+POST /api/v2/watch-party-guest/playback/route-events	non-media
+POST /api/v2/watch-party-guest/playback/start	non-media
+DELETE /api/v2/watch-party-guest/playback/{session_id}	non-media
+POST /api/v2/watch-party-guest/playback/{session_id}/progress	non-media
+POST /api/v2/watch-party-guest/playback/{session_id}/replan	non-media
 DELETE /api/v2/watch-party-guest/session	non-media
 GET /api/v2/watch-party-guest/session	non-media
 GET /api/v2/watch-party-guest/ws	non-media
@@ -2537,6 +2543,12 @@ GET /api/v2/user/libraries	non-media
 GET /api/v2/user/libraries/capabilities	non-media
 POST /api/v2/watch-party-guest/claim	non-media
 POST /api/v2/watch-party-guest/lookup	non-media
+GET /api/v2/watch-party-guest/playback/capabilities	non-media
+POST /api/v2/watch-party-guest/playback/route-events	non-media
+POST /api/v2/watch-party-guest/playback/start	non-media
+DELETE /api/v2/watch-party-guest/playback/{session_id}	non-media
+POST /api/v2/watch-party-guest/playback/{session_id}/progress	non-media
+POST /api/v2/watch-party-guest/playback/{session_id}/replan	non-media
 DELETE /api/v2/watch-party-guest/session	non-media
 GET /api/v2/watch-party-guest/session	non-media
 GET /api/v2/watch-party-guest/ws	non-media

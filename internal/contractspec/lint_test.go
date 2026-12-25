@@ -165,6 +165,20 @@ func TestLintSeededFailures(t *testing.T) {
 			seed: func(doc map[string]any) { op(doc, info, "get")["x-silo-class"] = "authenticated" },
 			want: "class authenticated requires the bearerAuth security scheme",
 		},
+		"guest operation that takes an account": {
+			seed: func(doc map[string]any) {
+				op(doc, info, "get")["x-silo-class"] = "watch_party_guest"
+				op(doc, info, "get")["security"] = []any{map[string]any{"bearerAuth": []any{}}}
+			},
+			want: "class watch_party_guest must not accept the bearerAuth security scheme",
+		},
+		"account operation that takes a guest pass": {
+			seed: func(doc map[string]any) {
+				op(doc, info, "get")["x-silo-class"] = "authenticated"
+				op(doc, info, "get")["security"] = []any{map[string]any{"watchPartyGuestPass": []any{}}}
+			},
+			want: "class authenticated must not accept the watchPartyGuestPass security scheme",
+		},
 		"free-form response object": {
 			seed: func(doc map[string]any) { schemas(doc)["SystemInfo"].(map[string]any)["additionalProperties"] = true },
 			want: "components.schemas.SystemInfo: additionalProperties:true without x-silo-extension-bag",
