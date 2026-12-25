@@ -287,6 +287,9 @@ const searchIndexBacklogBatchMultiple = 10
 // and finish its last round, unless that round is unusually slow.
 const searchIndexRebuildLockWait = 2 * time.Minute
 
+// searchIndexRebuildLockRetry is how often a waiting rebuild tries the lock.
+const searchIndexRebuildLockRetry = time.Second
+
 // syncPendingEventsLocked applies pending catalog events to the active index in
 // rounds (syncPendingRoundLocked) until a round's read of ready events comes
 // back short, a round fails, or searchIndexSyncBudget is spent. The caller must
@@ -322,6 +325,9 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, sess
 		// a new index, and this run must not mark events against the old one.
 		if _, err = session.Exec(ctx, `SELECT 1`); err != nil {
 			err = fmt.Errorf("checking the search index maintenance lock session: %w", err)
+			break
+		}
+		if time.Since(started) >= budget {
 			break
 		}
 		more, err = i.syncPendingRoundLocked(ctx, session, progress, settings, batchSize, client, state, &stats)
@@ -728,7 +734,7 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 	// A sync run working through a backlog holds the lock for most of a minute,
 	// so wait for it instead of dropping the request.
 	reportSearchIndexProgress(progress, 0, "Waiting for other catalog search index maintenance to finish")
-	lock, locked, err := pglock.Acquire(ctx, i.pool, searchIndexMaintenanceLockID, searchIndexRebuildLockWait)
+	lock, locked, err := i.waitForMaintenanceLock(ctx)
 	if err != nil {
 		return stats, err
 	}
@@ -770,6 +776,24 @@ func (i *CatalogSearchIndexer) Rebuild(ctx context.Context, progress SearchIndex
 	}
 
 	return i.rebuildLocked(ctx, progress, settings, client)
+}
+
+// waitForMaintenanceLock tries the maintenance lock until it gets it or
+// searchIndexRebuildLockWait has passed. It holds no pooled connection between
+// tries: the sync run it waits for needs the pool to finish.
+func (i *CatalogSearchIndexer) waitForMaintenanceLock(ctx context.Context) (*pglock.Lock, bool, error) {
+	deadline := time.Now().Add(searchIndexRebuildLockWait)
+	for {
+		lock, locked, err := pglock.TryAcquire(ctx, i.pool, searchIndexMaintenanceLockID)
+		if err != nil || locked || !time.Now().Before(deadline) {
+			return lock, locked, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(searchIndexRebuildLockRetry):
+		}
+	}
 }
 
 // rebuildLocked builds and atomically publishes a replacement index. The
