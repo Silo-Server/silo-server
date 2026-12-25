@@ -495,7 +495,7 @@ func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogReq
 			}
 			req.After = after
 		}
-		page, err := pager.PreviewCursorPage(ctx, req.Query, access, req.Limit, req.After, !req.SkipTotal)
+		page, err := pager.previewSortedPage(ctx, req.Query, access, req.Limit, req.After, !req.SkipTotal)
 		if err != nil {
 			return nil, err
 		}
