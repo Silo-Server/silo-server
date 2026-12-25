@@ -6,7 +6,7 @@ import { PartyOptions } from "@/components/watchtogether/PartyOptions";
 import { captureSuggestionDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiClientError, getAuthContextVersion, StaleApiRequestContextError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -565,6 +565,18 @@ export default function WatchTogetherRoomPage() {
                       disabled={connection.connectionState !== "connected"}
                     />
                   </div>
+                ) : null}
+                {/* The strip has no room for this on a phone. */}
+                {canInviteGuests ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-start sm:hidden"
+                    onClick={() => setGuestsOpen(true)}
+                  >
+                    <UserPlus className="size-4" />
+                    {t("web.watchTogether.guests.invite")}
+                  </Button>
                 ) : null}
                 <BrowseShelf
                   key={JSON.stringify([roomId, userId, profileId, getAuthContextVersion()])}

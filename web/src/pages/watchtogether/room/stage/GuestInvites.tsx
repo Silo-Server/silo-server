@@ -183,7 +183,9 @@ export function GuestInvites({
                 {guest.state === "invited" ? (
                   <span className="text-muted-foreground min-w-0 flex-1 text-sm">
                     {t("web.watchTogether.guests.unused", {
-                      time: guest.expires_at ? formatDateTime(guest.expires_at) : "",
+                      time: guest.expires_at
+                        ? formatDateTime(guest.expires_at, { seconds: false })
+                        : "",
                     })}
                   </span>
                 ) : (

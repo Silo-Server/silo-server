@@ -18,6 +18,7 @@ export function useGuestInvites(room: WatchTogetherRoomSnapshot, open: boolean) 
     queryFn: () => listGuests(roomId),
     placeholderData: keepPreviousData,
     enabled: open,
+    staleTime: 0,
     refetchInterval: REFRESH_MS,
   });
 

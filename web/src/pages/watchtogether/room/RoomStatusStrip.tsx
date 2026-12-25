@@ -101,11 +101,10 @@ export function RoomStatusStrip({
           <button
             type="button"
             onClick={onInviteGuest}
-            className="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors"
-            aria-label={t("web.watchTogether.guests.invite")}
+            className="text-muted-foreground hover:text-foreground hidden shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors sm:flex"
           >
             <UserPlus className="size-3" />
-            <span className="hidden sm:inline">{t("web.watchTogether.guests.invite")}</span>
+            {t("web.watchTogether.guests.invite")}
           </button>
         ) : null}
 

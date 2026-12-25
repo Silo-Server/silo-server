@@ -104,6 +104,11 @@ export function GuestLobby({
                 <span className="min-w-0 truncate" dir="auto">
                   {member.display_name}
                 </span>
+                {member.is_host ? (
+                  <span className="text-muted-foreground shrink-0 rounded-full border border-white/10 px-1.5 py-0.5 text-[0.625rem] font-semibold tracking-wide uppercase">
+                    {t("watchParty.seat.host")}
+                  </span>
+                ) : null}
                 {member.is_self ? (
                   <span className="text-muted-foreground shrink-0">
                     {t("web.watchTogether.rail.you")}

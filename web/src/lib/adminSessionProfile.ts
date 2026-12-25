@@ -1,4 +1,4 @@
-import type { Translate } from "@/i18n";
+import type { MessageKey, TextValues } from "@/i18n";
 
 /**
  * Who watched, for a live session or a history row: the profile's name, or for
@@ -6,7 +6,7 @@ import type { Translate } from "@/i18n";
  * no profile.
  */
 export function sessionProfileLabel(
-  t: Translate,
+  t: (id: MessageKey, values?: TextValues) => string,
   session: {
     watch_party_guest?: boolean;
     profile_name?: string;

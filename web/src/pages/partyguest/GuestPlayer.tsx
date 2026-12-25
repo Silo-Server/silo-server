@@ -154,7 +154,9 @@ function GuestPlayback({
               ? t("web.partyGuest.player.hostLimit", {
                   host: connection.guestRoom?.host_name ?? "",
                 })
-              : t("web.partyGuest.player.unplayable")}
+              : session.errorReason
+                ? t("web.partyGuest.player.unplayable")
+                : t("web.player.watch.playbackUnavailable")}
           </p>
           {!atHostLimit && session.error ? (
             <p className="text-[0.9375rem] leading-relaxed text-[var(--hud-ash)]">
