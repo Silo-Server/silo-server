@@ -364,7 +364,11 @@ export interface WatchPageProps {
   onNavigateEpisode?: (contentId: string, trigger: PlaybackStartTrigger) => void;
   onEnded?: (state?: PlaybackExitState) => void | Promise<void>;
   onExit: (state?: PlaybackExitState, roomAction?: "changeTitle") => void | Promise<void>;
-  onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
+  /**
+   * `lateReport` is set when the position report was still on its way as the
+   * player minimized. It resolves once the report settles, and never rejects.
+   */
+  onMinimize?: (state?: PlaybackExitState, lateReport?: Promise<void>) => void | Promise<void>;
   resumeHints?: ResumeHints;
   playbackRequestKey?: string;
   watchTogetherRoomId?: string | null;

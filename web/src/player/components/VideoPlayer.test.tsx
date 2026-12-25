@@ -1314,6 +1314,47 @@ describe("VideoPlayer session end", () => {
 
   // Three other leaves can arrive while a minimize holds the leave guard. Each
   // must still leave the minimized player once the minimize is done (#5253).
+
+  // A slow position report must not hold the player open. The host needs to
+  // know when it settles, to read the saved position again (#6176).
+  it.each([
+    { report: "saved", late: false },
+    { report: "saved late", late: true },
+    { report: "refused late", late: true },
+  ])("minimizes with its report $report", async ({ report, late }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let settle: () => void = () => {};
+      if (late)
+        flushWatchProgress.mockImplementationOnce(
+          () =>
+            new Promise<undefined>((resolve, reject) => {
+              settle = () =>
+                report === "saved late" ? resolve(undefined) : reject(new Error("refused"));
+            }),
+        );
+      const onMinimize = vi.fn<NonNullable<Parameters<typeof VideoPlayer>[0]["onMinimize"]>>();
+      const { getByRole } = renderPlayer({ onMinimize });
+
+      fireEvent.click(getByRole("button", { name: "Minimize player" }));
+      await act(() => vi.advanceTimersByTimeAsync(late ? 1_000 : 0));
+      expect(onMinimize).toHaveBeenCalledOnce();
+
+      const lateReport = onMinimize.mock.calls[0]![1];
+      if (!late) {
+        expect(lateReport).toBeUndefined();
+        return;
+      }
+      const settled = vi.fn();
+      void lateReport?.then(settled);
+      await act(async () => {});
+      expect(settled).not.toHaveBeenCalled();
+      await act(async () => settle());
+      expect(settled).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("VideoPlayer Watch Companion", () => {

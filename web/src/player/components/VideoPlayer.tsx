@@ -411,7 +411,7 @@ interface VideoPlayerProps {
   onAudioSelect?: (index: number, currentPosition: number) => void;
   onSubtitleChanged?: (index: number | null, inventoryTrack?: SubtitleInventoryItemV3) => void;
   onExit: (state?: PlaybackExitState) => void | Promise<void>;
-  onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
+  onMinimize?: (state?: PlaybackExitState, lateReport?: Promise<void>) => void | Promise<void>;
   onEnded?: () => void;
   /** Profile rewind/fast-forward intervals; the host resolves contract defaults for old servers. */
   seekIntervals: { back: number; forward: number };
@@ -2442,16 +2442,19 @@ export function VideoPlayer({
       const exitState = buildExitState();
       if (watchTogether.replacementReason) exitState.destinationHref = "/rooms";
 
-      try {
-        await Promise.race([
-          flushWatchProgress(),
-          new Promise<void>((resolve) => {
-            window.setTimeout(resolve, EXIT_PROGRESS_FLUSH_TIMEOUT_MS);
-          }),
-        ]);
-      } catch {
-        // Best effort — cleanup still sends a keepalive progress update on unmount.
-      }
+      // Best effort — cleanup still sends a keepalive progress update on unmount.
+      let reportSettled = false;
+      const report = flushWatchProgress()
+        .catch(() => {})
+        .finally(() => {
+          reportSettled = true;
+        });
+      await Promise.race([
+        report,
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, EXIT_PROGRESS_FLUSH_TIMEOUT_MS);
+        }),
+      ]);
 
       try {
         // Leaving the player in a room returns everyone, host included, to the
@@ -2459,7 +2462,7 @@ export function VideoPlayer({
         // is given). Ending the party is the room page's decision, not a side
         // effect of closing the player.
         if (minimizes && onMinimize) {
-          await onMinimize(exitState);
+          await onMinimize(exitState, reportSettled ? undefined : report);
           return;
         }
 

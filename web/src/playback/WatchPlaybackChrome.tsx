@@ -29,6 +29,7 @@ import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lucide-react";
 import { useLocation } from "react-router";
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
@@ -48,7 +49,7 @@ import { useWatchDetail } from "@/hooks/queries/items";
 import { catalogKeys } from "@/hooks/queries/keys";
 import {
   applyPlaybackProgressToCache,
-  invalidatePlaybackProgress,
+  refreshPlaybackProgress,
 } from "@/hooks/queries/playbackProgressCache";
 import {
   invalidatePlaybackSurfaceQueries,
@@ -858,7 +859,7 @@ function WatchPlaybackHostContent() {
   }, [navigate, request, state.mode, state.shouldReturnToWatchPage]);
 
   const applyExitStateToCache = useCallback(
-    (exitState?: PlaybackExitState) => {
+    (exitState?: PlaybackExitState, lateReport?: Promise<void>) => {
       const contentId = activeItem?.content_id ?? activeRequest?.contentId;
       if (!contentId || !exitState || exitState.positionSeconds <= 0) {
         return;
@@ -866,9 +867,19 @@ function WatchPlaybackHostContent() {
 
       // The item keeps one position for all of its parts, and only the server can
       // place a part in it. The player reported where it is before it left, so
-      // read the item again. A minimized player has no stop to do that later.
+      // read the item again.
       if (mayPlayAPart(activeItem?.playback_variants, exitState.lastFileId)) {
-        invalidatePlaybackProgress(queryClient, contentId);
+        void refreshPlaybackProgress(queryClient, contentId);
+        // This read can beat a late report to the server, and a minimized player
+        // has no stop to refresh the page later. Read again after the report,
+        // unless another profile is using the page by then.
+        if (lateReport) {
+          const authority = captureProfileRequestContext();
+          void lateReport.then(() => {
+            if (authority && !isCapturedProfileAuthorityActive(authority)) return;
+            return refreshPlaybackProgress(queryClient, contentId);
+          });
+        }
         return;
       }
       applyPlaybackProgressToCache(queryClient, {
@@ -934,8 +945,8 @@ function WatchPlaybackHostContent() {
   );
 
   const handleMinimize = useCallback(
-    async (exitState?: PlaybackExitState) => {
-      applyExitStateToCache(exitState);
+    async (exitState?: PlaybackExitState, lateReport?: Promise<void>) => {
+      applyExitStateToCache(exitState, lateReport);
 
       if (state.mode !== "foreground") {
         return;
