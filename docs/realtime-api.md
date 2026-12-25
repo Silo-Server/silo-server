@@ -680,7 +680,7 @@ The guest's own operations are under `/api/v2/watch-party-guest`:
 |---|---|---|
 | `POST /lookup` (`lookupWatchPartyGuestInvite`) | none | `host_name`, `server_name` and `expires_at` for an `invite_token`. It does not use the invitation. |
 | `POST /claim` (`claimWatchPartyGuestInvite`) | none | Takes `invite_token`, `guest_pass` and `display_name`, and answers `guest`, `room_id` and `socket_protocol`. The client makes the pass and stores it before sending, so repeating the same request after a lost answer returns the same place. |
-| `GET /session` (`getWatchPartyGuestSession`) | guest pass | `guest`, `room` (the guest's view, below) and `title`, absent while nothing is selected. Read it again when `selection_revision` changes. |
+| `GET /session` (`getWatchPartyGuestSession`) | guest pass | `guest`, `room` (the guest's view, below) and `title`, absent while nothing is selected. Read it again when `generation` changes: staging a title in the lobby leaves `selection_revision` as it was. |
 | `DELETE /session` (`leaveWatchPartyGuestSession`) | guest pass | `204`, also when the place has already ended. |
 | `POST /ws-ticket` (`createWatchPartyGuestSocketTicket`) | guest pass | `ticket`, `expires_at` and `protocol`. |
 | `GET /ws` (`watchPartyGuestSocket`) | ticket | The guest's room socket. |
