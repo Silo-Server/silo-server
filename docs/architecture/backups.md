@@ -529,8 +529,8 @@ unencrypted copy to this server instead of the S3 bucket, and one of
 ## Rotation
 
 - Rotation runs only after a manifest is written. A failed backup never
-  deletes anything, and folders without a manifest are never rotated, only
-  swept.
+  deletes another backup, only incomplete folders over a day old. Folders
+  without a manifest are never rotated, only swept.
 - `nightly` and `manual` copies share `backup.keep`; older ones beyond it are
   deleted, oldest first.
 - The newest clean `nightly` or `manual` copy is never deleted, even when

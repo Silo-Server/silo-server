@@ -68,6 +68,9 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 	}
 	out := &dumpOutput{ctx: ctx, stdout: stdout, wait: sync.OnceValue(cmd.Wait)}
 	entry, putErr := t.put(ctx, key, io.TeeReader(out, tee))
+	// Decided before the kill below: an encrypting upload may still be reading
+	// the dump, and would take the kill for pg_dump's own failure.
+	uploadFailed := putErr != nil && !out.failed.Load()
 	if putErr != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
@@ -75,7 +78,7 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 	_ = checkIn.Close()
 	piped := check.Process != nil && check.Wait() == nil && strings.TrimSpace(checkOut.String()) != ""
 	switch {
-	case putErr != nil && !out.failed.Load():
+	case uploadFailed:
 		return ObjectEntry{}, "", fmt.Errorf("writing db.dump: %w", putErr)
 	case waitErr != nil:
 		return ObjectEntry{}, "", fmt.Errorf("pg_dump failed: %w: %s", waitErr, strings.TrimSpace(stderr.String()))

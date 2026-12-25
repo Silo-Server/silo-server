@@ -153,10 +153,27 @@ func dumpTools(t *testing.T, pgDump, pgRestore string) Tools {
 	return Tools{PgDump: script("pg_dump", pgDump), PgRestore: script("pg_restore", pgRestore)}
 }
 
+// refusedUpload reads what it is sent until reading exists, then fails the
+// write as a bucket that refuses it would.
+type refusedUpload struct {
+	Destination
+	reading string
+}
+
+var errUploadRefused = errors.New("access denied")
+
+func (d refusedUpload) Put(_ context.Context, _ string, r io.Reader) error {
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	// Returns once pg_restore, fed the first output, opens the pipe.
+	_, _ = os.ReadFile(d.reading)
+	return errUploadRefused
+}
+
 // TestFailedDumpIsNotStored: pg_dump that dies partway ends its output like
 // one that finished. The cut-off dump is never stored, at a local destination
-// or, encrypted, in a bucket. The error is pg_dump's when it failed, and the
-// reason when the server stopped or the lock was lost, which killed it.
+// or, encrypted, in a bucket. The error is pg_dump's when it failed, and
+// otherwise what killed it: the server stopping, a lost lock, or a destination
+// that refused the write.
 func TestFailedDumpIsNotStored(t *testing.T) {
 	local, err := blobstore.NewFilesystem(t.TempDir())
 	if err != nil {
@@ -182,17 +199,31 @@ func TestFailedDumpIsNotStored(t *testing.T) {
 				t.Fatalf("dump = %v, want pg_dump's failure", err)
 			}
 		})
+		// waiting returns a pg_dump that waits after its first output, and a
+		// pipe pg_restore opens once it has been fed that output.
+		waiting := func(t *testing.T) (Tools, string) {
+			t.Helper()
+			reading := filepath.Join(t.TempDir(), "reading")
+			if err := syscall.Mkfifo(reading, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return dumpTools(t, "echo partial; exec sleep 60", "read -r line; : >'"+reading+"'; exec cat"), reading
+		}
+		t.Run(name+" upload refused", func(t *testing.T) {
+			tools, reading := waiting(t)
+			refused := target{Destination: refusedUpload{tgt.Destination, reading}, key: tgt.key}
+			_, _, err := New(Options{DatabaseURL: "postgres://silo@db/silo"}).dump(t.Context(), refused, tools, "snapshot", nil, prefix+tgt.name(DumpName))
+			if !errors.Is(err, errUploadRefused) {
+				t.Fatalf("dump = %v, want %v", err, errUploadRefused)
+			}
+		})
 		// stopped ends the context with cause while the dump waits for more
 		// output, and returns the context and the dump's error.
 		stopped := func(t *testing.T, cause error) (context.Context, error) {
 			t.Helper()
 			ctx, cancel := context.WithCancelCause(t.Context())
 			defer cancel(nil)
-			reading := filepath.Join(t.TempDir(), "reading")
-			if err := syscall.Mkfifo(reading, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			tools := dumpTools(t, "echo partial; exec sleep 60", "read -r line; : >'"+reading+"'; exec cat")
+			tools, reading := waiting(t)
 			go func() {
 				// Returns once pg_restore, fed the first output, opens the pipe.
 				_, _ = os.ReadFile(reading)
