@@ -267,6 +267,17 @@ watches instead.
   running an old version writes its old key, which is ignored, so a rolling deploy
   can't undo the re-read. Imports never re-add a play the profile removed
   (`user_history_hidden_items`).
+- The progress cursor key carries a version too, now `plugin.remote.progress.v2`. It was
+  raised so connections read again the episode resume points an earlier version dropped
+  for lack of a length. Points older than Silo's own progress are still rejected.
+- An episode's pause imports only if the profile has watched nothing in that show since,
+  because Home offers a show's unfinished episode before its next one. Newer progress, a
+  finished episode, or a newer pause in the same sync each count; a special watched since
+  does not count against a regular episode, while any newer viewing counts against a pause
+  in a special. The check runs in one query for the whole batch; with the optional SQLite
+  user store, only newer pauses in the same sync count. If the watched-history import
+  fails in a run, pauses wait for the next run, movies included, because those plays
+  decide which pauses are out of date and a saved pause stays.
 - A restore keeps the live connection's cursors and takes the kept rows from the backup.
   A watch first kept after the backup was taken is not read again.
 

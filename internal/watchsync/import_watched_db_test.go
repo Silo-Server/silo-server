@@ -3,6 +3,7 @@ package watchsync
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -111,5 +112,53 @@ func TestImportWatchedAgainReadBudgetDB(t *testing.T) {
 	}
 	if plays != titles+1 {
 		t.Fatalf("stored plays = %d, want %d", plays, titles+1)
+	}
+
+	// A pause older than the last regular episode watched, or than a newer pause,
+	// would hide the viewer's next episode on Home, so it isn't imported. A
+	// special and a pause at the start of an episode say nothing about that.
+	show := prefix + "-show"
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,year,genres) VALUES ($1,'series','Show',2020,'{}')`, show); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title,tmdb_id)
+		SELECT $1||'-'||s||'-'||e,$1,s,e,'Episode',$1||'-'||s||'-'||e FROM (VALUES (0,1),(1,1),(1,2),(1,3),(1,4),(2,1)) v(s,e)`, show); err != nil {
+		t.Fatal(err)
+	}
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type,name) VALUES ('series',$1) RETURNING id`, prefix).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id=$1`, folder)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id,file_path,content_id,episode_id,duration)
+		SELECT $2::int,'/'||content_id,series_id,content_id,2400 FROM episodes WHERE series_id=$1`, show, folder); err != nil {
+		t.Fatal(err)
+	}
+	special := watchedAt.Add(4 * time.Hour)
+	for id, at := range map[string]*time.Time{show + "-1-1": &watchedAt, show + "-0-1": &special} {
+		rows = append(rows, RemoteWatch{Provider: conn.Provider, ProviderItemKey: "tmdb:" + id, Kind: historyimport.KindEpisode,
+			Title: "Episode", TMDBID: id, PlayCount: 1, LastWatchedAt: at})
+	}
+	importAll()
+	pause := func(episode string, percent float64, at time.Time) RemoteProgress {
+		return RemoteProgress{Kind: historyimport.KindEpisode, TMDBID: show + episode, ProgressPercent: percent, PausedAt: at}
+	}
+	for _, points := range [][]RemoteProgress{
+		{pause("-2-1", 40, watchedAt.AddDate(-2, 0, 0))},
+		{pause("-1-3", 40, watchedAt.Add(time.Hour)), pause("-1-2", 40, watchedAt.Add(2*time.Hour)), pause("-1-4", 0, watchedAt.Add(3*time.Hour))},
+	} {
+		if _, err := service.ImportProgress(ctx, conn, ServerConfig{}, resumePointImporter{rows: points}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var resumable []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(media_item_id) FROM user_watch_progress WHERE user_id=$1 AND position_seconds > 0`, conn.UserID).Scan(&resumable); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(resumable, []string{show + "-1-2"}) {
+		t.Fatalf("resume points saved for %v, want only the newest one, in the second episode", resumable)
 	}
 }

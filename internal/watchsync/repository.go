@@ -996,7 +996,9 @@ const (
 // WithRatingSyncLock runs fn while holding a cluster-wide advisory lock for the
 // connection's rating reconciliation. Every node runs the scheduled sync, so
 // without it two runs could interleave their reads and writes and leave the
-// agreed ratings describing an older state than the provider holds.
+// agreed ratings describing an older state than the provider holds. Dropped-show
+// syncs and progress imports hold it too, and an account switch or disconnect
+// waits for it.
 //
 // With wait false it reports false when the lock is held elsewhere; with wait
 // true it blocks until the lock is free or ctx ends.
@@ -1266,15 +1268,11 @@ func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connect
 	return nil
 }
 
-func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string) (float64, error) {
-	durations, err := r.GetMediaDurations(ctx, []string{mediaItemID})
-	return durations[mediaItemID], err
-}
-
-// GetMediaDurations returns GetMediaDuration for many items in one read. An
-// item without a present file is absent.
-func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
-	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs)
+// GetMediaDurations returns how long each item plays, from its present files in
+// the libraries libraryIDs names: nil for every library, empty for none. An item
+// without such a file is absent.
+func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error) {
+	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs, libraryIDs)
 	if err != nil {
 		return nil, fmt.Errorf("get media durations: %w", err)
 	}
@@ -1361,27 +1359,99 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 }
 
 // mediaDurationsQuery is how long each item plays: its longest file, or for a
-// multipart movie the sum of its parts, each as long as its longest copy.
+// split movie or episode the sum of its parts, each as long as its longest copy.
+// An episode's file stores its series in content_id and the episode in
+// episode_id. A multi-episode file has no length for any one of its episodes,
+// and a share of the whole file would be a wrong resume point, so it counts for
+// none of them. Neither does a sequence with a part missing or without a
+// duration, which playback can't place a resume point in either. A scan counts
+// only the parts it finds, so a missing last part goes unnoticed.
 const mediaDurationsQuery = `
-		WITH part AS (
-			SELECT content_id, media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
+		WITH served(item_id, file_id) AS (
+			SELECT content_id, id FROM media_files
+			WHERE content_id = ANY($1::text[]) AND episode_id IS NULL AND missing_since IS NULL
+			UNION ALL
+			SELECT episode_id, id FROM media_files
+			WHERE episode_id = ANY($1::text[]) AND missing_since IS NULL
+				AND COALESCE(multi_episode_end, 0) <= COALESCE(multi_episode_start, 0)
+		), part AS (
+			SELECT item_id, media_folder_id, edition_key, presentation_group_key, multipart, part_total, part_index, MAX(duration) AS duration
 			FROM (
 				-- A whole movie with a part number in its name is a multipart_movie without a total.
-				SELECT *, COALESCE(presentation_kind = 'multipart_movie' AND presentation_part_total > 1, FALSE) AS multipart,
-				       CASE WHEN presentation_kind = 'multipart_movie' THEN presentation_part_index END AS part_index
-				FROM media_files
-				WHERE content_id = ANY($1) AND missing_since IS NULL
+				SELECT served.item_id, mf.media_folder_id, mf.edition_key, mf.presentation_group_key, mf.duration,
+				       COALESCE(mf.presentation_kind IN ('multipart_movie', 'split_episode') AND mf.presentation_part_total > 1, FALSE) AS multipart,
+				       CASE WHEN mf.presentation_kind IN ('multipart_movie', 'split_episode') THEN mf.presentation_part_index END AS part_index,
+				       CASE WHEN mf.presentation_kind IN ('multipart_movie', 'split_episode') THEN mf.presentation_part_total END AS part_total
+				FROM served
+				JOIN media_files mf ON mf.id = served.file_id
+				WHERE $2::int[] IS NULL OR mf.media_folder_id = ANY($2::int[])
 			) file
-			GROUP BY 1, 2, 3, 4, 5, 6
+			GROUP BY 1, 2, 3, 4, 5, 6, 7
 		)
-		SELECT content_id, COALESCE(MAX(duration), 0)
+		SELECT item_id, COALESCE(MAX(duration), 0)
 		FROM (
-			SELECT content_id, SUM(duration) AS duration FROM part WHERE multipart GROUP BY content_id, media_folder_id, edition_key, presentation_group_key
+			SELECT item_id, SUM(duration) AS duration FROM part WHERE multipart
+			GROUP BY item_id, media_folder_id, edition_key, presentation_group_key, part_total
+			HAVING COUNT(*) FILTER (WHERE duration > 0 AND part_index BETWEEN 1 AND part_total) = part_total
 			UNION ALL
-			SELECT content_id, duration FROM part WHERE NOT multipart
+			SELECT item_id, duration FROM part WHERE NOT multipart
 		) presentation
-		GROUP BY content_id
+		GROUP BY item_id
 	`
+
+// outdatedResumePointsQuery finds the pauses ($3 episodes, $4 times, $5
+// positions) older than the newest progress or pause in their show. Progress
+// counts as Home counts it: a finished episode or a saved position. A pause the
+// import can't resume counts for nothing: one at the start, or in an episode
+// removed from history since. Watching a special doesn't move a viewer's place in
+// the regular episodes. A newer row of the paused episode
+// itself may count, because the import would not replace it either.
+const outdatedResumePointsQuery = `
+		WITH point AS (
+			SELECT p.n, p.item_id, p.paused_at, p.position, e.series_id, e.season_number
+			FROM unnest($3::text[], $4::timestamptz[], $5::float8[]) WITH ORDINALITY AS p(item_id, paused_at, position, n)
+			JOIN episodes e ON e.content_id = p.item_id
+		), activity AS (
+			SELECT point.series_id, point.season_number, point.paused_at AS at
+			FROM point
+			LEFT JOIN user_history_hidden_items hhi ON hhi.user_id = $1 AND hhi.profile_id = $2 AND hhi.media_item_id = point.item_id
+			WHERE point.position > 0 AND (hhi.hidden_before IS NULL OR hhi.hidden_before < point.paused_at)
+			UNION ALL
+			SELECT e.series_id, e.season_number, uwp.updated_at
+			FROM (SELECT DISTINCT series_id FROM point) show
+			JOIN episodes e ON e.series_id = show.series_id
+			JOIN user_watch_progress uwp ON uwp.user_id = $1 AND uwp.profile_id = $2 AND uwp.media_item_id = e.content_id
+			WHERE uwp.completed OR uwp.position_seconds > 0
+		), latest AS (
+			SELECT series_id, MAX(at) AS any_episode, MAX(at) FILTER (WHERE season_number > 0) AS regular_episode
+			FROM activity
+			GROUP BY series_id
+		)
+		SELECT point.n
+		FROM point
+		JOIN latest ON latest.series_id = point.series_id
+		WHERE point.paused_at < CASE WHEN point.season_number = 0 THEN latest.any_episode ELSE latest.regular_episode END
+	`
+
+// OutdatedResumePoints reports, by index, the episode pauses the profile has
+// watched past: it has newer progress, or a newer pause among these, in the same
+// show. It reads progress from Postgres, so with the SQLite user store only the
+// other pauses count.
+func (r *PostgresRepository) OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time, positions []float64) (map[int]bool, error) {
+	rows, err := r.pool.Query(ctx, outdatedResumePointsQuery, userID, profileID, mediaItemIDs, pausedAt, positions)
+	if err != nil {
+		return nil, fmt.Errorf("find outdated resume points: %w", err)
+	}
+	ordinals, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("read outdated resume points: %w", err)
+	}
+	outdated := make(map[int]bool, len(ordinals))
+	for _, ordinal := range ordinals {
+		outdated[ordinal-1] = true
+	}
+	return outdated, nil
+}
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
 	for len(exports) > 0 {

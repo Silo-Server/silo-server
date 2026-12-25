@@ -1980,9 +1980,10 @@ func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
 	}
 }
 
-// rateLimitedImporterStub rate-limits watched import and records whether the
-// progress flow was still attempted afterwards.
+// rateLimitedImporterStub rate-limits watched import, or fails it with err when
+// set, and records whether the progress flow was still attempted afterwards.
 type rateLimitedImporterStub struct {
+	err            *error
 	progressCalled *bool
 	fetchCalls     *int
 }
@@ -1996,6 +1997,9 @@ func (p rateLimitedImporterStub) Capabilities() Capabilities {
 func (p rateLimitedImporterStub) FetchWatched(context.Context, ServerConfig, Connection) ([]RemoteWatch, error) {
 	if p.fetchCalls != nil {
 		*p.fetchCalls++
+	}
+	if p.err != nil && *p.err != nil {
+		return nil, *p.err
 	}
 	return nil, RateLimitedError{Provider: "trakt", RetryAfter: 30 * time.Minute}
 }
@@ -2014,7 +2018,8 @@ func TestServiceSyncConnectionDefersOnRateLimit(t *testing.T) {
 
 	repo := newServiceFakeRepo()
 	progressCalled := false
-	provider := rateLimitedImporterStub{progressCalled: &progressCalled}
+	failure := errors.New("provider unavailable")
+	provider := rateLimitedImporterStub{err: &failure, progressCalled: &progressCalled}
 	reg := registryWith(t, provider)
 	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
 	service := NewService(repo, reg).
@@ -2033,6 +2038,11 @@ func TestServiceSyncConnectionDefersOnRateLimit(t *testing.T) {
 	}
 	repo.connections[connectionKey("trakt", 7, "profile-1")] = conn
 
+	// Without the plays, an old pause could be saved for good.
+	if err := service.SyncConnection(context.Background(), conn, "scheduled"); err == nil || progressCalled {
+		t.Fatalf("after a failed watched import: error = %v, progress import ran = %v", err, progressCalled)
+	}
+	failure = nil
 	err := service.SyncConnection(context.Background(), conn, "scheduled")
 	if err == nil {
 		t.Fatal("SyncConnection error = nil, want rate limit failure")
