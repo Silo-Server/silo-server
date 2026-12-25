@@ -64,7 +64,7 @@ func (r slowSweepRefreshDebtRepo) DeleteTargetDebt(ctx context.Context, targetTy
 }
 
 // A season refresh that stored its episodes but reached its time limit in the
-// series' debt pass must be tried again a day later. If its row stayed due,
+// series' debt pass must be tried again later. If its row stayed due,
 // every page view would refresh the season again; if it were settled as a
 // success, nothing would be sure to finish the pass that was cut off.
 func TestSeasonCutOffInSeriesPassIsRetriedLater(t *testing.T) {

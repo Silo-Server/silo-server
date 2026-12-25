@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -88,6 +89,10 @@ func TestRefreshRecordsOnlyItsOwnTimeout(t *testing.T) {
 				}
 				if wait != tc.wait {
 					t.Fatalf("wait after the refresh = %s (error %q), want %s", wait, debt.LastError, tc.wait)
+				}
+				// A hang can surface as another error, such as nothing found.
+				if timedOut := strings.Contains(debt.LastError, "time limit"); timedOut != (tc.wait == day) {
+					t.Fatalf("recorded error %q, want it to name the time limit: %t", debt.LastError, tc.wait == day)
 				}
 			})
 		})
