@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -234,6 +235,16 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		}
 		h.handleBoxSetsList(w, r, session, query)
 		return
+	}
+
+	if asksToExcludeFavorites(r) && query.canExcludeFavorites() {
+		favorites, err := h.favoriteIDs(r.Context(), session)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		query.excludesFavorites = true
+		query.excludeIDs = append(query.excludeIDs, favorites...)
 	}
 
 	switch {
@@ -918,7 +929,7 @@ func (h *ItemsHandler) HandleMediaSegments(w http.ResponseWriter, r *http.Reques
 	}
 	requestedFileID := int(fileID)
 
-	detail, err := h.content.GetItemDetail(r.Context(), session, contentID, nil)
+	versions, err := h.content.GetItemVersions(r.Context(), session, contentID)
 	if err != nil {
 		slog.WarnContext(r.Context(), "jellycompat: media segments item lookup failed", "component", "jellycompat",
 			"content_id", contentID,
@@ -926,25 +937,21 @@ func (h *ItemsHandler) HandleMediaSegments(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusOK, mediaSegmentsResultDTO{Items: []mediaSegmentDTO{}})
 		return
 	}
-	if detail == nil {
-		writeJSON(w, http.StatusOK, mediaSegmentsResultDTO{Items: []mediaSegmentDTO{}})
-		return
-	}
 	// Versions carry the same Intro/Credits/Recap/Preview that the native API
 	// surfaces; the default-playback version owns the segments shown to clients.
 	var version *catalog.FileVersion
 	if requestedFileID > 0 {
-		for i := range detail.Versions {
-			if detail.Versions[i].FileID == requestedFileID {
-				version = &detail.Versions[i]
+		for i := range versions {
+			if versions[i].FileID == requestedFileID {
+				version = &versions[i]
 				break
 			}
 		}
 	}
 	if requestedFileID == 0 {
-		for i := range detail.Versions {
-			if version == nil || (detail.Versions[i].FileID != 0 && version.FileID == 0) {
-				version = &detail.Versions[i]
+		for i := range versions {
+			if version == nil || (versions[i].FileID != 0 && version.FileID == 0) {
+				version = &versions[i]
 			}
 		}
 	}
@@ -1185,8 +1192,9 @@ type itemCountsDTO struct {
 }
 
 // HandleItemCounts serves GET /Items/Counts: how many movies, series, episodes
-// and box sets the caller can see, optionally only their favorites. Seasons are
-// left out of ItemCount, which Jellyfin otherwise sums over every item type.
+// and box sets the caller can see, optionally only their favorites or only the
+// rest. Seasons are left out of ItemCount, which Jellyfin otherwise sums over
+// every item type.
 func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) {
 	if h.content == nil {
 		writeError(w, 503, "Unavailable", "Catalog unavailable")
@@ -1202,6 +1210,14 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	isFavorite := parseBool(q.Get("isFavorite"), false)
+	var excluded []string
+	var err error
+	if asksToExcludeFavorites(r) {
+		if excluded, err = h.favoriteIDs(r.Context(), session); err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+	}
 
 	count := func(itemType string) (int, error) {
 		params := url.Values{}
@@ -1212,6 +1228,7 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 			params.Set("compose_state", "true")
 			params.Set("is_favorite", "true")
 		}
+		params.Set("exclude_content_ids", strings.Join(excluded, ","))
 		result, err := h.content.BrowseItems(r.Context(), session, params)
 		if err != nil {
 			return 0, err
@@ -1219,7 +1236,6 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 		return result.Total, nil
 	}
 	var counts itemCountsDTO
-	var err error
 	if counts.MovieCount, err = count(compatMovieType); err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -1231,7 +1247,7 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 	// Episodes live outside the media_items browse, so they are counted with
 	// the episode browse /Items uses for IncludeItemTypes=Episode.
 	if repo, ok := h.episodeRepo.(episodeBrowser); ok {
-		access, filters := h.episodeBrowseFilters(r.Context(), session, itemsQuery{isFavorite: isFavorite})
+		access, filters := h.episodeBrowseFilters(r.Context(), session, itemsQuery{isFavorite: isFavorite, excludeIDs: excluded})
 		_, total, err := h.browseEpisodes(r.Context(), session, repo, "", "", nil, "", filters, access, true)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -1996,6 +2012,9 @@ func (h *ItemsHandler) handleSeasonChildItems(w http.ResponseWriter, r *http.Req
 		writeCompatUpstreamError(w, err)
 		return
 	}
+	seasons = slices.DeleteFunc(seasons, func(season upstreamSeason) bool {
+		return slices.Contains(query.excludeIDs, season.ContentID)
+	})
 	h.writeSeasonItemsResponse(w, r, session, query.parentItemID, seasons, query, true)
 }
 
@@ -3147,6 +3166,11 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 	return counted.Total, nil
 }
 
+// wholeListSlots limits how many replies without a row limit are built at once.
+// Each holds its whole list in memory. The rest wait: a shorter list or an
+// error would read as the library to a client such as Seerr.
+var wholeListSlots = make(chan struct{}, 2)
+
 func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	query, ok, err := h.idsUnderParent(r.Context(), session, query)
 	if err != nil {
@@ -3159,6 +3183,11 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	}
 	if repo, ok := h.episodeOnlyBrowser(query); ok {
 		h.handleEpisodeBrowse(w, r, session, query, repo)
+		return
+	}
+	// Everything browsed here is video, so MediaTypes=Audio matches nothing.
+	if !query.allowsVideo() {
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	// A list naming Episode beside other types browses the other types here and
@@ -3174,7 +3203,21 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	if countOnly {
 		browseQuery.limit = 1
 	}
-	result, err := h.content.BrowseItems(r.Context(), session, buildBrowseParams(browseQuery))
+	params := buildBrowseParams(browseQuery)
+	release := func() {}
+	if query.listsEveryMatch() && !mixed {
+		// Seerr reads a library in one such request (#5312).
+		params.Set("limit", compatBrowseNoLimit)
+		select {
+		case wholeListSlots <- struct{}{}:
+			release = sync.OnceFunc(func() { <-wholeListSlots })
+			defer release()
+		case <-r.Context().Done():
+			writeCompatUpstreamError(w, r.Context().Err())
+			return
+		}
+	}
+	result, err := h.content.BrowseItems(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -3195,20 +3238,44 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	contentIDs := contentIDsFromListItems(result.Items)
-	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
+	// Without Limit the result can be a whole library, so its details and user
+	// state are read a page at a time.
+	items := make([]baseItemDTO, 0, len(result.Items))
+	for page := range slices.Chunk(result.Items, compatBrowseMaxLimit) {
+		dtos, err := h.browseItemDTOs(r.Context(), session, query, page, mixed, mixedTargets)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		items = append(items, dtos...)
+	}
+	h.applyListFileFields(r.Context(), session, items, query)
+	applyItemsResponseOptions(items, query)
+	// This listener has no write timeout, so a client that stops reading must
+	// not keep the slot.
+	release()
+	writeJSONWithETag(w, r, queryResultDTO{
+		Items:            items,
+		TotalRecordCount: result.Total,
+		StartIndex:       query.startIndex,
+	})
+}
+
+// browseItemDTOs maps one page of a browse. mixedTargets holds the episode
+// targets of a mixed browse.
+func (h *ItemsHandler) browseItemDTOs(ctx context.Context, session *Session, query itemsQuery, page []upstreamListItem, mixed bool, mixedTargets map[string]compatEpisodeTarget) ([]baseItemDTO, error) {
+	contentIDs := contentIDsFromListItems(page)
+	favorites, progress, err := resolveUserStateForContentIDs(ctx, session, h.userData, contentIDs)
 	if err != nil {
-		writeCompatUpstreamError(w, err)
-		return
+		return nil, err
 	}
 	// A mixed browse's media_items page holds no episodes, so its episode
 	// targets are the paged episodes' own.
 	episodeTargets := mixedTargets
 	if !mixed {
-		episodeTargets, err = h.fetchCompatEpisodeTargetsByContentIDs(r.Context(), session, episodeContentIDsFromListItems(result.Items), libraryIDPtr(query.parentLibraryID))
+		episodeTargets, err = h.fetchCompatEpisodeTargetsByContentIDs(ctx, session, episodeContentIDsFromListItems(page), libraryIDPtr(query.parentLibraryID))
 		if err != nil {
-			writeCompatUpstreamError(w, err)
-			return
+			return nil, err
 		}
 	}
 
@@ -3221,11 +3288,11 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 
 	var detailsByID map[string]*upstreamItemDetail
 	if query.needsDetailFields {
-		detailsByID = h.batchListItemDetails(r.Context(), session, contentIDs, libraryIDPtr(query.parentLibraryID), query.requestedFields)
+		detailsByID = h.batchListItemDetails(ctx, session, contentIDs, libraryIDPtr(query.parentLibraryID), query.requestedFields)
 	}
 
-	items := make([]baseItemDTO, 0, len(result.Items))
-	for _, item := range result.Items {
+	items := make([]baseItemDTO, 0, len(page))
+	for _, item := range page {
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
@@ -3248,13 +3315,7 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		}
 		items = append(items, dto)
 	}
-	h.applyListFileFields(r.Context(), session, items, query)
-	applyItemsResponseOptions(items, query)
-	writeJSONWithETag(w, r, queryResultDTO{
-		Items:            items,
-		TotalRecordCount: result.Total,
-		StartIndex:       query.startIndex,
-	})
+	return items, nil
 }
 
 func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
@@ -3498,7 +3559,7 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 	// browsing. The catalog browse still caps a page at compatBrowseMaxLimit.
 	if len(query.specificCollectionIDs) == 0 && !idsRequestCollectionsView(r) && (query.hasIntersectingFilters() || query.hasItemTypeFilter || query.isFavorite || query.isPlayed != nil || query.isResumable || query.searchTerm != "" || query.sortExplicit) {
 		if query.limitDefaulted {
-			query.limit = len(query.specificIDs)
+			query.limit, query.limitDefaulted = len(query.specificIDs), false
 		}
 		h.handleBrowseItems(w, r, session, query)
 		return
@@ -4012,6 +4073,11 @@ func (h *ItemsHandler) fetchProgressRows(ctx context.Context, session *Session, 
 }
 
 func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, status string, query itemsQuery, typeSet map[string]bool, libraryID *int) ([]baseItemDTO, int, error) {
+	if status == progressStatusCompleted {
+		if page, total, ok, err := h.loadPlayedPage(ctx, session, query, typeSet, libraryID); ok || err != nil {
+			return page, total, err
+		}
+	}
 	// Resume views hide dismissed and superseded entries, so the visible list
 	// is sparser than the raw store list. The raw-offset fast path below is
 	// only safe for the first page; deeper StartIndex values must go through
@@ -4078,11 +4144,11 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		batchSize = 48
 	}
 
-	// Push the type/library predicate into SQL for the completed (watched-items)
-	// path: the store filters before paging, so the scan reads only matching
-	// rows instead of the profile's entire completed history. The in-memory type
-	// check below and the library-scoped hydration stay as a correctness
-	// backstop (access/parental exclusions still apply). The in_progress path is
+	// The completed (watched-items) path names its types and library to the
+	// store, which may filter by them before paging. The per-user SQLite store,
+	// the one that walks here, has no catalog tables and returns every completed
+	// row, so the in-memory type check below and the library-scoped hydration
+	// decide (access/parental exclusions still apply). The in_progress path is
 	// deliberately left on ListProgress — its FilterResumeProgress hiding makes
 	// the visible set sparser than any SQL pre-filter could express.
 	useFilteredFetch := status == "completed" && (len(typeSet) > 0 || libraryID != nil)

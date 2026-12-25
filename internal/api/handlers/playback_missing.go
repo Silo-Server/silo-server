@@ -78,7 +78,7 @@ func isPlaybackFileUnconfirmed(err error) bool {
 
 // playbackFileMissingMessage is what a client is told about an error that
 // isPlaybackFileMissing reports. The status is the same for a deleted file and
-// one out of reach: the web player retries a 5xx start for up to a minute
+// one out of reach: the web player retries a 503 start for up to a minute
 // before it shows the viewer an answer.
 func playbackFileMissingMessage(err error) string {
 	if isPlaybackFileUnconfirmed(err) {

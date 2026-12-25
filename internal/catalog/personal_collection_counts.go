@@ -75,6 +75,9 @@ const (
 	collectionCountBatchSize   = 32
 )
 
+// maxStatementArgs is the most parameters PostgreSQL accepts in a statement.
+const maxStatementArgs = 65535
+
 type collectionCountStatement struct {
 	id, sql string
 	args    []any
@@ -130,15 +133,13 @@ func runCollectionCountStatements(ctx context.Context, pool *pgxpool.Pool, queri
 	if len(queries) == 0 {
 		return counts, nil
 	}
-	batchSize := min(collectionCountBatchSize, (len(queries)+collectionCountConcurrency-1)/collectionCountConcurrency)
 	var (
 		mu       sync.Mutex
 		wg       sync.WaitGroup
 		failures []error
 		sem      = make(chan struct{}, collectionCountConcurrency)
 	)
-	for start := 0; start < len(queries); start += batchSize {
-		batch := queries[start:min(start+batchSize, len(queries))]
+	for _, batch := range collectionCountBatches(queries) {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -151,6 +152,23 @@ func runCollectionCountStatements(ctx context.Context, pool *pgxpool.Pool, queri
 	}
 	wg.Wait()
 	return counts, failures
+}
+
+// collectionCountBatches splits queries into the batches the constants above
+// describe, ending one early when its parameters would not fit a statement.
+func collectionCountBatches(queries []collectionCountStatement) [][]collectionCountStatement {
+	size := min(collectionCountBatchSize, (len(queries)+collectionCountConcurrency-1)/collectionCountConcurrency)
+	var batches [][]collectionCountStatement
+	start, args := 0, 0
+	for i, q := range queries {
+		queryArgs := len(q.args) + 1 // and the collection's ID
+		if i > start && (i-start == size || args+queryArgs > maxStatementArgs) {
+			batches = append(batches, queries[start:i])
+			start, args = i, 0
+		}
+		args += queryArgs
+	}
+	return append(batches, queries[start:])
 }
 
 // countCollectionBatch evaluates one batch in a single statement. A

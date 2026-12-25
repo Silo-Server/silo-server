@@ -24879,6 +24879,44 @@
       "value": "ตรวจหาเครื่องหมายเครดิต (เท่าที่ทำได้)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "ประมวลผลบทสนทนา"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มดูตอนหนึ่ง หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “สรุปเรื่องที่ผ่านมา” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุป รวมถึงคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI (ปัจจุบันคือ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") Silo จะเขียนบทสรุป แปลเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ “เพิ่งพูดไป” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "เมื่อมีผู้เริ่มดูตอนหนึ่ง หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “สรุปเรื่องที่ผ่านมา” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุป รวมถึงคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI Silo จะเขียนบทสรุป แปลเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ “เพิ่งพูดไป” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ตั้งค่าผู้ให้บริการข้อความ จึงไม่มีการส่งข้อมูลใด ๆ โปรดตั้งค่าในบริการ AI"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "โปรดตั้งค่าผู้ให้บริการข้อความในบริการ AI ก่อน"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -28243,6 +28281,16 @@
     {
       "type": 0,
       "value": "งานล้มเหลว ดูรายละเอียดได้ในข้อมูลการวินิจฉัยสำหรับผู้ดูแลระบบ"
+    }
+  ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "หยุดแล้วหลังจากทำงานครบระยะเวลาทำงานสูงสุด "
+    },
+    {
+      "type": 1,
+      "value": "limit"
     }
   ],
   "web.admin.common.taskStatus.queued": [
@@ -35258,6 +35306,12 @@
       "value": "ไม่มีอุปกรณ์ที่มีดาวน์โหลด"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ออกจากระบบแล้วซึ่งมีดาวน์โหลด"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35422,6 +35476,78 @@
     {
       "type": 0,
       "value": "ต้นฉบับ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "นำออก…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "การนำอุปกรณ์ที่ออกจากระบบแล้วเครื่องนี้ออกจะลบเฉพาะข้อมูลดาวน์โหลดของอุปกรณ์ที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ไฟล์ที่ยังอยู่ในอุปกรณ์จะยังอยู่ที่เดิม แม้จะมีผู้ลงชื่อเข้าใช้อีกครั้งก็ตาม ซึ่งรวมถึงดาวน์โหลดที่คุณเพิกถอนแล้วด้วย"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ออกไม่ได้"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกแล้ว"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "กำลังนำออก…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกใช่ไหม"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกจากรายการ"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35922,6 +36048,12 @@
     {
       "type": 0,
       "value": "แสดงเพิ่มเติม"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "ออกจากระบบแล้ว"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -44685,6 +44817,12 @@
       "value": "ไม่มีการใช้งาน AI ในช่วงเวลานี้"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "บทสรุปของ Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -49748,6 +49886,12 @@
       "value": "ความมั่นใจ"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "พาธไฟล์"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -51022,6 +51166,110 @@
       "value": "เลิกทำไม่ได้"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "ไฟล์เหล่านี้อยู่ในซีรีส์แต่ไม่ได้เชื่อมโยงกับตอนใด จึงไม่แสดงในซีซั่นใด เปลี่ยนชื่อไฟล์ให้มีหมายเลขซีซั่นและตอน เช่น "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " หรือ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " สำหรับตอนพิเศษ (ไม่รองรับ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ") แล้วสแกนคลัง หากชื่อไฟล์ถูกต้องอยู่แล้ว ให้ใช้ “รีเฟรชข้อมูลเมตา” ในหน้าซีรีส์แทน"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์ที่ไม่ได้เชื่อมโยงกับตอน"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "กรองตามชื่อเรื่อง พาธ หรือคลัง…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดไฟล์ที่ไม่ได้เชื่อมโยงกับตอนไม่ได้"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์ที่ไม่ได้เชื่อมโยงกับตอนซึ่งตรงกับตัวกรอง"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "ไฟล์ที่ไม่ได้เชื่อมโยงกับตอน"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -51162,6 +51410,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "การสแกนจะไม่รวมอิมเมจดิสก์ โฟลเดอร์ดิสก์ DVD หรือ Blu-ray และไฟล์ RealMedia หากต้องการเพิ่มเรื่องใด ให้ใช้แอปอื่นบันทึกเรื่องนั้นเป็นไฟล์วิดีโอไฟล์เดียว เช่น MKV หรือ MP4 แล้วสแกนคลัง ต้นฉบับจะยังอยู่ในรายการนี้ตราบใดที่ยังอยู่ในโฟลเดอร์ของคลัง"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีบันทึกไฟล์ที่ข้าม สแกนคลังเพื่ออัปเดตรายการนี้"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "กรองตามพาธหรือคลัง…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์ที่ตรงกับตัวกรอง"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "อิมเมจดิสก์ (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ Blu-ray หรือ AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "ไฟล์ DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "ไฟล์ที่ไม่ได้รวมในแค็ตตาล็อก"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51908,6 +52210,12 @@
     {
       "type": 0,
       "value": "ล้างแล้ว"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "รีเซ็ตแล้ว"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -62805,13 +63113,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "คำขอ AI ด้านข้อความที่เข้าเกณฑ์ใน Silo จะใช้แพ็กเกจ ChatGPT ของคุณ คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
+      "value": "หากต้องการใช้แพ็กเกจกับคำขอ AI ด้านข้อความที่เข้าเกณฑ์ ให้เลือก “แพ็กเกจ ChatGPT” เป็นผู้ให้บริการของโมเดลข้อความ เลือกโมเดล แล้วบันทึก คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "คุณกำลังใช้แพ็กเกจ ChatGPT"
+      "value": "เชื่อมต่อแพ็กเกจ ChatGPT แล้ว"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63599,6 +63907,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อหรือจัดการบัญชี ChatGPT ในส่วนผู้ให้บริการ"
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
@@ -63767,6 +64081,12 @@
     {
       "type": 0,
       "value": "แปลคำบรรยาย คำอธิบาย และคำโปรย"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "แปลคำบรรยายและคำอธิบาย และเขียนบทสรุป"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -82676,10 +82996,46 @@
       "value": "เตรียมการย้ายพื้นที่จัดเก็บไม่ได้"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "พื้นที่เก็บข้อมูล S3 ปฏิเสธการเข้าถึง ตรวจสอบชื่อบักเก็ต คีย์การเข้าถึง และคีย์ลับ คีย์ต้องมีสิทธิ์แสดงรายการไฟล์ในบักเก็ต รวมถึงอ่าน เขียน และลบไฟล์เหล่านั้น"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "ไม่พบบักเก็ต S3 ตรวจสอบชื่อบักเก็ตและเอนด์พอยต์"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "ตรวจสอบพื้นที่จัดเก็บปลายทางไม่ได้"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo เขียนลงในโฟลเดอร์ใหม่ไม่ได้ ให้สิทธิ์เขียนแก่ผู้ใช้ของระบบปฏิบัติการที่เรียกใช้ Silo ใน Docker ให้ตรวจสอบด้วยว่าได้เมานต์โฟลเดอร์เข้าไปในคอนเทนเนอร์แล้ว"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ใหม่เป็นแบบอ่านอย่างเดียว เมานต์โฟลเดอร์พร้อมสิทธิ์เขียน แล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "พื้นที่ว่างไม่เพียงพอสำหรับโฟลเดอร์ใหม่ เพิ่มพื้นที่ว่าง ขยายโควตาพื้นที่เก็บข้อมูล (หากมี) หรือเลือกดิสก์อื่น แล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อกับพื้นที่เก็บข้อมูล S3 ไม่ได้ ตรวจสอบเอนด์พอยต์และตรวจสอบว่าเซิร์ฟเวอร์นี้เชื่อมต่อกับเอนด์พอยต์นั้นได้"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -99009,6 +99365,20 @@
       "value": "ลำดับในคอลเลกชัน"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -108215,6 +108585,12 @@
       "value": "จัดเรียงรายการใหม่ไม่ได้"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นการเรียงลำดับเริ่มต้นไม่ได้"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -110399,6 +110775,18 @@
       "value": "รีเซ็ตแถวไม่ได้"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "นำมาร์กเกอร์ที่กำหนดเองออกแล้ว การตรวจจับและผู้ให้บริการมาร์กเกอร์จะวางมาร์กเกอร์ได้อีกครั้ง"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "รีเซ็ตมาร์กเกอร์ไม่ได้"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -111277,6 +111665,12 @@
     {
       "type": 0,
       "value": "เรียกดูซีรีส์"
+    }
+  ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "สรุปเรื่องที่ผ่านมา"
     }
   ],
   "web.detail.actions.download": [
@@ -112216,6 +112610,254 @@
     {
       "type": 0,
       "value": "ผู้เขียนบท"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "บรรทัดคำบรรยาย · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "นี่คือตอนแรกของซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "สรุปเรื่องก่อนดู "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "สรุปเรื่องจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 0,
+      "value": "เล่น "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ · ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ · ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 0,
+      "value": "เล่นต่อ "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมาในตอนนี้ · จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมา · จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมาในส่วนนี้ · จนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 0,
+      "value": "ก่อนดู "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 0,
+      "value": "ก่อนดู "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 0,
+      "value": "ก่อนเล่นต่อ "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " ที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 0,
+      "value": "ก่อนเล่นต่อที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "สรุปเรื่องที่ผ่านมา"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -127715,6 +128357,24 @@
       "value": "เริ่มต้น"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "ใช้เครื่องหมายอัตโนมัติ"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะละทิ้งการเปลี่ยนแปลงเครื่องหมายทั้งหมดที่มีผู้แก้ไขด้วยตนเองในเวอร์ชันนี้ เครื่องหมายเหล่านั้นจะยังคงไม่มีจนกว่าการตรวจจับหรือผู้ให้บริการเครื่องหมายจะพบ ซึ่งอาจไม่เกิดขึ้น"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "ใช้เครื่องหมายอัตโนมัติใช่ไหม"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127759,6 +128419,20 @@
     {
       "type": 0,
       "value": "ไม่มี"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "รีเซ็ต "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " เป็นอัตโนมัติแล้ว"
     }
   ],
   "web.markers.history.set": [
@@ -129899,6 +130573,910 @@
     {
       "type": 0,
       "value": "บท"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "บรรทัดคำบรรยาย · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "บรรทัดคำบรรยาย · S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "คำอธิบายตอน"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "สรุปจากคำบรรยายโดย AI"
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "สรุปจากคำบรรยายโดย AI เลือกบรรทัดเพื่อตรวจสอบ"
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "สรุปจากคำบรรยายโดย AI เลือกช่วงเวลาเพื่อกรอไปยังจุดนั้น"
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีบทพูดใน 30 วินาทีที่ผ่านมา"
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "อ่านคำบรรยายของวิดีโอนี้ไม่ได้ โปรดลองอีกครั้งในภายหลัง"
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "ใน Watch Party โฮสต์เท่านั้นที่กรอได้"
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "เลือกบรรทัดเพื่อเล่นซ้ำ"
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "วิดีโอนี้ไม่มีคำบรรยายแบบข้อความ"
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "กำลังอ่านคำบรรยาย…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 0,
+      "value": "เล่นซ้ำจาก "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 0,
+      "value": "ก่อน "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 0,
+      "value": "ก่อน "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · จากคำบรรยาย "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนสุดท้าย · แสดง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนสุดท้าย · ซ่อน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "ซีซั่นที่แล้ว"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "สรุปซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "เปิด Watch Companion"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "เพิ่งพูด "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " บรรทัด"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนสุดท้าย · เปิดเพื่อดู"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมา "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· ถึง "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมา "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· กำลังเขียน…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "ตามให้ทัน"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "กลับไปที่สรุป"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "ตอนก่อนหน้า"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "ไม่มีตอนก่อนหน้า"
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "โหลดตอนก่อนหน้าไม่ได้"
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดตอนก่อนหน้า…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนก่อนหน้า · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "ตอนก่อนหน้า · E"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "หยุดชั่วคราวสักครู่เพื่อสรุปเรื่องที่เกิดขึ้นจนถึงตอนนี้"
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนที่กำลังดู · ถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · ถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "ส่วนนี้ · ถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 0,
+      "value": "กรอไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "ใช้ได้หลัง 2:00"
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "ตอนที่กำลังดู · กำลังเขียน…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์เรื่องนี้ · กำลังเขียน…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "ส่วนนี้ · กำลังเขียน…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 0,
+      "value": "กำลังเขียนสรุปถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "สรุปซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " เปิดสรุปของซีซั่นที่แล้ว"
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้: ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " เปิดสรุป"
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้: ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " เปิดสรุป"
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้ "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "เขียนสรุปไม่ได้ โปรดลองอีกครั้งในภายหลัง"
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "ไม่มีซีซั่นก่อนหน้าให้สรุป"
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "ใช้ได้ในตอนแรกของซีซั่น"
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "ไม่มีตอนก่อนหน้าในซีซั่นนี้"
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีอะไรให้สรุป"
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "คลังนี้ไม่รองรับการสรุป"
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "กำลังเขียนสรุปซีซั่นที่แล้ว…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "กำลังเตรียมตอนก่อนหน้า…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "กำลังเขียนสรุป…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "เพิ่งพูด"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "ส่วนต่าง ๆ ของ Watch Companion"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "ก่อนหน้านี้"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "ที่ผ่านมา"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "แปลสรุปไม่ได้ กำลังแสดงต้นฉบับ"
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 0,
+      "value": "แปลจาก "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "โหลดต้นฉบับไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "แสดงต้นฉบับ"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "แสดงคำแปล"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "กำลังแปลสรุป…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [

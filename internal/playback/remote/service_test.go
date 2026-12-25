@@ -318,10 +318,10 @@ func TestAbandonedLifecycleDoesNotHoldCapacityDB(t *testing.T) {
 	ctx := t.Context()
 	pool, user, file, _, _, must := transferFixture(t)
 	api := New(pool, playback.NewSessionManager(1, 1))
-	_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle(session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,updated_at)
- VALUES($1,'native','playing',1,$2,'viewer',$3,$3,now()-interval '5 minutes',now()-interval '4 minutes')`, uuid.NewString(), user, file)
+	_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle(session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,updated_at,start_facts)
+ VALUES($1,'native','playing',1,$2,'viewer',$3,$3,now()-interval '5 minutes',now()-interval '4 minutes','{"play_method":"transcode"}')`, uuid.NewString(), user, file)
 	must(err)
-	play, err := api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	play, err := api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayTranscode, false)
 	must(err)
 	must(api.sessions.StopSession(play.ID))
 }

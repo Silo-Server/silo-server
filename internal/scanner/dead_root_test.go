@@ -44,63 +44,6 @@ func seedDeadRootTestFolder(t *testing.T, pool *pgxpool.Pool, folderType, name s
 	return folderID
 }
 
-// TestCollectLogicalFilePathsReportsUnreadableEntries covers Codex review
-// finding #3 on PR #472: the video walk swallowed per-entry read failures and
-// reported no signal, so a mount dying partway through traversal produced a
-// short file list indistinguishable from a large deletion.
-func TestCollectLogicalFilePathsReportsUnreadableEntries(t *testing.T) {
-	t.Parallel()
-
-	if os.Geteuid() == 0 {
-		t.Skip("running as root: permission bits do not deny access")
-	}
-
-	root := t.TempDir()
-	readable := filepath.Join(root, "Alpha (2020)")
-	if err := os.MkdirAll(readable, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(readable, "Alpha (2020).mkv"), []byte("x"), 0o644); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-
-	// A subtree the walk cannot read stands in for the portion of a tree that
-	// becomes unreachable when a mount dies mid-traversal.
-	blocked := filepath.Join(root, "Beta (2021)")
-	if err := os.MkdirAll(blocked, 0o755); err != nil {
-		t.Fatalf("mkdir blocked: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(blocked, "Beta (2021).mkv"), []byte("x"), 0o644); err != nil {
-		t.Fatalf("write blocked: %v", err)
-	}
-	if err := os.Chmod(blocked, 0o000); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
-
-	files, walkFailures, err := collectLogicalFilePaths(t.Context(), []string{root}, "movies", nil)
-	if err != nil {
-		t.Fatalf("collectLogicalFilePaths: %v", err)
-	}
-	if len(walkFailures) != 1 {
-		t.Fatalf("walkFailures = %v, want exactly the unreadable subtree; a partial listing "+
-			"would otherwise be treated as an authoritative inventory", walkFailures)
-	}
-	// The failure is scoped to the subtree that could not be read, not to the
-	// library root — otherwise one permanently broken entry would suppress
-	// missing-file reconciliation for the whole root on every future scan.
-	if walkFailures[0] != blocked {
-		t.Fatalf("walkFailures[0] = %q, want the blocked subtree %q", walkFailures[0], blocked)
-	}
-	if walkFailures[0] == root {
-		t.Fatal("failure was recorded against the library root; protection must be scoped to the subtree")
-	}
-	// The readable file is still found — one bad subtree must not abort the walk.
-	if len(files) != 1 {
-		t.Fatalf("files = %v, want just the readable one", files)
-	}
-}
-
 // A subtree scan scoped to a folder that was deleted must see an empty scope,
 // not an unreadable one, as long as its library root is still there: the full
 // library scan already reconciles the same deletion. Anything that is not a

@@ -183,6 +183,9 @@ type CatalogResolver struct {
 	seekAnchors *seekAnchorCache
 	// letterIndexes serves the A-Z bar; see letterIndexCache.
 	letterIndexes *letterIndexCache
+	// listingEstimates spares later pages an estimate; see
+	// newListingEstimateCache.
+	listingEstimates *listingEstimateCache
 	// ratingPolicy tells which optional ratings clients are shown, so a saved,
 	// default or own sort by a hidden one is skipped. Nil shows only IMDb and TMDB.
 	ratingPolicy *ratingsources.Policy
@@ -207,11 +210,12 @@ func (r *CatalogResolver) WithWatchlistPromoter(p WatchlistPromoter) *CatalogRes
 
 func NewCatalogResolver(browseRepo *BrowseRepository, itemRepo *ItemRepository) *CatalogResolver {
 	r := &CatalogResolver{
-		browseRepo:     browseRepo,
-		itemRepo:       itemRepo,
-		searchProvider: NewPostgresSearchProvider(itemRepo),
-		seekAnchors:    newSeekAnchorCache(),
-		letterIndexes:  newLetterIndexCache(),
+		browseRepo:       browseRepo,
+		itemRepo:         itemRepo,
+		searchProvider:   NewPostgresSearchProvider(itemRepo),
+		seekAnchors:      newSeekAnchorCache(),
+		letterIndexes:    newLetterIndexCache(),
+		listingEstimates: newListingEstimateCache(),
 	}
 	if browseRepo != nil {
 		r.facets = browseRepo.facetFetcher()
@@ -315,7 +319,9 @@ func (r *CatalogResolver) WithSearchProvider(provider CatalogSearchProvider) *Ca
 }
 
 func (r *CatalogResolver) queryExecutorForScope(scope string, snapshot *time.Time) *QueryExecutor {
-	return newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor := newScopeQueryExecutor(r.itemRepo.pool, scope, snapshot)
+	executor.ListingEstimates = r.listingEstimates
+	return executor
 }
 
 // newScopeQueryExecutor returns an executor over scope's base relation:

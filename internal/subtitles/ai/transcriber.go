@@ -130,6 +130,9 @@ func (t *WhisperTranscriber) Transcribe(ctx context.Context, req TranscribeJobRe
 
 func (t *WhisperTranscriber) transcribe(ctx context.Context, req TranscribeJobRequest,
 	onChunk TranscribeChunkCallback) ([]SubtitleCue, string, error) {
+	// The job keeps its AI slot from here to the end, unlike a translation,
+	// which yields between calls: the extracted audio stays on disk until the
+	// job ends, so the slots bound how many tracks of it a server holds.
 	dir, err := os.MkdirTemp("", "silo-asr-*")
 	if err != nil {
 		return nil, "", fmt.Errorf("create ASR temp dir: %w", err)

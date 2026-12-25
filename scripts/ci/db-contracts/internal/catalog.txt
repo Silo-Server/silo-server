@@ -7,10 +7,20 @@
 # A scan waits on a title another transaction holds, or its stored quality is never corrected.
 ./internal/catalog TestStoredMovieQualityRepairDB
 
+# A provider's answer, a reset or an Identify replaces the work id a book's own
+# files name.
+./internal/catalog TestFileWorkIDOutranksProviderDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
-
+# A Jellyfin app reading a library page by page misses or repeats titles, or
+# reads on from another viewer's or an earlier reading's place.
+./internal/catalog TestPageBookmarksReadTheListDB
+# The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
+./internal/catalog TestRecapEpisodeQueriesDB
+# A title's cast, ratings and episode edits stop saving because a credit names
+# an ID that another stored person holds.
+./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
