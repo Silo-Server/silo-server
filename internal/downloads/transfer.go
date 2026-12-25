@@ -45,6 +45,9 @@ type TransferHold struct {
 	// Charged reports that this admission charged the period quota, so a
 	// request that then sends nothing can give the charge back.
 	Charged bool
+	// expires is the slot's end on the database clock. It names this
+	// admission: every later one moves it.
+	expires time.Time
 }
 
 // AdmitTransfer takes or renews key's concurrent slot. It returns
@@ -52,6 +55,17 @@ type TransferHold struct {
 // left. A transfer that still holds its slot is never refused. With no limit
 // set there is nothing to hold, and the zero TransferHold never runs out.
 func (l *QuantityLimiter) AdmitTransfer(ctx context.Context, key TransferKey) (TransferHold, error) {
+	return l.admitTransfer(ctx, key, false)
+}
+
+// CheckTransfer reports whether AdmitTransfer would admit key now, without
+// taking a slot.
+func (l *QuantityLimiter) CheckTransfer(ctx context.Context, key TransferKey) error {
+	_, err := l.admitTransfer(ctx, key, true)
+	return err
+}
+
+func (l *QuantityLimiter) admitTransfer(ctx context.Context, key TransferKey, checkOnly bool) (TransferHold, error) {
 	l.mu.RLock()
 	limits := transferLimits{concurrent: l.maxConcurrent, period: l.periodDuration}
 	if limits.period > 0 {
@@ -62,7 +76,7 @@ func (l *QuantityLimiter) AdmitTransfer(ctx context.Context, key TransferKey) (T
 		return TransferHold{}, nil
 	}
 	for {
-		hold, err := l.repo.tryAdmitTransfer(ctx, key, limits)
+		hold, err := l.repo.tryAdmitTransfer(ctx, key, limits, checkOnly)
 		if !errors.Is(err, errQuotaBusy) {
 			return hold, err
 		}
@@ -79,6 +93,20 @@ type transferLimits struct {
 	period                time.Duration
 }
 
+// LimitRetryAfter is how many seconds a client refused with err should wait
+// before it asks again, or 0 when err is no download limit. A concurrent slot
+// frees within transferHold of a transfer's last byte; a period charge ends
+// when it leaves the period, which is hours or days.
+func LimitRetryAfter(err error) int {
+	switch {
+	case errors.Is(err, ErrConcurrentLimitReached):
+		return int(transferHoldRenewal.Seconds())
+	case errors.Is(err, ErrPeriodLimitReached):
+		return int(time.Hour.Seconds())
+	}
+	return 0
+}
+
 // errQuotaBusy reports that another request holds the account's quota lock.
 var errQuotaBusy = errors.New("download quota lock is busy")
 
@@ -87,7 +115,7 @@ var errQuotaBusy = errors.New("download quota lock is busy")
 // an account's last slot. It never waits for that lock while it holds a pool
 // connection: the holder needs one to finish, and enough waiters would hang
 // every download.
-func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limits transferLimits) (TransferHold, error) {
+func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limits transferLimits, checkOnly bool) (TransferHold, error) {
 	hold := TransferHold{Until: time.Now().Add(transferHold)}
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var locked bool
@@ -122,12 +150,16 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO download_transfers (id, user_id, profile_id, client_key, media_file_id, download_id, charged_at, expires_at)
+		if checkOnly {
+			return nil
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO download_transfers (id, user_id, profile_id, client_key, media_file_id, download_id, charged_at, expires_at)
 			VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END, now() + $8::interval)
 			ON CONFLICT (user_id, profile_id, client_key, media_file_id) DO UPDATE SET
 				download_id = excluded.download_id, expires_at = excluded.expires_at,
-				charged_at = COALESCE(excluded.charged_at, download_transfers.charged_at)`,
-			hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, hold.Charged, transferHold)
+				charged_at = COALESCE(excluded.charged_at, download_transfers.charged_at)
+			RETURNING expires_at`,
+			hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, hold.Charged, transferHold).Scan(&hold.expires)
 		if err != nil {
 			return fmt.Errorf("save download transfer: %w", err)
 		}
@@ -164,13 +196,14 @@ func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transf
 	return true, nil
 }
 
-// ReleaseTransfer gives hold's slot back before it runs out. sent reports
-// whether the client got any of the file; when it got none, the period charge
-// this admission made goes back too.
+// ReleaseTransfer gives hold's slot back before it runs out, unless another
+// request of the transfer took or renewed the slot since. sent reports whether
+// the client got any of the file; when it got none, the period charge this
+// admission made goes back too.
 func (r *Repository) ReleaseTransfer(ctx context.Context, hold TransferHold, sent bool) error {
 	if _, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now(),
 			charged_at = CASE WHEN $2 THEN NULL ELSE charged_at END
-		WHERE id = $1`, hold.ID, hold.Charged && !sent); err != nil {
+		WHERE id = $1 AND expires_at = $3`, hold.ID, hold.Charged && !sent, hold.expires); err != nil {
 		return fmt.Errorf("release download transfer: %w", err)
 	}
 	return nil

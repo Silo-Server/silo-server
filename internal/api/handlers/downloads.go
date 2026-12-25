@@ -139,6 +139,13 @@ func (h *DownloadHandler) CreateDirectDownloadLink(ctx context.Context, fileID i
 	if _, err := resolver.ResolveDirectFile(ctx, claims.UserID, fileID, "", AccessFilterFromContext(ctx, "")); err != nil {
 		return "", time.Time{}, err
 	}
+	// A browser that opens a refused link shows an error page, so say it now.
+	// The link is opened without a device header.
+	if checker, ok := h.svc.(directTransferChecker); ok {
+		if err := checker.CheckDirectTransfer(downloads.WithTransferClient(ctx, profileID, claims.SessionID), claims.UserID, fileID); err != nil {
+			return "", time.Time{}, err
+		}
+	}
 	return h.linkIssuer.GenerateDirectDownloadLinkToken(claims.UserID, claims.Role, claims.SessionID, profileID, claims.ImpersonatorUserID, fileID)
 }
 
@@ -160,6 +167,28 @@ func (h *DownloadHandler) withDownloadNaming(r *http.Request) *http.Request {
 type downloadFileResolver interface {
 	ResolveDirectFile(ctx context.Context, userID, fileID int, format string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
 	ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
+}
+
+// directTransferChecker tells whether a direct download would be admitted.
+type directTransferChecker interface {
+	CheckDirectTransfer(ctx context.Context, userID, fileID int) error
+}
+
+var _ directTransferChecker = (*downloads.Service)(nil)
+
+// withTransferClient names the client a direct or account-level download is
+// for: its device, or else its login session, which a download link carries.
+func withTransferClient(r *http.Request) context.Context {
+	key := deviceMetadataFromRequest(r).DeviceID
+	if key == "" {
+		if claims := apimw.GetClaims(r.Context()); claims != nil {
+			key = claims.SessionID
+			if key == "" && claims.APIKeyID > 0 {
+				key = "api-key-" + strconv.FormatInt(claims.APIKeyID, 10)
+			}
+		}
+	}
+	return downloads.WithTransferClient(r.Context(), apimw.GetProfileID(r.Context()), key)
 }
 
 const (
@@ -216,7 +245,7 @@ func (h *DownloadHandler) handleDirectDownload(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
-	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) {
+	serveCtx := downloads.WithServeAuthorized(withTransferClient(r), func(target downloads.FileTarget) {
 		attachTransfer(r.Context(), userID, apimw.GetProfileID(r.Context()), target.MediaFileID)
 	})
 	// A multi-gigabyte original outlives the API server's absolute WriteTimeout,
@@ -444,6 +473,9 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 }
 
 func (h *DownloadHandler) writeDownloadError(w http.ResponseWriter, err error) {
+	if seconds := downloads.LimitRetryAfter(err); seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	}
 	switch {
 	case errors.Is(err, downloads.ErrFeatureDisabled):
 		writeError(w, http.StatusForbidden, "feature_disabled", "Downloads are disabled")

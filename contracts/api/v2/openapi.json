@@ -228654,7 +228654,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {
@@ -229085,7 +229085,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {
@@ -229630,7 +229630,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {
@@ -230106,7 +230106,7 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "The account has reached its download limits; retry after Retry-After seconds."
           },
           "500": {
             "content": {

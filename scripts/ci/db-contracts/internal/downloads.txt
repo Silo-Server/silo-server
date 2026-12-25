@@ -3,3 +3,6 @@
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
 # An app plays any number of files at once through download URLs.
 ./internal/downloads TestTransferAdmissionHoldsTheAccountToItsLimitsDB
+# A download refused for the account's limits still sends the file, or a
+# finished one keeps its slot and blocks the next.
+./internal/downloads TestSendingAFileHoldsASlotUntilItIsDeliveredDB

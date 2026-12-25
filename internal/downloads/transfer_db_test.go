@@ -2,6 +2,10 @@ package downloads
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -74,13 +78,20 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	for file := range admitted {
 		held = file
 	}
-	if _, err := admit(key("tv", held)); err != nil {
+	renewed, err := admit(key("tv", held))
+	if err != nil {
 		t.Fatalf("a transfer that holds its slot was refused: %v", err)
 	}
 	if _, err := admit(key("phone", held)); err == nil {
 		t.Fatal("a second client got in on the first one's slot")
 	}
-	if err := f.repo.ReleaseTransfer(ctx, TransferHold{ID: admitted[held]}, true); err != nil {
+	if err := f.repo.ReleaseTransfer(ctx, TransferHold{ID: renewed.ID, expires: renewed.expires.Add(-time.Second)}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admit(key("phone", held)); err == nil {
+		t.Fatal("a finished request freed the slot another request of its transfer renewed")
+	}
+	if err := f.repo.ReleaseTransfer(ctx, renewed, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := admit(key("phone", held)); err != nil {
@@ -115,4 +126,66 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	if err := limiter.Check(ctx, f.userID, 1); !errors.Is(err, ErrPeriodLimitReached) {
 		t.Fatalf("creating a download = %v; it must see the direct download's charge", err)
 	}
+}
+
+// Playing a file through a download URL holds a slot for as long as the player
+// has the response open, and a refused download sends none of the file.
+func TestSendingAFileHoldsASlotUntilItIsDeliveredDB(t *testing.T) {
+	f := seedManagedFixture(t)
+	path := filepath.Join(t.TempDir(), "film.mkv")
+	if err := os.WriteFile(path, make([]byte, 256<<10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{repo: f.repo, limiter: NewQuantityLimiter(f.repo, 1, 0, 0)}
+	get := func(w http.ResponseWriter, method string, file int, byteRange string) error {
+		r := httptest.NewRequestWithContext(t.Context(), method, "/", nil)
+		if byteRange != "" {
+			r.Header.Set("Range", byteRange)
+		}
+		return s.sendHeld(r.Context(), w, r, TransferKey{UserID: f.userID, ProfileID: f.profileA, ClientKey: "tv", MediaFileID: file}, func(w http.ResponseWriter) error {
+			return s.serveLocalFile(r.Context(), w, r, path, "", f.userID)
+		})
+	}
+
+	player := &pausedClient{ResponseRecorder: httptest.NewRecorder(), started: make(chan struct{}), play: make(chan struct{})}
+	done := make(chan error)
+	go func() { done <- get(player, http.MethodGet, 1, "") }()
+	<-player.started
+	refused := httptest.NewRecorder()
+	if err := get(refused, http.MethodGet, 2, ""); !errors.Is(err, ErrConcurrentLimitReached) || refused.Body.Len() != 0 {
+		t.Fatalf("a second file during the first = %v, %d bytes; want the concurrent limit", err, refused.Body.Len())
+	}
+	if err := get(httptest.NewRecorder(), http.MethodHead, 2, ""); err != nil {
+		t.Fatalf("a HEAD needs no slot: %v", err)
+	}
+	close(player.play)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := get(httptest.NewRecorder(), http.MethodGet, 2, "bytes=0-99"); err != nil {
+		t.Fatalf("a delivered file kept its slot: %v", err)
+	}
+	if err := get(httptest.NewRecorder(), http.MethodGet, 3, ""); !errors.Is(err, ErrConcurrentLimitReached) {
+		t.Fatalf("a file sent in parts gave its slot away between them: %v", err)
+	}
+
+	// The slot runs out unrenewed, as when the database is gone.
+	expired := &heldResponse{observedDownloadResponse: observedDownloadResponse{ResponseWriter: httptest.NewRecorder()}, hold: TransferHold{ID: "x", Until: time.Now()}}
+	if n, err := expired.Write([]byte("film")); n != 0 || !errors.Is(err, errTransferSlotLost) {
+		t.Fatalf("sent %d bytes without a slot: %v", n, err)
+	}
+}
+
+// pausedClient takes the first bytes and then none until play is closed.
+type pausedClient struct {
+	*httptest.ResponseRecorder
+	started, play chan struct{}
+	once          sync.Once
+}
+
+func (c *pausedClient) Write(p []byte) (int, error) {
+	c.once.Do(func() { close(c.started) })
+	<-c.play
+	return c.ResponseRecorder.Write(p)
 }
