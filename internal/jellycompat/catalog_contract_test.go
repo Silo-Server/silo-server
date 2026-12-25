@@ -40,7 +40,7 @@ func TestItemsQueryRepeatedListsMatchJoined(t *testing.T) {
 		{"years", "Years=2020&Years=2021,2022", "Years=2020,2021,2022", "years", "2020,2021,2022"},
 		{"genre ids", "GenreIds=" + drama + "&GenreIds=" + comedy, "GenreIds=" + drama + "," + comedy, "genres", "Drama|Comedy"},
 		{"person ids", "PersonIds=unknown&PersonIds=" + person, "PersonIds=unknown," + person, "person_id", "7"},
-		{"filters", "Filters=IsPlayed&Filters=IsFavorite", "Filters=IsPlayed,IsFavorite", "is_favorite", "true"},
+		{"filters", "Filters=Likes&Filters=IsPlayed&Filters=IsFavorite&Filters=IsNotFolder&Filters=IsResumable", "Filters=Likes,IsPlayed,IsFavorite,IsNotFolder,IsResumable", "is_favorite", "true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, joined := parse(tc.repeated), parse(tc.joined)
@@ -51,6 +51,27 @@ func TestItemsQueryRepeatedListsMatchJoined(t *testing.T) {
 				t.Errorf("%s browses %s=%q (matches nothing: %v), want %q", tc.repeated, tc.browseParam, value, got.matchesNothing(), tc.want)
 			}
 		})
+	}
+}
+
+// A folder filter must not remove episodes a request lists without Recursive: a
+// library's resume and played lists, and a series without its seasons. A plain
+// browse of either lists none.
+func TestFolderFilterKeepsListedEpisodes(t *testing.T) {
+	codec := NewResourceIDCodec()
+	library, series := "ParentId="+codec.EncodeIntID(EncodedIDLibrary, 1), "ParentId="+codec.EncodeStringID(EncodedIDItem, "series")
+	for params, want := range map[string][]string{
+		library + "&Filters=IsNotFolder&Filters=IsResumable": {compatMovieType, compatEpisodeType},
+		library + "&Filters=IsNotFolder&Filters=IsPlayed":    {compatMovieType, compatEpisodeType},
+		library + "&Filters=IsNotFolder&Filters=IsUnplayed":  {compatMovieType},
+		series + "&IsFolder=false&ExcludeItemTypes=Season":   {compatMovieType, compatEpisodeType},
+		series + "&IsFolder=false":                           nil,
+	} {
+		query := parseItemsQuery(httptest.NewRequest("GET", "/Items?"+params, nil), codec)
+		query.excludeFolders()
+		if !reflect.DeepEqual(query.itemTypes, want) {
+			t.Errorf("%s lists %v, want %v", params, query.itemTypes, want)
+		}
 	}
 }
 

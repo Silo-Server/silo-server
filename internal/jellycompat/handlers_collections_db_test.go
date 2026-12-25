@@ -230,7 +230,9 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 		query string
 		want  []string
 	}{
-		"own order":      {"ParentId=" + own, []string{"B Movie", "C Misfiled"}},
+		"own order": {"ParentId=" + own, []string{"B Movie", "C Misfiled"}},
+		// A type filter sorts the members by the catalog dates instead.
+		"no box sets":    {"ExcludeItemTypes=BoxSet&ParentId=" + own, []string{"C Misfiled", "B Movie"}},
 		"named episode":  {"Recursive=true&ParentId=" + own + "&Ids=" + codec.EncodeStringID(EncodedIDItem, episode), []string{"Pilot"}},
 		"default order":  {"ParentId=" + smart("default", `{"field":"title","order":"desc"}`), []string{"C Misfiled", "B Movie"}},
 		"series library": {"Recursive=true&ParentId=" + codec.EncodeIntID(EncodedIDLibrary, int64(shows)), []string{"C Misfiled", "Pilot"}},

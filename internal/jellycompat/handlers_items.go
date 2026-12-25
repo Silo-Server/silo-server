@@ -201,8 +201,9 @@ func (h *ItemsHandler) libraryViews(libraries []upstreamUserLibrary) []baseItemD
 // the parser and keep their original types. Keep hasItemTypeFilter for
 // explicit types so folder exclusion alone does not change collection order.
 func (q *itemsQuery) excludeFolders() {
-	// A bare user root holds views and a series directly holds seasons.
-	if !q.hasIDs && (q.listsUserRootViews() || (q.parentItemID != "" && !q.recursive && !q.includesEpisode)) {
+	// A bare user root holds views. A series directly holds seasons, and lists
+	// its episodes when the type filter allows them.
+	if !q.hasIDs && (q.listsUserRootViews() || (q.parentItemID != "" && !q.recursive && !itemTypesContain(q.itemTypes, compatEpisodeType))) {
 		q.itemTypes = nil
 		return
 	}
@@ -216,7 +217,9 @@ func (q *itemsQuery) excludeFolders() {
 	if q.allowsItemType(compatMovieType) {
 		leaves = append(leaves, compatMovieType)
 	}
-	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.hasIDs || q.parentLibraryID == 0 || q.includesEpisode) {
+	// Resume and played lists hold a library's episodes at any depth.
+	listsProgress := q.isResumable || (q.isPlayed != nil && *q.isPlayed)
+	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.hasIDs || q.parentLibraryID == 0 || q.includesEpisode || listsProgress) {
 		leaves = append(leaves, compatEpisodeType)
 	}
 	q.itemTypes = leaves

@@ -227,8 +227,9 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	rawExcludedItemTypes := q.Values("ExcludeItemTypes")
 	result.hasItemTypeFilter = hasNonEmptyValues(rawItemTypes) || hasNonEmptyValues(rawExcludedItemTypes)
 	result.itemTypes = effectiveItemTypes(rawItemTypes, rawExcludedItemTypes)
-	// Excluding only non-media types such as BoxSet leaves all named videos eligible.
-	if len(result.specificIDs) > 0 && !hasNonEmptyValues(rawItemTypes) && hasNonEmptyValues(rawExcludedItemTypes) &&
+	// Excluding only non-media types such as BoxSet leaves every named video and
+	// collection member eligible.
+	if (len(result.specificIDs) > 0 || result.parentCollectionID != "") && !hasNonEmptyValues(rawItemTypes) && hasNonEmptyValues(rawExcludedItemTypes) &&
 		len(mapIncludeItemTypes(rawExcludedItemTypes)) == 0 {
 		result.itemTypes = compatVideoTypeList
 	}
