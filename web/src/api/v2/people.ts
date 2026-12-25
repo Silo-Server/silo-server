@@ -2,7 +2,7 @@
  * Viewer-facing people reads and the coalescing refresh action on the v2
  * contract. Person IDs stay strings so links preserve their full precision.
  */
-import type { Person, UpdatePersonRequest } from "@/api/types";
+import type { Person, RequestMediaResult, UpdatePersonRequest } from "@/api/types";
 import { personFromV2 } from "@/api/v2/catalog";
 import { v2, type V2Result, type V2Query } from "@/api/v2/request";
 
@@ -70,4 +70,29 @@ export async function adminUpdatePerson(id: string, data: UpdatePersonRequest): 
       retryAuthentication: false,
     }),
   );
+}
+
+/** Whether this profile can list a person's titles outside the library. */
+export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "signal">) {
+  return v2("GET /api/v2/capabilities/person-missing-titles", {
+    signal: options?.signal ?? undefined,
+  });
+}
+
+/** A title outside the library: a Discover result with the person's roles on it. */
+export type PersonMissingTitle = RequestMediaResult & { roles: string[] };
+
+export async function getPersonMissingTitles(
+  id: string,
+  mediaType: "movie" | "series" | undefined,
+  cursor: string | undefined,
+  options?: Pick<RequestInit, "signal">,
+) {
+  const { items, page, tmdb_linked } = await v2("GET /api/v2/catalog/people/{id}/missing-titles", {
+    path: { id },
+    query: { media_type: mediaType, cursor },
+    signal: options?.signal ?? undefined,
+  });
+  // The wire types media_type as a string; it is RequestMediaResult's union.
+  return { linked: tmdb_linked, results: items as PersonMissingTitle[], next: page.next_cursor };
 }

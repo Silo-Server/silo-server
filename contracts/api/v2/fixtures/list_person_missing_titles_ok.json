@@ -1,0 +1,27 @@
+{
+  "tmdb_linked": true,
+  "items": [
+    {
+      "media_type": "movie",
+      "tmdb_id": 970000101,
+      "title": "Copper Ferry",
+      "year": 2025,
+      "release_date": "2025-05-06",
+      "availability": "missing",
+      "request": {
+        "requestable": true,
+        "following": false,
+        "requested_by_viewer": false
+      },
+      "in_watchlist": false,
+      "roles": [
+        "The Curator",
+        "Producer"
+      ]
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjF9fQ.99VuOR0H4bcdOg8xiwwemhNflF71xW9PG4sePw2nfJw",
+    "has_more": true
+  }
+}

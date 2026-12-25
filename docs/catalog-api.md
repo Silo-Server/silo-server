@@ -234,6 +234,50 @@ the person without `prefetch` when the user actually opens them.
 the server accepts the parameter. Check it first: `/api/v2` rejects unknown query
 parameters, so an older server answers a prefetch read with `422`.
 
+## A person's titles outside the library
+
+`GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
+lists the movies and series TMDB credits a person on that no enabled library on
+the server has. A person the viewer cannot see answers `404`, as person detail does.
+
+The list exists only where the viewer can use requests. Read
+`GET /api/v2/capabilities/person-missing-titles` and hide the list, and anything
+that leads to it, unless `state` is `available` and `allowed` is `true`:
+
+| Requests are | Capability | List |
+|---|---|---|
+| on | `state: available`, `allowed: true` | `200` |
+| off for the server | `state: disabled`, `allowed: false` | `409 capability_disabled` |
+| off for this viewer | `state: available`, `allowed: false` | `403 permission_denied` |
+
+"Off for this viewer" follows `allowed` in `GET /api/v2/requests/status`: the
+account, its access group or limits, or the profile is blocked from requests. If
+the list answers that `409` or `403` while it is open, return to the person's
+library titles and read the capability again. Neither is an error to show.
+
+Each item is a Discover card (`RequestMediaResult`) with `roles`, the person's
+characters and then crew jobs as display text in TMDB's wording. Items are newest
+first, undated titles last. `media_type` is `movie`, `series` or `all`.
+
+- **Pages.** A page holds at most 20 titles, whatever `limit` says, and can hold
+  fewer while `page.has_more` is true. It can even be empty when a strict rating
+  limit hides hundreds of titles in a row. Follow `page.next_cursor` until it is
+  absent. TMDB can change the filmography between pages, so drop a `media_type`
+  and `tmdb_id` pair already shown. On `400 invalid_cursor`, start again from the
+  first page.
+- **Credits.** The list keeps cast billed in a movie's top 20, directing, writing
+  and production crew, and series creators. It leaves out other series credits
+  for fewer than three episodes, appearances as themselves, every cast credit on
+  news, reality and talk shows, archive footage and adult titles. For a series
+  this only estimates who the library would credit.
+- **Library match.** Titles are matched as on Discover, across every enabled
+  library. A title held only in a library the viewer cannot open is left out.
+- **Rating limit.** Titles above the profile's limit are left out, and so are
+  titles without a US rating.
+- **TMDB.** `tmdb_linked: false` means the person has no TMDB ID. When TMDB cannot
+  be reached the list answers `503 dependency_unavailable` with `Retry-After`.
+  Each server process keeps a person's credits for up to two hours.
+
 ## Filter values
 
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a
