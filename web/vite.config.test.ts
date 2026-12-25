@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { brotliDecompressSync, gunzipSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import type { ResolvedConfig, Rollup } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { playerLicenses } from "./scripts/player-licenses";
@@ -70,12 +70,12 @@ describe("precompressStaticAssets", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  async function build(files: Record<string, Buffer>) {
+  async function build(files: Record<string, Buffer>, cacheDir?: string) {
     for (const [fileName, bytes] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, fileName)), { recursive: true });
       writeFileSync(path.join(dir, fileName), bytes);
     }
-    const plugin = precompressStaticAssets();
+    const plugin = precompressStaticAssets(cacheDir);
     const { configResolved, closeBundle } = plugin;
     if (typeof configResolved !== "function" || typeof closeBundle !== "function") {
       throw new Error("precompressStaticAssets hooks are not plain functions");
@@ -119,6 +119,30 @@ describe("precompressStaticAssets", () => {
       "vendor",
       "vendor/random.mjs",
     ]);
+  });
+
+  it("never ships a cached copy that does not match the file", async () => {
+    const cacheDir = mkdtempSync(path.join(tmpdir(), "silo-precompress-cache-"));
+    try {
+      await build({ "assets/app.js": compressible }, cacheDir);
+      const copies = readdirSync(cacheDir);
+      expect(copies).toHaveLength(2);
+      const wrong = Buffer.from("another file");
+      for (const name of copies) {
+        writeFileSync(
+          path.join(cacheDir, name),
+          name.endsWith(".br") ? brotliCompressSync(wrong) : gzipSync(wrong),
+        );
+      }
+
+      await build({ "assets/app.js": compressible }, cacheDir);
+      expect(brotliDecompressSync(readFileSync(path.join(dir, "assets/app.js.br")))).toEqual(
+        compressible,
+      );
+      expect(gunzipSync(readFileSync(path.join(dir, "assets/app.js.gz")))).toEqual(compressible);
+    } finally {
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
   });
 });
 

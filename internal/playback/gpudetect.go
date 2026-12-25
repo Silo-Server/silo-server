@@ -233,11 +233,6 @@ func NormalizeProbeRequestTimeout(millis int64, fallback time.Duration) time.Dur
 	return time.Duration(millis) * time.Millisecond
 }
 
-// DetectHWAccel probes this host's GPU hardware and returns structured info.
-func DetectHWAccel() HWAccelInfo {
-	return DetectHWAccelWithFFmpeg(hwAccelAuto, "", "")
-}
-
 // DetectHWAccelWithFFmpeg probes this host's GPU hardware and configured FFmpeg.
 func DetectHWAccelWithFFmpeg(hwAccel, ffmpegPath, hwDevice string) HWAccelInfo {
 	return DetectHWAccelWithFFmpegContext(context.Background(), hwAccel, ffmpegPath, hwDevice)

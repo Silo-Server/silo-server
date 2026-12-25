@@ -64,8 +64,11 @@ type SessionSync struct {
 	AdaptationReasons []string
 	// Subtitle is the subtitle the session's current plan delivers; nil when
 	// it shows none.
-	Subtitle                *playback.SessionSubtitle
-	RoutingNetworkProvider  *string
+	Subtitle               *playback.SessionSubtitle
+	RoutingNetworkProvider *string
+	// MediaTransport is the path the current plan's media uses, regular or
+	// direct; empty when the session's plan does not record one.
+	MediaTransport          string
 	RoutingWorkload         string
 	RoutingExecution        string
 	RoutingExecutionNodeID  int
@@ -122,14 +125,15 @@ type Reconciler struct {
 	EventBus        cache.EventBus
 	EventsHub       *evt.Hub
 	PreSync         PreSyncHook
-	// syncMu guards syncRunning/syncPending. Session syncs are coalesced onto a
-	// single owner so concurrent callers (the periodic tick plus request-path
-	// start/stop triggers) can never commit an older session snapshot after a
-	// newer one — which would resurrect stopped sessions or drop freshly
-	// started ones — and so request goroutines never queue behind a slow sync.
+	// syncMu guards admission, syncCancel and syncPending. Session syncs are
+	// coalesced onto a single owner so the periodic tick and request-path
+	// triggers commit snapshots in capture order and request goroutines never
+	// queue behind a slow sync.
 	syncMu      sync.Mutex
-	syncRunning bool
+	syncCancel  context.CancelFunc
 	syncPending bool
+	// syncs counts the owner's sync, for Stop to wait on.
+	syncs sync.WaitGroup
 	// clearedAt is when a sync of an empty snapshot last committed; zero once
 	// a snapshot with sessions has been tried since. Only the periodic tick
 	// reads it, to skip clearing rows that are already gone.
@@ -242,8 +246,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				 routing_egress, routing_egress_node_id, routing_egress_node_url,
 				 position_seconds, is_paused, has_websocket, compat_origin, routing_network_provider,
 				 output_container, output_protocol, stream_location, device_id, device_platform, timeline_duration_seconds,
-				 adaptation_reasons, subtitle, plan_id, position_updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48)
+				 adaptation_reasons, subtitle, plan_id, position_updated_at, media_transport)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49)
 			ON CONFLICT (session_id) DO UPDATE SET
 				user_id             = EXCLUDED.user_id,
 				profile_id          = EXCLUDED.profile_id,
@@ -292,6 +296,7 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				subtitle            = EXCLUDED.subtitle,
 				plan_id             = EXCLUDED.plan_id,
 				position_updated_at = EXCLUDED.position_updated_at,
+				media_transport     = EXCLUDED.media_transport,
 				last_sync_at        = NOW()
 		`
 	// Keep the account locks and all writes in this transaction. Send
@@ -487,7 +492,8 @@ const nodeSessionsSnapshotSQL = `
 			COALESCE(adaptation_reasons, '{}'),
 			subtitle,
 			COALESCE(plan_id, ''),
-			position_updated_at
+			position_updated_at,
+			COALESCE(media_transport, '')
 		FROM playback_sessions_sync
 		WHERE COALESCE(reporting_node, '') = $1
 		ORDER BY session_id
@@ -556,6 +562,7 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			&s.Subtitle,
 			&s.PlanID,
 			&positionUpdatedAt,
+			&s.MediaTransport,
 		); err != nil {
 			return nil, err
 		}
@@ -623,6 +630,7 @@ func sessionSnapshotsEqual(left, right []SessionSync) bool {
 	}
 	return slices.EqualFunc(left, right, func(l, r SessionSync) bool {
 		return l.PlanID == r.PlanID &&
+			l.MediaTransport == r.MediaTransport &&
 			l.TimelineDurationSeconds == r.TimelineDurationSeconds &&
 			l.PositionUpdatedAt.Equal(r.PositionUpdatedAt) &&
 			slices.Equal(nullableStrings(l.AdaptationReasons), nullableStrings(r.AdaptationReasons)) &&
@@ -662,6 +670,7 @@ var sessionSyncColumns = []string{
 	"position_seconds", "is_paused", "has_websocket", "compat_origin", "routing_network_provider",
 	"output_container", "output_protocol", "stream_location", "device_id", "device_platform",
 	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id", "position_updated_at",
+	"media_transport",
 }
 
 // sessionSyncValues is one session as a sync stores it, in
@@ -682,7 +691,7 @@ func sessionSyncValues(s SessionSync, sessionNode string) []any {
 		nullableString(s.OutputContainer), nullableString(s.OutputProtocol), s.StreamLocation,
 		nullableString(s.DeviceID), nullableString(s.DevicePlatform),
 		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID),
-		nullableTime(s.PositionUpdatedAt)}
+		nullableTime(s.PositionUpdatedAt), nullableString(s.MediaTransport)}
 }
 
 // nullableStrings stores an empty list as NULL, as the other optional
@@ -816,14 +825,22 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 	}
 
 	r.syncMu.Lock()
-	if r.syncRunning {
+	if r.stopping() {
+		r.syncMu.Unlock()
+		return nil
+	}
+	if r.syncCancel != nil {
 		// The in-flight sync may have captured a snapshot that predates this
 		// caller's state change; have the owner run one more pass.
 		r.syncPending = true
 		r.syncMu.Unlock()
 		return nil
 	}
-	r.syncRunning = true
+	ctx, cancel := context.WithCancel(ctx)
+	r.syncCancel = cancel
+	r.syncs.Add(1)
+	defer r.syncs.Done()
+	defer cancel()
 	// The fresh capture below supersedes any pass queued before ownership.
 	r.syncPending = false
 	r.syncMu.Unlock()
@@ -834,7 +851,7 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		// Leave a queued pass for the next caller (the periodic tick at the
 		// latest) rather than burning it on an already-expired context.
 		if !r.syncPending || ctx.Err() != nil {
-			r.syncRunning = false
+			r.syncCancel = nil
 			r.syncMu.Unlock()
 			return err
 		}
@@ -873,9 +890,28 @@ func (r *Reconciler) syncOnce(ctx context.Context) error {
 	return r.ReconcileSessions(ctx, sessions)
 }
 
-// Stop signals the reconciliation loop to stop.
+func (r *Reconciler) stopping() bool {
+	select {
+	case <-r.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop refuses new session syncs, cancels the one in flight and waits for it
+// to finish, so shutdown can then remove this node's rows. It does not wait
+// for a PreSync hook, which cannot be canceled: the sync after it is refused.
 func (r *Reconciler) Stop() {
-	close(r.stop)
+	r.syncMu.Lock()
+	if !r.stopping() {
+		close(r.stop)
+		if r.syncCancel != nil {
+			r.syncCancel()
+		}
+	}
+	r.syncMu.Unlock()
+	r.syncs.Wait()
 }
 
 func equalOptionalString(a, b *string) bool {

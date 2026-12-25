@@ -422,6 +422,9 @@ func moveRatingSyncPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string
 // (user_id, profile_id, media_item_id); when both sides have a row for the
 // same user+profile the row with the newer updated_at survives.
 func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) (moved, conflicts int, err error) {
+	if err := lockProgress(ctx, tx, fromIDs, toIDs, nil); err != nil {
+		return 0, 0, err
+	}
 	// Source rows that lose to a same-or-newer destination row.
 	tag, err := tx.Exec(ctx, `
 		DELETE FROM user_watch_progress src
@@ -445,6 +448,7 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 		  AND src.media_item_id = p.from_id
 		  AND src.user_id = dest.user_id
 		  AND src.profile_id = dest.profile_id
+		  AND src.updated_at > dest.updated_at
 	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, 0, fmt.Errorf("reattribute: progress dest-loses dedupe: %w", err)
@@ -459,6 +463,30 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 		return 0, 0, fmt.Errorf("reattribute: progress move: %w", err)
 	}
 	return int(tag.RowsAffected()), conflicts, nil
+}
+
+// lockProgress locks the source rows a move takes, those last played from
+// fileIDs unless it is nil, and the row of the same profile on each one's
+// destination, so a save to one of them is either seen by the move or waits
+// for it. A row a player first saves on the destination during the move can't
+// be locked: the move never replaces it when it is newer, and fails if it
+// can't keep both. Keep UNION: with UNION ALL, Postgres runs the key query again
+// for every row saved while the lock waits.
+func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) error {
+	if _, err := tx.Exec(ctx, `
+		WITH src AS (
+			SELECT t.user_id, t.profile_id, p.from_id, p.to_id
+			FROM user_watch_progress t JOIN `+pairsCTE+` ON t.media_item_id = p.from_id
+			WHERE $3::bigint[] IS NULL OR t.last_file_id = ANY($3)
+		)
+		SELECT 1 FROM (
+			SELECT user_id, profile_id, from_id AS id FROM src UNION SELECT user_id, profile_id, to_id FROM src
+		) k JOIN user_watch_progress t
+			ON t.user_id = k.user_id AND t.profile_id = k.profile_id AND t.media_item_id = k.id
+		ORDER BY t.user_id, t.profile_id, t.media_item_id FOR UPDATE OF t`, fromIDs, toIDs, fileIDs); err != nil {
+		return fmt.Errorf("reattribute: lock progress: %w", err)
+	}
+	return nil
 }
 
 // moveIntentPairs moves one intent table for the pairs; on a destination
@@ -605,6 +633,9 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 }
 
 func moveProgressSubset(ctx context.Context, tx pgx.Tx, opts Options) (moved, conflicts int, err error) {
+	if err := lockProgress(ctx, tx, []string{opts.FromContentID}, []string{opts.ToContentID}, opts.MovedFileIDs); err != nil {
+		return 0, 0, err
+	}
 	tag, err := tx.Exec(ctx, `
 		DELETE FROM user_watch_progress src
 		USING user_watch_progress dest
@@ -628,6 +659,7 @@ func moveProgressSubset(ctx context.Context, tx pgx.Tx, opts Options) (moved, co
 		  AND src.last_file_id = ANY($2::bigint[])
 		  AND src.user_id = dest.user_id
 		  AND src.profile_id = dest.profile_id
+		  AND src.updated_at > dest.updated_at
 	`, opts.FromContentID, opts.MovedFileIDs, opts.ToContentID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("reattribute: progress subset dest-loses dedupe: %w", err)

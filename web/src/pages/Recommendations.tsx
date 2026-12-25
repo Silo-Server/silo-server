@@ -7,6 +7,7 @@ import MediaCarousel from "@/components/MediaCarousel";
 import SectionItemCard from "@/components/SectionItemCard";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
+import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -177,23 +178,18 @@ export default function Recommendations() {
 
   return (
     <div className="space-y-2 pb-10">
-      {/* Header */}
-      <div className="px-4 pt-6 pb-4 sm:px-6 lg:px-10 xl:px-12">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-              {t("web.recommendations.title")}
-            </h1>
-            {rows.length > 0 && (
-              <p className="text-muted-foreground mt-1 text-sm">{t(pageSubtitle(rows))}</p>
-            )}
+      <FullBleedPageHeader
+        title={t("web.recommendations.title")}
+        subtitle={rows.length > 0 ? t(pageSubtitle(rows)) : undefined}
+        actions={
+          <div className="max-w-md">
+            <TasteProfileCard
+              profile={tasteProfileQuery.data}
+              isLoading={tasteProfileQuery.isLoading}
+            />
           </div>
-          <TasteProfileCard
-            profile={tasteProfileQuery.data}
-            isLoading={tasteProfileQuery.isLoading}
-          />
-        </div>
-      </div>
+        }
+      />
 
       {isError && rows.length > 0 && (
         <RefreshFailedNotice

@@ -317,7 +317,10 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   fallbacks), `method`, `status_class`, `error_code` (the problem type identifier),
   `auth_class` (`public`, `anonymous`, `session`, `api_key`, `plugin`) and a clamped client
   name — on `streamapp_apiv2_requests_total` and `streamapp_apiv2_request_duration_seconds`,
-  and the same attributes plus the request id on the `apiv2 request` log line. The API
+  and the same attributes plus the request id on the `apiv2 request` log line. The
+  histogram leaves out operations whose duration is the client's connection, viewing or
+  transfer time, or a deliberate wait; see
+  [Native API v2 request durations](observability.md#native-api-v2-request-durations). The API
   listener's own request logger and metrics skip `/api/v2/` so nothing is counted twice.
   `streamapp_apiv2_validation_failures_total` counts `validation_failed` problems per
   operation; `streamapp_apiv1_tombstone_requests_total` counts requests the `/api/v1`
