@@ -1874,7 +1874,8 @@ card shows the completed play and appears on the page that holds its witness row
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
-closed `scope` enum and answers `204`; `syncProgress` takes `position_ms`/`duration_ms` as
+closed `scope` enum and answers `204`, skipping targets the viewer can't reach (`404` when that
+is all of them); `syncProgress` takes `position_ms`/`duration_ms` as
 integer milliseconds, string item ids and an `updated_at` instant (a malformed one is `422`, not a
 per-item error) and answers `ProgressSyncBatchResult` (per-item `items` plus a bulk `summary`);
 `getWatchState` keeps the profile header optional as v1 did (narrowed by the household rule under
