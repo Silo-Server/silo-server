@@ -91,19 +91,23 @@ func TestPrepareFileRetriesRejectedDecodeOnCPU(t *testing.T) {
 }
 
 // FFmpeg that can't finish reading its source still finalizes what it has and
-// exits 0. That file must not become the artifact. A source that ends in
-// damaged data still prepares as far as it goes.
+// exits 0. That file must not become the artifact. A source FFmpeg can read
+// but not parse to its end still prepares as far as it goes.
 func TestPrepareFileStopsWhenTheSourceCannotBeRead(t *testing.T) {
-	const invalidData = "[in#0/mov @ 0x1] Error during demuxing: Invalid data found when processing input"
+	const demuxError = "[in#0/mov @ 0x1] Error during demuxing: "
+	const invalidData = demuxError + "Invalid data found when processing input"
 	for _, tt := range []struct {
 		name         string
 		stderr       string
 		relayed      bool
 		wantPrepared bool
 	}{
-		{name: "read error", stderr: "[in#0/mov @ 0x1] Error during demuxing: Input/output error"},
-		{name: "damaged source", stderr: invalidData, wantPrepared: true},
-		{name: "failed seek in a relayed source", stderr: "[mov @ 0x2] stream 0, offset 0x40: partial file\n" + invalidData, relayed: true},
+		{name: "read error", stderr: demuxError + "Input/output error"},
+		{name: "damaged data", stderr: invalidData, wantPrepared: true},
+		{name: "content FFmpeg can't parse", stderr: demuxError + "Cannot allocate memory", wantPrepared: true},
+		// The source is six bytes long.
+		{name: "failed seek inside the source", stderr: "[mov @ 0x2] stream 0, offset 0x4: partial file\n" + invalidData, relayed: true},
+		{name: "seek past the end of the source", stderr: "[mov @ 0x2] stream 0, offset 0x40: partial file\n" + invalidData, relayed: true, wantPrepared: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
