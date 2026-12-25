@@ -158,10 +158,16 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	if _, err := admit(key("tv", 102)); !errors.Is(err, ErrPeriodLimitReached) {
 		t.Fatalf("a file nothing paid for = %v, want the period limit", err)
 	}
-	reset()
+	if n, err := f.repo.CountByUserSince(ctx, f.userID, time.Now().Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("a registered file that was sent costs %d, %v; want 1", n, err)
+	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := admit(key("tv", 102)); !errors.Is(err, ErrPeriodLimitReached) {
+		t.Fatalf("deleting the registration of a sent file = %v, want it still charged", err)
+	}
+	reset()
 	first, err := admit(key("tv", 101))
 	if err != nil {
 		t.Fatal(err)

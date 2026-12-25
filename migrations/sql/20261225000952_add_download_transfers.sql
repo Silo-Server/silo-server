@@ -13,11 +13,11 @@ CREATE TABLE download_transfers (
     UNIQUE (user_id, profile_id, client_key, media_file_id)
 );
 COMMENT ON TABLE download_transfers IS
-    'Files being sent as downloads, and the direct downloads charged to an account''s period quota.';
+    'Files being sent as downloads, and what they count for in an account''s period quota.';
 COMMENT ON COLUMN download_transfers.expires_at IS
     'Until when the transfer holds one of its account''s concurrent download slots.';
 COMMENT ON COLUMN download_transfers.charged_at IS
-    'When the period quota was charged; NULL when a downloads row pays for the file.';
+    'When the account first paid for the file in the period quota; NULL when it got none of the file.';
 COMMENT ON COLUMN download_transfers.open_responses IS
     'Responses that share the slot. A server that dies leaves its own in the count, and the slot then runs out.';
 CREATE INDEX download_transfers_expires_idx ON download_transfers (expires_at);

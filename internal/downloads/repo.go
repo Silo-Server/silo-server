@@ -174,12 +174,14 @@ func (r *Repository) CountByUserSince(ctx context.Context, userID int, since tim
 	return countSince(ctx, r.pool, userID, since)
 }
 
-// countSince counts registered downloads and the files downloaded directly.
+// countSince counts registered downloads, and the files that were sent and no
+// counted registration pays for.
 func countSince(ctx context.Context, q rowQuerier, userID int, since time.Time) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
 		`SELECT (SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND `+paidDownloadPredicate+`)
-		   + (SELECT COUNT(DISTINCT media_file_id) FROM download_transfers WHERE user_id = $1 AND charged_at >= $2)`,
+		   + (SELECT COUNT(DISTINCT media_file_id) FROM download_transfers t WHERE user_id = $1 AND charged_at >= $2
+		     AND NOT EXISTS (SELECT 1 FROM downloads d WHERE d.user_id = $1 AND d.media_file_id = t.media_file_id AND `+paidDownloadPredicate+`))`,
 		userID, since,
 	).Scan(&count)
 	if err != nil {
