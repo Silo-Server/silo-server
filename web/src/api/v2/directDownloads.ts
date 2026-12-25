@@ -6,6 +6,9 @@ import {
 } from "@/api/client";
 import { v2, V2ProblemError } from "./request";
 
+/** The account has as many downloads as it may; the message says so to the user. */
+export class DownloadLimitError extends Error {}
+
 // Browser navigation cannot send headers. An ordinary API request, which does
 // carry the selected profile and its PIN proof, mints a short-lived link bound
 // to that profile and file; the navigation URL carries only that link, never
@@ -37,7 +40,7 @@ export async function launchDirectDownload(
     // A rejected mint or probe must not report into a replacement authority either.
     requireCurrent();
     if (error instanceof V2ProblemError && error.status === 429)
-      throw new Error(t("web.common.errors.downloadLimit"));
+      throw new DownloadLimitError(t("web.common.errors.downloadLimit"));
     throw error;
   }
   requireCurrent();

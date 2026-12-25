@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
-import { launchDirectDownload } from "./directDownloads";
+import { DownloadLimitError, launchDirectDownload } from "./directDownloads";
 import { pendingResponse } from "./pendingFetch.test-support";
 
 const LINK_URL = "/api/v2/direct-download?file_id=42&dl=synthetic-link";
@@ -66,9 +66,7 @@ describe("direct download navigation", () => {
         }),
       ),
     );
-    await expect(launchDirectDownload(42, () => true)).rejects.toThrow(
-      "reached its download limit",
-    );
+    await expect(launchDirectDownload(42, () => true)).rejects.toThrow(DownloadLimitError);
     expect(click).not.toHaveBeenCalled();
   });
   // The link check runs after the mint and the probe check after the HEAD
