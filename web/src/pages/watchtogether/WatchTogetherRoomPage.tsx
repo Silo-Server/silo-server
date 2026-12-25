@@ -150,6 +150,12 @@ export default function WatchTogetherRoomPage() {
     [room?.members],
   );
 
+  // Guests have no watch history, so what people have seen leaves them out.
+  const viewers = useMemo(
+    () => (room?.members ?? []).filter((member) => !member.is_guest),
+    [room?.members],
+  );
+
   // Remember the room for the hub and the detail page; forget it when it ends.
   const stagedDetail = useCatalogItemDetail(room?.selected_content_id, room?.selected_library_id);
   useEffect(() => {
@@ -474,7 +480,7 @@ export default function WatchTogetherRoomPage() {
                       selection={candidate}
                       roomId={roomId}
                       roomToken={roomToken}
-                      members={room.members ?? []}
+                      members={viewers}
                       verb={browseVerb}
                       replaces={
                         browseVerb === "stage" && staged && stagedDetail.data
@@ -584,7 +590,7 @@ export default function WatchTogetherRoomPage() {
                   setPickerHidden={connection.setPickerHidden}
                   roomId={roomId}
                   roomToken={roomToken}
-                  members={room.members ?? []}
+                  members={viewers}
                   selectedId={
                     candidate?.card.content_id ?? (staged ? room.selected_content_id : undefined)
                   }
