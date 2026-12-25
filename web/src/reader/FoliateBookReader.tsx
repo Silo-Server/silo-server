@@ -941,6 +941,8 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         drawnCfis.clear();
         onFileLoaded?.(null);
         onProgressChange?.(null);
+        // A selection left from this file must not be saved as the next one's.
+        onSelectionChange?.(null);
       };
     }, [
       applyReaderSettings,
@@ -952,6 +954,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       onFileLoaded,
       onProgressChange,
       onReady,
+      onSelectionChange,
       queryClient,
       title,
     ]);
