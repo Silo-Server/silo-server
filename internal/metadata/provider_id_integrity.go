@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/issues"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -1191,7 +1193,8 @@ func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID,
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
 	}
-	return nil
+	// Seasons and episodes keep their IDs here, so only the item's own changes.
+	return issues.MoveContentIDs(ctx, tx, []reattribute.IDPair{{From: sourceID, To: canonicalID}})
 }
 
 func ensureSeriesCanMove(ctx context.Context, tx pgx.Tx, sourceID, canonicalID string) error {

@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/issues"
 )
 
 // A file named S01E02 split onto a series shown in another order than its
@@ -81,7 +84,7 @@ func TestMoveRelinksByFileNumbersDB(t *testing.T) {
 // An S01E01-E02 file linked to A also serves B, which its source series shows
 // at 1×3 but files at 1×2. Split onto a provider-anchored series, B's state
 // follows the target episode the file's name gives (1×2), not the one shown
-// at B's source numbers.
+// at B's source numbers, and so does an issue reported on B in that file.
 func TestMoveSpannedEpisodeStateByFileNumbersDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -133,6 +136,22 @@ func TestMoveSpannedEpisodeStateByFileNumbersDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Someone reported a problem with B in that file.
+	reports := issues.NewStore(pool)
+	reporter := issues.Viewer{ProfileID: "split-profile"}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+		fmt.Sprintf("split-reporter-%d", suffix)).Scan(&reporter.UserID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, reporter.UserID) })
+	issue, err := issues.NewService(reports, catalog.NewItemRepository(pool), nil).Create(ctx, reporter, issues.CreateInput{
+		SubmissionID: fmt.Sprintf("split-report-%d", suffix), Target: issues.Target{Kind: issues.KindEpisode, ContentID: sourceB},
+		MediaFileID: &fileID, Category: issues.CategoryMetadata, Description: "Wrong show.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -152,5 +171,15 @@ func TestMoveSpannedEpisodeStateByFileNumbersDB(t *testing.T) {
 	}
 	if gotB != target2 {
 		t.Fatalf("B's state moves to %q, want %q (file numbers 1x2); pairs %+v", gotB, target2, result.EpisodePairs)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := reports.Issue(ctx, issue.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ContentID != target2 || moved.SeriesContentID != to {
+		t.Fatalf("the report on B's file is on %q of %q, want %q of %q", moved.ContentID, moved.SeriesContentID, target2, to)
 	}
 }

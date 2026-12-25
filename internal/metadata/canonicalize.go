@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/issues"
 )
 
 // providerIDsStruct adapts the denormalized provider-id map carried on a
@@ -131,7 +132,8 @@ func (s *MetadataService) reanchorContentID(
 // series' season and episode ids that were composed from `from` to the same
 // composition under `to` (see seriesChildRenames). FK children follow via ON
 // UPDATE CASCADE; silo_rename_content_ids also sweeps the unconstrained soft
-// references. Everything moves in one transaction.
+// references, except reported issues, which may have to merge with one already
+// on the new id (issues.MoveContentIDs). Everything moves in one transaction.
 func (s *MetadataService) renameContentID(ctx context.Context, from, to string, withSeriesChildren bool) error {
 	if s.dbPool == nil {
 		return fmt.Errorf("rename content id requires database pool")
@@ -175,6 +177,13 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 		return fmt.Errorf("rename content_id %s -> %s: %w", from, to, err)
 	}
 	if _, err := tx.Exec(ctx, `SELECT silo_rename_content_ids($1, $2)`, sources, targets); err != nil {
+		return fmt.Errorf("rename content_id %s -> %s: %w", from, to, err)
+	}
+	pairs := make([]reattribute.IDPair, len(sources))
+	for i := range sources {
+		pairs[i] = reattribute.IDPair{From: sources[i], To: targets[i]}
+	}
+	if err := issues.MoveContentIDs(ctx, tx, pairs); err != nil {
 		return fmt.Errorf("rename content_id %s -> %s: %w", from, to, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, from, to); err != nil {

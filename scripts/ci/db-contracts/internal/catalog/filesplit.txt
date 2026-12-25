@@ -1,0 +1,3 @@
+# Splitting a multi-episode file onto another show gives its watch progress, or
+# a problem reported on it, to the wrong episode.
+./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB

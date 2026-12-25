@@ -1,0 +1,257 @@
+package issues
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/idgen"
+)
+
+// Issues follow their title when its content ID changes. media_issues has no
+// foreign key to the catalog, so every transaction that replaces a content ID
+// calls one of these, or the reporters are left with a receipt for a title
+// that is still in the library (docs/architecture/media-issues.md, "When a
+// title's content ID changes").
+
+// mergedIssueNote is the note on an issue closed because its reports joined
+// another one. Only administrators see it: the closed issue has no reporter.
+const mergedIssueNote = "Its reports joined another open issue for the same problem when Silo matched both to the same title."
+
+// MoveContentIDs moves issues along when content IDs are replaced: a rename, a
+// merge, or one episode folded into another. pairs holds the titles, seasons
+// and episodes with a known new ID. Any other season or episode issue of a
+// moved series follows it by its number, so call this after the catalog rows
+// themselves have moved, in the same transaction.
+func MoveContentIDs(ctx context.Context, tx pgx.Tx, pairs []reattribute.IDPair) error {
+	moved := make(map[string]string, len(pairs))
+	touched := make([]string, 0, 2*len(pairs))
+	for _, pair := range pairs {
+		moved[pair.From] = pair.To
+		touched = append(touched, pair.From, pair.To)
+	}
+	return retarget(ctx, tx, touched, func(it movingIssue) (string, string, error) {
+		series := it.seriesID
+		if to, ok := moved[series]; ok {
+			series = to
+		}
+		if to, ok := moved[it.contentID]; ok {
+			return to, series, nil
+		}
+		if series == it.seriesID {
+			return it.contentID, series, nil
+		}
+		contentID, err := childUnder(ctx, tx, it, series)
+		return contentID, series, err
+	})
+}
+
+// MoveSplitFiles moves issues along when files are split from the item from
+// onto the item to: those that name a moved file, and those on an episode no
+// file of the source serves any more. episodes pairs each source episode a
+// moved file serves with the target's where that is known, and emptied is the
+// ones among them left without a file. An issue on all versions of a movie, on a season or on
+// a series doesn't say which title it meant, so it stays, as a favorite does.
+func MoveSplitFiles(ctx context.Context, tx pgx.Tx, from, to string, fileIDs []int, episodes, emptied []reattribute.IDPair) error {
+	episodeTo := make(map[string]string, len(episodes))
+	for _, pair := range episodes {
+		episodeTo[pair.From] = pair.To
+	}
+	return retarget(ctx, tx, []string{from, to}, func(it movingIssue) (string, string, error) {
+		fileMoved := slices.Contains(fileIDs, it.fileID)
+		switch {
+		case it.kind == KindMovie && it.contentID == from && fileMoved:
+			return to, "", nil
+		case it.kind == KindEpisode && it.seriesID == from:
+			target, ok := episodeTo[it.contentID]
+			if ok && (fileMoved || slices.Contains(emptied, reattribute.IDPair{From: it.contentID, To: target})) {
+				return target, to, nil
+			}
+		}
+		return it.contentID, it.seriesID, nil
+	})
+}
+
+// movingIssue is what moving an issue to another content ID needs to know.
+type movingIssue struct {
+	id, kind, contentID, seriesID string
+	season, episode               int
+	fileID                        int // 0: all versions
+	category                      string
+	trackerState                  string
+	// inTracker is whether an outside tracker may hold a copy, which is what
+	// keeps an issue with no reports (media_issue_reports_drop_orphan_issue).
+	inTracker bool
+}
+
+const movingIssueSQL = `SELECT id, target_kind, target_content_id, COALESCE(series_content_id, ''), COALESCE(season_number, 0),
+	COALESCE(episode_number, 0), COALESCE(media_file_id, 0), category, tracker_state,
+	external_id <> '' OR tracker_create_attempted
+	FROM media_issues `
+
+func scanMovingIssue(row pgx.CollectableRow) (movingIssue, error) {
+	var it movingIssue
+	return it, row.Scan(&it.id, &it.kind, &it.contentID, &it.seriesID, &it.season, &it.episode, &it.fileID,
+		&it.category, &it.trackerState, &it.inTracker)
+}
+
+// mirrored ranks how much of a mirror in the outside tracker the issue has: a
+// filed copy, one that may be filed, one still to file, or none. A detached
+// issue has none, though it keeps the ID of its old copy.
+func (it movingIssue) mirrored() int {
+	switch {
+	case it.trackerState == TrackerSent:
+		return 3
+	case it.trackerState == TrackerDetached || it.trackerState == TrackerNone:
+		return 0
+	case it.inTracker:
+		return 2
+	default:
+		return 1
+	}
+}
+
+// retarget gives every issue on the touched content IDs, or on a season or
+// episode of them, the target and series that target answers. The issues are
+// locked first, in id order.
+func retarget(ctx context.Context, tx pgx.Tx, touched []string, target func(movingIssue) (contentID, seriesID string, err error)) error {
+	rows, err := tx.Query(ctx, movingIssueSQL+`
+		WHERE target_content_id = ANY($1::text[])
+		   OR (series_content_id IS NOT NULL AND series_content_id = ANY($1::text[]))
+		ORDER BY id FOR UPDATE`, touched)
+	if err != nil {
+		return fmt.Errorf("issues: lock issues of moved titles: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, scanMovingIssue)
+	if err != nil {
+		return fmt.Errorf("issues: lock issues of moved titles: %w", err)
+	}
+	for _, it := range all {
+		contentID, seriesID, err := target(it)
+		if err != nil {
+			return err
+		}
+		if contentID == it.contentID && seriesID == it.seriesID {
+			continue
+		}
+		it.contentID, it.seriesID = contentID, seriesID
+		if err := moveIssue(ctx, tx, it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveIssue writes the issue's new target. When another open issue covers the
+// same problem there, the two are merged, so that neither a report nor the
+// title's move is lost to the one-open-issue rule. The database names that
+// issue, so it may also be one filed since the issues were locked.
+func moveIssue(ctx context.Context, tx pgx.Tx, it movingIssue) error {
+	for {
+		// In a savepoint, so a refused write doesn't end the caller's
+		// transaction. An issue an earlier merge deleted matches no row.
+		err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE media_issues SET target_content_id = $2, series_content_id = NULLIF($3, ''),
+				revision = revision + 1, updated_at = now() WHERE id = $1`, it.id, it.contentID, it.seriesID)
+			return err
+		})
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "media_issues_open_key" {
+			if err != nil {
+				return fmt.Errorf("issues: move issue to its title's new id: %w", err)
+			}
+			return nil
+		}
+		rows, err := tx.Query(ctx, movingIssueSQL+`
+			WHERE status = 'open' AND target_kind = $1 AND target_content_id = $2
+			  AND COALESCE(media_file_id, 0) = $3 AND category = $4 FOR UPDATE`,
+			it.kind, it.contentID, it.fileID, it.category)
+		if err != nil {
+			return fmt.Errorf("issues: find the issue to merge with: %w", err)
+		}
+		holder, err := pgx.CollectExactlyOneRow(rows, scanMovingIssue)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // closed or withdrawn since
+		}
+		if err != nil {
+			return fmt.Errorf("issues: find the issue to merge with: %w", err)
+		}
+		if err := mergeOpenIssues(ctx, tx, holder, it); err != nil {
+			return err
+		}
+	}
+}
+
+// mergeOpenIssues joins the open issue it with holder, which covers the same
+// problem on its new target, as if every reporter had reported it on one: the
+// reports and the timeline of one move to the other. The better mirrored one
+// survives, else holder. The other is deleted, unless a tracker may hold a
+// copy of it: then it is dismissed, which closes a copy still mirrored. Both
+// must be locked. Comments still queued for a deleted issue's tracker stay in
+// Silo.
+func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) error {
+	keep, drop := holder, it
+	if it.mirrored() > holder.mirrored() {
+		keep, drop = it, holder
+	}
+	for _, move := range []string{
+		`UPDATE media_issue_reports SET issue_id = $1 WHERE issue_id = $2`,
+		`UPDATE media_issue_activity SET issue_id = $1 WHERE issue_id = $2`,
+	} {
+		if _, err := tx.Exec(ctx, move, keep.id, drop.id); err != nil {
+			return fmt.Errorf("issues: merge issues of one title: %w", err)
+		}
+	}
+	if drop.inTracker {
+		note := mergedIssueNote
+		store := &Store{newID: idgen.NextID}
+		if _, err := store.setStatusTx(ctx, tx, statusChange{
+			IssueID: drop.id, From: []string{StatusOpen}, To: StatusDismissed, Note: &note, Actor: AuthorSystem,
+		}); err != nil {
+			return fmt.Errorf("issues: close merged issue: %w", err)
+		}
+	} else if _, err := tx.Exec(ctx, `DELETE FROM media_issues WHERE id = $1`, drop.id); err != nil {
+		return fmt.Errorf("issues: delete merged issue: %w", err)
+	}
+	// holder may still name a series that is gone.
+	if _, err := tx.Exec(ctx, `UPDATE media_issues SET series_content_id = NULLIF($2, ''), revision = revision + 1, updated_at = now()
+		WHERE id = $1`, keep.id, it.seriesID); err != nil {
+		return fmt.Errorf("issues: update merged issue: %w", err)
+	}
+	return nil
+}
+
+// childUnder is the content ID of a season or episode issue whose series is
+// now series, when its own ID was not replaced: the ID it has while that row
+// still exists, else the season or episode with the same number.
+func childUnder(ctx context.Context, tx pgx.Tx, it movingIssue, series string) (string, error) {
+	contentID := it.contentID
+	var err error
+	switch it.kind {
+	case KindSeason:
+		// A season the series has no row for goes by the ID the catalog serves
+		// it under as soon as it has an episode (catalog.ParseSyntheticSeasonID).
+		err = tx.QueryRow(ctx, `SELECT COALESCE(
+			(SELECT content_id FROM seasons WHERE content_id = $1),
+			(SELECT content_id FROM seasons WHERE series_id = $2 AND season_number = $3 LIMIT 1), $4)`,
+			it.contentID, series, it.season, fmt.Sprintf("%s-S%02d", series, it.season)).Scan(&contentID)
+	case KindEpisode:
+		// The ID a scan gives the episode once it finds the file under the
+		// series, unless some episode already has it: then it isn't known to
+		// be the same one.
+		if composed, ok := contentid.ForEpisode(series, it.season, it.episode); ok {
+			err = tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM episodes WHERE content_id IN ($1::text, $2::text))
+				THEN $1::text ELSE $2::text END`, it.contentID, composed).Scan(&contentID)
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("issues: find the issue's %s under its new series: %w", it.kind, err)
+	}
+	return contentID, nil
+}

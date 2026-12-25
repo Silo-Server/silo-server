@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/issues"
 )
 
 const (
@@ -237,6 +238,9 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 		); err != nil {
 			return nil, fmt.Errorf("filesplit: %w", err)
 		}
+	}
+	if err := issues.MoveSplitFiles(ctx, tx, opts.FromContentID, opts.ToContentID, fileIDs, derivedEpisodePairs, episodePairs); err != nil {
+		return nil, fmt.Errorf("filesplit: %w", err)
 	}
 
 	return &Result{

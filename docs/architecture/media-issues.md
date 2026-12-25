@@ -76,6 +76,33 @@ stays readable and forwardable after the title leaves the library. A target is
 not a foreign key. Numbering is the provider whose season order the library
 follows (`catalog.EpisodeNumberingSQL`, which markers share).
 
+### When a title's content ID changes
+
+A corrected match renames a title or merges it into another
+([deterministic-content-id.md](deterministic-content-id.md)), and its issues
+follow in the same transaction. No foreign key does this, so code that
+replaces a content ID calls `issues.MoveContentIDs`, and a file split calls
+`issues.MoveSplitFiles`. The columns are deliberately not among those
+`silo_rename_content_ids` moves: that function deletes a row that collides on
+the new ID, and an issue's reports would go with it.
+
+- A season follows its series by number, and so does an episode with no known
+  new ID. When the new series doesn't have it yet, the issue waits on the ID it
+  gets once a scan finds its files there, and reads as a receipt until then.
+- When both titles have an open issue for the same version and category, the
+  reports and the timeline of one move to the other, as if everyone had
+  reported it on one title. The one with a live copy in the tracker survives,
+  then one still to be filed. The other is deleted, or, when a tracker may hold
+  a copy of it too, dismissed with a note, which closes a copy still mirrored. Words queued for a deleted issue's tracker, and the
+  reports that joined, stay in Silo.
+- In a split, an issue that names a moved file goes with it, and so does an
+  issue on an episode left without a file. Other issues stay on the source, and
+  so do episode issues when the target show has no provider match to tell its
+  episodes by.
+
+The snapshots keep what was recorded when the problem was reported, so an
+issue still shows the title as it was matched then.
+
 ## Versions
 
 The version is part of the issue: a report names a file or all versions and
