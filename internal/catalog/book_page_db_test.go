@@ -416,6 +416,9 @@ func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
 			}
 			found[book] = source
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return found
 	}
 	hidden := sources()
