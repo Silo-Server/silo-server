@@ -137,10 +137,14 @@ Before you let people back in, check who has access:
   apply until you review and turn them on. The command names them.
 - **External sign-in providers and account links are removed.** Someone who
   signed in only that way cannot sign in until you help them. The command lists
-  accounts with no way to sign in. If no administrator can sign in, give one a
-  temporary password, which they must change at the next sign-in. The first
-  command turns password sign-in on for the server, and the second turns it on
-  for that account and prints the password once:
+  accounts with no way to sign in. If no administrator can sign in, give the
+  Owner or another enabled administrator a temporary password, which they must
+  change at the next sign-in. A temporary password alone does not let a
+  disabled account in. If no administrator account is enabled, first run
+  [`silo owner set <name>`](../admin-users-api.md#server-owner) to make that
+  account the Owner, enable it and grant it the administrator role. The first
+  command below turns password sign-in on for the server, and the second turns
+  it on for that account and prints the password once:
 
   ```sh
   docker compose exec silo /command/s6-envdir /run/s6/container_environment \
