@@ -42,7 +42,12 @@ type UpdateLibraryCollectionGroupInput struct {
 	DefaultSortMode  *models.GroupSortMode
 }
 
-const libraryCollectionGroupColumns = `id, library_id, name, slug, kind, default_sort_mode, sort_order, created_at, updated_at`
+// libraryCollectionGroupColumns reads the display title for a group whose stored
+// name is only its slug. Any other name wins, because migration 124 could leave
+// an outdated title on the personal collections group.
+const libraryCollectionGroupColumns = `id, library_id,
+	CASE WHEN name = slug THEN COALESCE(NULLIF(title, ''), name) ELSE name END AS name,
+	slug, kind, default_sort_mode, sort_order, created_at, updated_at`
 
 type groupRowScanner interface {
 	Scan(dest ...any) error
@@ -119,9 +124,9 @@ func (r *LibraryCollectionGroupRepository) GetByID(ctx context.Context, id strin
 func (r *LibraryCollectionGroupRepository) ListByLibrary(ctx context.Context, libraryID int) ([]models.LibraryCollectionGroup, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+libraryCollectionGroupColumns+`
-		FROM library_collection_groups
+		FROM library_collection_groups g
 		WHERE library_id = $1
-		ORDER BY sort_order ASC, name ASC, id ASC`, libraryID)
+		ORDER BY sort_order ASC, g.name ASC, id ASC`, libraryID)
 	if err != nil {
 		return nil, fmt.Errorf("listing library collection groups: %w", err)
 	}
