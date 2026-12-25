@@ -432,7 +432,8 @@ func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
 
 // A refresh the database refuses is only a missed refresh. This server must
 // still follow the play when another one moves it to a new native session, or
-// it sends progress to the one that was replaced.
+// it sends progress to the one that was replaced. A refresh that succeeds must
+// send any write the database refused earlier, for the same reason.
 func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
 	pool := newCompatTestPool(t)
 	impatient := pool.Config()
@@ -451,30 +452,43 @@ func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
 	there.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: "replaced", RouteItemID: id, ClientIP: "198.51.100.80"})
 	t.Cleanup(func() { there.Delete(id) })
 
+	refused := func(write func()) {
+		t.Helper()
+		tx, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM jellycompat_playback_sessions WHERE id = $1 FOR UPDATE`, id); err != nil {
+			t.Fatal(err)
+		}
+		write()
+	}
+
 	clock = reported
 	play, ok := here.Get(id)
 	if !ok {
 		t.Fatal("the reported play is gone")
 	}
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM jellycompat_playback_sessions WHERE id = $1 FOR UPDATE`, id); err != nil {
-		t.Fatal(err)
-	}
-	touchStaticStreamGrant(here, play, false)
-	if err := tx.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
+	stale := *play
+	refused(func() { touchStaticStreamGrant(here, &stale, false) })
 	if err := there.Update(id, func(s *PlaybackSession) error { s.UpstreamSessionID = "current"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	clock = clock.Add(compatCacheRevalidationInterval)
 	if play, ok = here.Get(id); !ok || play.UpstreamSessionID != "current" {
 		t.Fatalf("play = %+v, want the session the other server moved it to", play)
+	}
+
+	refused(func() {
+		if err := here.Update(id, func(s *PlaybackSession) error { s.ClientName = "owed"; return nil }); err == nil {
+			t.Fatal("the write was not refused")
+		}
+	})
+	touchStaticStreamGrant(here, &stale, false)
+	clock = clock.Add(compatCacheRevalidationInterval)
+	if play, ok = there.Get(id); !ok || play.ClientName != "owed" {
+		t.Fatalf("play = %+v, want the write refused earlier", play)
 	}
 }
 
