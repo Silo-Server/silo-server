@@ -429,11 +429,9 @@ func partyGuestFeatures(features []string) []string {
 	return out
 }
 
-// Problem codes of a guest's refused start.
-const (
-	playbackCodePartyGuestEnded    = "watch_party_guest_ended"
-	playbackCodePartyGuestNotReady = "watch_party_guest_not_ready"
-)
+// playbackCodePartyGuestNotReady refuses a start while the host is not playing
+// the title the guest asked for.
+const playbackCodePartyGuestNotReady = "watch_party_guest_not_ready"
 
 // partyGuestError is the answer to a guest whose request the party refused or
 // could not decide. Repeating an undecided one is safe.
@@ -442,7 +440,7 @@ func partyGuestError(ctx context.Context, err error) error {
 		return answer
 	}
 	if ended, ok := errors.AsType[*watchtogether.GuestEndedError](err); ok {
-		answer := playbackOperationError(http.StatusGone, playbackCodePartyGuestEnded, "This guest's place in the party has ended")
+		answer := playbackOperationError(http.StatusGone, apimw.CodePartyGuestEnded, "This guest's place in the party has ended")
 		answer.Reason = ended.Reason
 		return answer
 	}
