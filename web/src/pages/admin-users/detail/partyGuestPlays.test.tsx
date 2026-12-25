@@ -92,9 +92,19 @@ function show(card: React.ReactNode) {
 it("names guests in the account's history and counts only its own plays", async () => {
   show(<WatchHistoryCard userId={7} summaryAvailable />);
   await screen.findByText("Main");
-  expect(screen.getByText("Alex · guest of sam")).toBeInTheDocument();
-  expect(await screen.findByText("Robin · guest of sam")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "Alex · guest of sam" })).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "Robin · guest of sam" })).toBeInTheDocument();
   expect(await screen.findByText("Showing 1 of 1")).toBeInTheDocument();
+});
+
+it("names guests under the title on phones, which have no profile column", async () => {
+  show(<WatchHistoryCard userId={7} summaryAvailable />);
+  await screen.findByText("Main");
+  await screen.findAllByText("Robin · guest of sam");
+  const underTitle = screen
+    .getAllByRole("link", { name: "Harbour Lights" })
+    .map((title) => title.parentElement?.querySelector(".sm\\:hidden")?.textContent);
+  expect(underTitle).toEqual(["Robin · guest of sam", undefined, "Alex · guest of sam"]);
 });
 
 it("names guests in what plays now and what was watched last", async () => {

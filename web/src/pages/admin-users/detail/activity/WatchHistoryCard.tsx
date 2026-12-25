@@ -58,6 +58,7 @@ interface HistoryRow {
   title: string;
   code: string;
   profile: string;
+  guest: boolean;
   method: string;
   watched: number;
   endedAt: string;
@@ -76,6 +77,7 @@ function playRow(t: Translate, play: AdminUserPlay): HistoryRow {
       t("web.admin.users.detail.common.unknownTitle"),
     code: play.series_title ? episode : "",
     profile: sessionProfileLabel(t, play),
+    guest: play.watch_party_guest ?? false,
     method: play.play_method,
     watched: watchedFraction(play.end_position_seconds, play.duration_seconds, play.completed),
     endedAt: play.ended_at,
@@ -93,6 +95,7 @@ function liveRow(t: Translate, session: AdminSession): HistoryRow {
       t("web.admin.users.detail.common.unknownTitle"),
     code: session.series_title ? episodeCode(session.season_number, session.episode_number) : "",
     profile: sessionProfileLabel(t, session),
+    guest: session.watch_party_guest ?? false,
     method: session.effective_play_method || session.play_method,
     watched: watchedFraction(session.position_seconds, session.file_duration, false),
     endedAt: "",
@@ -275,6 +278,12 @@ export function WatchHistoryCard({
                     )}
                     {row.code ? (
                       <span className="text-muted-foreground ms-1.5 text-xs">{row.code}</span>
+                    ) : null}
+                    {/* Phones have no profile column. */}
+                    {row.guest ? (
+                      <span dir="auto" className="text-muted-foreground block text-xs sm:hidden">
+                        {row.profile}
+                      </span>
                     ) : null}
                   </TableCell>
                   <TableCell dir="auto" className="hidden sm:table-cell">
