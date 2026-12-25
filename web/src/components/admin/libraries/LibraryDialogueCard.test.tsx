@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({ mutate: vi.fn(), v2: vi.fn() }));
 
 vi.mock("@/hooks/queries/admin/libraries", () => ({
   useCreateLibrary: () => ({ mutate: mocks.mutate, isPending: false }),
-  useUpdateLibrary: () => ({ mutate: mocks.mutate, isPending: false }),
+  useUpdateLibrary: () => ({ mutateAsync: mocks.mutate, isPending: false }),
   useSetLibraryProviders: () => ({ mutate: vi.fn(), isPending: false }),
   useLibraryProviders: () => ({ data: { levels: {} } }),
   useLibraryProviderDefaults: () => ({ data: { levels: {} }, isLoading: false }),
@@ -118,7 +118,7 @@ function renderEditor(library: Library = movies) {
 }
 
 beforeEach(() => {
-  mocks.mutate.mockClear();
+  mocks.mutate.mockReset().mockResolvedValue(movies);
   mocks.v2.mockReset();
   setAccessToken("test-admin");
   setRefreshToken(null);
