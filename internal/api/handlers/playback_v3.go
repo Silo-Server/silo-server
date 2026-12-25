@@ -2118,7 +2118,11 @@ func validateRequiredTransformationsV3(plan *playback.PlanV3, advertised []playb
 // only a playable decision; a terminal decision means the device did not play. A start always
 // plays as the caller's own profile (profile_id must match X-Profile-Id), so
 // the declared device is the caller's own device on the caller's own profile.
+// A party guest has no profile, and their device is not one of the host's.
 func (h *PlaybackHandler) recordStartingDevice(ctx context.Context, userID int, profileID string, device DeviceMetadata) {
+	if _, guest := playback.PartyGuestID(profileID); guest {
+		return
+	}
 	h.DeviceSightings.RecordFor(ctx, h.StoreProvider, userID, profileID, device)
 }
 

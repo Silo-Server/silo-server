@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
@@ -275,7 +276,7 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 	run("the guest's viewing stays out of the host's records", func(t *testing.T, w *partyGuestWorld) {
 		server := w.server(nil)
 		store := newPlaybackTestStore(t)
-		server.playback.StoreProvider = testUserStoreProvider{store: store}
+		server.playback.StoreProvider, server.playback.DeviceSightings = testUserStoreProvider{store: store}, NewDeviceSightings()
 		server.playback.Connections = &connectionstore.Store{Pool: pool}
 		req := partyGuestRequest("attempt-measured-" + w.room)
 		req.ClientFeatures = append(req.ClientFeatures, playback.FeatureBufferingQualityV1)
@@ -290,6 +291,13 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 		}
 		session := started.SessionID
 		server.playback.waitForPlaybackStartSideEffectsV3(ctx, session)
+		devices, err := store.(userstore.DeviceRegistry).ListDevices(t.Context())
+		if err != nil || len(devices) != 0 {
+			t.Errorf("the guest's browser is a device of the host: %+v, %v", devices, err)
+		}
+		if live, err := server.playback.sessionMgr.GetSession(session); err != nil || live.DeviceID != "guest-device" {
+			t.Errorf("the live session is %+v, %v, want the guest's device", live, err)
+		}
 		if _, err := server.Progress(t.Context(), w.guest, partyGuestTestCaller, session, PlaybackProgressCommand{Sequence: 1, Position: 3500}); err != nil {
 			t.Fatal(err)
 		}
@@ -306,8 +314,8 @@ func TestPartyGuestStreamEndsDB(t *testing.T) {
 				t.Errorf("profile %s has history %+v, %v", profile, history, err)
 			}
 		}
-		if kept := w.count(`SELECT (SELECT count(*) FROM playback_connections WHERE user_id=$1)+(SELECT count(*) FROM user_devices WHERE user_id=$1)`, w.user); kept != 0 {
-			t.Errorf("%d devices or connections of the guest were kept for the host", kept)
+		if kept := w.count(`SELECT count(*) FROM playback_connections WHERE user_id=$1`, w.user); kept != 0 {
+			t.Errorf("%d connections of the guest were kept for the host", kept)
 		}
 		var name string
 		if err := w.pool.QueryRow(t.Context(), `SELECT profile_name FROM admin_playback_history WHERE session_id=$1`, session).Scan(&name); err != nil || name != "Ada" {
