@@ -232,6 +232,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   browserEngine: EngineCapabilities | null;
   /** What the media element itself plays from an untouched original. */
   nativeOriginalSupport: NativeOriginalSupport;
+  /** The quality in use was picked in the player, so the saved bitrate cap does not apply. */
+  savedCapIgnored: boolean;
   /** Starts a fresh session against another file (edition/version switch). */
   /**
    * Switches to another version of the title. `onAdopt` gets the adopted
@@ -274,6 +276,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
      * was refused before it was sent.
      */
     onAdopt?: (planRevision?: number, sent?: boolean) => void,
+    /** A lower rung the player offered: it keeps the session's bitrate cap. */
+    offered?: boolean,
   ) => void;
   /**
    * The step-down estimate of the latest Auto lowering, or undefined. The
@@ -572,6 +576,34 @@ interface ReplanFailurePolicy {
 
 const NO_RETIRE_POLICY: ReplanFailurePolicy = {};
 
+/** A quality and whether the saved bitrate cap goes with it on every start and replan. */
+interface QualitySelection {
+  quality: string;
+  /**
+   * Set for an entry picked in the Quality menu, which plays as it does for a
+   * viewer with no saved cap: the server holds a rung to its listed rate and
+   * to the administrator's limit either way. Sending the listed rate as the
+   * cap instead would cost picture under that limit, which then takes audio
+   * and container out of it, and would transcode a version its row plays
+   * unchanged, because the row lists the video track's rate alone.
+   */
+  uncapped?: boolean;
+}
+
+/** Who asked for a quality change, and which selection it is about. */
+interface QualityIntent {
+  selection: QualitySelection;
+  manual: boolean;
+  seq: number;
+}
+
+function selectionCapKbps(
+  selection: QualitySelection,
+  savedCapKbps: number | null | undefined,
+): number | null {
+  return selection.uncapped ? null : (savedCapKbps ?? null);
+}
+
 function mergeReplanFailurePolicy(
   existing: ReplanFailurePolicy,
   incoming: ReplanFailurePolicy,
@@ -708,7 +740,9 @@ export function usePlaybackSession(
   const requestedEstimateRef = useRef<number | null | undefined>(undefined);
   const requestedCapRef = useRef<number | null>(maxBitrateKbps ?? null);
   const requestedTierRef = useRef<PlaybackNetworkTier | undefined>(networkTier);
-  const requestedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  const requestedQualityRef = useRef<QualitySelection>({
+    quality: normalizeQualityPreferenceV3(qualityPreference),
+  });
   const requestedAppliesCapRef = useRef(true);
   const requestedAppliesQualityPolicyRef = useRef(true);
   const activeBandwidthCapRef = useRef<number | null>(maxBitrateKbps ?? null);
@@ -722,7 +756,7 @@ export function usePlaybackSession(
   const activeQualityOwnerSeqRef = useRef(0);
   const userPickedQualityRef = useRef(false);
   const pendingManualQualityRef = useRef(false);
-  const inFlightQualityRef = useRef<{ quality: string; manual: boolean; seq: number } | null>(null);
+  const inFlightQualityRef = useRef<QualityIntent | null>(null);
   const latestQualitySettingsRef = useRef({
     qualityPreference: normalizeQualityPreferenceV3(qualityPreference),
     maxBitrateKbps: maxBitrateKbps ?? null,
@@ -825,7 +859,7 @@ export function usePlaybackSession(
     subtitleInventory: readonly SubtitleInventoryItemV3[];
     onAdopt?: (planRevision: number) => void;
     onFailure?: () => void;
-    qualityIntent?: { quality: string; manual: boolean; seq: number };
+    qualityIntent?: QualityIntent;
   } | null>(null);
   const issueReplanRef = useRef<
     (
@@ -834,11 +868,13 @@ export function usePlaybackSession(
       reconnect?: boolean,
       onAdopt?: (planRevision: number) => void,
       onFailure?: () => void,
-      qualityIntent?: { quality: string; manual: boolean; seq: number },
+      qualityIntent?: QualityIntent,
     ) => Promise<boolean>
   >(async () => false);
-  const qualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
-  const adoptedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  const qualityRef = useRef<QualitySelection>({
+    quality: normalizeQualityPreferenceV3(qualityPreference),
+  });
+  const adoptedQualityRef = useRef(qualityRef.current);
   // The running mid-stream reconnect, if any. `generation` invalidates the
   // timer and any request of a cycle that has ended, so nothing it started can
   // act after the viewer left, a new start took over, or a plan was adopted.
@@ -1129,7 +1165,7 @@ export function usePlaybackSession(
           sessionId ?? null,
           playbackAttemptIdRef.current ?? "",
           planRevisionRef.current,
-          qualityRef.current,
+          qualityRef.current.quality,
           playbackPlayingRef.current,
           config,
         ),
@@ -1163,15 +1199,16 @@ export function usePlaybackSession(
       playbackAttemptId: string,
       subtitleTrackIndex: number | undefined,
       audioTrackIndex: number | null | undefined = explicitAudioTrackIndex,
-      startQuality: string = qualityRef.current,
+      startQuality: QualitySelection = qualityRef.current,
     ): Promise<DecisionResponseV3> => {
       // The playing plan's summary goes first: the server applies its
       // recovery before it plans this start, and the kept readings take it
       // before the estimate below is read.
       planSummaryFlushRef.current?.();
       const bandwidthEstimateKbps = detectBandwidthEstimateKbpsV3();
+      const bandwidthCapKbps = selectionCapKbps(startQuality, maxBitrateKbps);
       requestedEstimateRef.current = bandwidthEstimateKbps;
-      requestedCapRef.current = maxBitrateKbps ?? null;
+      requestedCapRef.current = bandwidthCapKbps;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = startQuality;
       requestedAppliesCapRef.current = true;
@@ -1184,7 +1221,7 @@ export function usePlaybackSession(
         fileId: targetFileId,
         profileId: config.getProfileId() ?? "",
         playbackAttemptId,
-        qualityPreference: startQuality,
+        qualityPreference: startQuality.quality,
         allowAlternateVersions:
           !liveRef.current && allowAlternateVersions && !versionPinnedRef.current,
         position,
@@ -1197,7 +1234,7 @@ export function usePlaybackSession(
         subtitleTrackIndex,
         bandwidthEstimateKbps,
         bandwidthEstimateSource: bandwidthEstimateKbps === undefined ? undefined : "probe",
-        bandwidthCapKbps: maxBitrateKbps,
+        bandwidthCapKbps,
         learnedLimit: clearOwed ? "clear" : bufferingMode === "never" ? "ignore" : undefined,
         clientCapabilities,
         clientPlaybackContext,
@@ -1487,7 +1524,9 @@ export function usePlaybackSession(
           return { kind: "superseded" };
         }
 
+        // A replan of the previous session can have run while this start waited.
         requestedQualityRef.current = startQuality;
+        requestedCapRef.current = selectionCapKbps(startQuality, maxBitrateKbps);
         requestedAppliesCapRef.current = true;
         requestedAppliesQualityPolicyRef.current = true;
         const adopted = adoptDecision(decisionToAdopt, initialSubtitleFailure, onAdopt);
@@ -1519,7 +1558,9 @@ export function usePlaybackSession(
             ...current,
             loading: false,
             replacing: false,
-            ...(rollbackQuality !== undefined ? { qualityPreference: rollbackQuality } : {}),
+            ...(rollbackQuality !== undefined
+              ? { qualityPreference: rollbackQuality.quality }
+              : {}),
             errorTitle: previousState.errorTitle,
             errorReason: previousState.errorReason,
             error: previousState.error,
@@ -1559,7 +1600,9 @@ export function usePlaybackSession(
             ...current,
             loading: false,
             replacing: false,
-            ...(rollbackQuality !== undefined ? { qualityPreference: rollbackQuality } : {}),
+            ...(rollbackQuality !== undefined
+              ? { qualityPreference: rollbackQuality.quality }
+              : {}),
           }));
           return { kind: "failed", error: err };
         }
@@ -1586,6 +1629,7 @@ export function usePlaybackSession(
       explicitAudioTrackIndex,
       initialBitmapSubtitleTrackIndexByFileId,
       initialSubtitleTrackIndexByFileId,
+      maxBitrateKbps,
       requestStart,
       selectFileId,
       stopSession,
@@ -1612,7 +1656,7 @@ export function usePlaybackSession(
     pendingManualQualityRef.current = false;
     inFlightQualityRef.current = null;
     versionPinnedRef.current = versionPicked;
-    const initialQuality = normalizeQualityPreferenceV3(qualityPreference);
+    const initialQuality = { quality: normalizeQualityPreferenceV3(qualityPreference) };
     qualityRef.current = initialQuality;
     adoptedQualityRef.current = initialQuality;
     // A channel starts where it is now, not where it was when the page rendered.
@@ -1705,7 +1749,7 @@ export function usePlaybackSession(
       reconnect = false,
       onAdopt?: (planRevision: number) => void,
       onFailure?: () => void,
-      qualityIntent?: { quality: string; manual: boolean; seq: number },
+      qualityIntent?: QualityIntent,
     ): Promise<boolean> {
       const plan = planRef.current;
       const sessionId = sessionIdRef.current;
@@ -1829,15 +1873,16 @@ export function usePlaybackSession(
       // only: a replan never sends it, so it cannot raise or hold quality
       // mid-title.
       const kept =
-        options.bandwidthEstimateKbps === undefined && qualityRef.current === "auto"
+        options.bandwidthEstimateKbps === undefined && qualityRef.current.quality === "auto"
           ? keptEstimateRef.current
           : undefined;
       const bandwidthEstimateKbps =
         options.bandwidthEstimateKbps !== undefined ? options.bandwidthEstimateKbps : kept;
       const bandwidthEstimateSource =
         options.bandwidthEstimateKbps !== undefined ? options.bandwidthEstimateSource : undefined;
+      const bandwidthCapKbps = selectionCapKbps(qualityRef.current, maxBitrateKbps);
       requestedEstimateRef.current = bandwidthEstimateKbps;
-      requestedCapRef.current = maxBitrateKbps ?? null;
+      requestedCapRef.current = bandwidthCapKbps;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = qualityRef.current;
       // Non-seek replans enforce bandwidthCapKbps server-side even though only
@@ -1858,12 +1903,12 @@ export function usePlaybackSession(
         playbackAttemptId,
         replanRequestId: randomUUID(),
         planAttemptId: planAttemptIdRef.current,
-        qualityPreference: qualityRef.current,
+        qualityPreference: qualityRef.current.quality,
         attemptedPlanKeys,
         attemptCount,
         bandwidthEstimateKbps,
         bandwidthEstimateSource,
-        bandwidthCapKbps: maxBitrateKbps,
+        bandwidthCapKbps,
         learnedLimit,
         clientCapabilities,
         clientPlaybackContext,
@@ -2192,10 +2237,16 @@ export function usePlaybackSession(
       }
       if (!planRef.current || !sessionIdRef.current) return;
 
-      const { qualityPreference: tierQuality, maxBitrateKbps: tierCap } =
-        latestQualitySettingsRef.current;
-      const nextQuality = userPickedQualityRef.current ? adoptedQualityRef.current : tierQuality;
-      const qualityChanged = nextQuality !== adoptedQualityRef.current;
+      // An entry picked in the menu ignores the saved cap on every network.
+      // Auto and the saved quality take the cap of the network they are on.
+      const nextSelection = userPickedQualityRef.current
+        ? adoptedQualityRef.current
+        : { quality: latestQualitySettingsRef.current.qualityPreference };
+      const nextQuality = nextSelection.quality;
+      const nextCap = () =>
+        selectionCapKbps(nextSelection, latestQualitySettingsRef.current.maxBitrateKbps);
+      const tierCap = nextCap();
+      const qualityChanged = nextQuality !== adoptedQualityRef.current.quality;
       const capChanged =
         tierCap !== activeBandwidthCapRef.current || tierCap !== activeQualityCapRef.current;
       const leavingMetered =
@@ -2220,24 +2271,24 @@ export function usePlaybackSession(
       }
 
       const stillTightened = () => {
-        const currentCap = latestQualitySettingsRef.current.maxBitrateKbps;
+        const currentCap = nextCap();
         return (
           currentCap !== null &&
           (activeBandwidthCapRef.current === null || currentCap < activeBandwidthCapRef.current)
         );
       };
       const capTightened = stillTightened();
-      const ownsQuality = qualityChanged || qualityRef.current !== nextQuality;
+      const ownsQuality = qualityChanged || qualityRef.current.quality !== nextQuality;
       const qualitySelectionSeq = ownsQuality
         ? ++qualitySelectionSeqRef.current
         : activeQualityOwnerSeqRef.current;
       if (ownsQuality) {
         activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       }
-      if (qualityRef.current !== nextQuality) {
-        qualityRef.current = nextQuality;
+      if (qualityRef.current.quality !== nextQuality) {
         setState((current) => ({ ...current, qualityPreference: nextQuality }));
       }
+      qualityRef.current = nextSelection;
       void issueReplanRef.current(
         {
           operation: "quality_change",
@@ -2246,7 +2297,7 @@ export function usePlaybackSession(
         capTightened ? { retireWhileTightened: stillTightened } : NO_RETIRE_POLICY,
         false,
         () => {
-          adoptedQualityRef.current = nextQuality;
+          adoptedQualityRef.current = nextSelection;
           networkTierRevisionRef.current += 1;
         },
         () => {
@@ -2261,11 +2312,11 @@ export function usePlaybackSession(
           qualityRef.current = rollbackPreference;
           setState((current) =>
             current.qualityPreference === nextQuality
-              ? { ...current, qualityPreference: rollbackPreference }
+              ? { ...current, qualityPreference: rollbackPreference.quality }
               : current,
           );
         },
-        { quality: nextQuality, manual: false, seq: qualitySelectionSeq },
+        { selection: nextSelection, manual: false, seq: qualitySelectionSeq },
       );
     };
     applyTierChange();
@@ -2314,6 +2365,7 @@ export function usePlaybackSession(
       currentPosition: number,
       buffering?: BufferingReplan,
       onAdopt?: (planRevision?: number, sent?: boolean) => void,
+      offered = false,
     ) => {
       // A lowering waits for nothing: refused while another replan is in
       // flight, it is not sent, and the controller rearms. A Restore waits
@@ -2327,12 +2379,23 @@ export function usePlaybackSession(
         return;
       }
       const normalized = normalizeQualityPreferenceV3(label);
+      // Auto always goes back to the saved cap, and an entry picked from the
+      // plan's menu drops it. A step-down for buffering, or one the player
+      // offered, keeps the cap of what is playing.
+      const picked =
+        !buffering &&
+        !offered &&
+        planRef.current?.available_qualities.some((entry) => entry.label === normalized);
+      const selection: QualitySelection = {
+        quality: normalized,
+        uncapped: normalized !== "auto" && (picked || adoptedQualityRef.current.uncapped),
+      };
       const qualitySelectionSeq = ++qualitySelectionSeqRef.current;
       activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       if (!buffering) {
         pendingManualQualityRef.current = true;
       }
-      qualityRef.current = normalized;
+      qualityRef.current = selection;
       setState((current) => ({ ...current, qualityPreference: normalized }));
       let settled = false;
       const handleFailure = () => {
@@ -2344,10 +2407,10 @@ export function usePlaybackSession(
         if (surviving) {
           activeQualityOwnerSeqRef.current = surviving.seq;
           pendingManualQualityRef.current = surviving.manual;
-          qualityRef.current = surviving.quality;
+          qualityRef.current = surviving.selection;
           setState((current) =>
             current.qualityPreference === normalized
-              ? { ...current, qualityPreference: surviving.quality }
+              ? { ...current, qualityPreference: surviving.selection.quality }
               : current,
           );
           return;
@@ -2359,7 +2422,7 @@ export function usePlaybackSession(
         qualityRef.current = rollbackPreference;
         setState((current) =>
           current.qualityPreference === normalized
-            ? { ...current, qualityPreference: rollbackPreference }
+            ? { ...current, qualityPreference: rollbackPreference.quality }
             : current,
         );
       };
@@ -2384,7 +2447,7 @@ export function usePlaybackSession(
           false,
           (planRevision) => {
             settled = true;
-            adoptedQualityRef.current = normalized;
+            adoptedQualityRef.current = selection;
             if (!buffering) {
               userPickedQualityRef.current = true;
               if (qualitySelectionSeq === activeQualityOwnerSeqRef.current) {
@@ -2394,7 +2457,7 @@ export function usePlaybackSession(
             onAdopt?.(planRevision);
           },
           handleFailure,
-          { quality: normalized, manual: !buffering, seq: qualitySelectionSeq },
+          { selection, manual: !buffering, seq: qualitySelectionSeq },
         );
       // A Restore sent during a start would replan the plan that start
       // replaces, so it goes out against the plan the start leaves.
@@ -2880,6 +2943,7 @@ export function usePlaybackSession(
     ...state,
     browserEngine: browserEngine.capabilities,
     nativeOriginalSupport,
+    savedCapIgnored: qualityRef.current.uncapped === true,
     switchVersion,
     versionPinned,
     switchAudioTrack,
