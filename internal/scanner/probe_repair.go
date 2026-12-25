@@ -231,7 +231,7 @@ type PlaybackProbeEnsurer struct {
 	probeRepair singleflight.Group
 	// failedRepairs holds the file revisions that a repair in this process left
 	// incomplete. A page does not wait for them again (EnsureProbeForPage).
-	failedRepairs sync.Map // file ID -> revision fingerprint, or replacedOnDisk's
+	failedRepairs sync.Map // file ID -> failedRepair
 	// behindPages holds the files queued by repairBehindPage, which takes the
 	// one behindPageSlot for each so playback keeps the other probe slots.
 	behindPages    sync.Map // file ID -> struct{}
@@ -360,6 +360,32 @@ const (
 // errProbeIncomplete reports a row that still lacks probe metadata.
 var errProbeIncomplete = errors.New("the file's probe metadata is incomplete")
 
+// errProbeSlotsBusy reports a repair that ran out of time after waiting for a
+// probe slot. That says nothing about its file.
+var errProbeSlotsBusy = errors.New("every probe slot was busy")
+
+// failedRepair is what a repair that left its file incomplete leaves behind.
+type failedRepair struct {
+	revision  string // the row's fingerprint, or replacedOnDisk's
+	slotsBusy bool   // the repair ended with errProbeSlotsBusy
+}
+
+func (e *PlaybackProbeEnsurer) rememberFailedRepair(fileID int, revision string, err error) {
+	e.failedRepairs.Store(fileID, failedRepair{revision: revision, slotsBusy: errors.Is(err, errProbeSlotsBusy)})
+}
+
+// repairFailedBefore reports whether a page should not wait for another repair
+// of this revision. After a repair that lacked a probe slot, it waits again as
+// soon as one is free.
+func (e *PlaybackProbeEnsurer) repairFailedBefore(fileID int, revision string) bool {
+	stored, _ := e.failedRepairs.Load(fileID)
+	last, ok := stored.(failedRepair)
+	if !ok || last.revision != revision {
+		return false
+	}
+	return !last.slotsBusy || len(e.probeSlots) == cap(e.probeSlots)
+}
+
 // EnsureProbeForPage is EnsureProbeOnly for a page someone is waiting for. It
 // waits for a probe that may fill in the page's details, but not for one that
 // already failed on the same file:
@@ -369,7 +395,8 @@ var errProbeIncomplete = errors.New("the file's probe metadata is incomplete")
 //     Playback still probes it.
 //   - A file that a repair in this process left incomplete, such as by running
 //     into its deadline, is probed again behind the page. A probe that succeeds
-//     shows on the next open.
+//     shows on the next open. If the repair only lacked a probe slot, that lasts
+//     while every slot is still busy.
 //
 // It returns the best row it has, with an error while that row is incomplete.
 //
@@ -391,7 +418,7 @@ func (e *PlaybackProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *mod
 		}
 		revision = replacement
 	}
-	if failed, ok := e.failedRepairs.Load(file.ID); ok && failed == revision {
+	if e.repairFailedBefore(file.ID, revision) {
 		e.repairBehindPage(ctx, file)
 		return file, errProbeIncomplete
 	}
@@ -403,7 +430,7 @@ func (e *PlaybackProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *mod
 	}
 	// noteRepair does not record a marked file, nor a probe that never ends.
 	if ctx.Err() == nil && (marked || waitCtx.Err() != nil) {
-		e.failedRepairs.Store(file.ID, revision)
+		e.rememberFailedRepair(file.ID, revision, err)
 	}
 	if err == nil {
 		err = errProbeIncomplete
@@ -441,7 +468,7 @@ func (e *PlaybackProbeEnsurer) noteRepair(current, repaired *models.MediaFile, e
 	case !NeedsCriticalProbeRepair(repaired):
 		e.failedRepairs.Delete(repaired.ID)
 	case !markedDamaged(repaired) && sameProbeFileRevision(current, repaired):
-		e.failedRepairs.Store(repaired.ID, tonemap.RevisionForFile(repaired).Fingerprint())
+		e.rememberFailedRepair(repaired.ID, tonemap.RevisionForFile(repaired).Fingerprint(), err)
 	}
 }
 
@@ -635,13 +662,19 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeCtx, cancel := context.WithTimeout(sharedCtx, timeout)
 		defer cancel()
+		slotsBusy := false
 		if e.probeSlots != nil {
 			select {
 			case e.probeSlots <- struct{}{}:
-				defer func() { <-e.probeSlots }()
-			case <-probeCtx.Done():
-				return nil, probeCtx.Err()
+			default:
+				slotsBusy = true
+				select {
+				case e.probeSlots <- struct{}{}:
+				case <-probeCtx.Done():
+					return nil, fmt.Errorf("%w: %w", errProbeSlotsBusy, probeCtx.Err())
+				}
 			}
+			defer func() { <-e.probeSlots }()
 		}
 		probeFile := e.probeFile
 		if probeFile == nil {
@@ -660,6 +693,9 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
 			return e.recordProbeRejection(sharedCtx, current, err)
+		}
+		if err != nil && slotsBusy && probeCtx.Err() != nil {
+			return nil, fmt.Errorf("%w: %w", errProbeSlotsBusy, err)
 		}
 		if err != nil || probe == nil {
 			return nil, err

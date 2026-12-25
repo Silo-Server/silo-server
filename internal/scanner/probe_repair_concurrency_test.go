@@ -291,6 +291,40 @@ func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
 	}
 }
 
+// A file whose page ran out of time waiting for a probe slot was never at
+// fault, so the first page opened with a free slot probes it and shows its
+// details.
+func TestPageProbesFileOnceASlotIsFree(t *testing.T) {
+	for name, busy := range map[string]time.Duration{
+		"no slot came free in time":               time.Minute,
+		"a slot came free too late for the probe": 9 * time.Second,
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newPageRepairHarness(1)
+				h.probe = probeTaking(2 * time.Second)
+				for range cap(h.probeSlots) {
+					h.probeSlots <- struct{}{}
+				}
+				time.AfterFunc(busy, func() {
+					for range cap(h.probeSlots) {
+						<-h.probeSlots
+					}
+				})
+				if complete, waited := h.open(t, 1); complete || waited != h.timeout {
+					t.Fatalf("page during the busy time waited %v, complete = %v; want no details after %v", waited, complete, h.timeout)
+				}
+				letRun(busy)
+				complete, _ := h.open(t, 1)
+				letRun(time.Minute)
+				if !complete {
+					t.Error("page with a free slot shows no details")
+				}
+			})
+		})
+	}
+}
+
 // Repairs behind pages run one at a time, so a page full of files that could
 // not be probed does not take the probe slots a play needs.
 func TestRepairsBehindPagesLeaveSlotsForPlayback(t *testing.T) {
