@@ -135,13 +135,28 @@ const (
 const concurrentSlotPredicate = `(status = 'preparing' OR (device_id IS NULL AND (status = 'queued'
 	OR (status = 'downloading' AND updated_at >= now() - make_interval(secs => $3)))))`
 
-// CountActiveByUser returns how many of a user's downloads hold a slot of the
-// concurrent limit, leaving out the downloads named in except.
+// rowQuerier is a pool, or a transaction whose own writes must be counted.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// CountActiveByUser returns how many slots of the concurrent limit a user
+// holds, leaving out the downloads named in except.
 func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except ...string) (int, error) {
+	return countActive(ctx, r.pool, userID, except...)
+}
+
+// countActive counts the files being sent (download_transfers) and the
+// download rows that hold a slot of their own. A row whose file is being sent
+// counts once.
+func countActive(ctx context.Context, q rowQuerier, userID int, except ...string) (int, error) {
 	var count int
-	err := r.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND `+concurrentSlotPredicate+`
-		   AND id <> ALL($2::text[])`,
+	err := q.QueryRow(ctx,
+		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+concurrentSlotPredicate+`
+		     AND id <> ALL($2::text[])
+		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > now()))
+		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > now()
+		     AND (download_id = '' OR download_id <> ALL($2::text[])))`,
 		userID, append([]string{}, except...), // never nil: a NULL array would match no row
 		transferLease.Seconds(),
 	).Scan(&count)
@@ -151,12 +166,19 @@ func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except .
 	return count, nil
 }
 
-// CountByUserSince returns the number of successful downloads created since the given time.
-// Canceled and failed downloads are excluded so transient failures don't consume quota.
+// CountByUserSince returns how much of the period quota a user has spent since
+// the given time. Canceled and failed downloads are excluded so transient
+// failures don't consume quota.
 func (r *Repository) CountByUserSince(ctx context.Context, userID int, since time.Time) (int, error) {
+	return countSince(ctx, r.pool, userID, since)
+}
+
+// countSince counts registered downloads and the files downloaded directly.
+func countSince(ctx context.Context, q rowQuerier, userID int, since time.Time) (int, error) {
 	var count int
-	err := r.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND created_at >= $2 AND status NOT IN ('cancelled', 'failed')`,
+	err := q.QueryRow(ctx,
+		`SELECT (SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND created_at >= $2 AND status NOT IN ('cancelled', 'failed'))
+		   + (SELECT COUNT(DISTINCT media_file_id) FROM download_transfers WHERE user_id = $1 AND charged_at >= $2)`,
 		userID, since,
 	).Scan(&count)
 	if err != nil {
