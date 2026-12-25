@@ -34,6 +34,17 @@ export interface GuestRoomConnection extends WatchTogetherRoomConnectionResult {
   title: PartyGuestTitle | null;
 }
 
+/**
+ * Whether both show the same title. Only a start gives a selection its own
+ * revision: in the lobby the host changes what is next under the old one.
+ */
+function sameSelection(a: PartyGuestRoom, b: PartyGuestRoom): boolean {
+  return (
+    a.selection_revision === b.selection_revision &&
+    (a.generation === b.generation || (a.phase === "playing" && b.phase === "playing"))
+  );
+}
+
 /** The room as the player's room hooks know it, for a member who may change nothing. */
 function memberView(room: PartyGuestRoom): WatchTogetherRoomSnapshot {
   return {
@@ -122,9 +133,9 @@ export function useGuestRoomConnection(
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
     let titleTimer: number | undefined;
-    // The selection whose title was last asked for, and the newest one seen.
-    let titleRevision: number | null = null;
-    let roomRevision: number | null = null;
+    // The newest room seen, and the one whose title was last asked for.
+    let newest: PartyGuestRoom | null = null;
+    let titleFor: PartyGuestRoom | null = null;
 
     const stop = () => {
       disposed = true;
@@ -145,29 +156,32 @@ export function useGuestRoomConnection(
     };
 
     const applyRoom = (room: PartyGuestRoom) => {
-      setGuestRoom((current) =>
-        current?.room_id === room.room_id && current.generation > room.generation ? current : room,
-      );
-      roomRevision = Math.max(roomRevision ?? 0, room.selection_revision);
-      if (titleRevision !== roomRevision) void readTitle();
+      if (newest && newest.generation > room.generation) return;
+      newest = room;
+      setGuestRoom(room);
+      if (!titleFor || !sameSelection(titleFor, room)) void readTitle();
     };
 
     // The snapshot names only the selection; what it is comes from the session.
     async function readTitle() {
       window.clearTimeout(titleTimer);
-      const revision = roomRevision;
-      titleRevision = revision;
+      const asked = newest;
+      titleFor = asked;
       try {
         const session = await readGuestSession(pass);
         if (disposed) return;
         // A later selection's read owns the title by now.
-        if (titleRevision !== revision) return;
-        if (session.room.selection_revision < (roomRevision ?? 0)) {
+        if (titleFor !== asked) return;
+        if (
+          newest &&
+          newest.generation > session.room.generation &&
+          !sameSelection(newest, session.room)
+        ) {
           // Another server answered from before the change; ask again shortly.
           titleTimer = window.setTimeout(() => void readTitle(), TITLE_RETRY_MS);
           return;
         }
-        titleRevision = session.room.selection_revision;
+        titleFor = session.room;
         setTitle(session.title ?? null);
         applyRoom(session.room);
       } catch (error) {

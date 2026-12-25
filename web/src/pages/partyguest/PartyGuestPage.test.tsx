@@ -330,6 +330,33 @@ it("follows the host out of playback and keeps the place until it is taken away"
   expect(loadSeat()).toBeNull();
 }, 15_000);
 
+it("shows the title the host stages next, and none while the party votes", async () => {
+  saveSeat({ pass: PASS, guestId: "g1", name: "Alex" });
+  let title: string | undefined = "Harbour Lights";
+  answers["GET /session"] = () => {
+    const session = guestSession();
+    return json({ ...session, title: title && { ...session.title, title } });
+  };
+  open("/party-guest");
+  await screen.findByRole("heading", { name: /Harbour Lights/ }, { timeout: 5000 });
+
+  // Staging and voting keep the revision; only the generation moves.
+  title = "Paper Moon";
+  await roomBecomes({});
+  await screen.findByRole("heading", { name: /Paper Moon/ });
+  title = undefined;
+  await roomBecomes({});
+  await waitFor(() => expect(screen.queryByRole("heading", { name: /Paper Moon/ })).toBeNull());
+
+  // A pause is no new title.
+  await roomBecomes({ phase: "playing", selection_revision: 2 });
+  await waitFor(() => expect(count("GET /session")).toBeGreaterThan(3));
+  const reads = count("GET /session");
+  await roomBecomes({ is_paused: true });
+  await roomBecomes({ is_paused: false });
+  expect(count("GET /session")).toBe(reads);
+});
+
 it.each([
   [
     "the party is over",
