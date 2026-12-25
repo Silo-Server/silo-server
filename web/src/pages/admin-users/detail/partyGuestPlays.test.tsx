@@ -36,7 +36,10 @@ const guest = (name: string) => ({
   watch_party_guest: true,
 });
 
+let morePlays = false;
+
 beforeEach(() => {
+  morePlays = false;
   setAccessToken("login");
   setProfileId("admin");
   vi.stubGlobal(
@@ -65,7 +68,13 @@ beforeEach(() => {
               watched_seconds: 60,
               last_played_at: null,
             }
-          : { items, page: { has_more: false } },
+          : {
+              items,
+              page:
+                morePlays && pathname.endsWith("/playback-history")
+                  ? { has_more: true, next_cursor: "next" }
+                  : { has_more: false },
+            },
       );
     }),
   );
@@ -89,12 +98,22 @@ function show(card: React.ReactNode) {
   );
 }
 
-it("names guests in the account's history and counts only its own plays", async () => {
+it("names guests in the account's history and counts their rows", async () => {
   show(<WatchHistoryCard userId={7} summaryAvailable />);
   await screen.findByText("Main");
   expect(screen.getByRole("cell", { name: "Alex · guest of sam" })).toBeInTheDocument();
   expect(await screen.findByRole("cell", { name: "Robin · guest of sam" })).toBeInTheDocument();
-  expect(await screen.findByText("Showing 1 of 1")).toBeInTheDocument();
+  expect(await screen.findByText("Showing 3 of 3")).toBeInTheDocument();
+  expect(screen.getByText(/^1 play /)).toBeInTheDocument();
+});
+
+it("gives no total while guests can be on the pages that are left", async () => {
+  morePlays = true;
+  show(<WatchHistoryCard userId={7} summaryAvailable />);
+  await screen.findByRole("cell", { name: "Robin · guest of sam" });
+  await screen.findByText(/^1 play /);
+  expect(screen.getByText("Showing 3")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
 });
 
 it("names guests under the title on phones, which have no profile column", async () => {

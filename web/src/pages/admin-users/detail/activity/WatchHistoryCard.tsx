@@ -137,8 +137,14 @@ export function WatchHistoryCard({
 
   const period = PERIODS.find((p) => p.days === days) ?? PERIODS[1]!;
   const plays = summaryAvailable ? summary.data?.plays : undefined;
-  // The total counts the account's own plays, so its guests' rows don't count here either.
-  const shown = history.data?.filter((play) => !play.watch_party_guest).length ?? 0;
+  const shown = rows.length;
+  // The account's plays leave out its guests and what plays now. While pages are
+  // left, how many guests are on them is unknown, and so is the total.
+  const guestPlays = history.data?.filter((play) => play.watch_party_guest).length ?? 0;
+  const total =
+    plays === undefined || (guestPlays > 0 && history.hasNextPage)
+      ? undefined
+      : plays + guestPlays + (shown - (history.data?.length ?? 0));
   const historyLink =
     `/admin/history?user_id=${userId}` +
     (profileFilter ? `&profile_id=${encodeURIComponent(profileFilter)}` : "");
@@ -203,10 +209,10 @@ export function WatchHistoryCard({
       footer={
         <>
           <span className="text-muted-foreground me-auto text-xs">
-            {plays !== undefined
+            {total !== undefined
               ? t("web.admin.users.detail.activity.history.showingOf", {
                   shown: shown,
-                  total: plays,
+                  total: total,
                 })
               : t("web.admin.users.detail.activity.history.showing", { shown: shown })}
           </span>
