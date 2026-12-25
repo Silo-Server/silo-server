@@ -376,10 +376,14 @@ type failedRepair struct {
 // replace what an earlier probe of the same revision found out.
 func (e *PlaybackProbeEnsurer) rememberFailedRepair(fileID int, revision string, err error) {
 	failure := failedRepair{revision: revision, slotsBusy: errors.Is(err, errProbeSlotsBusy)}
-	if stored, _ := e.failedRepairs.Load(fileID); failure.slotsBusy && stored == (failedRepair{revision: revision}) {
+	if !failure.slotsBusy {
+		e.failedRepairs.Store(fileID, failure)
 		return
 	}
-	e.failedRepairs.Store(fileID, failure)
+	stored, loaded := e.failedRepairs.LoadOrStore(fileID, failure)
+	if loaded && stored != (failedRepair{revision: revision}) {
+		e.failedRepairs.CompareAndSwap(fileID, stored, failure)
+	}
 }
 
 // repairFailedBefore reports whether a page should not wait for another repair
@@ -487,6 +491,10 @@ func markedDamaged(file *models.MediaFile) bool {
 	return file.ProbeFailedAt != nil && file.ProbeUpdatedAt == nil
 }
 
+// replacementOpens bounds the checks of replacedOnDisk that a hung mount can
+// leave behind, each holding an OS thread.
+var replacementOpens = fspath.NewOpenLimit(32)
+
 // replacedOnDisk reports whether the file on disk is another than the one
 // file's row describes, and which: a file replaced since its scan still has the
 // old size and time in its row. Nodes can see one file's modification time at
@@ -496,7 +504,7 @@ func markedDamaged(file *models.MediaFile) bool {
 func replacedOnDisk(ctx context.Context, file *models.MediaFile) (revision string, replaced bool) {
 	statCtx, cancel := context.WithTimeout(ctx, pageStatTimeout)
 	defer cancel()
-	info, err := fspath.StatContext(statCtx, file.FilePath)
+	info, err := replacementOpens.StatOpenContext(statCtx, file.FilePath)
 	if err != nil || info.Size() == file.FileSize &&
 		(file.FileModifiedAt == nil || info.ModTime().Sub(*file.FileModifiedAt).Abs() < 2*time.Second) {
 		return "", false
