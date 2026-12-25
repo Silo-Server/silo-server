@@ -209,9 +209,10 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 		// A leaf lookup keeps no member series, as the leaf listing replaces
 		// it with its episodes (#5670); other lookups keep it.
-		{"IsFolder=false&Recursive=true", []string{"collection-1", "series", "movie-2", "movie-1", "ep-1"}, "collection-mixed", []string{"movie-1", "ep-1"}},
+		// Without a sort it keeps the order of Ids.
+		{"IsFolder=false&Recursive=true", []string{"ep-1", "collection-1", "series", "movie-2", "movie-1"}, "collection-mixed", []string{"ep-1", "movie-1"}},
 		// An unsorted, unfiltered lookup keeps to the collection too (#5771).
-		{"Recursive=true", []string{"collection-1", "movie-2", "movie-1"}, "collection-mixed", []string{"movie-1"}},
+		{"Recursive=true", []string{"collection-1", "ep-1", "movie-2", "movie-1"}, "collection-mixed", []string{"ep-1", "movie-1"}},
 		// Nothing left to match lists nothing, never the whole catalog.
 		{"IncludeItemTypes=BoxSet", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
 		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},

@@ -1078,6 +1078,14 @@ func (q itemsQuery) wantsCollectionLeaves() bool {
 	return q.recursive && (q.isNotFolder || q.includesOnlyLeafTypes) && !q.hasMemberFilters()
 }
 
+// namesMemberEpisodes reports whether an Ids lookup under a collection also
+// finds the episodes of its member series: when it asks for the leaves, or is
+// recursive and names no type, as in Jellyfin.
+func (q itemsQuery) namesMemberEpisodes() bool {
+	return q.allowsItemType(compatEpisodeType) &&
+		(q.wantsCollectionLeaves() || (q.recursive && !q.hasItemTypeFilter && !q.hasMemberFilters()))
+}
+
 // handleBoxSetLeaves serves a collection's playable leaves: member movies and
 // episodes as they are, and member series expanded to the episodes the viewer
 // can see, in the order the members list in: the resolved order when order is

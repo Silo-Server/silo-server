@@ -355,14 +355,16 @@ explicit `IncludeItemTypes` naming `Episode` to return episodes.
 For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named
 movies, series and episodes eligible. Other filters still apply. For
 example, `MediaTypes=Audio&IsFolder=false` returns no named videos and
-counts none toward `TotalRecordCount`, even with `Limit=0`.
+counts none toward `TotalRecordCount`, even with `Limit=0`. When a folder filter
+is the only filter and there is no sort, the reply keeps the order of `Ids`.
 
 A recursive lookup that asks for the collection's playable leaves (an
 `IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
 `Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
 returns: movies and episodes, and, when it allows `Episode`, the episodes of
 member series in place of the series. It leaves out other members, such as
-series. A catalog, search, or user-state filter
+series. A recursive lookup with no filter keeps the named members and the
+episodes of member series. A catalog, search, or user-state filter
 keeps it to the direct members, as it does the listing. Without
 `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
@@ -403,8 +405,8 @@ match, as in Jellyfin. That supports Seerr's one-request library sync. The
 ignores (such as `HasThemeSong`), collection listings, lists that can return
 episodes, and most resume, played, and favorites lists without another catalog
 filter. In a movie and series browse, `MediaTypes` without `Video` returns
-nothing. With a folder filter, a recursive browse of a movie library that holds
-no episodes also returns every match.
+nothing. With a folder filter, a recursive browse of a library that holds movies
+but no episodes also returns every match.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API

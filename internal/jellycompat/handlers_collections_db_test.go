@@ -10,6 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // visibleLibrariesContent is the direct content service with a fixed library
@@ -199,15 +200,16 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 	series, episode := prefix+"A Series", prefix+"episode"
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path) VALUES ($1, $2, 1, 1, 'Pilot', '', 0, '')`, episode, series)
 	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, shows)
-	jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $2 || '.mkv')`, series, episode, shows)
+	jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, file_size, duration, container) VALUES ($1, $2, $3, $2 || '.mkv', 1, 60, 'mkv')`, series, episode, shows)
 
 	browse, items := catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)
 	collections := catalog.NewLibraryCollectionRepository(pool)
 	codec := NewResourceIDCodec()
 	h := &ItemsHandler{
 		content: &visibleLibrariesContent{
-			directContentService: &directContentService{browseRepo: browse},
-			libraries:            []upstreamUserLibrary{{ID: movies, Name: "Movies", Type: "movies"}, {ID: shows, Name: "Shows", Type: "series"}},
+			directContentService: &directContentService{browseRepo: browse, detailSvc: catalog.NewDetailService(items, catalog.NewEpisodeRepository(pool),
+				catalog.NewSeasonRepository(pool), catalog.NewPersonRepository(pool), scanner.NewFileRepository(pool))},
+			libraries: []upstreamUserLibrary{{ID: movies, Name: "Movies", Type: "mixed"}, {ID: shows, Name: "Shows", Type: "series"}},
 		},
 		userData: &mockUserDataService{}, codec: codec, mapper: newMapper(codec, &config.Config{}),
 		collections: collections, browseRepo: browse, itemRepo: items, episodeRepo: catalog.NewEpisodeRepository(pool),
@@ -243,12 +245,13 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 		}
 	}
 
-	// Without Limit a movie library returns every movie, past the default page.
+	// Without Limit a library of movies returns every movie, past the default
+	// page, whatever its type.
 	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path)
 		SELECT $1 || n, 'movie', 'More ' || n, 'More ' || n, '', '', '' FROM generate_series(1, 30) n`, prefix+"more-")
 	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT $1 || n, $2 FROM generate_series(1, 30) n`, prefix+"more-", movies)
 	result := performItemsRequest(t, h, "/Items?IsFolder=false&Recursive=true&ParentId="+codec.EncodeIntID(EncodedIDLibrary, int64(movies)))
 	if len(result.Items) != 31 || result.TotalRecordCount != 31 {
-		t.Errorf("movie library without a limit: got %d items (total %d), want 31", len(result.Items), result.TotalRecordCount)
+		t.Errorf("library of movies without a limit: got %d items (total %d), want 31", len(result.Items), result.TotalRecordCount)
 	}
 }

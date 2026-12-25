@@ -240,20 +240,16 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	query := h.parseItemsQuery(r)
 	if query.isNotFolder {
 		query.excludeFolders()
+		// Ask a library only for what it holds, unless Ids name the titles.
 		// Looking for movies in a library that has none reads every movie in
-		// the catalog, unless Ids name the titles. A list that can hold episodes
-		// also keeps the default page without Limit, where a movie library
-		// returns every movie. Either library can hold both kinds, so check.
-		if !query.hasIDs && query.parentLibraryID > 0 && len(query.itemTypes) > 1 {
-			switch h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) {
-			case compatSeriesType:
-				if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsMovieSQL) {
-					query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
-				}
-			case compatMovieType:
-				if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsEpisodeSQL) {
-					query.itemType, query.itemTypes = compatMovieType, []string{compatMovieType}
-				}
+		// the catalog, and a list that can hold episodes keeps the default page
+		// without Limit, where a library of movies returns every one.
+		if !query.hasIDs && query.parentLibraryID > 0 && slices.Contains(query.itemTypes, compatMovieType) {
+			if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsMovieSQL) {
+				query.itemTypes = query.itemTypes[1:] // movies come first
+				query.itemType = compatEpisodeType
+			} else if len(query.itemTypes) > 1 && !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsEpisodeSQL) {
+				query.itemTypes = query.itemTypes[:1]
 			}
 		}
 	}
@@ -2454,10 +2450,10 @@ func withoutEpisodeType(query itemsQuery) itemsQuery {
 }
 
 // idsUnderParent keeps an Ids lookup to the descendants of a series, season,
-// or collection ParentId, as Jellyfin does (#5332). A series or season holds no movies or
-// series, so only the episode browse, which keeps to that parent, can match. A
-// collection keeps the named members, and the browse then matches them like
-// any other named items, member episodes of a smart collection included. A
+// or collection ParentId, as Jellyfin does (#5332). A series or season holds no
+// movies or series, so only the episode browse, which keeps to that parent, can
+// match. A collection keeps the named members, and the browse then matches them
+// like any other named items, member episodes of a smart collection included. A
 // lookup that asks for the collection's leaves keeps the episodes of member
 // series in place of the series. ok is false when no named item can match.
 func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, query itemsQuery) (itemsQuery, bool, error) {
@@ -2477,8 +2473,7 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		}
 		var members []string
 		if h.resolver != nil {
-			includeSeries := query.wantsCollectionLeaves() && query.allowsItemType(compatEpisodeType)
-			members, err = h.resolver.MatchingLibraryCollectionIDs(ctx, collection, h.resolveAccessFilter(ctx, session), query.specificIDs, includeSeries)
+			members, err = h.resolver.MatchingLibraryCollectionIDs(ctx, collection, h.resolveAccessFilter(ctx, session), query.specificIDs, query.namesMemberEpisodes())
 		} else {
 			members, err = h.collectionMemberIDs(ctx, session, collection)
 		}
@@ -2501,11 +2496,11 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 }
 
 // addMemberSeriesEpisodes marks the named episodes of member series as
-// members when the same request without Ids would list the collection's
-// leaves, which expand its series into their episodes (#5651). Like that
-// expansion, it keeps only the episodes the viewer can see.
+// members when the lookup finds them (namesMemberEpisodes). Like the leaf
+// listing, which expands member series into their episodes (#5651), it keeps
+// only the episodes the viewer can see.
 func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Session, query itemsQuery, isMember map[string]bool) error {
-	if !query.wantsCollectionLeaves() || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
+	if !query.namesMemberEpisodes() || h.episodeRepo == nil {
 		return nil
 	}
 	var named []string
@@ -3559,13 +3554,13 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 
 func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	mixed := len(query.specificCollectionIDs) > 0 || query.specificView
-	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.isNotFolder || query.sortExplicit)
+	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.sortExplicit)
 	// An empty type list would otherwise become an unrestricted catalog query.
-	if browse && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
+	if (browse || query.isNotFolder) && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
 		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
-	if browse || query.parentCollectionID != "" {
+	if browse || query.isNotFolder || query.parentCollectionID != "" {
 		narrowed, ok, err := h.idsUnderParent(r.Context(), session, query)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -3585,7 +3580,8 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		h.handleBrowseItems(w, r, session, query)
 		return
 	}
-	if mixed {
+	// A folder filter alone keeps the named order, as an unfiltered lookup does.
+	if mixed || query.isNotFolder {
 		ids, err := h.filteredSpecificMediaIDs(r.Context(), session, query)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -4887,7 +4883,7 @@ func (h *ItemsHandler) filteredSpecificMediaIDs(ctx context.Context, session *Se
 	if len(query.specificIDs) == 0 || query.hasItemTypeFilter && len(query.itemTypes) == 0 {
 		return nil, nil
 	}
-	if !query.hasIntersectingFilters() && !query.hasItemTypeFilter && !query.isFavorite && query.isPlayed == nil && !query.isResumable && query.searchTerm == "" {
+	if !query.hasMemberFilters() && !query.hasItemTypeFilter && !query.isNotFolder {
 		return query.specificIDs, nil
 	}
 	selected := query.specificIDs

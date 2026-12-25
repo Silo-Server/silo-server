@@ -64,7 +64,7 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 	}
 	reader := executor
 	switch {
-	case opts.MoviesOnly && ownDates && !membership.capped():
+	case opts.MoviesOnly && ownDates && !membership.Query.capped():
 		// Every match is a member, so list the query itself. Testing
 		// membership in a subquery sorts the whole collection for one page.
 		def = membership.Query
@@ -181,7 +181,7 @@ func (r *CatalogResolver) MatchingLibraryCollectionIDs(ctx context.Context, c *m
 		}
 		return sql
 	}
-	if membership.Live && !membership.capped() {
+	if membership.Live && !membership.Query.capped() {
 		// No limit picks the members, so match only the named titles rather
 		// than sort every member to look for them.
 		named := r.queryExecutorForScope(membership.Query.MediaScope, nil)
