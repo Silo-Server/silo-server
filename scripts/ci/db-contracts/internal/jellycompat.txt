@@ -13,3 +13,6 @@
 # With address-only streaming on, a seek is refused once 32 newer plays of other
 # titles share the viewer's address.
 ./internal/jellycompat TestStreamGrantsSurviveBusyAddressDB
+# A restricted profile's watched list repeats or drops titles between pages, or
+# its total counts titles hidden from the profile.
+./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
