@@ -76,6 +76,10 @@ func TestPreserveUploadsCopiesUploadedArtworkDB(t *testing.T) {
 	sidecar := "local/movies/" + id + "-sidecar/2b/poster/original.r1.webp"
 	base.objects[sidecar] = []byte("sidecar")
 	exec(insertMovie, id+"-sidecar", sidecar, "file:///media/poster.jpg")
+	tracker := catalog.NewArtworkRevisionTracker(pool)
+	if err := tracker.TrackArtworkRevision(t.Context(), sidecar, "poster", nil); err != nil {
+		t.Fatal(err)
+	}
 
 	source := &fencedMemoryStore{memoryStore: base}
 	source.onFence = func() {
@@ -83,7 +87,7 @@ func TestPreserveUploadsCopiesUploadedArtworkDB(t *testing.T) {
 		exec(insertMovie, id+"-late", upload("local/movies/"+id+"-late/3c/poster"), "upload://sha256:3c")
 		// One whose files are stored but whose row is not saved yet.
 		unsaved := upload("local/movies/" + id + "-unsaved/4d/poster")
-		if err := catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision(t.Context(), unsaved, "poster", nil); err != nil {
+		if err := tracker.TrackArtworkRevision(t.Context(), unsaved, "poster", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -7,7 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 )
@@ -69,6 +73,31 @@ func UploadedArtworkKeyQueries() []UploadedArtworkKeyQuery {
 		storedKeys("series_custom_seasons", "poster_path", "arranged season poster"),
 		storedKeys("series_custom_season_uploads", "path", "arranged season poster upload"),
 	)
+}
+
+// UnsavedLocalArtwork returns the original keys under local/ that were recorded
+// for storing in the last hour and that no row names. The image cache records an
+// image before it writes the first file, and an upload saves its row after the
+// last, so these include every upload in between. The rest are sidecar copies in
+// the same state and images a row stopped naming in that hour.
+func UnsavedLocalArtwork(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
+	rows, err := pool.Query(ctx, `SELECT original_path FROM artwork_revision_gc_candidates
+		WHERE original_path LIKE 'local/%' AND updated_at > now() - interval '1 hour'`)
+	if err != nil {
+		return nil, fmt.Errorf("list recent local artwork: %w", err)
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("list recent local artwork: %w", err)
+	}
+	referenced, err := referencedArtworkPaths(ctx, pool, keys)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(keys, func(key string) bool {
+		_, saved := referenced[key]
+		return saved
+	}), nil
 }
 
 // ApplyUploadedItemImageRequest describes an image an admin uploaded for a
