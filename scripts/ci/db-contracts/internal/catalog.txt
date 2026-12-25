@@ -1,3 +1,6 @@
+# The calendar calls an episode the season finale while the season is still
+# running, or stops marking the finale of a finished season.
+./internal/catalog TestCalendarMarksFinaleOnlyInFinishedSeasonDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

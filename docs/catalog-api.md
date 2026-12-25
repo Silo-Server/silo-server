@@ -1822,6 +1822,15 @@ showing every server collection it lists: to free one, take it out of the row's 
 
 Both routes require acting administrator access.
 
+## Calendar finale badge
+
+`GET /api/v2/calendar` gives a season's last listed episode the `finale` badge
+only when the series' `show_status` is `ended` or `cancelled`, or a later
+regular season is listed. Otherwise more episodes may still be added, so the
+finale of a season that is still running usually has no badge. The rule reads
+the stored metadata: a later season announced early can still put the badge on
+an episode that is not the last.
+
 ## Calendar movie dates
 
 `GET /api/v2/calendar` lists each movie once, on its first home release: the
