@@ -1214,6 +1214,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if ebookProgressStore != nil {
 				ebookReaderHandler.ProgressStore = ebookProgressStore
 			}
+			ebookReaderHandler.Books = bookEditions
 			ebookReaderHandler.CompletionObserver = deps.WatchCompletionObserver
 			if ebookConfigStore != nil {
 				ebookReaderHandler.ConfigStore = ebookConfigStore
@@ -1521,6 +1522,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			personalDataHandler.SetLocalListEventDispatcher(dispatcher)
 		}
 		progressHandler = handlers.NewProgressHandler(deps.UserStoreProvider)
+		progressHandler.Books = bookEditions
 		progressHandler.EventsHub = deps.EventsHub
 		progressHandler.CompletionObserver = deps.WatchCompletionObserver
 		if settingsRepo != nil {
@@ -2696,7 +2698,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.EventsHub = deps.EventsHub
 		collectionRowCards := &handlers.CollectionRowCards{Library: libraryCollectionHandler, Personal: collectionHandler}
 		sectionFetcher.CollectionCards = collectionRowCards
-		itemCollections = &handlers.ItemCollections{Cards: collectionRowCards, Items: itemRepo}
+		itemCollections = &handlers.ItemCollections{Cards: collectionRowCards, Items: itemRepo, Books: bookEditions}
 		if catalogResolver != nil {
 			itemCollections.BoxSets = catalogResolver
 		}

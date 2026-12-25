@@ -13,6 +13,8 @@
 ./internal/api/handlers TestCuratorLosesABookWithItsNewEditionDB
 # An ebook dismissed from Home is missing from the list that brings it back.
 ./internal/api/handlers TestDismissedEbookIsListedDB
+# An edition's page leaves out the collections that hold its book.
+./internal/api/handlers TestEditionIsInTheCollectionsOfItsBookDB
 # An admin corrects an edition's title or authors, and the book keeps the old ones.
 ./internal/api/handlers TestEditingAnEditionUpdatesItsBookDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
@@ -37,12 +39,16 @@
 ./internal/api/handlers TestMatchRefusesBooksDB
 # A rating given on an edition does not show on its book.
 ./internal/api/handlers TestRatingAnEditionRatesTheBookDB
-# Removing a book from history also removes plays of editions out of reach.
+# The reader saves a position or an annotation on a book, where no ebook shows it.
+./internal/api/handlers TestReaderRefusesABookDB
+# Removing a book from history does nothing while a play of an edition out of reach is on its card.
 ./internal/api/handlers TestRemovingABookFromHistoryDB
 # A Home row's card opens an edition that its page, opened from the row, does not list.
 ./internal/api/handlers TestRowCardsKeepToTheLibraryOfTheRowDB
 # A server collection keeps an edition an admin removed, or lists a book twice.
 ./internal/api/handlers TestServerCollectionsHoldBooksDB
 ./internal/api/handlers TestWatchedBatchTakesBooksDB
+# A position uploaded for a book is saved where no edition can resume it.
+./internal/api/handlers TestSyncRefusesProgressOnABookDB
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB

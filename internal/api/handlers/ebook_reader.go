@@ -93,6 +93,8 @@ type EbookReaderAnnotationStore interface {
 type EbookReaderHandler struct {
 	FileAuthorizer *MediaFileAuthorizer
 	ProgressStore  EbookReaderProgressStore
+	// Books tells a book from its ebooks, which reading state belongs to.
+	Books *BookEditions
 	// CompletionObserver hears about a book finished in the reader.
 	CompletionObserver watchstate.CompletionObserver
 	ConfigStore        EbookReaderConfigStore

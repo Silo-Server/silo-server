@@ -25,6 +25,8 @@ type ItemCollections struct {
 	Cards   *CollectionRowCards
 	Items   *catalog.ItemRepository
 	BoxSets MovieBoxSetResolver
+	// Books finds the book of an edition, which collections hold in its place.
+	Books *BookEditions
 	// Browser reads a collection's page for the preview.
 	Browser CollectionBrowser
 }
@@ -54,8 +56,8 @@ type MovieBoxSetResolver interface {
 
 // ItemCollections returns the cards for contentID: the server collections
 // first, then the personal ones, each group by title, and the preview of the
-// one collection when only one holds it. A title the viewer
-// cannot see is a 404 whatever holds it. A server collection synced from the
+// one collection when only one holds it. An edition has those of its book. A title
+// the viewer cannot see is a 404 whatever holds it. A server collection synced from the
 // TMDB collection whose box set the page already shows is left out, so the
 // page does not show the same franchise twice.
 func (s *ItemCollections) ItemCollections(ctx context.Context, v ItemViewer, userID int, contentID string) (ItemCollectionsView, error) {
@@ -71,6 +73,11 @@ func (s *ItemCollections) ItemCollections(ctx context.Context, v ItemViewer, use
 		}
 		return ItemCollectionsView{}, fmt.Errorf("checking title access: %w", err)
 	}
+	books, err := s.Books.stateOf(ctx, []string{contentID})
+	if err != nil {
+		return ItemCollectionsView{}, fmt.Errorf("finding the book of an edition: %w", err)
+	}
+	contentID = books.Of(contentID)
 	cards, err := s.cards(ctx, v, userID, contentID)
 	if err != nil {
 		return ItemCollectionsView{}, err

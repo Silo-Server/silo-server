@@ -287,12 +287,12 @@ func (b *accessBinds) bookConditions(alias string, judged rowsJudged, read ItemR
 // visibleEditionSQL selects a row for each edition of a book the viewer may see.
 func (b *accessBinds) visibleEditionSQL(bookID string, listed bool) string {
 	const editionID = "be.edition_content_id"
+	from := "book_editions be"
 	conditions := []string{"be.work_content_id = " + bookID}
 	conditions = append(conditions, b.libraryConditions("edition", editionID, ItemRead{Listed: listed}, everyRow)...)
-	conditions = append(conditions, b.limitConditions("edition", editionID, everyRow)...)
-	from := "book_editions be"
 	if b.limitsEditions() {
 		from += " JOIN media_items edition ON edition.content_id = be.edition_content_id"
+		conditions = append(conditions, b.limitConditions("edition", editionID, everyRow)...)
 	}
 	return "SELECT 1 FROM " + from + " WHERE " + strings.Join(conditions, " AND ")
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -333,24 +334,117 @@ func TestFinishingAnEditionClearsTheWatchlistDB(t *testing.T) {
 	}
 }
 
-// Removing a book from history removes the plays of the editions the viewer may
-// see.
+// Removing a book from history removes the plays of all its editions, also of one the
+// viewer may not see now: its card showed that play too. No event names that edition.
 func TestRemovingABookFromHistoryDB(t *testing.T) {
 	f := newBookFixture(t)
-	for _, id := range []string{f.audiobook, f.away} {
-		if err := f.store.AddHistory(t.Context(), userstore.WatchHistoryEntry{ID: id, ProfileID: f.profile, MediaItemID: id, WatchedAt: time.Now().UTC().Format(time.RFC3339), Completed: true}); err != nil {
+	f.played(f.away, time.Hour)
+	if card := f.history(f.viewer); len(card) != 1 || card[0].Item.ContentID != f.book {
+		t.Fatalf("history = %+v, want the book", card)
+	}
+	f.played(f.audiobook, 2*time.Hour)
+	remove := func(viewer catalog.AccessFilter) error {
+		return f.personal.RemoveHistory(t.Context(), f.user, f.profile, viewer, []HistoryRemovalTarget{{ContentID: f.book}})
+	}
+	if err := remove(f.outsider); err == nil {
+		t.Fatal("a viewer without access removed the book from history")
+	}
+	f.personal.EventsHub = evt.NewHub("test", &cache.NoopEventBus{})
+	events, stop := f.personal.EventsHub.Subscribe()
+	if err := remove(f.viewer); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	for event := range events {
+		if strings.Contains(event.Data.String(), f.away) {
+			t.Errorf("event %s names an edition out of reach", event.Data)
+		}
+	}
+	if cards := f.history(f.viewer); len(cards) != 0 {
+		t.Fatalf("after removing the book, history = %+v", cards)
+	}
+}
+
+// The collections of an edition are those that hold its book.
+func TestEditionIsInTheCollectionsOfItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	items := catalog.NewItemRepository(f.pool)
+	library := NewLibraryCollectionHandler(catalog.NewLibraryCollectionRepository(f.pool), nil, items, nil)
+	library.FolderRepo = catalog.NewFolderRepository(f.pool)
+	library.Executor = &catalog.QueryExecutor{Pool: f.pool}
+	id := f.profile + "-shelf"
+	f.exec(`INSERT INTO library_collections (id, slug, library_id, title, collection_type) VALUES ($1, $1, $2, 'Shelf', 'manual')`, id, f.viewer.AllowedLibraryIDs[0])
+	for i, member := range []string{f.audiobook, f.movie} {
+		if err := library.AddAdminCollectionItem(ctx, id, member, i); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.viewer, []HistoryRemovalTarget{{ContentID: f.book}}); err != nil {
-		t.Fatal(err)
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(f.pool), items).WithUserStoreProvider(f.items.storeProvider)
+	service := &ItemCollections{Cards: &CollectionRowCards{Library: library}, Items: items, Books: f.items.books, Browser: NewCatalogHandler(resolver, f.items)}
+	viewer := ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}
+	for _, item := range []string{f.book, f.audiobook, f.ebook} {
+		got, err := service.ItemCollections(ctx, viewer, f.user, item)
+		if err != nil || len(got.Cards) != 1 || got.Cards[0].ID != id || len(got.Preview) != 1 || got.Preview[0].ContentID != f.movie {
+			t.Errorf("collections of %s = %+v, %v; want the shelf with the movie", item, got, err)
+		}
 	}
-	entries, err := f.store.ListHistory(t.Context(), f.profile, 10, 0)
-	if err != nil || len(entries) != 1 || entries[0].MediaItemID != f.away {
-		t.Fatalf("history = %+v, %v; want only the edition out of reach", entries, err)
+	if _, err := service.ItemCollections(ctx, viewer, f.user, f.away); err == nil {
+		t.Error("an edition out of reach has collections")
 	}
-	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.outsider, []HistoryRemovalTarget{{ContentID: f.book}}); err == nil {
-		t.Fatal("a viewer without access removed the book from history")
+}
+
+// A position on a book is refused, and the rest of the upload is kept: no edition could
+// resume there.
+func TestSyncRefusesProgressOnABookDB(t *testing.T) {
+	f := newBookFixture(t)
+	h := NewProgressHandler(f.items.storeProvider)
+	h.LibraryLookup = catalog.NewLibraryItemRepository(f.pool)
+	h.Books = f.items.books
+	update := func(id string) ProgressSyncUpdate {
+		return ProgressSyncUpdate{MediaItemID: id, Position: 450, Duration: 6000, CheckAccess: true}
+	}
+	sync := func(viewer catalog.AccessFilter) []ProgressSyncResultView {
+		t.Helper()
+		ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: viewer.AllowedLibraryIDs})
+		results, err := h.SyncProgress(ctx, f.user, f.profile, []ProgressSyncUpdate{update(f.book), update(f.audiobook)})
+		if err != nil || len(results) != 2 {
+			t.Fatalf("results = %+v, %v; want two", results, err)
+		}
+		return results
+	}
+	if got := sync(f.viewer); got[0].FailureStatus != http.StatusUnprocessableEntity || got[1].Status != "ok" {
+		t.Errorf("results = %+v, want the book refused and the recording saved", got)
+	}
+	if progress, err := f.store.GetProgress(t.Context(), f.profile, f.book); err != nil || progress != nil {
+		t.Errorf("progress on the book = %+v, %v; want none", progress, err)
+	}
+	if got := sync(f.outsider); got[0].FailureStatus != http.StatusNotFound {
+		t.Errorf("results out of reach = %+v, want a book that is not found", got)
+	}
+}
+
+// The reader's writes on a book are refused too, as what they are.
+func TestReaderRefusesABookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	h := NewEbookReaderHandler(&MediaFileAuthorizer{FileResolver: scanner.NewFileRepository(f.pool), ItemAccess: catalog.NewItemRepository(f.pool)})
+	h.Books, h.ProgressStore, h.AnnotationStore = f.items.books, NewPGEbookReaderProgressStore(f.pool), NewPGEbookReaderAnnotationStore(f.pool)
+	var file int
+	f.scan(&file, `UPDATE media_files SET file_size = 1, base_type = 'ebook' WHERE content_id = $1 RETURNING id`, f.ebook)
+	write := func(id string, viewer catalog.AccessFilter) (progress, annotation error) {
+		_, progress = h.SaveReaderProgress(ctx, EbookReaderProgress{UserID: f.user, ProfileID: f.profile, ContentID: id, FileID: file, Location: "here", Progress: 0.4}, viewer)
+		_, _, annotation = h.CreateReaderAnnotation(ctx, EbookAnnotationScope{UserID: f.user, ProfileID: f.profile, ContentID: id, Access: viewer}, "", EbookAnnotationCreate{Kind: "bookmark", Location: "here"})
+		return progress, annotation
+	}
+	if progress, annotation := write(f.ebook, f.viewer); progress != nil || annotation != nil {
+		t.Errorf("on the ebook: %v, %v", progress, annotation)
+	}
+	if progress, annotation := write(f.book, f.viewer); !errors.Is(progress, ErrBookNotEdition) || !errors.Is(annotation, ErrBookNotEdition) {
+		t.Errorf("on the book: %v, %v; want both refused", progress, annotation)
+	}
+	if progress, annotation := write(f.book, f.outsider); !errors.Is(progress, catalog.ErrItemNotFound) || !errors.Is(annotation, catalog.ErrItemNotFound) {
+		t.Errorf("on a book out of reach: %v, %v; want it not found", progress, annotation)
 	}
 }
 

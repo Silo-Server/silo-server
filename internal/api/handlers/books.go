@@ -84,6 +84,35 @@ func (b *BookEditions) withBooks(ctx context.Context, ids ...string) []string {
 	return out
 }
 
+// withVisibleBooks is withBooks for ids that can include editions the viewer may not
+// see, which it leaves out: no event may name them.
+func (b *BookEditions) withVisibleBooks(ctx context.Context, ids []string, filter catalog.AccessFilter) []string {
+	state, err := b.stateOf(ctx, ids)
+	if err != nil || len(state) == 0 {
+		return ids
+	}
+	books := slices.Compact(slices.Sorted(maps.Values(state)))
+	visible, _ := catalog.VisibleEditions(ctx, b.pool, books, filter) // After an error, only the books are named.
+	named := slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		book, isEdition := state[id]
+		return isEdition && !slices.ContainsFunc(visible[book], func(edition catalog.BookEdition) bool { return edition.ContentID == id })
+	})
+	return append(named, books...)
+}
+
+// ErrBookNotEdition refuses a position, or anything else that belongs to one edition,
+// on the ID of a book: no edition would show it.
+var ErrBookNotEdition = errors.New("the item is a book, not one of its editions")
+
+// refuseBook returns ErrBookNotEdition when id is a book.
+func (b *BookEditions) refuseBook(ctx context.Context, id string) error {
+	editions, err := b.editionsOf(ctx, []string{id})
+	if err == nil && len(editions[id]) > 0 {
+		err = ErrBookNotEdition
+	}
+	return err
+}
+
 // playedAfter is the played state an event reports for an item after a mark.
 // marked is false for the book of an edition that was marked. That book is
 // played when the edition is, but after an unmark another edition may still be
