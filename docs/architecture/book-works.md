@@ -22,17 +22,24 @@ the link rules, and refreshes the work.
 | `book_editions` | One row per linked edition: its work, how it was linked (`link_source`), and a confidence value for display |
 | `book_works` | One row per work: the edition an admin chose to describe it (`chosen_edition_id`), the edition currently describing it (`source_edition_id`), and when it took its ID (`anchored_at`) |
 | `book_series` | The work's series and position. Kept separate because readers of `audiobook_series` and `ebook_series` count editions |
-| `book_link_retries` | Editions whose link attempt failed, and when to retry |
-| `book_state_moves` | Ordered log of where an ID's favorites and collection entries moved |
+| `book_link_retries` | Editions whose book has yet to follow a change, or whose link attempt failed, and when to try |
+| `book_state_moves` | Ordered log of the IDs whose state (favorites, watchlist, ratings, Not Interested, collections) moved to another ID |
 
 ## Content IDs
 
 A work's catalog ID is `book-ol-<n>` for OpenLibrary work `OL<n>W` or
 `book-hc-<n>` for a Hardcover book. Without a catalog ID, the work gets a local
-ID: `local-<hash>` over the first free of `book:isbn:<isbn13>` (see rule 3),
-`book:asin:<asin>`, and `book:path:<root path>` of the edition that created the
-work. The scheme is frozen with `contentid.SchemeVersion`. See
+ID, `local-<hash>`, from its oldest edition. Silo tries that edition's ISBN (see
+rule 3), then its ASIN, then its root path, and takes the first ID that no item
+has. If all are taken, it generates an ID. The scheme is frozen with
+`contentid.SchemeVersion`. See
 [deterministic-content-id.md](deterministic-content-id.md).
+
+The hash also covers the edition's title and its position in the series. All
+volumes of a series can carry the ISBN of the box set, and a path can hold
+another book later. Without the title, a new volume would get the ID of a
+deleted one, and with it the favorites and ratings that people left there. A
+deleted book that comes back with the same title and position gets its old ID.
 
 - Work IDs come from `media_item_work_ids` across all editions of the work. An
   ID read from a file (`source = 'file'`) beats a provider's, and OpenLibrary
@@ -40,10 +47,12 @@ work. The scheme is frozen with `contentid.SchemeVersion`. See
 - A local work takes a catalog ID as soon as one of its editions names one.
   References follow through `catalog.RenameContentIDsTx`, the same path a movie
   takes.
-- A work with a catalog ID keeps it when a refresh answers differently, even
-  when another work has the new ID. Only an ID from a file or an Identify
-  action on one of the work's own editions, recorded after `anchored_at`, can
-  move it; `anchored_at` then advances so each change counts once.
+- A provider refresh never changes a catalog ID. If it returns another ID from the
+  same catalog, the work keeps its own, and it does not merge into a work that
+  has the new one.
+- A file or an Identify action can change it, on one of the work's own editions.
+  The new ID must be free, from the same catalog, and newer than `anchored_at`.
+  `anchored_at` then advances, so each change counts once.
 - A work only takes an ID that is free. IDs are never swapped, and an edition
   outside the work has no say, whatever ID it names.
 
@@ -62,36 +71,57 @@ wins):
    files because those often carry the printed book's ISBN. Falling back to
    `book_info_files.isbn` lets two recordings, or an ebook and its replacement,
    match by their files.
-4. The same title folder: an audiobook and an ebook are the only books in it,
-   one directly in that folder and the other either beside it or one subfolder
-   down. An author folder does not count.
-5. The same series, position, and first author.
+4. The same title folder and titles that agree: an audiobook and an ebook are
+   the only books in the folder, one directly in it and the other either beside
+   it or one subfolder down. An author folder does not count. A title that is
+   only what a file is called, such as "audio" or "Track 01", counts as the name
+   of the folder.
+5. The same series, position, and first author, and titles that agree. The
+   position alone is not enough, because sources number the same series
+   differently.
 6. The same title and first author.
 
-An edition that matches no other gets a work of its own.
+An edition that matches no other gets a work of its own. Two books are never
+joined on weak evidence: when Silo is not sure, they stay apart, and a curator
+can link them.
+
+Two titles agree when they have the same words, when one goes on with a
+subtitle, or when one has all words of the other. The name of the series,
+"Book 2", and words such as "unabridged" do not count. A title that is only the
+name of the series agrees with no other title (`titlesAgree` in `titles.go`).
 
 `decide` evaluates the full connected set of related editions at once rather
-than checking one edition against existing links. It sorts candidate matches by
-rule. Within the same rule, matches between two editions already in one book
-come first, and then the oldest. It joins two groups unless something between
-them forbids it:
+than checking one edition against existing links. It takes the matches in the
+order of the rules. Within one rule, it takes pairs that are already in one book
+first. Then it compares the older edition of each pair, and then the younger
+one, by creation time and content ID. It joins two groups unless something
+between them forbids it:
 
 - a pair of editions an admin marked as different books;
 - an edition linked by hand in each group (manual links never move);
-- two works with different IDs in the same catalog. No refresh merges those,
-  nor one after the other into a third, as long as its editions name the first
-  one's ID;
+- two works with different IDs in the same catalog. A refresh cannot merge them
+  through a third work either. For example, an OpenLibrary work took in
+  Hardcover book A, and its editions still name A. Then a refresh cannot also
+  merge Hardcover book B into it;
 - for rules 4 to 6, editions that name different works in the same catalog;
-- for rules 3, 5, and 6, any two editions with different series positions, a box
-  set and one of its books, or two titles that differ only in a number;
-- for rule 3, any two editions with different first authors, or whose titles
-  each have a word that the other lacks (ignoring articles and words such as
-  "unabridged").
+- for all rules but the first, a set, a part, or a text about a book, and the
+  whole book. Two sets or two parts must cover the same books or the same part.
+  `titleKind` reads this from the title: "Books 1-3", "Box Set", "2 Book
+  Bundle", "(1 of 5)", "Summary of". A volume whose title names its trilogy is
+  not a set;
+- for rules 3 to 6, any two editions with different series positions, or two
+  titles that differ only in a number;
+- for rules 3 and 4, any two editions with different first authors;
+- for rule 3, two titles that each have a word that the other lacks (ignoring
+  articles and words such as "unabridged").
 
-The last two checks keep series volumes apart when their files all carry the
-ISBN of a box set or of the first book. Editions of one book normally differ
-only by a subtitle or series name, leaving one title's words inside the other's;
-a translation has an ISBN of its own. A volume without a series position still
+Two editions with exactly the same title are not checked for sets, parts, or
+numbers.
+
+These checks keep series volumes apart when their files all carry the ISBN of a
+box set or of the first book. Editions of one book normally differ only by a
+subtitle or series name, leaving one title's words inside the other's; a
+translation has an ISBN of its own. A volume without a series position still
 joins one whose title contains its words, as "Coast" does "Coast Harbor".
 
 Because `decide` considers the whole set, running it from any edition in the
@@ -100,8 +130,13 @@ on the next `EnsureWork` call. Two lookup bounds are the exception: past 2,000
 books sharing one title, series position, or ISBN, or past 500 files in a
 folder, an edition may not find all of the others.
 
-A newly added edition never splits a book held together by the same rule or a
-stronger one. When matches contradict each other, the resulting groups therefore
+A folder link ends when another book comes to the folder. The new book's
+`EnsureWork` looks at the two editions again and parts them. A file that comes
+back unchanged has no `EnsureWork` call, so the hourly grouping job checks the
+folder links too.
+
+Folders aside, a newly added edition never splits a book held together by the
+same rule or a stronger one. When matches contradict each other, the resulting groups therefore
 depend on which editions arrived first. For example, if A and C share an
 OpenLibrary ID and B later gets it too, while A and B are different Hardcover
 books, C stays with A. Without contradictions, the order in which files arrive,
@@ -134,12 +169,17 @@ its editions rather than its ID:
    other groups.
 4. A group with no work gets a new one.
 
-When every group that a work's editions moved into already has a work, another
-work gives way: first one that can be merged whole (but not with one of its own
-catalog), else one that has another group to move to, else any work that can be
-merged. If all of them have manual links, none can give way, and the work is
-merged into the group of its first edition under rule 1 even though its other
-editions are elsewhere.
+A work's editions can part into several groups that all have a work already.
+Then one of those works makes room. Silo tries, in this order:
+
+1. merge a work whose editions are all in one group into this one, unless both
+   have an ID in the same catalog;
+2. move a work to another group that has some of its editions;
+3. merge any work whose editions are all in one group.
+
+A work with a manual link never makes room. If no work can, the parted work
+merges into the work of its first edition's group (see 1 above), even though its
+other editions are elsewhere.
 
 File presence normally does not change grouping. An edition in no library
 (because its files were removed within the removal grace period, or because its
@@ -241,8 +281,10 @@ anywhere else, or a card and its detail page can disagree. When
 to that library or the list's library.
 
 Related rows on a book's page list books: the rest of its series, more by its
-authors, and similar books (which share the most genres). An edition's page
-shows the same rows.
+authors, and similar books. Similar books are by other authors, those that share
+the most genres first, and then those closest in year. The recommendation engine
+is separate: it compares embeddings and what people read together. An edition's
+page shows the same rows.
 
 ## Who may see a book
 
@@ -393,8 +435,9 @@ not see, the card falls back to the edition's own title and cover.
   of a book. Reading an ebook records no play, so only audiobooks contribute.
 - Next in Your Series shows the first visible book after the ones the profile
   finished that the profile has not opened in any edition. As on cards, a
-  finished play counts without progress, and plays removed from history do not
-  count.
+  finished play in the history counts, even when the edition has no progress or
+  was started again since. A play that the profile removed from its history does
+  not count.
 - Recently Released uses `idx_media_items_book_release_date` when the row's
   types or libraries guarantee it holds only books.
 - A curated list saved with an edition's ID, or with an ID a book gave up,
@@ -496,9 +539,10 @@ watchlist.
 
 When `userdb.backend=sqlite`, an account's lists live in a SQLite file that may
 be on another server and cannot join the PostgreSQL transaction. Instead, the
-PostgreSQL transaction logs each move in `book_state_moves`. Renames and merges
-are always logged (so writes naming old IDs can follow them); links are logged
-only under this backend.
+PostgreSQL transaction logs in `book_state_moves` that the state of one ID moved
+to another. Ratings are always in PostgreSQL and move there directly. Renames
+and merges are logged with either backend, so that writes naming old IDs can
+follow them. Links are logged only under this backend.
 
 Before any read or write of a list, the SQLite store applies all unseen moves
 and advances `book_state_cursor` in a single SQLite transaction. After a crash,
@@ -534,17 +578,28 @@ changes call `RefreshPending`, and any other code that removes editions from
 libraries or brings them back must call it too. It processes every waiting work
 in ID order and leaves any failed work for the next call.
 
-`EnsureWork` gives up if other writers hold a book for several seconds, and
-later scans would skip the edition as unchanged. It therefore records the
-edition in `book_link_retries` with a wait that doubles from 1 minute to 1 day.
-A full scan ends with `LinkMissing`, which retries up to 500 due editions and
-links up to 500 editions that have no work, skipping editions whose wait has
-not elapsed so they do not hold up the rest.
+Later scans skip an edition as unchanged, so a link that did not happen must be
+recorded. `book_link_retries` holds two kinds:
+
+- **A server stopped.** A scan or an audiobook match records the edition in the
+  same transaction that changes it (`catalog.ExpectBookLinkTx`). `EnsureWork`
+  removes the record. If the server stops in between, the record is due after
+  five minutes.
+- **A link failed.** `EnsureWork` gives up if other writers hold a book for
+  several seconds. It records the edition with a wait that doubles from 1 minute
+  to 1 day.
+
+A full scan ends with `LinkMissing`, which tries up to 500 due editions and
+links up to 500 editions that have no work. It skips editions whose wait has not
+elapsed, so they do not hold up the rest.
 
 Cleanup that removes items without files must leave works alone.
 
 When Match or Identify merges an edition into another item, the book's
-favorites and ratings follow (`catalog.MoveBookLinksTx`). Admins cannot merge
+favorites and ratings follow (`catalog.MoveBookLinksTx`). So do the confirmed
+and ignored pairs in `literary_work_match_decisions`, so a "Move out" still
+holds. If both items have a decision about the same edition, the later one
+stays. Admins cannot merge
 books, audiobooks, or ebooks as items: two recordings of one book are its
 editions, each with its own chapters and bookmarks.
 
@@ -587,6 +642,10 @@ add the same book at once, the later one sees the other's edition and waits for
 its link. Inserting a membership locks the edition row and removing one locks
 the membership row itself, so any library change is either seen on the re-read
 or waits for the link.
+
+The grouping job links up to 25 editions in one such transaction. If that fails,
+for example because another writer holds one of the books, it links them one by
+one.
 
 Every other writer acquires locks in the opposite order:
 
@@ -633,24 +692,28 @@ asynchronously.
 Pre-existing editions get their works from the **Group Book Editions** task
 (`bookworks.Upgrade`, `link_book_editions`). It runs shortly after startup and
 then hourly, only when work is pending: an edition with no work, a due retry, a
-work waiting for a refresh or a better source edition, or an uncopied
-embedding. It stops if the server loses its advisory lock.
+work waiting for a refresh or a better source edition, a folder link whose
+folder holds another book by now, or an uncopied embedding. It tries every due
+retry once, and reports how many editions still wait for another attempt. It
+stops if the server loses its advisory lock.
 
 - **No saved state.** Remaining work is inferred from what still lacks a work,
   so the task resumes where a stopped server left off, runs again after an
   older backup is restored, and needs no reset. An advisory lock keeps it on
   one server.
-- **Every book shows once.** Each edition runs in a short `EnsureWork`
-  transaction. Until it commits, lists show the edition; after it commits, they
-  show the work.
+- **Every book shows once.** The editions are linked in short transactions.
+  Until one commits, lists show its editions; after it commits, they show the
+  works.
 - **Quiet.** A work takes the earliest dates of its editions and is never
   announced. Caches and clients refresh every five minutes and at the end.
 - **Search index.** Linking an edition queues search events for both the
   edition and its work so the index drops the edition and lists the book.
   Regular sync handles one batch per minute, which would leave hundreds of
   thousands of events queued for hours. The task therefore keeps one event per
-  item, drains them after each batch, and waits for Meilisearch as it goes,
-  keeping search at most one batch behind.
+  item and syncs them after each batch of 500 editions. This is best effort.
+  While the index is rebuilt, the task cannot sync, and after a sync error it
+  waits five minutes. More books are linked meanwhile, and search shows them
+  later.
 - **Embeddings.** The work copies its source edition's vector when that vector
   matches the edition's current text and the work has the same text, without
   calling a provider.

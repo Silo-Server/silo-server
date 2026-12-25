@@ -194,3 +194,27 @@ func TestFullScanLinksEditionsWhoseLinkFailedDB(t *testing.T) {
 		t.Fatalf("edition linked = %v, %v after a full scan", linked, err)
 	}
 }
+
+// A server can stop between the commit of a changed book and its link. Later
+// scans skip the file as unchanged, but the commit recorded that the link is due.
+func TestFullScanLinksWhatAStoppedServerLeftDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	works := bookworks.NewService(lib.pool)
+	lib.scanner.SetLiteraryWorkLinker(works)
+	const ebook = "Road/road.epub"
+	const shown = `SELECT w.title FROM book_editions be JOIN media_items w ON w.content_id = be.work_content_id WHERE be.edition_content_id = mi.content_id`
+	const pending = `SELECT count(*)::text FROM book_link_retries r WHERE r.edition_content_id = mi.content_id`
+	lib.epub(ebook, epubInfo("The Short Road", "Ada Marsh"))
+	lib.scan()
+	lib.wantValue("linked", ebook, pending, "0")
+
+	lib.scanner.SetLiteraryWorkLinker(nil)
+	lib.write("Road/metadata.json", `{"title":"The Long Road"}`)
+	lib.scan()
+	lib.wantValue("stopped", ebook, shown, "The Short Road")
+	lib.scanner.SetLiteraryWorkLinker(works)
+	lib.exec(`UPDATE book_link_retries SET next_attempt_at = next_attempt_at - interval '5 minutes' WHERE edition_content_id = $1`, lib.id(ebook))
+	lib.scan()
+	lib.wantValue("scanned again", ebook, shown, "The Long Road")
+	lib.wantValue("scanned again", ebook, pending, "0")
+}

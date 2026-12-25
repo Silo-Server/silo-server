@@ -438,8 +438,8 @@ func lockBookFilesTx(ctx context.Context, tx pgx.Tx, contentID string, paths ...
 }
 
 // storeBookInfoTx records a read of the book rooted at root as applied to
-// contentID in the place of last, the one before, and sets the item's work id claims
-// to what its files now name. applied is what this book's files say together, tags
+// contentID in the place of last, the one before, sets the item's work id claims
+// to what its files now name, and records that its book has to follow. applied is what this book's files say together, tags
 // what an audiobook's tags said. The caller holds the locks lockBookInfoTx names and
 // has written the file rows.
 func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, last *storedBookInfo, read bookInfoRead, applied bookInfo, tags *bookInfo) error {
@@ -461,7 +461,10 @@ func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, content
 	`, folderID, root, contentID, read.fingerprint, read, tags, applied, applied.ISBN, workIDs); err != nil {
 		return fmt.Errorf("store book info: %w", err)
 	}
-	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
+	if err := catalog.SyncFileWorkClaimsTx(ctx, tx, contentID); err != nil {
+		return err
+	}
+	return catalog.ExpectBookLinkTx(ctx, tx, contentID)
 }
 
 // bookInfoUnread reports whether a book that has an item, but no applied read, has an
@@ -560,7 +563,10 @@ func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *
 					return err
 				}
 			}
-			return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
+			if err := catalog.SyncFileWorkClaimsTx(ctx, tx, contentID); err != nil {
+				return err
+			}
+			return catalog.ExpectBookLinkTx(ctx, tx, contentID)
 		})
 		if dropErr == nil {
 			// The dropped ids may be what tied it to its book.

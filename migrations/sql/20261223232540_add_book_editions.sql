@@ -76,21 +76,38 @@ CREATE INDEX idx_book_link_retries_due ON public.book_link_retries (next_attempt
 -- Gives each work the library memberships of its editions, each with the
 -- earliest date of any. The works are locked first, and each statement after
 -- that reads a new snapshot, so a membership another transaction just added to
--- a second edition is seen. A statement that would change nothing is skipped:
--- it would still run every statement trigger of the table.
+-- a second edition is seen. One statement makes all changes of a kind, and one
+-- that would change nothing is skipped: each runs every statement trigger of the
+-- table.
 -- +goose StatementBegin
 CREATE FUNCTION public.sync_book_work_libraries(p_works text[]) RETURNS void
     LANGUAGE plpgsql
 AS $$
 DECLARE
-    stale record;
+    gone_works text[];
+    gone_folders integer[];
+    dated_works text[];
+    dated_folders integer[];
+    dated_seen timestamp with time zone[];
+    new_works text[];
+    new_folders integer[];
+    new_seen timestamp with time zone[];
 BEGIN
     PERFORM 1 FROM public.media_items
     WHERE content_id = ANY(p_works)
     ORDER BY content_id
     FOR NO KEY UPDATE;
 
-    FOR stale IN
+    SELECT array_agg(stale.work) FILTER (WHERE stale.seen IS NULL),
+           array_agg(stale.folder) FILTER (WHERE stale.seen IS NULL),
+           array_agg(stale.work) FILTER (WHERE stale.seen IS NOT NULL AND stale.present),
+           array_agg(stale.folder) FILTER (WHERE stale.seen IS NOT NULL AND stale.present),
+           array_agg(stale.seen) FILTER (WHERE stale.seen IS NOT NULL AND stale.present),
+           array_agg(stale.work) FILTER (WHERE stale.seen IS NOT NULL AND NOT stale.present),
+           array_agg(stale.folder) FILTER (WHERE stale.seen IS NOT NULL AND NOT stale.present),
+           array_agg(stale.seen) FILTER (WHERE stale.seen IS NOT NULL AND NOT stale.present)
+    INTO gone_works, gone_folders, dated_works, dated_folders, dated_seen, new_works, new_folders, new_seen
+    FROM (
         SELECT COALESCE(want.work, have.content_id) AS work,
                COALESCE(want.folder, have.media_folder_id) AS folder,
                want.seen, have.content_id IS NOT NULL AS present
@@ -101,23 +118,28 @@ BEGIN
               GROUP BY 1, 2) want
         FULL JOIN (SELECT mil.content_id, mil.media_folder_id, mil.first_seen_at
                    FROM public.media_item_libraries mil
-                   JOIN public.media_items w ON w.content_id = mil.content_id AND w.type = 'book'
-                   WHERE mil.content_id = ANY(p_works)) have
+                   -- Not a join: while the statistics know of no books yet, that would
+                   -- read all of them on every call.
+                   WHERE mil.content_id = ANY(p_works)
+                     AND (SELECT w.type FROM public.media_items w WHERE w.content_id = mil.content_id) = 'book') have
           ON have.content_id = want.work AND have.media_folder_id = want.folder
         WHERE want.seen IS DISTINCT FROM have.first_seen_at
-    LOOP
-        IF stale.seen IS NULL THEN
-            DELETE FROM public.media_item_libraries
-            WHERE content_id = stale.work AND media_folder_id = stale.folder;
-        ELSIF stale.present THEN
-            UPDATE public.media_item_libraries SET first_seen_at = stale.seen
-            WHERE content_id = stale.work AND media_folder_id = stale.folder;
-        ELSE
-            INSERT INTO public.media_item_libraries (content_id, media_folder_id, first_seen_at)
-            VALUES (stale.work, stale.folder, stale.seen)
-            ON CONFLICT (content_id, media_folder_id) DO NOTHING;
-        END IF;
-    END LOOP;
+    ) stale;
+    IF gone_works IS NOT NULL THEN
+        DELETE FROM public.media_item_libraries mil
+        USING unnest(gone_works, gone_folders) AS gone(work, folder)
+        WHERE mil.content_id = gone.work AND mil.media_folder_id = gone.folder;
+    END IF;
+    IF dated_works IS NOT NULL THEN
+        UPDATE public.media_item_libraries mil SET first_seen_at = dated.seen
+        FROM unnest(dated_works, dated_folders, dated_seen) AS dated(work, folder, seen)
+        WHERE mil.content_id = dated.work AND mil.media_folder_id = dated.folder;
+    END IF;
+    IF new_works IS NOT NULL THEN
+        INSERT INTO public.media_item_libraries (content_id, media_folder_id, first_seen_at)
+        SELECT * FROM unnest(new_works, new_folders, new_seen)
+        ON CONFLICT (content_id, media_folder_id) DO NOTHING;
+    END IF;
 
     -- The edition a work shows left every library while another is still in
     -- one, so the work needs that one's text and cover.

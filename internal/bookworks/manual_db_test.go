@@ -63,6 +63,26 @@ func (s *shelf) edited(book *BookEditions, err error) *BookEditions {
 	return book
 }
 
+// What an admin said about an edition holds after a provider merges it into another.
+func TestDecisionsSurviveAMergeDB(t *testing.T) {
+	s := newShelf(t)
+	road := func(kind string) string { return s.add(book{kind: kind, title: "The Long Road", author: "Ada Marsh"}) }
+	audio, ebook := road(kindAudiobook), road(kindEbook)
+	work := s.ensure(audio)
+	s.edited(s.service.MoveEditionOut(t.Context(), Change{BookID: work, ContentID: audio}))
+	survivor := road(kindAudiobook)
+	// An older word about the survivor gives way.
+	s.exec(`INSERT INTO literary_work_match_decisions (source_content_id, target_content_id, decision, updated_at) VALUES ($1, $2, 'confirmed', now() - interval '1 day')`, survivor, ebook)
+	merge := s.begin()
+	if err := merge.merge(audio, survivor); err != nil {
+		t.Fatal(err)
+	}
+	merge.commit()
+	s.ensure(survivor)
+	s.ensure(ebook)
+	s.wantGroups([]string{survivor}, []string{ebook})
+}
+
 // An admin links another book. The two become one, ratings included, and stay
 // one. Undone, both are back with their IDs, editions and own fields, and with
 // what each person had said about each.

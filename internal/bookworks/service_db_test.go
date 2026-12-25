@@ -317,7 +317,7 @@ func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	s.wantGroups([]string{first, second, ebook})
 
 	workID := s.workOf(first)
-	if want := contentid.LocalBookIDs(contentid.BookAnchors{ISBN: isbn})[0]; workID != want {
+	if want := contentid.LocalBookIDs(contentid.BookAnchors{Title: "The Long Road", ISBN: isbn})[0]; workID != want {
 		t.Fatalf("work = %s, want the ID of its ISBN %s", workID, want)
 	}
 	var got struct {
@@ -412,6 +412,26 @@ func TestEnsureWorkKeepsDifferentBooksApartDB(t *testing.T) {
 	}
 }
 
+// Volumes of a series can carry one ISBN. After one is deleted, the next to come
+// has nothing of what people said about it. The same book does when it returns.
+func TestDeletedBookKeepsItsIDDB(t *testing.T) {
+	s := newShelf(t)
+	volume := func(title string, index float64) string {
+		return s.add(book{title: title, author: "Ada Marsh", series: "Roads", index: index, fileISBN: s.isbn(1)})
+	}
+	first, second := volume("Harbor", 1), volume("Tides", 2)
+	s.ensure(second)
+	firstBook := s.ensure(first)
+	s.favorite(firstBook)
+	s.exec(`DELETE FROM media_items WHERE content_id = $1`, first)
+	if third := s.ensure(volume("Lanterns", 3)); third == firstBook {
+		t.Fatal("a new volume has the ID of a deleted one, and its favorite")
+	}
+	if back := s.ensure(volume("Harbor", 1)); back != firstBook {
+		t.Fatalf("the deleted book came back as %s, want %s", back, firstBook)
+	}
+}
+
 // Rule 4 joins an audiobook and an ebook whose titles differ, only in a folder
 // that holds just those two.
 func TestEnsureWorkLinksTitleFolderPairDB(t *testing.T) {
@@ -431,6 +451,11 @@ func TestEnsureWorkLinksTitleFolderPairDB(t *testing.T) {
 		}
 	}
 	s.wantGroups([]string{audio, ebook}, []string{loose}, []string{looseEbook}, []string{nested, above})
+
+	// Another book in the folder parts the two, once it is processed.
+	third := s.add(book{kind: kindEbook, title: "Embers", author: "Cleo Hart", path: "Marsh/The Long Road/embers.epub"})
+	s.ensure(third)
+	s.wantGroups([]string{audio}, []string{ebook}, []string{third}, []string{loose}, []string{looseEbook}, []string{nested, above})
 }
 
 func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
@@ -696,7 +721,10 @@ func (x *txn) ensure(id string) (workID string, err error) {
 	ctx := context.Background()
 	err = retrying(ctx, func() error {
 		return pgx.BeginFunc(ctx, x, func(tx pgx.Tx) (err error) {
-			workID, err = x.s.service.ensureTx(ctx, tx, id)
+			works, err := x.s.service.ensureTx(ctx, tx, id)
+			if err == nil {
+				workID = works[0]
+			}
 			return err
 		})
 	})

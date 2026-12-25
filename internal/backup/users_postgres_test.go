@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -905,6 +907,54 @@ func TestProfileTransferDB(t *testing.T) {
 	}
 	checkRestrictedExport(t, transfer, ProfileImportScope{UserID: user, ProfileID: src, AllowedLibraryIDs: []int{lib1},
 		Maturity: access.MaturityLimits{MaxContentRating: "PG"}}, m1, []string{m2, "Two " + sfx, m3, "Three " + sfx})
+}
+
+// TestProfileTransferFollowsBooksDB: a book can take another ID, once a file or
+// a provider names it. What a profile exported before belongs to it still.
+func TestProfileTransferFollowsBooksDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	lib := testLibrary(t, pool, "ptb-"+sfx)
+	edition := "bkptb-" + sfx
+	dbExec(t, pool, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'ebook', $2, 'matched')`, edition, "Harbor "+sfx)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, edition)
+	})
+	dbExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, edition, lib)
+	dbExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path) VALUES ($1, $2, $3)`, edition, lib, "/"+sfx+"/harbor.epub")
+	books := bookworks.NewService(pool)
+	before, err := books.EnsureWork(ctx, edition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := testAccount(t, pool, "ptb-"+sfx, "h", nil, nil)
+	src, dst := "bsrc-"+sfx, "bdst-"+sfx
+	testProfile(t, pool, user, src, "src", true, "")
+	testProfile(t, pool, user, dst, "dst", false, "")
+	dbExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, src, before)
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "ptb-server-" + sfx, nil })
+	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var number int64
+	if err := pool.QueryRow(ctx, `SELECT 1000000000 + floor(random() * 1e12)::bigint`).Scan(&number); err != nil {
+		t.Fatal(err)
+	}
+	dbExec(t, pool, `INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, 'openlibrary_work', $2, 'file')`, edition, fmt.Sprintf("OL%dW", number))
+	now, err := books.EnsureWork(ctx, edition)
+	if err != nil || now == before {
+		t.Fatalf("book = %s, %v, want another ID than %s", now, err, before)
+	}
+	res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, user, dst, now); n != 1 || len(res.Unmatched) != 0 {
+		t.Fatalf("%d favorites on the book under its new ID, and unmatched %v; want 1 and none", n, res.Unmatched)
+	}
 }
 
 // seedCollectionSorts gives profile sort preferences on three admin

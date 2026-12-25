@@ -14,49 +14,46 @@ import (
 	"github.com/Silo-Server/silo-server/internal/idgen"
 )
 
-// apply carries out what decide found, under the locks ensureOnce took, and
-// returns the work of editionID. Works that neither gain, lose nor change
-// anything are left alone, except that edition's own, which is refreshed.
-func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*group, editionID string) (string, error) {
+// apply carries out what decide found, under the locks ensureTx took, and returns
+// the work of each of editionIDs. Works that neither gain, lose nor change anything
+// are left alone, except those editions' own, which are refreshed.
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*group, editionIDs []string) (map[string]string, error) {
 	touched := make(map[*work]bool)
 	changed := false
 	// Merged and renamed works free their IDs before new works are created.
 	for _, g := range groups {
 		for _, from := range g.dissolve {
 			if err := mergeWork(ctx, tx, from.id, g.work.id); err != nil {
-				return "", err
+				return nil, err
 			}
 			touched[g.work], changed = true, true
 		}
 	}
 	for _, g := range st.renames {
 		if err := renameWork(ctx, tx, g.work.id, g.rename); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	for _, g := range groups {
 		if g.rename != "" || g.weighed {
 			if _, err := tx.Exec(ctx, `UPDATE book_works SET anchored_at = now() WHERE work_content_id = $1`, cmp.Or(g.rename, g.work.id)); err != nil {
-				return "", fmt.Errorf("recording the anchor of work %s: %w", g.work.id, err)
+				return nil, fmt.Errorf("recording the anchor of work %s: %w", g.work.id, err)
 			}
 		}
 	}
-	var own *work
+	created, err := createWorksFor(ctx, tx, groups)
+	if err != nil {
+		return nil, err
+	}
+	workOf := make(map[string]string, len(editionIDs))
 	var editions, works, sources, linked []string
 	var confidences []float64
 	for _, g := range groups {
-		to := g.work
-		if to == nil {
-			id, err := createWork(ctx, tx, g.editions[0].id, g.newID)
-			if err != nil {
-				return "", err
-			}
-			to = &work{id: id}
-		}
+		to := cmp.Or(g.work, created[g])
 		id := cmp.Or(g.rename, to.id)
 		for i, e := range g.editions {
-			if e.id == editionID {
-				own, touched[to] = to, true
+			if slices.Contains(editionIDs, e.id) {
+				workOf[e.id], touched[to] = id, true
 			}
 			source, confidence := g.links[i].link()
 			// A new work can have the ID that the edition's old one just gave up.
@@ -87,14 +84,14 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			    confidence = EXCLUDED.confidence, updated_at = now(),
 			    created_at = CASE WHEN book_editions.work_content_id = EXCLUDED.work_content_id THEN book_editions.created_at ELSE now() END`,
 			editions, works, sources, confidences); err != nil {
-			return "", fmt.Errorf("linking editions: %w", err)
+			return nil, fmt.Errorf("linking editions: %w", err)
 		}
 		// The search index lists the book instead of an edition from now on.
 		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, linked); err != nil {
-			return "", fmt.Errorf("queueing the search update of linked editions: %w", err)
+			return nil, fmt.Errorf("queueing the search update of linked editions: %w", err)
 		}
 		if err := editionsMoved(ctx, tx, editions, works); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	ids := make([]string, 0, len(touched))
@@ -104,49 +101,73 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 	slices.Sort(ids)
 	if changed {
 		if _, err := tx.Exec(ctx, `SELECT sync_book_work_libraries($1)`, ids); err != nil {
-			return "", fmt.Errorf("updating the libraries of works %q: %w", ids, err)
+			return nil, fmt.Errorf("updating the libraries of works %q: %w", ids, err)
 		}
 	}
-	for _, id := range ids {
-		if err := s.refreshWork(ctx, tx, id); err != nil {
-			return "", err
-		}
+	if err := s.refreshWorks(ctx, tx, ids); err != nil {
+		return nil, err
 	}
-	return own.id, nil
+	return workOf, nil
 }
 
 func dissolved(groups []*group, w *work) bool {
 	return slices.ContainsFunc(groups, func(g *group) bool { return slices.Contains(g.dissolve, w) })
 }
 
-// createWork inserts a work for an edition under workID, or a generated ID when
-// that is empty. It is as old as its edition: a new work is not a new arrival.
-func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (string, error) {
-	if workID == "" {
-		var err error
-		if workID, err = idgen.NextID(); err != nil {
-			return "", fmt.Errorf("generating a work ID: %w", err)
+// createWorksFor creates the works of the groups that have none.
+func createWorksFor(ctx context.Context, tx pgx.Tx, groups []*group) (map[*group]*work, error) {
+	var without []*group
+	var editionIDs, workIDs []string
+	for _, g := range groups {
+		if g.work == nil {
+			without, editionIDs, workIDs = append(without, g), append(editionIDs, g.editions[0].id), append(workIDs, g.newID)
 		}
 	}
-	// 'matched' keeps works off the lists of titles waiting for a match, which
-	// read any other status as unfinished work.
-	tag, err := tx.Exec(ctx, `
-		INSERT INTO media_items (content_id, type, title, status, created_at)
-		SELECT $1, 'book', e.title, 'matched', e.created_at FROM media_items e WHERE e.content_id = $2
-		ON CONFLICT (content_id) DO NOTHING`, workID, editionID)
+	workIDs, err := createWorks(ctx, tx, editionIDs, workIDs)
 	if err != nil {
-		return "", fmt.Errorf("creating work %s: %w", workID, err)
+		return nil, err
 	}
-	if tag.RowsAffected() == 0 {
-		return "", errBooksChanged
+	created := make(map[*group]*work, len(without))
+	for i, g := range without {
+		created[g] = &work{id: workIDs[i]}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO book_works (work_content_id) VALUES ($1)`, workID); err != nil {
-		return "", fmt.Errorf("creating work %s: %w", workID, err)
+	return created, nil
+}
+
+// createWorks inserts a work for each edition under the ID at the same place in
+// workIDs, or a generated ID when that is empty, and returns the IDs. A work is as
+// old as its edition: a new one is not a new arrival.
+func createWorks(ctx context.Context, tx pgx.Tx, editionIDs, workIDs []string) ([]string, error) {
+	if len(editionIDs) == 0 {
+		return nil, nil
 	}
-	if err := reattribute.NoteBookCreated(ctx, tx, workID); err != nil {
-		return "", err
+	ids := slices.Clone(workIDs)
+	for i, id := range ids {
+		if id != "" {
+			continue
+		}
+		var err error
+		if ids[i], err = idgen.NextID(); err != nil {
+			return nil, fmt.Errorf("generating a work ID: %w", err)
+		}
 	}
-	return workID, nil
+	tag, err := tx.Exec(ctx, createWorksSQL, ids, editionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("creating works %q: %w", ids, err)
+	}
+	if tag.RowsAffected() != int64(len(ids)) {
+		return nil, errBooksChanged
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO book_works (work_content_id) SELECT unnest($1::text[])`, ids); err != nil {
+		return nil, fmt.Errorf("creating works %q: %w", ids, err)
+	}
+	if err := reattribute.NoteBookCreated(ctx, tx, ids...); err != nil {
+		return nil, err
+	}
+	if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, ids); err != nil {
+		return nil, fmt.Errorf("queueing the search update of new works: %w", err)
+	}
+	return ids, nil
 }
 
 func renameWork(ctx context.Context, tx pgx.Tx, from, to string) error {

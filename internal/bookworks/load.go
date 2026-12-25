@@ -58,34 +58,40 @@ type reader interface {
 }
 
 // folderBook is a book with files in a folder. missing means that none of them is
-// there any more.
+// there any more, and tied that a folder is why it is in its work.
 type folderBook struct {
-	id, kind string
-	missing  bool
+	id, kind      string
+	missing, tied bool
 }
 
-// load reads the edition and every edition connected to it: by a rule, by an
-// admin's decision, or by sharing a work now. It returns nil when id is not an
+// load reads the editions and every edition connected to one of them: by a rule, by
+// an admin's decision, or by sharing a work now. It leaves out an ID that is not an
 // audiobook or ebook, or is a manga chapter.
 //
-// Every relation it follows holds both ways, so each edition of the set leads
-// to the same set, except past the bounds of related and folderBooks.
-func load(ctx context.Context, r reader, id string) (*state, error) {
-	fresh, err := r.editions(ctx, []string{id})
-	if err != nil || len(fresh) == 0 {
+// Every relation it follows holds both ways, so each edition of a connected set
+// leads to the same set, except past the bounds of related and folderBooks.
+func load(ctx context.Context, r reader, ids ...string) (*state, error) {
+	fresh, err := r.editions(ctx, ids)
+	if err != nil {
 		return nil, err
 	}
 	st := &state{
-		editions:  map[string]*edition{id: fresh[0]},
+		editions:  make(map[string]*edition),
 		works:     make(map[string]*work),
 		confirmed: make(map[pair]bool),
 		ignored:   make(map[pair]bool),
 		folders:   make(map[pair]string),
 		taken:     make(map[string]bool),
 	}
-	seen := map[string]bool{id: true}
+	seen := make(map[string]bool)
+	for _, id := range ids {
+		seen[id] = true
+	}
 	var newWorks []string
 	for {
+		for _, e := range fresh {
+			st.editions[e.id] = e
+		}
 		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.takesPart() })
 		if len(fresh) == 0 && len(newWorks) == 0 {
 			return st, nil
@@ -119,9 +125,6 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 		if fresh, err = r.editions(ctx, wanted); err != nil {
 			return nil, err
 		}
-		for _, e := range fresh {
-			st.editions[e.id] = e
-		}
 	}
 }
 
@@ -129,6 +132,9 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 // editions. That folder is the edition's own or the one above it, so that
 // "Title/book.epub" and "Title/audio/book.m4b" find each other. A book whose
 // files are missing still counts, unless another of its type has replaced it.
+//
+// It also returns the books there that a folder ties: one of editions may be what
+// keeps them from being alone now.
 func (st *state) followFolders(ctx context.Context, r reader, editions []*edition) ([]string, error) {
 	var folders []string
 	for _, e := range editions {
@@ -157,6 +163,9 @@ func (st *state) followFolders(ctx context.Context, r reader, editions []*editio
 		for _, b := range all {
 			if !b.missing || !here[b.kind] {
 				ids = append(ids, b.id)
+			}
+			if b.tied {
+				found = append(found, b.id)
 			}
 		}
 		if len(ids) != 2 {
@@ -243,7 +252,7 @@ func (st *state) followWorks(ctx context.Context, r reader, editions []*edition)
 // first.
 func localIDs(e *edition) []string {
 	isbn, _ := bookid.CanonicalISBN(e.editionIDs[bookid.ISBNProvider])
-	return contentid.LocalBookIDs(contentid.BookAnchors{ISBN: isbn, ASIN: e.asin, RootPath: e.rootPath})
+	return contentid.LocalBookIDs(contentid.BookAnchors{Title: e.written, Position: e.seriesIndex, ISBN: isbn, ASIN: e.asin, RootPath: e.rootPath})
 }
 
 func newClaim(provider, value, source string, changedAt time.Time) claim {
@@ -268,7 +277,7 @@ func titleFolder(filePath, observedRoot string) string {
 	return observedRoot
 }
 
-type dbReader struct{ tx pgx.Tx }
+type dbReader struct{ tx querier }
 
 // editionIDsSQL lists the IDs that name editions, one row for each. It is the
 // only place they are read from. where names the content_id, or the provider and
@@ -302,7 +311,7 @@ func firstAuthorSQL(idExpr string) string {
 
 // editionsSQL reads what the link rules need about each edition in $1.
 var editionsSQL = `
-	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.created_at, COALESCE(mi.identity_chosen_at, 'epoch'),
+	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.title, mi.created_at, COALESCE(mi.identity_chosen_at, 'epoch'),
 	       ` + firstAuthorSQL("mi.content_id") + `, lower(COALESCE(s.series_name, '')), s.series_index::float8,
 	       COALESCE((SELECT jsonb_agg(jsonb_build_object('key', w.provider, 'id', w.provider_id, 'source', w.source, 'at', w.updated_at) ORDER BY w.provider)
 	                 FROM media_item_work_ids w WHERE w.content_id = mi.content_id), '[]'::jsonb),
@@ -338,7 +347,7 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 		var e edition
 		var author, filePath, observedRoot string
 		var claims, editionIDs []byte
-		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identifiedAt, &author, &e.series, &e.seriesIndex,
+		if err := row.Scan(&e.id, &e.kind, &e.title, &e.written, &e.createdAt, &e.identifiedAt, &author, &e.series, &e.seriesIndex,
 			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.missing, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
 			return nil, err
 		}
@@ -379,18 +388,18 @@ func positionSQL(idExpr string) string {
 // first return which question found the item, counting edition IDs, then series
 // positions, then titles, and what tells the item from others of that answer.
 var relatedSQL = `
-	SELECT w.content_id, 0, '', '', NULL::float8
+	SELECT w.content_id, 0, '', '', '', NULL::float8
 	FROM unnest($1::text[], $2::text[]) AS k(provider, id)
 	JOIN media_item_work_ids w ON w.provider = k.provider AND w.provider_id = k.id
 	UNION ALL
-	SELECT e.content_id, k.n, COALESCE(mi.title_normalized, ''), ` + firstAuthorSQL("e.content_id") + `, ` + positionSQL("e.content_id") + `
+	SELECT e.content_id, k.n, COALESCE(mi.title_normalized, ''), mi.title, ` + firstAuthorSQL("e.content_id") + `, ` + positionSQL("e.content_id") + `
 	FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS k(key, id, n)
 	CROSS JOIN LATERAL (
 		SELECT content_id FROM ` + editionIDsSQL("provider = k.key AND provider_id = k.id") + ` p LIMIT ` + fmt.Sprint(maxTitleMatches) + `
 	) e
 	JOIN media_items mi ON mi.content_id = e.content_id
 	UNION ALL
-	SELECT s.content_id, b.n + COALESCE(cardinality($3::text[]), 0), '', ` + firstAuthorSQL("s.content_id") + `, NULL
+	SELECT s.content_id, b.n + COALESCE(cardinality($3::text[]), 0), '', '', ` + firstAuthorSQL("s.content_id") + `, NULL
 	FROM unnest($5::text[], $6::float8[]) WITH ORDINALITY AS b(series, position, n)
 	CROSS JOIN LATERAL (
 		(SELECT content_id FROM audiobook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
@@ -398,7 +407,7 @@ var relatedSQL = `
 		(SELECT content_id FROM ebook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
 	) s
 	UNION ALL
-	SELECT t.content_id, b.n + COALESCE(cardinality($3::text[]), 0) + COALESCE(cardinality($5::text[]), 0), '', ` + firstAuthorSQL("t.content_id") + `, ` + positionSQL("t.content_id") + `
+	SELECT t.content_id, b.n + COALESCE(cardinality($3::text[]), 0) + COALESCE(cardinality($5::text[]), 0), '', '', ` + firstAuthorSQL("t.content_id") + `, ` + positionSQL("t.content_id") + `
 	FROM unnest($7::text[]) WITH ORDINALITY AS b(title, n)
 	CROSS JOIN LATERAL (
 		SELECT content_id FROM media_items WHERE title_normalized = b.title AND type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `
@@ -480,7 +489,7 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 	var found edition
 	var author string
 	var n int
-	_, err = pgx.ForEachRow(rows, []any{&found.id, &n, &found.title, &author, &found.seriesIndex}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&found.id, &n, &found.title, &found.written, &author, &found.seriesIndex}, func() error {
 		found.author = personKey(author)
 		if n == 0 || slices.ContainsFunc(askers[questions[n-1]], func(e *edition) bool { return canMatch(questions[n-1].rule, e, &found) }) {
 			ids = append(ids, found.id)
@@ -497,7 +506,7 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 // files it read there. The range operators let the text_pattern_ops index serve
 // any plan ('0' is the byte after '/').
 var folderBooksSQL = `
-	SELECT t.folder, mi.content_id, mi.type, bool_and(files.missing), sum(count(*)) OVER (PARTITION BY t.folder)::int
+	SELECT t.folder, mi.content_id, mi.type, bool_and(files.missing), COALESCE(bool_or(be.link_source = 'folder'), false), sum(count(*)) OVER (PARTITION BY t.folder)::int
 	FROM unnest($1::text[]) AS t(folder)
 	CROSS JOIN LATERAL (
 		SELECT mf.content_id, mf.missing_since IS NOT NULL AS missing
@@ -508,6 +517,7 @@ var folderBooksSQL = `
 		LIMIT ` + fmt.Sprint(maxFolderFiles) + `
 	) files
 	JOIN media_items mi ON mi.content_id = files.content_id
+	LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id
 	WHERE NOT EXISTS (SELECT 1 FROM media_folder_paths root WHERE rtrim(root.path, '/') = t.folder)
 	GROUP BY t.folder, mi.content_id, mi.type`
 
@@ -520,7 +530,7 @@ func (r dbReader) folderBooks(ctx context.Context, folders []string) (map[string
 	var folder string
 	var b folderBook
 	var files int
-	if _, err := pgx.ForEachRow(rows, []any{&folder, &b.id, &b.kind, &b.missing, &files}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&folder, &b.id, &b.kind, &b.missing, &b.tied, &files}, func() error {
 		if files < maxFolderFiles {
 			books[folder] = append(books[folder], b)
 		}

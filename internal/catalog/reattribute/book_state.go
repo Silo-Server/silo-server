@@ -165,13 +165,13 @@ func NoteBookMove(ctx context.Context, tx pgx.Tx, from, to string) error {
 	return nil
 }
 
-// NoteBookCreated ends the address an earlier book left on an ID that a book
+// NoteBookCreated ends the address an earlier book left on each of ids that a book
 // has again, so that its state is not sent after the earlier one's.
-func NoteBookCreated(ctx context.Context, tx pgx.Tx, id string) error {
+func NoteBookCreated(ctx context.Context, tx pgx.Tx, ids ...string) error {
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO book_state_moves (from_id, to_id)
-		SELECT $1, $1 WHERE EXISTS (SELECT 1 FROM book_state_moves WHERE from_id = $1)`, id); err != nil {
-		return fmt.Errorf("reattribute: noting that book %s is in use again: %w", id, err)
+		SELECT used.id, used.id FROM unnest($1::text[]) AS used(id) WHERE EXISTS (SELECT 1 FROM book_state_moves m WHERE m.from_id = used.id)`, ids); err != nil {
+		return fmt.Errorf("reattribute: noting that books %q are in use again: %w", ids, err)
 	}
 	return nil
 }

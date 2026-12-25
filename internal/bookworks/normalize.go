@@ -1,7 +1,6 @@
 package bookworks
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -28,20 +27,3 @@ func personKey(name string) string {
 	}
 	return letters(name)
 }
-
-func splitNumbers(title string) (words, numbers []string) {
-	for _, word := range strings.Fields(title) {
-		if strings.Trim(word, "0123456789") == "" {
-			numbers = append(numbers, word)
-		} else {
-			words = append(words, word)
-		}
-	}
-	return words, numbers
-}
-
-// boxSetPattern matches the title of several books sold as one, which often
-// carries the series position of its first.
-var boxSetPattern = regexp.MustCompile(`\b(box(ed)? ?set|omnibus|trilogy|collection|complete series|books [0-9]+ (to )?[0-9]+)\b`)
-
-func isBoxSet(normalizedTitle string) bool { return boxSetPattern.MatchString(normalizedTitle) }

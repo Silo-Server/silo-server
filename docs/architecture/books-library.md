@@ -49,7 +49,9 @@ When both formats are enabled, one scan runs in this order:
 A library's formats or type can change mid-scan. Before writing or removing a
 book, a pipeline calls `catalog.LockShownFormatTx`, which locks the library row
 and checks whether it is still a Books library showing that format. If not, the
-scan skips that book and succeeds. A deleted-file event runs this check before
+pipeline does not write or remove that book, and the scan does not fail. The
+format change itself hides the book and keeps its file, edition, and progress.
+Cleanup of the other format goes on. A deleted-file event runs this check before
 inspecting the library root, so a file of a hidden format never triggers an
 empty-root report. If audiobooks are enabled during an ebook-only scan, that
 scan skips every PDF new to the library and leaves it to the scan queued by the
@@ -91,7 +93,8 @@ resolves those matches like
 [any moved ebook](audiobook-metadata.md#which-item-a-book-is), never by what
 the PDF says about itself; a moved ebook keeps its catalog row and reading
 progress. For the other companion PDFs, the scan stores nothing and counts no
-failure. In cleanup they are files on disk like any other. Companion PDFs also
+failure. They still count as files on disk when cleanup looks for missing files
+and empty roots. Companion PDFs also
 do not count as a second ebook in their folder, so an ebook beside them keeps
 using the folder's `metadata.opf` or `metadata.json`; a PDF ebook that was
 moved there counts as a folder ebook starting on the next scan.
