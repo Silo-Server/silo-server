@@ -64,7 +64,7 @@ func identifyOperation(schemas huma.Registry) workerprotocol.Operation {
 func outputBoundOperation(schemas huma.Registry) workerprotocol.Operation {
 	const pathParameter = "path"
 	op := workerprotocol.JSONRead[outputBoundResponse](schemas, "transcode_node", "/transcode/{session_id}/output-bound", "(*internal/transcodenode.Server).handleOutputBound", 401, 404)
-	op.Description = "Say whether the client of a transport this node runs is waiting on the encoder: output_bound is true while a restart replaces FFmpeg, or while FFmpeg runs (or has failed) and the client has fetched every produced segment but at most the newest. A progressive remux answers false. A transport the node does not run is 404; the read reconstructs nothing and does not count as client activity. The core calls it before it learns a bandwidth limit from a reported stall."
+	op.Description = "Say whether the client of a transport this node runs is waiting on the encoder: output_bound is true while a restart replaces FFmpeg, or while FFmpeg runs (or has failed) and the client has fetched every produced segment but at most the newest. A progressive remux answers false. A transport the node does not run is 404; the read reconstructs nothing and does not count as client activity. produced is the source time the transport's growing playlist lists so far, absent when the node does not know it or the playlist is complete from the start. The core calls it before it learns a bandwidth limit from a reported stall, and before it keeps a growing stream for a subtitle change at another position."
 	op.Parameters = []*huma.Param{{Name: "session_id", In: pathParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Transport identifier."}}
 	return op
 }

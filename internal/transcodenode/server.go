@@ -3412,9 +3412,12 @@ func (s *Server) handleSegmentDownloaded(w http.ResponseWriter, r *http.Request)
 }
 
 // outputBoundResponse is the node's answer to whether a transport's client is
-// waiting on the encoder.
+// waiting on the encoder, with the source time its growing playlist lists.
 type outputBoundResponse struct {
 	OutputBound bool `json:"output_bound"`
+	// Produced is absent when the node does not know it (see
+	// playback.TranscodeSession.ProducedRange).
+	Produced *playback.ProducedRange `json:"produced,omitempty"`
 }
 
 // handleOutputBound tells the core whether the client of a transport this node
@@ -3424,7 +3427,9 @@ type outputBoundResponse struct {
 // then was paced by this node's encoder, not the link, and the core learns no
 // bandwidth limit from it. A progressive remux has no segment lead to compare
 // and answers false. A transport the node does not run is 404, and the read
-// neither reconstructs one nor counts as client activity.
+// neither reconstructs one nor counts as client activity. The answer also says
+// what source time a growing playlist lists, so the core can tell whether the
+// running stream holds the position a subtitle change asks for.
 func (s *Server) handleOutputBound(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 	s.mu.RLock()
@@ -3435,8 +3440,15 @@ func (s *Server) handleOutputBound(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session not found", http.StatusNotFound)
 		return
 	}
+	var answer outputBoundResponse
+	if transcoding {
+		answer.OutputBound = session.OutputBoundsClient()
+		if produced, ok := session.ProducedRange(); ok {
+			answer.Produced = &produced
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(outputBoundResponse{OutputBound: transcoding && session.OutputBoundsClient()}); err != nil {
+	if err := json.NewEncoder(w).Encode(answer); err != nil {
 		slog.WarnContext(r.Context(), "write output-bound response", "component", "transcodenode", "session", sessionID, "error", err)
 	}
 }

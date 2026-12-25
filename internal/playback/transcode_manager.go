@@ -1539,30 +1539,54 @@ const remoteOutputBoundTimeout = 2 * time.Second
 // node that does not run the transport (404), is an error: the caller decides
 // what an unknown answer means.
 func (m *TranscodeManager) RemoteOutputBound(ctx context.Context, transportID, transcodeNodeURL string) (bool, error) {
+	answer, err := m.remoteOutputState(ctx, transportID, transcodeNodeURL)
+	if err != nil {
+		return false, err
+	}
+	return *answer.OutputBound, nil
+}
+
+// RemoteProducedRange asks the transcode node at transcodeNodeURL which source
+// time transportID's growing playlist lists (TranscodeSession.ProducedRange on
+// the node). It is nil when the node does not know, or predates the field.
+func (m *TranscodeManager) RemoteProducedRange(ctx context.Context, transportID, transcodeNodeURL string) (*ProducedRange, error) {
+	answer, err := m.remoteOutputState(ctx, transportID, transcodeNodeURL)
+	if err != nil {
+		return nil, err
+	}
+	return answer.Produced, nil
+}
+
+// remoteOutputState is a node's output-bound answer. OutputBound is never nil
+// in one remoteOutputState returns.
+type remoteOutputState struct {
+	OutputBound *bool          `json:"output_bound"`
+	Produced    *ProducedRange `json:"produced"`
+}
+
+func (m *TranscodeManager) remoteOutputState(ctx context.Context, transportID, transcodeNodeURL string) (remoteOutputState, error) {
 	readCtx, cancel := context.WithTimeout(ctx, remoteOutputBoundTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(readCtx, http.MethodGet, transcodeNodeURL+"/transcode/"+url.PathEscape(transportID)+"/output-bound", nil)
 	if err != nil {
-		return false, fmt.Errorf("build output-bound read: %w", err)
+		return remoteOutputState{}, fmt.Errorf("build output-bound read: %w", err)
 	}
 	if err := nodeauth.SignTranscode(req, transcodeNodeURL, m.nodeKeys()); err != nil {
-		return false, fmt.Errorf("sign output-bound read: %w", err)
+		return remoteOutputState{}, fmt.Errorf("sign output-bound read: %w", err)
 	}
 	resp, err := telemetry.DoTrustedNode(remoteTranscodeControlClient, req, "output_bound")
 	if err != nil {
-		return false, fmt.Errorf("send output-bound read: %w", err)
+		return remoteOutputState{}, fmt.Errorf("send output-bound read: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("output-bound read returned status %d", resp.StatusCode)
+		return remoteOutputState{}, fmt.Errorf("output-bound read returned status %d", resp.StatusCode)
 	}
-	var answer struct {
-		OutputBound *bool `json:"output_bound"`
-	}
+	var answer remoteOutputState
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&answer); err != nil || answer.OutputBound == nil {
-		return false, fmt.Errorf("decode output-bound answer: %w", cmp.Or(err, errors.New("output_bound missing")))
+		return remoteOutputState{}, fmt.Errorf("decode output-bound answer: %w", cmp.Or(err, errors.New("output_bound missing")))
 	}
-	return *answer.OutputBound, nil
+	return answer, nil
 }
 
 // deleteRemoteTranscode sends DELETE to the assigned transcode node with a

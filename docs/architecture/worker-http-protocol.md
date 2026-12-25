@@ -240,6 +240,14 @@ bandwidth limit from a stall (see [learned limits](playback-protocol-v3.md)).
 An older node without the route also answers 404, so the core learns no limit
 from stalls on its transcodes until the node is upgraded.
 
+The same answer carries `"produced": {"start_seconds", "end_seconds"}`, the
+source time the transport's growing playlist lists so far. The core reads it
+before it keeps that stream for a subtitle change
+([replan](playback-protocol-v3.md)). It is absent for a progressive remux, for
+a keyframe-planned copy (its playlist is complete), and while the node cannot
+tell, as during a restart. When it is absent, or the node is too old to send
+it, the subtitle change starts a new stream at the requested position.
+
 The retained transcode `POST /downloads/prepare` synchronously prepares or reuses
 an MP4 on that node. It requires node bearer authorization and a source grant
 the node opens for the whole preparation. The 64 KiB JSON decoder ignores

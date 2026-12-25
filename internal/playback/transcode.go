@@ -5524,6 +5524,49 @@ func (s *TranscodeSession) OutputBoundsClient() bool {
 	return progress.ProducedHead-progress.LastCompletedSegment <= 1
 }
 
+// ProducedRange is the span of source time a growing HLS playlist lists.
+type ProducedRange struct {
+	StartSeconds float64 `json:"start_seconds"`
+	EndSeconds   float64 `json:"end_seconds"`
+}
+
+// ProducedRange reports the source time FFmpeg's own playlist lists so far.
+// It is false when that is not known: a restart is replacing FFmpeg, nothing
+// is listed yet, or the playlist no longer begins at the segment the running
+// FFmpeg started on. It is also false for a keyframe-planned session, whose
+// playlist is complete from the start.
+func (s *TranscodeSession) ProducedRange() (ProducedRange, bool) {
+	s.mu.Lock()
+	opts, generation, restarting := s.opts, s.segmentGeneration, s.restarting != nil
+	s.mu.Unlock()
+	if restarting || s.copyPlan != nil {
+		return ProducedRange{}, false
+	}
+	manifest, _, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), nil)
+	if err != nil {
+		return ProducedRange{}, false
+	}
+	timeline, err := s.fileTimeline(manifest)
+	if err != nil || len(timeline.entries) == 0 || timeline.entries[0].number != opts.StartSegmentNumber {
+		return ProducedRange{}, false
+	}
+	s.mu.Lock()
+	changed := generation != s.segmentGeneration || s.restarting != nil
+	s.mu.Unlock()
+	if changed {
+		return ProducedRange{}, false
+	}
+	start := opts.SeekSeconds
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") && opts.CopySeekAnchorResolved {
+		start = opts.StreamOriginSeconds
+	}
+	produced := ProducedRange{StartSeconds: start, EndSeconds: start}
+	for _, entry := range timeline.entries {
+		produced.EndSeconds += entry.duration
+	}
+	return produced, true
+}
+
 // SegmentRecoveryDecision determines whether a missing segment should briefly
 // wait for ffmpeg or immediately use the seek-restart path.
 // Register the request with awaitSegment first so a duplicate sees both waiters.

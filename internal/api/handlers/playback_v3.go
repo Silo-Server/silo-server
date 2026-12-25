@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -7282,7 +7283,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			policy := h.playbackRoutingPolicyForContextV3(r.Context())
 			if reusedRecipe, ok := sidecarOnlyReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
 				reusedRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) &&
-				h.reusedMediaOriginCurrentV3(r.Context(), session, record.CurrentPlan.Stream.URL) {
+				h.reusedMediaOriginCurrentV3(r.Context(), session, record.CurrentPlan.Stream.URL) &&
+				h.activeTransportCoversV3(r.Context(), session, record, result.Plan.Timeline.SourceStartSeconds) {
 				artifactRecipe = reusedRecipe
 				result.ToneMapMode = reusedRecipe.ToneMapMode
 				transportReused = true
@@ -7938,6 +7940,59 @@ const reuseExpiryMarginV3 = time.Hour
 func retainedPlanLastsV3(record *playback.AttemptRecordV3, now time.Time) bool {
 	expiresAt, err := time.Parse(time.RFC3339, record.CurrentPlan.ExpiresAt)
 	return err == nil && expiresAt.Sub(now) > reuseExpiryMarginV3
+}
+
+// streamPositionSlackV3 absorbs rounding, in seconds, when a client's position
+// is compared with a stream's edges: clients report rounded positions, and
+// playlist durations are rounded too.
+const streamPositionSlackV3 = 0.1
+
+// activeTransportCoversV3 reports whether the running transport holds
+// position, so a replan that also moves the viewer may keep it. A subtitle
+// change can carry a jump: a position before the stream's origin is not in it
+// at all, and one past what a growing playlist lists would leave the player at
+// the playlist's end. When the produced extent is not known, the answer is no:
+// a fresh transport starts at the position.
+func (h *PlaybackHandler) activeTransportCoversV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, position float64) bool {
+	timeline := record.CurrentPlan.Timeline
+	if record.CurrentPlan.Delivery == playback.DeliveryOriginalHTTPV3 || timeline.CanSeekAnywhere {
+		return true
+	}
+	origin := timeline.StreamOriginSeconds
+	if position < origin-streamPositionSlackV3 {
+		return false
+	}
+	if end := timeline.SeekWindowEndSeconds; end != nil {
+		return position <= *end+streamPositionSlackV3
+	}
+	if position <= timeline.SourceStartSeconds {
+		// The stream was started, or already kept, to play from here. A
+		// client that picks its subtitle right after the start asks before
+		// the playlist lists this much.
+		return true
+	}
+	produced := h.producedRangeV3(ctx, session)
+	return produced != nil && math.Abs(produced.StartSeconds-origin) <= streamPositionSlackV3 &&
+		position <= produced.EndSeconds+streamPositionSlackV3
+}
+
+// producedRangeV3 is the source time session's growing HLS playlist lists, on
+// this server or its transcode node, or nil when that is not known.
+func (h *PlaybackHandler) producedRangeV3(ctx context.Context, session *playback.Session) *playback.ProducedRange {
+	if session.TranscodeNodeURL == "" {
+		if local := h.tm.GetTranscodeSession(session.ID); local != nil {
+			if produced, ok := local.ProducedRange(); ok {
+				return &produced
+			}
+		}
+		return nil
+	}
+	produced, err := h.tm.RemoteProducedRange(ctx, remoteTransportID(session), session.TranscodeNodeURL)
+	if err != nil {
+		slog.WarnContext(ctx, "transcode node did not say how far its playlist reaches; starting a new stream for the subtitle change", logComponentKey, playbackLogValueV3,
+			"playback_session_id", session.ID, "node", logredact.SanitizeURL(session.TranscodeNodeURL), "error", logredact.SanitizeText(err.Error()))
+	}
+	return produced
 }
 
 // reusedMediaOriginCurrentV3 reports whether the running transport's stream
