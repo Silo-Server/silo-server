@@ -46,7 +46,7 @@ func (s *removalRecorder) RemoveHistoryWithBookmarks(_ context.Context, _ string
 func TestRemoveHistorySkipsMissingTargets(t *testing.T) {
 	store := &removalRecorder{}
 	h := NewPersonalDataHandler(testUserStoreProvider{store: store}, typedItemRepo{types: map[string]string{
-		"movie": "movie", "audiobook": "audiobook",
+		"movie": "movie", "audiobook": "audiobook", "manga": "manga",
 	}})
 	remove := func(ids ...string) error {
 		targets := make([]HistoryRemovalTarget, 0, len(ids))
@@ -56,11 +56,11 @@ func TestRemoveHistorySkipsMissingTargets(t *testing.T) {
 		return h.RemoveHistory(t.Context(), 1, "profile", catalog.AccessFilter{}, targets)
 	}
 
-	if err := remove("deleted", "movie", "audiobook"); err != nil {
-		t.Fatalf("removing two titles with a deleted one: %v", err)
+	if err := remove("deleted", "movie", "audiobook", "manga"); err != nil {
+		t.Fatalf("removing three titles with a deleted one: %v", err)
 	}
-	if len(store.removed) != 1 || !slices.Equal(store.removed[0], []string{"movie", "audiobook"}) {
-		t.Fatalf("removed %v, want the movie and the audiobook", store.removed)
+	if len(store.removed) != 1 || !slices.Equal(store.removed[0], []string{"movie", "audiobook", "manga"}) {
+		t.Fatalf("removed %v, want every title but the deleted one", store.removed)
 	}
 	if err := remove("deleted"); !isNotFoundError(err) {
 		t.Fatalf("removing only a deleted title: %v, want status %d", err, http.StatusNotFound)
