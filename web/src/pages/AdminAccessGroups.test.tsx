@@ -130,6 +130,34 @@ describe("AdminAccessGroups revisions and capability", () => {
     expect(bodies.map((body) => body.name)).toEqual(["My draft", "My draft"]);
   });
 
+  it("saves whether members may invite Watch Party guests", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        if (init?.method === "PUT") bodies.push(JSON.parse(String(init.body)));
+        const url = String(input);
+        if (url === "/api/v2/admin/users/capabilities")
+          return jsonResponse({ access_groups: true });
+        if (/access-groups\/1$/.test(url)) {
+          return new Response(JSON.stringify(GROUP), {
+            headers: { "Content-Type": "application/json", ETag: '"tag"' },
+          });
+        }
+        if (url.includes("access-groups")) {
+          return jsonResponse({ items: [GROUP], page: { has_more: false } });
+        }
+        return jsonResponse(url.includes("libraries") ? [] : {});
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Kids/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: /Invite Watch Party guests/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ watch_party_guests_allowed: false });
+  });
+
   it("keeps delete confirmation after conflict and reloads before retry", async () => {
     let reads = 0;
     const tags: (string | null)[] = [];

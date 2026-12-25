@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { VideoFitMode } from "../types";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
+import { formatTime } from "../utils/formatTime";
 import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -142,6 +143,39 @@ export function SkipGlyph({
   );
 }
 
+/** The timeline for a viewer who cannot seek. */
+export function PlaybackProgress({
+  currentTime,
+  duration,
+}: {
+  currentTime: number;
+  duration: number;
+}) {
+  const t = useT();
+  const playedPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  return (
+    <div className="player-seekbar w-full px-1.5">
+      <div
+        role="progressbar"
+        aria-label={t("web.player.bar.positionLabel")}
+        aria-valuemin={0}
+        aria-valuemax={duration}
+        aria-valuenow={Math.floor(currentTime)}
+        aria-valuetext={formatTime(currentTime)}
+        className="flex min-h-[2.75rem] items-center"
+      >
+        <div className="hud-track hud-track-base relative w-full">
+          <div
+            // eslint-disable-next-line silo/no-physical-direction -- the timeline reads left to right in every language
+            className="hud-track-played absolute inset-y-0 left-0 rounded-full"
+            style={{ width: `${playedPercent}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface MoreMenuItemsProps {
   close: () => void;
   pipAvailable: boolean;
@@ -149,7 +183,8 @@ interface MoreMenuItemsProps {
   videoFit: VideoFitMode;
   onVideoFitToggle: () => void;
   showPlaybackInfo: boolean;
-  onTogglePlaybackInfo: () => void;
+  /** Absent when the playback info is not offered. */
+  onTogglePlaybackInfo?: () => void;
   markerEditAvailable: boolean;
   markerEditActive: boolean;
   onToggleMarkerEdit?: () => void;
@@ -179,15 +214,17 @@ export function MoreMenuItems({
         checked={videoFit === "cover"}
         onClick={onVideoFitToggle}
       />
-      <OverflowToggle
-        icon={<Info />}
-        label={t("web.player.controls.playbackInfo")}
-        checked={showPlaybackInfo}
-        onClick={() => {
-          onTogglePlaybackInfo();
-          close();
-        }}
-      />
+      {onTogglePlaybackInfo && (
+        <OverflowToggle
+          icon={<Info />}
+          label={t("web.player.controls.playbackInfo")}
+          checked={showPlaybackInfo}
+          onClick={() => {
+            onTogglePlaybackInfo();
+            close();
+          }}
+        />
+      )}
       {markerEditAvailable && onToggleMarkerEdit && (
         <OverflowToggle
           icon={<Tags />}

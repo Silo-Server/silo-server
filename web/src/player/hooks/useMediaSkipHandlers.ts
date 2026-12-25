@@ -35,3 +35,36 @@ export function useMediaSkipHandlers(enabled: boolean, back: () => void, forward
     };
   }, [enabled]);
 }
+
+const TRANSPORT_ACTIONS: MediaSessionAction[] = [
+  "play",
+  "pause",
+  "stop",
+  "seekto",
+  "previoustrack",
+  "nexttrack",
+];
+
+/**
+ * Takes the transport media keys and does nothing with them, for a viewer who
+ * must not pause or move playback. Without a handler the browser would act on
+ * the media element itself.
+ */
+export function useInertMediaKeys(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled || typeof navigator === "undefined" || !navigator.mediaSession) return;
+    const session = navigator.mediaSession;
+    const installed: MediaSessionAction[] = [];
+    for (const action of TRANSPORT_ACTIONS) {
+      try {
+        session.setActionHandler(action, () => {});
+        installed.push(action);
+      } catch {
+        // A browser can expose MediaSession without implementing this action.
+      }
+    }
+    return () => {
+      for (const action of installed) session.setActionHandler(action, null);
+    };
+  }, [enabled]);
+}

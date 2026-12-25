@@ -51,6 +51,7 @@ const PLAYBACK_ROWS: PolicyRowKey[] = [
   "maxStreams",
   "videoTranscoding",
   "audioTranscoding",
+  "partyGuests",
   "remoteBitrate",
   "localBitrate",
 ];
@@ -60,6 +61,7 @@ const LABELS = {
   streams: "web.admin.users.detail.access.playback.streams",
   video: "web.admin.users.detail.access.playback.video",
   audio: "web.admin.users.detail.access.playback.audio",
+  guests: "web.admin.common.policy.partyGuests",
   remote: "web.admin.users.detail.access.playback.remoteBitrate",
   local: "web.admin.users.detail.access.playback.localBitrate",
 } as const satisfies Record<string, MessageKey>;
@@ -79,6 +81,7 @@ interface PlaybackDraft {
   streams: RowDraft<number>;
   video: VideoDraft;
   audio: RowDraft<boolean>;
+  guests: RowDraft<boolean>;
   remote: RowDraft<number>;
   local: RowDraft<number>;
 }
@@ -128,6 +131,7 @@ function toDraft(user: AdminUser): PlaybackDraft {
     streams: rowDraft(user.max_streams, user.max_streams === null ? "" : String(user.max_streams)),
     video: videoDraft(video),
     audio: rowDraft(user.audio_transcode_allowed),
+    guests: rowDraft(user.watch_party_guests_allowed),
     remote: rowDraft(user.max_remote_stream_bitrate_kbps),
     local: rowDraft(user.max_local_stream_bitrate_kbps),
   };
@@ -143,6 +147,7 @@ function changedRows(d: PlaybackDraft, base: PlaybackDraft): MessageKey[] {
   if (rowChanged(d.streams, rowOverride(base.streams) ?? null)) rows.push(LABELS.streams);
   if (videoChanged(d.video, savedVideo(base))) rows.push(LABELS.video);
   if (rowChanged(d.audio, rowOverride(base.audio) ?? null)) rows.push(LABELS.audio);
+  if (rowChanged(d.guests, rowOverride(base.guests) ?? null)) rows.push(LABELS.guests);
   if (rowChanged(d.remote, rowOverride(base.remote) ?? null)) rows.push(LABELS.remote);
   if (rowChanged(d.local, rowOverride(base.local) ?? null)) rows.push(LABELS.local);
   return rows;
@@ -158,6 +163,7 @@ function toBody(d: PlaybackDraft, user: AdminUser): UpdateUserRequest {
   set(d.quality, base.quality, (value) => (body.max_playback_quality = value));
   set(d.streams, base.streams, (value) => (body.max_streams = value));
   set(d.audio, base.audio, (value) => (body.audio_transcode_allowed = value));
+  set(d.guests, base.guests, (value) => (body.watch_party_guests_allowed = value));
   set(d.remote, base.remote, (value) => (body.max_remote_stream_bitrate_kbps = value));
   set(d.local, base.local, (value) => (body.max_local_stream_bitrate_kbps = value));
   // The pair is sent only when this row changed, so an overridden count under
@@ -177,6 +183,7 @@ function incomplete(d: PlaybackDraft, base: PlaybackDraft): boolean {
     broken(d.quality, base.quality) ||
     broken(d.streams, base.streams) ||
     broken(d.audio, base.audio) ||
+    broken(d.guests, base.guests) ||
     broken(d.remote, base.remote) ||
     broken(d.local, base.local) ||
     (videoOverride(d.video) === undefined && savedVideo(base) !== null)
@@ -460,6 +467,15 @@ export function PlaybackCard({
             options={allowed}
             onChange={(audio) => setDraft((prev) => ({ ...prev, audio }))}
           />
+          <ChoicePolicyEdit
+            label={t(LABELS.guests)}
+            description={t("web.admin.common.policy.partyGuestsHelp")}
+            row={d.guests}
+            saved={rowOverride(saved.guests) ?? null}
+            inherited={hints.watch_party_guests_allowed}
+            options={allowed}
+            onChange={(guests) => setDraft((prev) => ({ ...prev, guests }))}
+          />
           {bitrateRow(
             "remote",
             remoteId,
@@ -496,6 +512,13 @@ export function PlaybackCard({
             value={formatAllowed(effective.audio_transcode_allowed)}
             source={rowSource(user, "audioTranscoding", ctx)}
             base={inheritedValueText("audioTranscoding", hints, ctx, libraries)}
+          />
+          <PolicyValueRow
+            label={t(LABELS.guests)}
+            description={t("web.admin.common.policy.partyGuestsHelp")}
+            value={formatAllowed(effective.watch_party_guests_allowed)}
+            source={rowSource(user, "partyGuests", ctx)}
+            base={inheritedValueText("partyGuests", hints, ctx, libraries)}
           />
           <PolicyValueRow
             label={t(LABELS.remote)}

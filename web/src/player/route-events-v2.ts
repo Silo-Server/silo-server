@@ -1,7 +1,7 @@
 import type { components } from "@/api/v2/schema";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
 import { playerFetchResponse } from "./player-fetch";
-import { playerV2Origin } from "./player-v2";
+import { playbackBaseUrl } from "./player-v2";
 import type { RouteEventV3 } from "./protocol-v3";
 import { sessionInstallation } from "./session-mutations";
 import { randomUUID } from "@/lib/uuid";
@@ -66,7 +66,7 @@ async function sendRouteEventV2(
     event_id: randomUUID(),
   } as RouteEventBody;
   try {
-    await playerFetchResponse(config, `${playerV2Origin(config)}/api/v2/playback/route-events`, {
+    await playerFetchResponse(config, `${playbackBaseUrl(config)}/route-events`, {
       method: "POST",
       headers: { Accept: "application/json" },
       body: JSON.stringify(payload),

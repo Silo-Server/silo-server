@@ -72,8 +72,8 @@ async function readEffectiveBrightness(profileContext: ProfileRequestContextSnap
   return resolved;
 }
 
-export function useSubtitleBrightnessSetting() {
-  const capabilities = useSettingsCapabilities();
+export function useSubtitleBrightnessSetting({ enabled = true }: { enabled?: boolean } = {}) {
+  const capabilities = useSettingsCapabilities({ enabled });
   const isSupported = settingsCapabilitiesSupportKey(capabilities.data, KEY);
   const query = useEffectiveSettings({ keys: KEYS, enabled: isSupported });
   const queryClient = useQueryClient();

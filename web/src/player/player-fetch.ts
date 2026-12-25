@@ -3,7 +3,7 @@
  * Uses PlayerConfig for API base URL and auth — never imports app-specific code.
  */
 
-import { V2_CLIENT_HEADERS } from "@/api/v2/request";
+import { V2_CLIENT_HEADERS } from "@/api/v2/clientHeaders";
 import { t } from "@/i18n";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
 
@@ -172,6 +172,7 @@ export async function playerFetchResponse(
     }
   }
 
+  if (!res.ok) config.partyGuest?.onRefused?.(res.clone());
   return res;
 }
 

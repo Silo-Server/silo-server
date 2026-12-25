@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Copy, Link as LinkIcon, LogOut } from "lucide-react";
+import { ChevronDown, Copy, Link as LinkIcon, LogOut, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +33,7 @@ export function RoomStatusStrip({
   onEnd,
   ending,
   onCopyInvite,
+  onInviteGuest,
 }: {
   room: WatchTogetherRoomSnapshot | null;
   connectionState: WatchTogetherConnectionState;
@@ -43,6 +44,7 @@ export function RoomStatusStrip({
   onEnd: () => Promise<void>;
   ending: boolean;
   onCopyInvite?: () => void;
+  onInviteGuest?: () => void;
 }) {
   const t = useT();
   const [endOpen, setEndOpen] = useState(false);
@@ -92,6 +94,17 @@ export function RoomStatusStrip({
           >
             <LinkIcon className="size-3" />
             <span className="hidden sm:inline">{t("web.watchTogether.strip.inviteLink")}</span>
+          </button>
+        ) : null}
+
+        {room && onInviteGuest ? (
+          <button
+            type="button"
+            onClick={onInviteGuest}
+            className="text-muted-foreground hover:text-foreground hidden shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors sm:flex"
+          >
+            <UserPlus className="size-3" />
+            {t("web.watchTogether.guests.invite")}
           </button>
         ) : null}
 

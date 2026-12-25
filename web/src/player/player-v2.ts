@@ -102,6 +102,13 @@ export function playerV2Origin(config: Pick<PlayerConfig, "apiBaseUrl">): string
   return config.apiBaseUrl.replace(/\/api\/v[12]\/?$/, "");
 }
 
+/** Where the playback operations live: the account's by default, or the host's own path. */
+export function playbackBaseUrl(
+  config: Pick<PlayerConfig, "apiBaseUrl" | "playbackBasePath">,
+): string {
+  return `${playerV2Origin(config)}${config.playbackBasePath ?? "/api/v2/playback"}`;
+}
+
 function buildV2Url(route: string, pathParams: Record<string, string | number> | undefined) {
   return route.replace(/\{([^}]+)\}/g, (_match, name: string) => {
     const value = pathParams?.[name];

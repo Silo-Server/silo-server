@@ -2,7 +2,6 @@ import { t } from "@/i18n";
 import type { ApiError } from "./types";
 import type { components } from "./v2/schema";
 import { storage } from "../utils/storage";
-import { randomUUID } from "../lib/uuid";
 import { appLanguage } from "../lib/appLocale";
 import {
   isProviderOutage,
@@ -10,9 +9,11 @@ import {
   isTransientRefreshFailure,
   unauthorizedProblemId,
 } from "./refreshFailure";
-import { detectDeviceName, detectDevicePlatform } from "./deviceIdentity";
+import { getDeviceHeaders, getOrCreateDeviceId } from "./deviceIdentity";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "./requestDeadline";
 import { areDifferentAccounts, isSameLoginSession } from "./sessionToken";
+
+export { getDeviceHeaders, getOrCreateDeviceId };
 
 type ProfileUnverifiedListener = () => void;
 let profileUnverifiedListener: ProfileUnverifiedListener | null = null;
@@ -283,29 +284,6 @@ export function isCapturedProfileAuthorityActive(snapshot: ProfileRequestContext
     getProfileId() === snapshot.profileId &&
     getProfileToken() === snapshot.profileToken
   );
-}
-
-export function getOrCreateDeviceId(): string {
-  const existing = storage.get(storage.KEYS.DEVICE_ID);
-  if (existing) {
-    return existing;
-  }
-
-  const nextId = randomUUID();
-  storage.set(storage.KEYS.DEVICE_ID, nextId);
-  return nextId;
-}
-
-export function getDeviceHeaders(): Record<string, string> {
-  const deviceId = getOrCreateDeviceId();
-  return {
-    "X-Silo-Device-Id": deviceId,
-    "X-Silo-Device-Name": detectDeviceName(),
-    "X-Silo-Device-Platform": detectDevicePlatform(),
-    // Browser preferences roam between browsers without changing TV, mobile,
-    // tablet, or desktop-native layouts.
-    "X-Silo-Client-Family": "web",
-  };
 }
 
 /** Share one token rotation across player and ordinary API requests. */

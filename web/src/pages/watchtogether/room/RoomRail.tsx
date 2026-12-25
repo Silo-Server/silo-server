@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { GuestBadge } from "@/components/watchtogether/GuestBadge";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
@@ -151,6 +152,7 @@ export function PeopleList({ room }: { room: WatchTogetherRoomSnapshot | null })
                     {t("watchParty.seat.host")}
                   </span>
                 ) : null}
+                {member.is_guest ? <GuestBadge /> : null}
                 {member.is_self ? (
                   <span className="text-muted-foreground text-xs">
                     {t("web.watchTogether.rail.you")}

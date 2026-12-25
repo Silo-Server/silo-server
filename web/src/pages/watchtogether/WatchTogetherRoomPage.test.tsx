@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
@@ -198,5 +198,27 @@ describe("WatchTogetherRoomPage", () => {
       expect.objectContaining({ contentId: "arrival", fileId: 8 }),
       "automatic",
     );
+  });
+
+  it("offers guest links only to a host whose account may invite", async () => {
+    const answer = (guest_invites: boolean) =>
+      vi.fn(async () => Response.json({ allowed: true, guest_invites }));
+    const invite = () => screen.queryAllByRole("button", { name: "Invite a guest" });
+
+    vi.stubGlobal("fetch", answer(false));
+    renderPage(connection());
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(invite()).toHaveLength(0);
+    cleanup();
+
+    vi.stubGlobal("fetch", answer(true));
+    renderPage(connection());
+    await waitFor(() => expect(invite().length).toBeGreaterThan(0));
+    cleanup();
+
+    renderPage(connection({ room: room({ self_can_manage_room: false }) }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(invite()).toHaveLength(0);
+    vi.unstubAllGlobals();
   });
 });

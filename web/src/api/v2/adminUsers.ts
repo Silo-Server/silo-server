@@ -35,7 +35,11 @@ function strongTag(value: string | null) {
   if (!isStrongTag(value)) throw new Error(t("web.admin.errors.userReloadBeforeSaving"));
   return value;
 }
-type AdminUserV2 = V2Result<"GET /api/v2/admin/users">["items"][number];
+type AdminUserV2Row = V2Result<"GET /api/v2/admin/users">["items"][number];
+type AdminUserV2 = AdminUserV2Row & {
+  watch_party_guests_allowed?: boolean | null;
+  effective_policy: AdminUserV2Row["effective_policy"] & { watch_party_guests_allowed?: boolean };
+};
 
 /** Projects canonical and list rows onto the numeric shape used by existing
  * admin pages and account pickers. IDs that cannot be represented exactly fail
@@ -57,6 +61,7 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
     max_local_stream_bitrate_kbps: user.max_local_stream_bitrate_kbps,
     transcode_allowed: user.transcode_allowed,
     audio_transcode_allowed: user.audio_transcode_allowed,
+    watch_party_guests_allowed: user.watch_party_guests_allowed ?? null,
     max_profiles: user.max_profiles,
     download_allowed: user.download_allowed,
     download_transcode_allowed: user.download_transcode_allowed,
@@ -79,6 +84,7 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
       max_profiles: user.effective_policy.max_profiles,
       transcode_allowed: user.effective_policy.transcode_allowed,
       audio_transcode_allowed: user.effective_policy.audio_transcode_allowed,
+      watch_party_guests_allowed: user.effective_policy.watch_party_guests_allowed ?? true,
       download_allowed: user.effective_policy.download_allowed,
       download_transcode_allowed: user.effective_policy.download_transcode_allowed,
       requests_allowed: user.effective_policy.requests_allowed,
@@ -273,10 +279,13 @@ export async function getAdminUserCapabilities(profileContext = captureAdminUser
   return result;
 }
 
-type PolicyDefaultLayerV2 = V2Result<"GET /api/v2/admin/users/policy-defaults">["admin"];
+type PolicyDefaultLayerV2 = V2Result<"GET /api/v2/admin/users/policy-defaults">["admin"] & {
+  watch_party_guests_allowed?: boolean;
+};
 function policyDefaultLayer(layer: PolicyDefaultLayerV2): AdminPolicyDefaultLayer {
   return {
     ...layer,
+    watch_party_guests_allowed: layer.watch_party_guests_allowed ?? true,
     library_ids: layer.library_ids === null ? null : layer.library_ids.map(numericID),
   };
 }

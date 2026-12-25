@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import { formatClientVersion } from "@/lib/appVersion";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { formatSessionSubtitle } from "@/lib/mediaFormat";
@@ -94,6 +95,7 @@ function historyItemAsAdminSession(item: AdminPlaybackHistoryItem): AdminSession
     username: item.username,
     profile_id: item.profile_id,
     profile_name: item.profile_name,
+    watch_party_guest: item.watch_party_guest,
     media_item_id: item.media_item_id,
     media_file_id: item.media_file_id,
     requested_media_file_id: item.media_file_id,
@@ -565,9 +567,7 @@ export function SessionDetailSheet({
                     <dt className="text-muted-foreground">
                       {t("web.admin.history.detail.field.profile")}
                     </dt>
-                    <dd className="mt-0.5 font-medium">
-                      {session.profile_name || session.profile_id}
-                    </dd>
+                    <dd className="mt-0.5 font-medium">{sessionProfileLabel(t, session)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">

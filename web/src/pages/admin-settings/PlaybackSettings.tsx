@@ -31,6 +31,7 @@ import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
 import { MinResumeField } from "./MinResumeField";
 import { NewProfileSubtitles } from "./NewProfileSubtitles";
+import { PartyGuestsGroup } from "./PartyGuestsGroup";
 import { PausedPlaybackGroup } from "./PausedPlaybackGroup";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
@@ -265,6 +266,8 @@ export default function PlaybackSettings() {
         <NewProfileSubtitles form={form} />
 
         <PausedPlaybackGroup form={form} />
+
+        <PartyGuestsGroup form={form} />
 
         <FieldGroup
           label={t("web.admin.settings.playback.transcoding.group")}

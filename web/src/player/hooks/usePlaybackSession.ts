@@ -400,6 +400,11 @@ function withSubtitleOrdinalIn(
   return { ...options, subtitle: moved === null ? null : { id: "", index: moved } };
 }
 
+/** The token media URLs carry: the access token, unless the host names another or none. */
+function mediaToken(config: PlayerConfig): string | null {
+  return config.getMediaToken ? config.getMediaToken() : config.getAccessToken();
+}
+
 /**
  * Maps the plan's subtitle inventory onto the player's track shape.
  *
@@ -414,7 +419,7 @@ function mapSubtitleInventory(
   mediaFileId: number,
   config: PlayerConfig,
 ): PlayerSubtitleInfo[] {
-  const token = config.getAccessToken();
+  const token = mediaToken(config);
   return inventory.map((item) => ({
     index: item.combined_index,
     media_file_id: mediaFileId,
@@ -455,7 +460,7 @@ function planToSessionState(
     plan,
     planRevision,
     networkTierRevision: 0,
-    streamUrl: buildPlayerStreamUrl(config.apiBaseUrl, plan.stream.url, config.getAccessToken()),
+    streamUrl: buildPlayerStreamUrl(config.apiBaseUrl, plan.stream.url, mediaToken(config)),
     sessionId,
     playbackAttemptId,
     mediaFileId: plan.effective_media_file_id,
@@ -1376,8 +1381,9 @@ export function usePlaybackSession(
 
       beginAdoption(loadSequence);
       try {
-        const selectedFileId = selectFileId(preferredFileId);
-        if (!selectedFileId) {
+        // A party guest's file is chosen by the server, so the request has none.
+        const selectedFileId = selectFileId(preferredFileId) ?? 0;
+        if (!selectedFileId && !config.partyGuest) {
           throw new Error(t("web.player.error.noPlayableVersion.title"));
         }
 
@@ -1541,6 +1547,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      config.partyGuest,
       endAdoption,
       endReconnect,
       explicitAudioTrackIndex,

@@ -6,7 +6,12 @@ import { useT, type MessageKey, type TextValues } from "@/i18n";
 import type { ItemDetail } from "@/api/types";
 
 /** "Series — S1 E2 "Title"" or "Title (1999)", formatted with `t` (`englishText` to store it). */
-export function itemHeadline(item: ItemDetail, t: (id: MessageKey, values?: TextValues) => string) {
+export function itemHeadline(
+  item: Pick<ItemDetail, "type" | "title" | "series_title" | "season_number" | "episode_number"> & {
+    year?: number;
+  },
+  t: (id: MessageKey, values?: TextValues) => string,
+) {
   if (item.type === "episode" && item.series_title) {
     const code = {
       series: item.series_title,

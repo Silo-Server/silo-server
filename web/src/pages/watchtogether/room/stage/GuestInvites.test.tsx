@@ -1,0 +1,121 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createGuestInvite, endGuest, listGuests } from "@/api/v2/watchTogetherGuests";
+import type { WatchTogetherGuest } from "@/api/v2/watchTogetherGuests";
+import { V2ProblemError } from "@/api/v2/request";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
+import { GuestInvites } from "./GuestInvites";
+
+vi.mock("@/api/v2/watchTogetherGuests", () => ({
+  createGuestInvite: vi.fn(),
+  endGuest: vi.fn(),
+  listGuests: vi.fn(),
+}));
+vi.mock("@/lib/clipboard", () => ({ copyTextToClipboard: vi.fn() }));
+vi.mock("react-qr-code", async () =>
+  (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
+);
+
+const created = "2026-01-01T00:00:00Z";
+const invite = (id: string): WatchTogetherGuest => ({
+  id,
+  state: "invited",
+  created_at: created,
+  expires_at: "2026-01-02T00:00:00Z",
+});
+const alex: WatchTogetherGuest = {
+  id: "alex",
+  state: "joined",
+  display_name: "Alex",
+  connected: true,
+  watching: true,
+  created_at: created,
+  joined_at: created,
+};
+const LINK = `/party-guest#wpi_${"A".repeat(43)}`;
+let guests: WatchTogetherGuest[];
+
+const room = { room_id: "room", members: [] } as unknown as WatchTogetherRoomSnapshot;
+
+function renderDialog() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<GuestInvites room={room} open onOpenChange={() => {}} />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
+const createLink = () => fireEvent.click(screen.getByRole("button", { name: "Create guest link" }));
+
+beforeEach(() => {
+  guests = [];
+  vi.mocked(listGuests).mockImplementation(async () => ({ items: [...guests], limit: 2 }));
+  vi.mocked(createGuestInvite).mockImplementation(async () => {
+    guests.push(invite("new"));
+    return { guest: invite("new"), invite_path: LINK };
+  });
+  vi.mocked(endGuest).mockImplementation(async (_room, id) => {
+    guests = guests.filter((guest) => guest.id !== id);
+  });
+  vi.mocked(copyTextToClipboard).mockResolvedValue();
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it("copies a new link, shows it with its QR code, and drops both when it is cancelled", async () => {
+  renderDialog();
+  createLink();
+  expect(await screen.findByText(/^Guest link copied/)).toBeInTheDocument();
+  const url = `${window.location.origin}${LINK}`;
+  expect(copyTextToClipboard).toHaveBeenCalledWith(url);
+  expect(screen.getByLabelText("Guest link")).toHaveValue(url);
+  expect(screen.getByRole("img", { name: "QR code for the guest link" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel link" }));
+  await waitFor(() => expect(screen.queryByLabelText("Guest link")).toBeNull());
+  expect(endGuest).toHaveBeenCalledWith("room", "new");
+});
+
+it("asks for a manual copy when the browser refuses the clipboard", async () => {
+  vi.mocked(copyTextToClipboard).mockRejectedValue(new Error("denied"));
+  renderDialog();
+  createLink();
+  expect(await screen.findByText(/^Copy this link now/)).toBeInTheDocument();
+  expect(screen.queryByText(/^Guest link copied/)).toBeNull();
+});
+
+it("shows why a link was refused and clears it on the next try", async () => {
+  vi.mocked(createGuestInvite).mockRejectedValueOnce(
+    new V2ProblemError("POST /guest-invites", {
+      type: "https://siloserver.org/docs/api/v2/problems/watch_party_guest_limit",
+      title: "Limit",
+      status: 409,
+      detail: "This party has reached its guest limit.",
+    } as ConstructorParameters<typeof V2ProblemError>[1]),
+  );
+  renderDialog();
+  createLink();
+  expect(await screen.findByRole("alert")).toHaveTextContent("reached its guest limit");
+  createLink();
+  await screen.findByLabelText("Guest link");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("stops offering links at the limit and removes a guest only after asking", async () => {
+  guests = [alex, invite("unused")];
+  renderDialog();
+  await screen.findByText("Watching");
+  expect(screen.getByRole("button", { name: "Create guest link" })).toBeDisabled();
+  expect(screen.getByText("This party already has 2 guests and unused links.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Alex" }));
+  expect(endGuest).not.toHaveBeenCalled();
+  const question = await screen.findByRole("alertdialog");
+  fireEvent.click(within(question).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
+  expect(endGuest).toHaveBeenCalledWith("room", "alex");
+  expect(screen.getByRole("button", { name: "Create guest link" })).toBeEnabled();
+});

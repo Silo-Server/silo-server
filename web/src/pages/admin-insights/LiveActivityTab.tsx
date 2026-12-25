@@ -95,6 +95,7 @@ import {
 import { formatDateTime, formatTime } from "@/lib/datetime";
 import { formatLocale, joinList } from "@/lib/appLocale";
 import { englishText, numberText, type TextValues, type Translate, useT } from "@/i18n";
+import { sessionProfileLabel } from "@/lib/adminSessionProfile";
 import type { MessageKey } from "@/locales/keys";
 import { InsightSectionError } from "./insightsShared";
 
@@ -1512,7 +1513,8 @@ function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: bo
 
 /** The household profile playing, which can differ from the account's name. */
 function ProfilePill({ session }: { session: AdminSession }) {
-  const profile = session.profile_name?.trim() || session.profile_id?.trim();
+  const t = useT();
+  const profile = sessionProfileLabel(t, session);
   return profile ? (
     <span
       title={profile}

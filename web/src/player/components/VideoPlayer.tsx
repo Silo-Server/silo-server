@@ -1,10 +1,10 @@
 import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard";
 import { canSeekInParty } from "@/lib/watchTogether";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, Play, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
 import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
-import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
+import { useInertMediaKeys, useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
   MEDIA_ENDED_EVENT,
   START_SETTLED_PAUSED_EVENT,
@@ -84,6 +84,7 @@ import { useWatchTogetherPlaybackSync } from "../hooks/useWatchTogetherPlaybackS
 import type { WatchTogetherRoomConnectionResult } from "../hooks/useWatchTogetherRoomConnection";
 import { getPersistedVolume, persistVolume } from "./VolumeControl";
 import { playerV2 } from "../player-v2";
+import type { LocalSubtitleAppearance } from "./SubtitleMenu";
 import { usePlayerConfig } from "../context/PlayerConfigContext";
 import { lowerQualityOption, qualityOptionsFromPlanV3 } from "../playback-info";
 import { preconnectToStreamOrigin } from "../stream-url";
@@ -415,6 +416,8 @@ interface VideoPlayerProps {
   onEnded?: () => void;
   /** Profile rewind/fast-forward intervals; the host resolves contract defaults for old servers. */
   seekIntervals: { back: number; forward: number };
+  /** A subtitle look the host keeps itself, in place of the profile's saved one. */
+  localSubtitleAppearance?: LocalSubtitleAppearance;
   displayMode?: PlayerDisplayMode;
   onPictureInPictureChange?: (change: PlayerPictureInPictureChange) => void;
   autoEnterPictureInPicture?: boolean;
@@ -660,6 +663,7 @@ export function VideoPlayer({
   partyPrepared = false,
   watchTogetherRoomId,
   watchTogetherConnection,
+  localSubtitleAppearance,
   companionContentId,
 }: VideoPlayerProps) {
   const t = useT();
@@ -669,6 +673,9 @@ export function VideoPlayer({
   const tRef = useRef(t);
   tRef.current = t;
   const playerConfig = usePlayerConfig();
+  // A Watch Party guest watches what the room plays: no transport, quality,
+  // search or details, and nothing that reads or saves account settings.
+  const isPartyGuest = playerConfig.partyGuest !== undefined;
   const isDetached = displayMode !== "foreground";
   const isDetachedRef = useRef(isDetached);
   isDetachedRef.current = isDetached;
@@ -804,6 +811,8 @@ export function VideoPlayer({
   // Offers a click to join when the browser refuses to start a room member's
   // player for want of one; the room effect keeps it current.
   const offerRoomJoinRef = useRef<(() => void) | null>(null);
+  // The start a party guest has to click for because the browser refused autoplay.
+  const [guestStart, setGuestStart] = useState<(() => void) | null>(null);
   // When the latest room command executed or finished executing. The drift
   // loop leaves playback alone for a moment after a command.
   // Local intervals in room sync (this settle, reload staleness and pacing,
@@ -913,7 +922,7 @@ export function VideoPlayer({
   const announcedSubtitleKeysRef = useRef(new Set<string>());
   // Subtitle delay in ms; positive shows later. It is the profile's timing
   // offset, so a change here follows the profile to every device.
-  const [subtitleDelayMs, setSubtitleDelayMs] = useSubtitleDelay();
+  const [subtitleDelayMs, setSubtitleDelayMs] = useSubtitleDelay({ enabled: !isPartyGuest });
 
   // -- Live AI subtitle translation (streamed over the realtime websocket) --
   // While a translation runs, a synthetic "live" track is added to the list and
@@ -991,7 +1000,7 @@ export function VideoPlayer({
     setSyncCueRevisions((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
   }, []);
   const subtitleSync = useSubtitleSync({
-    playerConfig,
+    playerConfig: isPartyGuest ? undefined : playerConfig,
     mediaFileId: activeFileId ?? undefined,
     sessionId,
     syncKeys: subtitleSyncKeys,
@@ -2089,7 +2098,7 @@ export function VideoPlayer({
 
   const handlePlayerSeek = useCallback(
     (seconds: number, intent?: "skip_intro" | "skip_recap"): boolean | Promise<boolean> => {
-      if (watchTogether.replacementReason) return false;
+      if (isPartyGuest || watchTogether.replacementReason) return false;
       if (
         watchTogetherRoomId &&
         !watchTogether.closedReason &&
@@ -2129,6 +2138,7 @@ export function VideoPlayer({
     },
     [
       holdRoomSeek,
+      isPartyGuest,
       performPlayerSeek,
       rememberPendingSeek,
       sessionId,
@@ -2189,6 +2199,7 @@ export function VideoPlayer({
   );
 
   useMediaSkipHandlers(displayMode !== "postroll", skipActions.back, skipActions.forward);
+  useInertMediaKeys(isPartyGuest);
 
   // -- Watch progress reporting --
   const [progressSessionEnded, setProgressSessionEnded] = useState<PlaybackSessionEndReason | null>(
@@ -4173,9 +4184,11 @@ export function VideoPlayer({
   const focusTransport = useCallback(() => {
     resetControlsTimer();
     window.setTimeout(() => {
-      containerRef.current
-        ?.querySelector<HTMLElement>("[data-player-seek-slider]")
-        ?.focus({ preventScroll: true });
+      const container = containerRef.current;
+      const target =
+        container?.querySelector<HTMLElement>("[data-player-seek-slider]") ??
+        container?.querySelector<HTMLElement>(".player-hud button");
+      target?.focus({ preventScroll: true });
     }, 0);
   }, [resetControlsTimer]);
 
@@ -4294,11 +4307,15 @@ export function VideoPlayer({
   }, []);
 
   // -- Subtitle appearance --
-  const { settings: subtitleSettings, containerStyle, cueStyle } = useSubtitleAppearance();
+  const {
+    settings: subtitleSettings,
+    containerStyle,
+    cueStyle,
+  } = useSubtitleAppearance(localSubtitleAppearance?.value);
   // The same output queries the capability probe reads, without a second probe.
   const hdrOutput = useMediaQuery("(dynamic-range: high)");
   const hdrVideoOutput = useMediaQuery("(video-dynamic-range: high)");
-  const { brightness } = useSubtitleBrightnessSetting();
+  const { brightness } = useSubtitleBrightnessSetting({ enabled: !isPartyGuest });
   const activeDynamicRange = resolveWebSubtitleDynamicRange({
     browserEngineActive,
     browserEngineOutput: browserOutput?.dynamicRange,
@@ -4702,7 +4719,7 @@ export function VideoPlayer({
   // -- Control callbacks --
   const setPlayback = useCallback(
     (action: "play" | "pause" | "toggle") => {
-      if (watchTogether.replacementReason) return;
+      if (isPartyGuest || watchTogether.replacementReason) return;
       resetStillWatchingStreak();
       const video = videoRef.current;
       if (!video) return;
@@ -4740,7 +4757,14 @@ export function VideoPlayer({
 
       video.pause();
     },
-    [sessionId, showWatchTogetherNotice, watchTogether, watchTogetherRoomId, watchTogetherSync],
+    [
+      isPartyGuest,
+      sessionId,
+      showWatchTogetherNotice,
+      watchTogether,
+      watchTogetherRoomId,
+      watchTogetherSync,
+    ],
   );
 
   // Zero-argument form for button and keyboard handlers, which pass the
@@ -4944,6 +4968,7 @@ export function VideoPlayer({
     // only refreshes roomStartRef below; the command is already scheduled or run.
     const repeat = command.command_id === lastRoomCommandIdRef.current;
     if (!repeat) {
+      setGuestStart(null);
       lastRoomCommandIdRef.current = command.command_id;
       appliedRoomCommandIdRef.current = null;
       // The room's seek for the held request. A seek for an earlier press in a
@@ -5134,7 +5159,7 @@ export function VideoPlayer({
     // joins the room where it is when clicked.
     const offerJoinPlayback = () => {
       resetRoomCatchupRate();
-      showWatchTogetherNotice(tRef.current("web.player.room.autoplayBlocked"), "warning", () => {
+      const join = () => {
         if (!isMountedRef.current || lastRoomCommandIdRef.current !== command.command_id) return;
         const currentVideo = videoRef.current;
         if (!currentVideo) return;
@@ -5152,7 +5177,11 @@ export function VideoPlayer({
               return;
             resetRoomCatchupRate();
           });
-      });
+      };
+      // A guest has no play button to fall back on, so theirs stays up.
+      if (isPartyGuest) setGuestStart(() => join);
+      else
+        showWatchTogetherNotice(tRef.current("web.player.room.autoplayBlocked"), "warning", join);
     };
     offerRoomJoinRef.current = offerJoinPlayback;
     if (repeat) return;
@@ -5246,6 +5275,7 @@ export function VideoPlayer({
     canSeekAnywhere,
     elementMediaPosition,
     holdRoomSeek,
+    isPartyGuest,
     issueRoomSeek,
     releasePendingSeek,
     resetRoomCatchupRate,
@@ -5974,7 +6004,7 @@ export function VideoPlayer({
   );
 
   const realtime = usePlaybackRealtime({
-    sessionId,
+    sessionId: isPartyGuest ? null : sessionId,
     onCommand: executeRealtimeCommand,
     onEvent: handleRealtimeEvent,
     supportedCommands: VIDEO_PLAYBACK_COMMANDS,
@@ -6070,7 +6100,7 @@ export function VideoPlayer({
     subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
     canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
     onReplay: handleViewerSeek,
-    enabled: !isDetached,
+    enabled: !isDetached && !isPartyGuest,
     attemptId: playbackAttemptId,
     playStarted: companionPlay.playStarted,
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
@@ -6156,18 +6186,20 @@ export function VideoPlayer({
             controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
-          <button
-            onClick={() => {
-              void handleMinimize();
-            }}
-            disabled={isLeaving}
-            aria-label={t("web.player.minimize")}
-            title={t("web.player.minimize")}
-            className="hud-glass-btn"
-            type="button"
-          >
-            <ChevronDown />
-          </button>
+          {isPartyGuest ? null : (
+            <button
+              onClick={() => {
+                void handleMinimize();
+              }}
+              disabled={isLeaving}
+              aria-label={t("web.player.minimize")}
+              title={t("web.player.minimize")}
+              className="hud-glass-btn"
+              type="button"
+            >
+              <ChevronDown />
+            </button>
+          )}
           <button
             onClick={() => {
               void handleExit();
@@ -6218,6 +6250,7 @@ export function VideoPlayer({
       )}
 
       {!isDetached &&
+      !isPartyGuest &&
       watchTogetherRoomId &&
       !watchTogether.closedReason &&
       !watchTogether.replacementReason ? (
@@ -6268,6 +6301,15 @@ export function VideoPlayer({
           className="absolute inset-0 z-40"
         />
       )}
+
+      {!isDetached && guestStart && !playing && !error && !watchTogether.replacementReason ? (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 px-6">
+          <button type="button" autoFocus className="hud-primary-btn" onClick={guestStart}>
+            <Play fill="currentColor" strokeWidth={0} />
+            {t("web.partyGuest.player.tapToStart")}
+          </button>
+        </div>
+      ) : null}
 
       {/* Room sync overlay */}
       {!isDetached && roomSyncShown && (
@@ -6574,14 +6616,18 @@ export function VideoPlayer({
           subtitleDelayMs={subtitleDelayMs}
           onSubtitleDelayChange={setSubtitleDelayMs}
           mediaFileId={activeFileId ?? undefined}
-          playerConfig={playerConfig}
+          playerConfig={isPartyGuest ? undefined : playerConfig}
+          viewOnly={isPartyGuest}
+          localSubtitleAppearance={localSubtitleAppearance}
           onRefreshSubtitles={
-            onRefreshSubtitles ? () => onRefreshSubtitles(getSubtitleStartPosition()) : undefined
+            onRefreshSubtitles && !isPartyGuest
+              ? () => onRefreshSubtitles(getSubtitleStartPosition())
+              : undefined
           }
           sessionId={sessionId}
           getSubtitleStartPosition={getSubtitleStartPosition}
           onSubtitleJobAccepted={handleSubtitleJobAccepted}
-          subtitleSync={subtitleSync}
+          subtitleSync={isPartyGuest ? undefined : subtitleSync}
           audioTracks={audioTracks}
           activeAudioIndex={activeAudioIndex}
           onAudioSelect={onAudioSelect}
@@ -6642,7 +6688,7 @@ export function VideoPlayer({
           }
           onSurfaceTap={handleSurfaceTap}
           showPlaybackInfo={showPlaybackInfo}
-          onTogglePlaybackInfo={() => setShowPlaybackInfo((v) => !v)}
+          onTogglePlaybackInfo={isPartyGuest ? undefined : () => setShowPlaybackInfo((v) => !v)}
           hasPrevEpisode={!!prevEpisodeRef}
           hasNextEpisode={!!nextEpisodeRef}
           onPrevEpisode={goToPrevEpisode}

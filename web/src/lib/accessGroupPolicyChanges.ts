@@ -21,6 +21,7 @@ export type GroupPolicy = Pick<
   | "download_transcode_allowed"
   | "transcode_allowed"
   | "audio_transcode_allowed"
+  | "watch_party_guests_allowed"
   | "max_streams"
   | "max_transcodes"
   | "max_remote_stream_bitrate_kbps"
@@ -40,6 +41,7 @@ export const NO_GROUP_POLICY: GroupPolicy = {
   download_transcode_allowed: false,
   transcode_allowed: true,
   audio_transcode_allowed: true,
+  watch_party_guests_allowed: true,
   max_streams: 0,
   max_transcodes: 0,
   max_remote_stream_bitrate_kbps: 0,
@@ -183,6 +185,11 @@ export function groupPolicyChanges(
     t("web.admin.access.groups.changes.audioTranscoding"),
     allowed(from.audio_transcode_allowed),
     allowed(to.audio_transcode_allowed),
+  );
+  add(
+    t("web.admin.common.policy.partyGuests"),
+    allowed(from.watch_party_guests_allowed),
+    allowed(to.watch_party_guests_allowed),
   );
   add(
     t("web.admin.access.groups.changes.concurrentStreams"),

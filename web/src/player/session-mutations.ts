@@ -19,7 +19,7 @@ import {
   playerFetchResponse,
   PlayerFetchError,
 } from "./player-fetch";
-import { playerV2Origin } from "./player-v2";
+import { playbackBaseUrl } from "./player-v2";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 
@@ -96,7 +96,7 @@ async function mutationFetch(
   keepalive: boolean,
   timeout: number,
 ) {
-  const response = await playerFetchResponse(config, `${playerV2Origin(config)}/api/v2${path}`, {
+  const response = await playerFetchResponse(config, `${playbackBaseUrl(config)}${path}`, {
     method,
     body,
     keepalive,
@@ -145,14 +145,7 @@ export function sendSessionProgress(
     .then(async () => {
       for (let attempt = 0; ; attempt++) {
         try {
-          await mutationFetch(
-            config,
-            `/playback/${sessionId}/progress`,
-            "POST",
-            body,
-            keepalive,
-            5000,
-          );
+          await mutationFetch(config, `/${sessionId}/progress`, "POST", body, keepalive, 5000);
           return;
         } catch (error) {
           if (attempt >= 2 || !isTransientPlayerRequestError(error)) throw error;
@@ -204,7 +197,7 @@ export function stopSequencedSession(
       try {
         const response = await mutationFetch(
           config,
-          `/playback/${sessionId}`,
+          `/${sessionId}`,
           "DELETE",
           body,
           keepalive,

@@ -3,7 +3,7 @@ import type { components } from "@/api/v2/schema";
 import { t } from "@/i18n";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
 import { playerFetchResponse, PlayerFetchError } from "./player-fetch";
-import { playerV2Origin } from "./player-v2";
+import { playbackBaseUrl } from "./player-v2";
 import type { DecisionResponseV3, ReplanRequestV3 } from "./protocol-v3";
 import { sessionInstallation } from "./session-mutations";
 import { bufferingQualityWire, playbackCapabilitiesV2, decisionFromWireV2 } from "./start-v2";
@@ -49,7 +49,7 @@ export async function replanV2(
   } as ReplanBody;
   const response = await playerFetchResponse(
     config,
-    `${playerV2Origin(config)}/api/v2/playback/${encodeURIComponent(sessionId)}/replan`,
+    `${playbackBaseUrl(config)}/${encodeURIComponent(sessionId)}/replan`,
     {
       method: "POST",
       headers: { Accept: "application/json" },
