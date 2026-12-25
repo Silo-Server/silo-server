@@ -27,6 +27,7 @@ export interface PlayerFileVersion {
   file_size: number;
   duration: number;
   bitrate: number;
+  edition_raw?: string;
   edition_key?: string;
   presentation_kind?: string;
   presentation_group_key?: string;
