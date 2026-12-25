@@ -76,16 +76,16 @@ If the key is gone, there is no supported way to start on that database.
 An unencrypted backup, which is one kept on the server's disk rather than in a
 bucket, can still be restored into a new install:
 
-1. Copy the backup folder out of the old install's data directory, and keep that
-   directory until the restored server works. The backup sits beside the
-   database there (`config/silo/artwork/backups` under `SILO_DATA_ROOT` with
-   `docker-compose.yml`), so clearing the directory for a new install deletes it.
-   Prefer a nightly or manual backup: one whose name ends in `-before-upgrade`
-   holds [only the database](backups.md#restoring-one).
+1. Copy the backup folder out of the old data directory
+   (`config/silo/artwork/backups` under `SILO_DATA_ROOT` with
+   `docker-compose.yml`): clearing that directory for a new install deletes it.
+   Keep the old directory until the restored server works. Prefer a
+   nightly or manual backup: one whose name ends in `-before-upgrade` holds
+   [only the database](backups.md#restoring-one).
 2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
    empty data directory, and start it once. Create no account. If the old install
-   used its own artwork path, set the same one (`SILO_ARTWORK_PATH`) before that
-   start: the restore refuses a backup that records another storage location.
+   used its own artwork path, first mount that path, writable by `PUID`, and set
+   `SILO_ARTWORK_PATH` to it: the restore refuses a different storage location.
 3. Stop Silo but leave PostgreSQL running, then run the
    [full restore](backups.md#full-restore) with `--accept-lost-credentials`. The
    new key cannot verify the backup, so the command also needs
@@ -108,12 +108,11 @@ Accounts, profiles, watch history and libraries come back, and everyone signs in
 again. The rest needs work:
 
 - **Credentials for other services are cleared.** The command names the settings
-  to enter again, such as the email password and metadata API keys. It does not
-  name the request servers, autoscan connections, subtitle providers, history
-  import sources and issue trackers it cleared, so check each of those pages.
-  All but the autoscan connections also come back turned off, and email stays
-  off unless the new install has it on: turn each on after entering its
-  credentials.
+  to enter again, such as the email password and metadata API keys, but not the
+  request servers, autoscan connections, subtitle providers, history import
+  sources and issue trackers it cleared, so check those pages. All but the
+  autoscan connections come back turned off, and email stays off unless the new
+  install has it on: turn each on after entering its credentials.
 - **Plugins come back turned off** and without their configuration, TMDB and TVDB
   included.
 - **Some things are left out:** API keys, pending invitations, watch-sync
