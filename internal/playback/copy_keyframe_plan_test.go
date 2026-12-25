@@ -246,18 +246,20 @@ func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 		t.Skipf("ffmpeg can't make the test file (%v): %s", err, out)
 	}
 	// Open-GOP keyframes, as on Blu-ray remuxes: B-frames after a keyframe
-	// in decode order show before it (#4664).
+	// in decode order show before it (#4664). Some carry an out-of-range SEI
+	// value, which mustn't cost the copy its keyframes (#7056).
 	openGOP := filepath.Join(dir, "open-gop.mkv")
 	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
 		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=20",
 		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=20",
 		"-map", "0", "-map", "1",
 		"-c:v", "libx264", "-preset", "ultrafast", "-bf", "3", "-forced-idr", "0",
-		"-x264-params", "open-gop=1:keyint=1000:scenecut=0:b-pyramid=normal:aud=1",
+		"-x264-params", "open-gop=1:keyint=1000:scenecut=0:b-pyramid=normal:aud=1:nal-hrd=vbr:vbv-maxrate=1500:vbv-bufsize=3000",
 		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5",
 		"-c:a", "aac", openGOP).CombinedOutput(); err != nil {
 		t.Fatalf("make the open-GOP file: %v: %s", err, out)
 	}
+	zeroInitialCPBRemovalDelays(t, openGOP)
 	for _, tc := range []struct {
 		name, source string
 		mpegts       bool
@@ -265,6 +267,36 @@ func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			checkPlannedCopySession(t, ctx, ffmpeg, tc.source, tc.mpegts)
 		})
+	}
+}
+
+// zeroInitialCPBRemovalDelays sets initial_cpb_removal_delay to 0, which H.264
+// doesn't allow, in every third buffering period SEI of an x264 Matroska file.
+func zeroInitialCPBRemovalDelays(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A 10-byte SEI NAL unit with a 6-byte buffering period payload: the
+	// SPS id's single bit, then the 20-bit delay.
+	sei := []byte{0, 0, 0, 10, 6, 0, 6}
+	found := 0
+	for at := 0; ; {
+		next := bytes.Index(data[at:], sei)
+		if next < 0 {
+			break
+		}
+		at += next + len(sei)
+		if found++; found%3 == 0 {
+			data[at], data[at+1], data[at+2] = 0x80, 0, data[at+2]&0x07
+		}
+	}
+	if found < 3 {
+		t.Fatalf("found %d buffering period SEIs, want at least 3", found)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

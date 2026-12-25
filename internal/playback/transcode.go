@@ -5380,10 +5380,12 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 // open-GOP recovery points as keyframes too, and a planned segment can start
 // at one. dump_extra must see Annex B, so the conversion is explicit. It puts
 // the parameter sets first in the packet, and the muxer adds an access unit
-// delimiter only when the packet has none, so a source's own delimiters are
-// removed first: the muxer then puts one at the front, where H.264 requires
-// it.
-const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,h264_metadata=aud=remove,dump_extra=freq=keyframe"
+// delimiter only when the packet has none, so a source's own delimiters (NAL
+// unit type 9) are removed first: the muxer then puts one at the front, where
+// H.264 requires it. filter_units removes them by type. h264_metadata would
+// parse every unit, and FFmpeg drops the packets it can't parse: a keyframe
+// whose SEI has an out-of-range value would go missing from the groups.
+const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,filter_units=remove_types=9,dump_extra=freq=keyframe"
 
 // plannedMPEGTSCopiesH264 reports a keyframe-planned run that copies H.264
 // into MPEG-TS groups (copy_mpegts.go).
