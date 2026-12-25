@@ -772,7 +772,7 @@ an episode date a provider has since corrected takes "Replace all metadata".
   collections, favorites, the watchlist, watch history, Watch Together pickers
   and the shuffle `next` card; their episode cards also carry `air_date`.
   Season cards don't carry it.
-- watch detail (`getWatchDetail`) of an episode, with its `air_date`
+- watch detail (`getWatchState`) of an episode, with its `air_date`
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 

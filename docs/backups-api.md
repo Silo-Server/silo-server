@@ -24,10 +24,10 @@ Settings are written through the [admin settings API](admin-settings-api.md):
 `.path_style`, and `.secret_key`. The secret key is sensitive: it is encrypted
 at rest, never returned, and `GET /admin/settings/sensitive-status` reports
 whether it is set. A save that switches `backup.destination` to `s3` answers
-`409 backup_key_not_confirmed` unless
-[the key was confirmed](#s3-bucket-and-key-confirmation) first, and `400`
-without an endpoint and a bucket. `backup.s3.key_acknowledged` is written
-only by the acknowledge-key operation; the settings API refuses it.
+`422 validation_failed` without an endpoint and a bucket, and `409 conflict`
+unless [the key was confirmed](#s3-bucket-and-key-confirmation) first.
+`backup.s3.key_acknowledged` is written only by the acknowledge-key operation;
+the settings API refuses it.
 
 ## Operations
 
@@ -161,6 +161,14 @@ go there) and the user store is PostgreSQL (a restore's own backup needs it).
 - `in_progress`: no manifest yet, and `active` is this backup.
 - `incomplete`: no manifest and nothing running. Deleted automatically after
   24 hours.
+- `unverified`: this server cannot authenticate the manifest: it was written
+  under another `SECRET_KEY`, records none, or changed since it was written.
+  Restoring from an unencrypted one needs the admin's confirmation; an
+  encrypted one taken with another key cannot be previewed or restored here.
+  One whose manifest names this server's key but does not verify shows no
+  details and cannot be restored.
+- `unreadable`: the manifest could not be read just now. The backup is kept
+  until it reads.
 
 ### Back up now
 
@@ -294,12 +302,19 @@ time (see the report's `failed` outcome), which a preview cannot detect.
 
 `reason` codes: `same`, `path_in_use` (a folder belongs to another library
 here), `folder_missing`, `library_not_restorable`, `library_not_mapped`,
-`ambiguous_name`, `needs_another_key`, `config_needs_another_key` (a plugin
-that installs without its configuration and stays disabled),
+`ambiguous_name`, `needs_another_key`, `config_needs_another_key` (no longer
+sent), `needs_install` (a plugin this server does not have; install it from a
+plugin catalog, then restore it for its settings),
 `other_version` (another version is installed: settings only),
 `item_not_on_this_server`, `file_missing` (its image was missing when the
-backup was taken), `not_in_backup`, `changed_since_preview`, and for accounts
-and profiles `ambiguous_account`, `ambiguous_profile`, `policy_wider` (this
+backup was taken), `files_missing_here` (an image this server already shows
+whose files are missing from its storage; restoring writes them back), `not_in_backup`,
+`changed_since_preview`, `over_restore_budget` (in the report only: this
+restore already wrote as much collection metadata, or as many seasonal
+sections, as one restore may; restore the item on its own), and for accounts
+and profiles `ambiguous_account`, `ambiguous_profile`,
+`needs_primary_profile` (the account has no primary profile here, and the
+backup's is not selected or has no room), `policy_wider` (this
 server would grant a new account more than the backup did),
 `group_not_on_this_server` (no access group of the backup group's name),
 `login_taken` (another account here signs in with its username or email),
@@ -564,7 +579,7 @@ reading it), `complete`, or `rejected`.
   unauthenticated (no manifest MAC vouches for it), so both need the admin's
   confirmation: `accept_unauthenticated=true` (a query parameter on the
   preview, a body field on the restore); without it they answer `409
-  conflict` as for a backup this server cannot verify, and the admin page
+  backup_unauthenticated`, as for a backup this server cannot verify, and the admin page
   sends it only after the admin confirms. The restore leaves out what a
   restore from an unverified backup leaves out. An upload from another
   server matches accounts by username and email and libraries by folder

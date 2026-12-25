@@ -705,7 +705,7 @@ record. What each surface gives such a session:
   on its own stream adds no query there. Minting a control ticket adds one read of the
   attempt for every caller. Replan refuses such a session as unavailable when that read
   fails; for every other caller a failed read falls through to the route's own answer. A
-  replan for an attempt that does not exist answers 404 `session_not_found` and starts no
+  replan for an attempt that does not exist answers 404 `not_found` and starts no
   transport. The media routes read the attempt only for such a session.
 - The native push writes (`registerPushDevice`, `unregisterPushDevice`,
   `resetPushDeviceInstallation`, `registerApplePushDevice`, `resetApplePushInstallation`) are

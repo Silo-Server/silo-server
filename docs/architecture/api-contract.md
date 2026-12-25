@@ -719,9 +719,9 @@ names, Go implementation artifacts, and anonymous top-level JSON objects do not 
 committed contract. Every top-level request, success response, problem extension, event, and job
 object has a stable name; primitive parameters may remain inline.
 
-Native transport projections live in `internal/apiv2`. Shared domain protocol values may be
-exposed only through the explicit ownership allowlist in `schema_ownership_test.go`; new
-handler-owned transport types fail that guard. Structurally similar forms share components
+Native transport projections live in `internal/apiv2`. A schema whose Go type belongs to another
+package may be exposed only for a shared domain protocol value, by an explicit decision in review;
+no test checks ownership. Structurally similar forms share components
 only when their requiredness, nullability, numeric ranges, and meaning agree. The schema namer
 assigns product names to approved domain values whose Go names would otherwise be ambiguous.
 
