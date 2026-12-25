@@ -3208,8 +3208,10 @@ func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int
 	return deleteMissingFiles(ctx, r.pool, folderID, gracePeriod, protectedRoots, inventoryAt, nil)
 }
 
-// deleteMissingFiles deletes the folder's trashed rows. A book scope replaces
-// protectedRoots with its own and limits the sweep to the paths it covers.
+// deleteMissingFiles deletes the folder's trashed rows. Reading places in them
+// move to other files of their books (catalog.KeepReadingPlacesCTE). A book
+// scope replaces protectedRoots with its own and limits the sweep to the paths
+// it covers.
 func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time, scope *catalog.BookCleanupScope) (int, error) {
 	cutoff := time.Now().UTC().Add(-gracePeriod)
 	query := `WITH deleted AS (
@@ -3242,7 +3244,7 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 	}
 	query += `
 		RETURNING mf.id, mf.extra_id
-	)` + catalog.ClearEmptiedExtraStillsCTE + `
+	)` + catalog.ClearEmptiedExtraStillsCTE + catalog.KeepReadingPlacesCTE + `
 	SELECT count(*) FROM deleted`
 	var deleted int
 	if err := db.QueryRow(ctx, query, args...).Scan(&deleted); err != nil {

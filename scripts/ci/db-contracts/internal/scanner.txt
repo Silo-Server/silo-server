@@ -6,6 +6,9 @@
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
 
+# Deleting one format of an ebook does not lose the reader's place in the book.
+./internal/scanner TestDeletedEbookFormatKeepsReadingPlaceDB
+
 # An ebook file that leaves or moves takes along what only it or its info file gave.
 ./internal/scanner TestEbookFileLeavesWithItsInfoDB
 

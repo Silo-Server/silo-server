@@ -1352,6 +1352,82 @@ func TestUnchangedAudiobookSkipQueriesDB(t *testing.T) {
 	}
 }
 
+// A reading place belongs to the book. When the format it was saved in is deleted, it
+// moves to the format the book still has, at the same fraction.
+func TestDeletedEbookFormatKeepsReadingPlaceDB(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		remove func(lib *bookInfoLibrary)
+	}{
+		{"trash", func(lib *bookInfoLibrary) {
+			lib.remove("Both.epub")
+			lib.scan()
+			lib.exec(`UPDATE media_files SET missing_since = now() - interval '2 hours' WHERE file_path = $1`, lib.path("Both.epub"))
+			if err := lib.scanWith(NewScanner(NewFileRepository(lib.pool), "", nil, 1, true, time.Hour)); err != nil {
+				lib.t.Fatal(err)
+			}
+		}},
+		{"another book at its path", func(lib *bookInfoLibrary) {
+			lib.epub("Other.epub", epubInfo("Another Book", "Author"))
+			lib.scan()
+			other := lib.id("Other.epub")
+			lib.remove("Both.epub")
+			lib.scan()
+			lib.rename("Other.epub", "Both.epub")
+			lib.scan()
+			if got := lib.id("Both.epub"); got != other {
+				lib.t.Fatalf("the moved book is item %s, want %s", got, other)
+			}
+		}},
+		{"library deleted", func(lib *bookInfoLibrary) {
+			other := newBookScanTestFolder(lib.t, lib.pool, "ebooks")
+			lib.exec(`UPDATE media_files SET media_folder_id = $1 WHERE file_path = $2`, other.ID, lib.path("Both.epub"))
+			lib.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, lib.id("Both.fb2"), other.ID)
+			if err := catalog.NewFolderRepository(lib.pool).Delete(lib.t.Context(), other.ID); err != nil {
+				lib.t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, "ebooks")
+			lib.epub("Both.epub", epubInfo("Both", "Author"))
+			lib.fb2("Both.fb2", "Both", "Author")
+			lib.scan()
+			id, kept := lib.id("Both.fb2"), lib.value("Both.fb2", "mf.id")
+			if lib.id("Both.epub") != id {
+				t.Fatal("the two formats have an item each")
+			}
+			var userID int
+			if err := lib.pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+				fmt.Sprintf("reading-place-%d", lib.folder.ID)).Scan(&userID); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = lib.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+			savedAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+			lib.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+				SELECT $1, place.profile, mf.content_id, mf.id, 'epubcfi(/6/4)', place.progress, $3::timestamptz
+				FROM media_files mf, (VALUES ('finished', 1), ('halfway', 0.5), ('opened', 0)) place(profile, progress)
+				WHERE mf.file_path = $2`, userID, lib.path("Both.epub"), savedAt)
+
+			tc.remove(lib)
+
+			var got string
+			if err := lib.pool.QueryRow(t.Context(), `
+				SELECT COALESCE(string_agg(format('%s: %s in file %s at %L, time kept %s',
+					profile_id, progress, file_id, location, updated_at = $3::timestamptz), E'\n' ORDER BY profile_id), 'no places')
+				FROM ebook_reader_progress WHERE user_id = $1 AND content_id = $2`, userID, id, savedAt).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("finished: 1 in file %[1]s at '', time kept t\n"+
+				"halfway: 0.5 in file %[1]s at 'fraction:0.500000', time kept t\n"+
+				"opened: 0 in file %[1]s at '', time kept t", kept)
+			if got != want {
+				t.Errorf("places after the file was deleted:\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
 // A new manga chapter whose info file is broken is listed without it, and shows what
 // the file says once it is repaired, though the chapter itself did not change. One
 // that is listed keeps what the file said when it breaks later.

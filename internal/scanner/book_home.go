@@ -488,9 +488,14 @@ func keepEbookTx(ctx context.Context, tx pgx.Tx, file *models.MediaFile) error {
 
 // moveEbookRowTx gives the row of a moved file its new path. The row's ID anchors
 // reader progress. The row of a missing file at that path makes way: another book is
-// there now.
+// there now. Reading places in the missing file move to another file of its book
+// (catalog.KeepReadingPlacesCTE).
 func moveEbookRowTx(ctx context.Context, tx pgx.Tx, id int, path string) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM media_files WHERE file_path = $1 AND id <> $2 AND missing_since IS NOT NULL`, path, id); err != nil {
+	if _, err := tx.Exec(ctx, `WITH deleted AS (
+		DELETE FROM media_files WHERE file_path = $1 AND id <> $2 AND missing_since IS NOT NULL
+		RETURNING id
+	)`+catalog.KeepReadingPlacesCTE+`
+	SELECT count(*) FROM deleted`, path, id); err != nil {
 		return fmt.Errorf("clear path of moved ebook: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE media_files SET file_path = $2 WHERE id = $1`, id, path); err != nil {
