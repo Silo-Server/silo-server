@@ -16827,7 +16827,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Any ebook reading state for a book is written just before that transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets, and ebooks are rejected with 422 before any write. */
+    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion, the ebooks of books included. Exceeding either limit, overlapping targets, a book in one list with one of its editions in the other, and ebooks are rejected with 422 before any write. When the server keeps user data in SQLite files, the reading state of ebooks is stored just before that transaction commits, so a commit that fails can leave it changed. Read the current state before trying again. */
     patch: operations["patchWatched"];
     trace?: never;
   };
@@ -37453,7 +37453,7 @@ export interface components {
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, expanding a series or season to its episodes and a book to the editions the viewer can see; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, expanding a series or season to its episodes and a book to all its editions; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -40805,6 +40805,11 @@ export interface components {
       unignored: number;
     };
     PatchWatchedInputBody: {
+      /**
+       * @description The library the books in this request were opened from, as in markWatched. Other items ignore it
+       * @example 1
+       */
+      library_id?: string;
       /** @description Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected; pass their book ID instead. */
       unwatched?: string[];
       /** @description Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead. */
@@ -195602,7 +195607,10 @@ export interface operations {
   };
   markWatched: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it */
+        library_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -195709,7 +195717,10 @@ export interface operations {
   };
   unmarkWatched: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it */
+        library_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;

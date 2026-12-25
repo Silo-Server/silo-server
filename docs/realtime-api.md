@@ -241,12 +241,17 @@ request) and treats an id the listing no longer returns as gone. Turning a
 library off or on sends no per-item changes; it changes `library_ids` and which
 items the listing returns, so re-list after the `catalog.library.changed` it
 sends administrators, whose `reason` is `library_disabled` or `library_enabled`
-and whose counts are zero. Changing which formats a Books library holds sends
-every viewer of the library a `catalog.library.changed` event with `reason`
-`book_formats_changed`. Grouping audiobooks and ebooks into books sends
-`book_editions_linked`, and curator changes to a book's editions send
-`book_editions_changed`, because edition IDs leave listings as book IDs appear
-(or the reverse). Metadata
+and whose counts are zero. Three more values of `reason` on `catalog.library.changed`
+are about books:
+
+- `book_formats_changed`: a Books library holds other formats now.
+- `book_editions_linked`: audiobooks and ebooks were grouped into books.
+- `book_editions_changed`: a curator changed which editions a book has.
+
+The last two mean that edition IDs leave listings as book IDs appear, or the reverse.
+Like other library changes that are not for administrators only, these events go to
+every subscriber of `catalog`, also to one who may not see the library. They carry the
+library's ID and the reason, and name no book. Metadata
 edits arrive as `metadata_updated`, which names the item but not what changed. A
 few repairs send nothing, such as merging duplicate series, which moves their
 episodes to the surviving series; a mirror that must not drift re-lists

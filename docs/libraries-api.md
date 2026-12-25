@@ -29,8 +29,8 @@ libraries, on both the library resource and `GET /api/v2/user/libraries`.
   `errors`) unless the library is empty. Changing `type` to `books` without
   `book_formats` enables both formats.
 
-`GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats`
-parameters when `type` is `books`. `GET /api/v2/libraries/{id}/providers`
+`GET /api/v2/libraries/provider-defaults` requires `library_type`, and accepts
+repeated `book_formats` parameters when it is `books`. `GET /api/v2/libraries/{id}/providers`
 returns the provider levels for the library's enabled formats, and saving it
 preserves the saved provider chain of any disabled format. Passing repeated
 `book_formats` to that read (for example,

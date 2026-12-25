@@ -1705,7 +1705,8 @@ func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req Cata
 	for i := range responses {
 		responses[i].Hits = slices.DeleteFunc(responses[i].Hits, func(hit meilisearchSearchHit) bool {
 			text, ok := visible[strings.TrimSpace(hit.ContentID)]
-			return !ok || text.says(excluded) || !text.finds(terms) && !(byMeaning(i) && text.findsByMeaning())
+			found := text.finds(terms) || byMeaning(i) && text.findsByMeaning()
+			return !ok || text.says(excluded) || !found
 		})
 	}
 	return nil

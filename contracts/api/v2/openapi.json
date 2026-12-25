@@ -49874,7 +49874,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "item (default) removes the target itself, expanding a series or season to its episodes and a book to the editions the viewer can see; show widens a season or episode to its whole series",
+            "description": "item (default) removes the target itself, expanding a series or season to its episodes and a book to all its editions; show widens a season or episode to its whole series",
             "enum": [
               "item",
               "show"
@@ -57986,6 +57986,14 @@
       "PatchWatchedInputBody": {
         "additionalProperties": false,
         "properties": {
+          "library_id": {
+            "description": "The library the books in this request were opened from, as in markWatched. Other items ignore it",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
           "unwatched": {
             "description": "Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected; pass their book ID instead.",
             "items": {
@@ -304779,7 +304787,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Any ebook reading state for a book is written just before that transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets, and ebooks are rejected with 422 before any write.",
+        "summary": "Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion, the ebooks of books included. Exceeding either limit, overlapping targets, a book in one list with one of its editions in the other, and ebooks are rejected with 422 before any write. When the server keeps user data in SQLite files, the reading state of ebooks is stored just before that transaction commits, so a commit that fails can leave it changed. Read the current state before trying again.",
         "tags": [
           "watch"
         ],
@@ -304830,6 +304838,20 @@
               "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it",
+              "examples": [
+                "1"
               ],
               "minLength": 1,
               "type": "string"
@@ -304985,6 +305007,20 @@
               "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "For a book, the library it was opened from. When the server keeps versions to the library a title is opened from, marking the book finished marks the edition that its page opens there. Other items ignore it",
+              "examples": [
+                "1"
               ],
               "minLength": 1,
               "type": "string"

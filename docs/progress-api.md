@@ -168,17 +168,29 @@ audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,
 exceeding either limit, or any overlap between expanded `watched` and
-`unwatched` leaves fails atomically with `422` before any write occurs.
+`unwatched` leaves fails atomically with `422` before any write occurs. A book in
+one list and one of its editions in the other is an overlap too, whichever edition
+the book would change.
 
 In `watched`, a book marks the edition its play button opens; in `unwatched`, it
-clears every finished edition. Audiobook editions update inside the database
-transaction, while ebook editions update outside it because reading progress is
-stored separately. The server checks everything that can reject the request
-first, writes the ebook changes next, and runs the transaction last. If the
-request fails after the ebooks are written, sending it again changes nothing for
-those ebooks.
+clears every finished edition. The ebooks of a book count toward the 5,000 items.
+An ebook that is finished already keeps the time it was finished.
 
-The operation is `non_retryable` and is admitted by the `watch:write` API key scope.
+`library_id` is the library the books were opened from. It matters only when
+`catalog.scope_versions_to_library` is on: a book in `watched` then marks the edition
+that its page opens in that library. If the book has no edition there that the viewer
+may see, it marks the one it would mark without `library_id`. Other items ignore it.
+`markWatched` and `unmarkWatched` take the same value as a query parameter. Servers
+whose [search capabilities](catalog-api.md#books) report `books` accept it.
+
+Everything is written in one transaction, so a request that fails changes nothing.
+One case differs: when the server keeps user data in SQLite files
+(`userdb.backend=sqlite`), reading progress is still in PostgreSQL. The server then
+writes the ebooks last, just before it commits the file. If that commit fails, the
+ebooks stay changed.
+
+The operation is `non_retryable`: after a failure, read the current state before you
+send a new request. It is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 
@@ -189,7 +201,9 @@ watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
 
 A book has no progress of its own. Name the audiobook that was played, one of the
-book's [editions](catalog-api.md#books), in `media_item_id`.
+book's [editions](catalog-api.md#books), in `media_item_id`. An item with a book's ID
+fails with `status` 422 in its `failure`; the other items are saved. Correct the ID
+before you send it again.
 
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the
