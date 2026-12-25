@@ -63,7 +63,6 @@ func TestServeExtractOfASourceTheDemuxerStoppedIn(t *testing.T) {
 		{name: "read error", reason: "Input/output error"},
 		{name: "damaged file", reason: "Invalid data found when processing input", served: true},
 		{name: "damaged sample size", reason: "Cannot allocate memory", served: true},
-		{name: "joined Ogg files", reason: "Not yet implemented in FFmpeg, patches welcome", served: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, source := newTestCache(t)
@@ -169,5 +168,26 @@ func TestExtractSubtitleOfAFileNamedAfterTheDemuxError(t *testing.T) {
 	writeExecutable(t, ffmpeg, "#!/bin/sh\necho \"Input #0, matroska,webm, from '"+source+"':\" >&2\necho cues\n")
 	if data, _, err := ExtractSubtitle(t.Context(), source, 0, ffmpeg); err != nil || string(data) != "cues\n" {
 		t.Fatalf("ExtractSubtitle = %q, %v", data, err)
+	}
+}
+
+// FFmpeg stops where a second Ogg file was joined on, for a reason it also
+// gives for a failed read. Only the line before it tells them apart.
+func TestExtractSubtitleOfJoinedOggFiles(t *testing.T) {
+	const stopped = "echo '[in#0/ogg @ 0x1] Error during demuxing: Invalid argument' >&2\n"
+	for _, tc := range []struct {
+		name, log string
+		served    bool
+	}{
+		{name: "joined files", log: "echo '[in#0/ogg @ 0x1] failed to create or replace stream' >&2\n" + stopped, served: true},
+		{name: "failed read", log: stopped},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+			writeExecutable(t, ffmpeg, "#!/bin/sh\necho cues\n"+tc.log)
+			if data, _, err := ExtractSubtitle(t.Context(), "/media/joined.ogv", 0, ffmpeg); (err == nil) != tc.served {
+				t.Errorf("ExtractSubtitle = %q, %v, want served %v", data, err, tc.served)
+			}
+		})
 	}
 }

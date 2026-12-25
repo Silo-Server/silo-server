@@ -192,17 +192,19 @@ func sourceDemuxStopped(stderr string) (stopped bool, err error) {
 	if line == nil {
 		return false, nil
 	}
-	switch reason := strings.TrimSpace(line[1]); reason {
-	case "Invalid data found when processing input",
-		// Ogg files with video joined into one, at the start of the next.
-		"Not yet implemented in FFmpeg, patches welcome",
+	reason := strings.TrimSpace(line[1])
+	damaged := reason == "Invalid data found when processing input" ||
 		// An MP4 whose sample table gives one sample an absurd size. A host
 		// short of memory logs the same, which can't be told apart.
-		"Cannot allocate memory":
+		reason == "Cannot allocate memory" ||
+		// Ogg files joined into one, at the start of the next. The reason
+		// that follows, such as "Invalid argument", can also be a failed
+		// read's, but this line can't.
+		strings.Contains(stderr, "] failed to create or replace stream")
+	if damaged {
 		return true, nil
-	default:
-		return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 	}
+	return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 }
 
 // LoadExternalSubtitleRaw reads an external subtitle file and returns its raw
