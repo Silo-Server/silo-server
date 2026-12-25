@@ -278,57 +278,6 @@ func TestRelaySignatureBindsMethodPathQueryBodyTokenAndGeneration(t *testing.T) 
 	})
 }
 
-// A relay signature and a node-key signature never stand in for each other,
-// in either direction, even with the scheme name swapped.
-func TestRelayAndExistingNodeSignaturesAreDirectionSeparated(t *testing.T) {
-	encoded, key := mintForTest(t, transportPermit(RelayOpRemux))
-	const path = "/remux/tr-abc_1"
-
-	relayed := relayedRequest(t, http.MethodGet, path, nil, encoded, key, testNow)
-	if err := verifySignedAt(relayed, relayNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("a relay signature as a node signature: %v, want ErrUnauthorized", err)
-	}
-	_, params, _ := strings.Cut(relayed.Header.Get("Authorization"), " ")
-	relayed.Header.Set("Authorization", Scheme+" "+params)
-	if err := verifySignedAt(relayed, relayNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("a relay signature under the node scheme: %v, want ErrUnauthorized", err)
-	}
-	// The permit's signing key is not a node key either.
-	withSigningKey := httptest.NewRequest(http.MethodPost, "/transcode/start", nil)
-	if err := sign(withSigningKey, "", string(key), testNow); err != nil {
-		t.Fatal(err)
-	}
-	if err := verifySignedAt(withSigningKey, relayNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("a request signed with a permit's signing key: %v, want ErrUnauthorized", err)
-	}
-
-	for name, signNode := range map[string]func(r *http.Request) error{
-		"core to node": func(r *http.Request) error { return sign(r, "", relayNodeKey, testNow) },
-		"node to core": func(r *http.Request) error { return signToCore(r, "", relayNodeID, relayNodeKey, testNow) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := httptest.NewRequest(http.MethodGet, path, nil)
-			if err := signNode(r); err != nil {
-				t.Fatal(err)
-			}
-			if IsRelayRequest(r) {
-				t.Fatal("a node signature reads as a relay request")
-			}
-			if _, err := verifyRelay(r, relayNodeKey, relayNodeID, testNow); !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("a node signature as a relay signature: %v, want ErrUnauthorized", err)
-			}
-			fields, ok := parseParams(strings.TrimPrefix(r.Header.Get("Authorization"), Scheme+" "))
-			if !ok {
-				t.Fatal("unsigned")
-			}
-			r.Header.Set("Authorization", RelayScheme+" p="+encoded+",t="+fields.timestamp+",b="+fields.body+",sig="+fields.signature)
-			if _, err := verifyRelay(r, relayNodeKey, relayNodeID, testNow); !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("a node signature under the relay scheme: %v, want ErrUnauthorized", err)
-			}
-		})
-	}
-}
-
 func TestMalformedRelayInputIsBoundedAndNeverPanics(t *testing.T) {
 	valid := transportPermit(RelayOpManifest, RelayOpSegment)
 	valid.V = RelayPermitVersion

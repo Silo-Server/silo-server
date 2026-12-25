@@ -201,6 +201,14 @@ A bare number (`Show - 045`) is the 45th regular episode of the provider's
 default order once an admin chose the series' order; otherwise it is read only
 within season 1, where per-season and absolute numbering agree.
 
+An episode refresh writes only its own episode. When the provider that numbers
+the series lists an episode of that season with no row, it also queues a refresh
+of the season, which stores the whole list. A Reset to Provider never does. A
+recent, upcoming or undated episode a provider lists before its file arrives is stored
+with the metadata source `provider_awaiting_file`. Its file queues the season
+once more, so the list is read again while the show runs
+(`season_list_refresh.go`).
+
 A season or episode refresh of a series shown in another order than its
 providers' default refreshes the whole series: the per-target fetch asks
 providers for the shown numbers in their default order and would write another
