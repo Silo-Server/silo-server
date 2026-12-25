@@ -64,7 +64,7 @@ const KeyPrefix = "silo:noderecipe:"
 const ProxyGrantKeyPrefix = "silo:proxygrant:"
 
 // SessionRecipeKeyPrefix namespaces the API's own recovery copy of a
-// header-authenticated session's recipe: silo:sessionrecipe:<playbackSessionID>.
+// native session's recipe: silo:sessionrecipe:<playbackSessionID>.
 // Separate from both other key spaces: a node recipe is keyed by transport id
 // for a node to rebuild ffmpeg, a proxy grant authorizes a proxy to serve, and
 // this one only lets the API rebuild its playback session.
@@ -245,8 +245,8 @@ func NewProxyGrantStore(rdb *redis.Client, ttl time.Duration) *Store {
 }
 
 // NewSessionRecipeStore wraps a Redis client for the session-recipe key space:
-// the card the API rebuilds a header-authenticated playback session from after
-// a restart. Same nil-safety and TTL as NewStore.
+// the card the API rebuilds a native playback session from after a restart when
+// the request carries no stream token. Same nil-safety and TTL as NewStore.
 func NewSessionRecipeStore(rdb *redis.Client, ttl time.Duration) *Store {
 	return newStore(rdb, SessionRecipeKeyPrefix, ttl)
 }

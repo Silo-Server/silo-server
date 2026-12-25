@@ -67,6 +67,12 @@ type AccessFilter struct {
 	// OmitWatchArtwork skips presentation-only artwork in watch detail for
 	// legacy responses and internal source selection. It does not change access.
 	OmitWatchArtwork bool
+	// OmitWatchPreparation keeps a movie's or episode's watch detail from
+	// preparing the files it lists: no probe repair, no copy-safety scan, no
+	// chapter thumbnails queued. A read that is not a play takes it, such as the
+	// Watch Companion's title page, which reads which version Play starts on
+	// every view. It does not change access or what the detail holds.
+	OmitWatchPreparation bool `json:"-"`
 	// NamePrefix, when non-empty, restricts results to items whose
 	// LOWER(COALESCE(NULLIF(BTRIM(sort_title),''), title)) starts with the
 	// given (case-insensitive) prefix. Pushed into the SQL WHERE clause so
