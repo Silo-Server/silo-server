@@ -189,12 +189,13 @@ it("keeps a new link when a list asked for before it was made arrives later", as
   vi.mocked(listGuests).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
-        arrive = () => resolve({ items: [], limit: 2 });
+        arrive = () => resolve({ items: [alex], limit: 2 });
       }),
   );
   renderDialog();
   createLink();
   await screen.findByLabelText("Guest link");
   await act(async () => arrive());
+  await screen.findByText("Alex");
   expect(screen.getByLabelText("Guest link")).toBeInTheDocument();
 });

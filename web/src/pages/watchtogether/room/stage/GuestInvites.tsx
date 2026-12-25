@@ -59,7 +59,7 @@ export function GuestInvites({
   if (
     link &&
     list.data &&
-    list.data.askedAt >= link.madeAt &&
+    list.data.askedAt > link.madeAt &&
     !guests.some((guest) => guest.id === link.guestId && guest.state === "invited")
   ) {
     setLink(null);
