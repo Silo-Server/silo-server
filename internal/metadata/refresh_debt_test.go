@@ -37,11 +37,15 @@ func TestCurationScopeRefusalLeavesNoRefreshDebt(t *testing.T) {
 }
 
 // slowSweepRefreshDebtRepo keeps a series' debt pass busy past the refresh's
-// time limit, and settles no row on a finished context, as the database does.
+// time limit. Like the database, its snapshot and its settling writes fail on a
+// finished context.
 type slowSweepRefreshDebtRepo struct{ *fakeRefreshDebtRepo }
 
 func (r slowSweepRefreshDebtRepo) SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error) {
 	<-time.After(metadataOnDemandRefreshTimeout + time.Second)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return r.fakeRefreshDebtRepo.SnapshotEpisodeDebts(ctx, seriesID)
 }
 
@@ -81,9 +85,10 @@ func TestSeasonStoredBeforeTimeLimitSettlesItsDebt(t *testing.T) {
 		if err != nil || episode.Title != "Provider Episode 3" {
 			t.Fatalf("episode = %+v, error %v, want the provider's title stored", episode, err)
 		}
+		// Its episodes still lack provider IDs, so the season keeps a row.
 		debt, err := debts.GetTarget(t.Context(), RefreshTargetSeason, seasonID)
-		if err == nil && (debt.LastSuccessAt == nil || !debt.NextRefreshAt.After(time.Now())) {
-			t.Fatalf("season debt = %+v, want it settled", debt)
+		if err != nil || debt.LastSuccessAt == nil || !debt.NextRefreshAt.After(time.Now()) {
+			t.Fatalf("season debt = %+v, error %v, want it settled and due later", debt, err)
 		}
 	})
 }
