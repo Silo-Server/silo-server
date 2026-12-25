@@ -119,11 +119,11 @@ func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []
 	return kept
 }
 
-// childOverviewApplies reports whether a localized overview shows over a season
-// or episode's own. Provider text doesn't cover a locked overview. A manual or
+// overviewApplies reports whether a localized overview shows over an item's,
+// season's or episode's own. Provider text doesn't cover a locked overview. A manual or
 // AI translation does: it is a translation for that language, not a provider's
 // competing text.
-func childOverviewApplies(locks []int, source string) bool {
+func overviewApplies(locks []int, source string) bool {
 	return !slices.Contains(locks, fieldOverviewLocked) || source != models.LocalizationSourceProvider
 }
 

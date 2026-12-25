@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -195,9 +196,9 @@ type preparedTransportV3 struct {
 	// endPreparation frees the context the transport was prepared under, once
 	// the replan has been committed or rolled back.
 	endPreparation context.CancelFunc
-	// sessionRecipe is the recovery card of a header-authenticated transport,
-	// recorded once the transport commits (recordSessionRecipeV3). Nil for a
-	// token-bearing attempt, whose URLs carry the recipe themselves.
+	// sessionRecipe is the transport's recovery card, recorded once the
+	// transport commits (recordSessionRecipeV3). Nil when a reused transport
+	// has no stored card to carry forward.
 	sessionRecipe *playback.RecipeCard
 	// keyframePlan is what the executor reported about a copy's keyframe
 	// plan (configurePlannedCopyTimelineV3).
@@ -229,10 +230,18 @@ type preparedTimelineV3 struct {
 	copySeekAnchorResolved bool
 }
 
+// playbackStartTimingsV3 collects how long each stage of a start took. Stages
+// that run at the same time each report their own duration, so the stages can
+// add up to more than the total.
 type playbackStartTimingsV3 struct {
 	started time.Time
 	last    time.Time
-	attrs   []any
+	stages  []playbackStartStageV3
+}
+
+type playbackStartStageV3 struct {
+	name string
+	took time.Duration
 }
 
 func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
@@ -240,10 +249,36 @@ func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
 	return &playbackStartTimingsV3{started: now, last: now}
 }
 
+// mark adds the time since the previous stage was recorded to stage.
 func (t *playbackStartTimingsV3) mark(stage string) {
 	now := time.Now()
-	t.attrs = append(t.attrs, stage+"_ms", now.Sub(t.last).Milliseconds())
+	t.add(stage, now.Sub(t.last))
 	t.last = now
+}
+
+// recordParallel adds took to a stage whose read ran alongside others. Call it
+// once they have all finished: the next mark counts from here, not from before
+// the wait.
+func (t *playbackStartTimingsV3) recordParallel(stage string, took time.Duration) {
+	t.add(stage, took)
+	t.last = time.Now()
+}
+
+func (t *playbackStartTimingsV3) add(stage string, took time.Duration) {
+	for i := range t.stages {
+		if t.stages[i].name == stage {
+			t.stages[i].took += took
+			return
+		}
+	}
+	t.stages = append(t.stages, playbackStartStageV3{name: stage, took: took})
+}
+
+// timeReadV3 starts timing a read; the function it returns stores the elapsed
+// time in took.
+func timeReadV3(took *time.Duration) func() {
+	started := time.Now()
+	return func() { *took = time.Since(started) }
 }
 
 func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
@@ -253,7 +288,9 @@ func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
 		"playback_attempt_id", attemptID,
 		"total_ms", time.Since(t.started).Milliseconds(),
 	}
-	attrs = append(attrs, t.attrs...)
+	for _, stage := range t.stages {
+		attrs = append(attrs, stage.name+"_ms", stage.took.Milliseconds())
+	}
 	slog.InfoContext(ctx, "protocol v3 start timing", attrs...)
 }
 
@@ -271,6 +308,8 @@ type playbackStartSideEffectsV3 struct {
 }
 
 type playbackStartSideEffectsStateV3 struct {
+	// told is whether the watch provider heard of the start, or never will.
+	told          bool
 	ctx           context.Context
 	cancel        context.CancelFunc
 	done          chan struct{}
@@ -2468,6 +2507,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		settingsErr   error
 		direct        *directRequestV3
 		wave1         sync.WaitGroup
+
+		directTook, fileLoadTook, settingsTook time.Duration
 	)
 	attemptLooked := make(chan struct{})
 	go func() {
@@ -2485,28 +2526,34 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&directTook)()
 		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&fileLoadTook)()
 		requestedFile, fileErr = h.loadAuthorizedFile(fileRequest, req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&settingsTook)()
 		settings, settingsErr = h.plannerSettingsV3Result(speculativeCtx)
 	}()
 	<-attemptLooked
+	timings.mark("idempotency")
 	if lookupErr == nil {
 		cancelSpeculative()
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		cancelSpeculative()
-		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
+		return playback.DecisionResponseV3{}, playbackAttemptStoreOperationError(lookupErr, "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
+	timings.recordParallel("direct_state", directTook)
+	timings.recordParallel("file_load_probe", fileLoadTook)
+	timings.recordParallel("planner_settings", settingsTook)
 	directCtx := attachDirectRequestV3(r.Context(), direct)
-	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
 		return playback.DecisionResponseV3{}, playbackFileOperationError(fileErr)
@@ -2545,16 +2592,20 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		saved          *userstore.WatchProgress
 		savedErr       error
 		wave2          sync.WaitGroup
+
+		prefAudioTook, preflightTook, resumeTook time.Duration
 	)
 	wave2.Add(1)
 	go func() {
 		defer wave2.Done()
+		defer timeReadV3(&preflightTook)()
 		preflightErr = preflightPlaybackFile(r.Context(), effectiveFile, h.MissingMarker, h.EventsHub)
 	}()
 	if needAudioPref {
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&prefAudioTook)()
 			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
 		}()
 	}
@@ -2562,10 +2613,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&resumeTook)()
 			saved, savedErr = h.savedProgressV3(r.Context(), userID, profileID, requestedFile)
 		}()
 	}
 	wave2.Wait()
+	timings.recordParallel("audio_preference", prefAudioTook)
+	timings.recordParallel("file_preflight", preflightTook)
+	timings.recordParallel("resume", resumeTook)
 
 	// serverAudio marks a track the server chose by preference alone, which
 	// the request's capabilities may still refine below.
@@ -2577,12 +2632,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		audioIndex = prefAudioIndex
 		serverAudio = !prefSaved
 	}
-	timings.mark("audio_preference")
-	timings.mark("planner_settings")
-	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
+	canStart := preflightErr == nil || h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr)
+	timings.mark("file_preflight")
+	if !canStart {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
-	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
@@ -2651,7 +2705,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		},
 		func(p startPassV3) bool { return p.storeErr })
 	if pass.storeErr {
-		return playback.DecisionResponseV3{}, playbackStoreOperationError()
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
@@ -2895,14 +2949,16 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		r = r.WithContext(preparation)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
+	// discard is an abort without history or a provider notice.
+	discard := func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
+		defer cancel()
+		h.discardRefusedStartSessionV3(cleanup, session.ID)
+	}
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
-		// actually played. Abort without history or a provider notice.
-		abort = func() {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
-			defer cancel()
-			h.discardRefusedStartSessionV3(cleanup, session.ID)
-		}
+		// actually played.
+		abort = discard
 	}
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
@@ -3000,9 +3056,14 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	r = request
 	if saveErr != nil {
+		// Read before the cleanup below, which can outlast the deadline.
+		reservationExpired := !deadline.IsZero() && !time.Now().Before(deadline)
 		transport.rollback()
-		abort()
-		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+		// No client got this plan, so nothing played. The client may send the
+		// start again, and each try would add a history entry.
+		discard()
+		// A database connect timeout is a DeadlineExceeded too, with time left.
+		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
@@ -3019,7 +3080,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		persisted.attemptPersisted = true
 		return playback.DecisionResponseV3{}, &persisted
 	}
-	h.recordSessionRecipeV3(r.Context(), result.Plan.PlanID, &transport, false)
+	h.recordSessionRecipeV3(r.Context(), result.Plan.PlanID, &transport)
 	if intent.partyRevision != 0 {
 		if err := h.registerPartyPreparation(r.Context(), record); err != nil {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "session_expired", message: err.Error(), retryable: true, attemptPersisted: true}
@@ -3053,17 +3114,25 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 // because a concurrent duplicate saved it first: the duplicate's decision when
 // it is the same request on a live session, otherwise the matching error.
 func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, saveErr error) (playback.DecisionResponseV3, *transportErrorV3) {
-	persistFailed := &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", cause: saveErr}
+	// A transient failure must not be stored as this attempt's decision: every
+	// retry would replay it after the database is back.
+	failed := func(err error) *transportErrorV3 {
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", retryable: transient, dependencyUnavailable: transient, cause: err}
+	}
 	reused := errors.Is(saveErr, playback.ErrIdempotencyKeyReusedV3)
 	if !reused && !errors.Is(saveErr, playback.ErrPlaybackAttemptExistsV3) {
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if pgfault.Transient(lookupErr) {
+		return playback.DecisionResponseV3{}, failed(lookupErr)
+	}
 	if lookupErr != nil || existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID || !requestDigests.matches(existing.RequestDigest) {
 		if reused {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt ID was reused with different input."}
 		}
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt belongs to a different API surface."}
@@ -3088,7 +3157,9 @@ func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context,
 	}
 	h.v3StartEffectsOnce.Do(func() {
 		h.v3StartEffectsQueue = make(chan playbackStartSideEffectsV3, playbackStartSideEffectsQueueSizeV3)
+		h.v3StartEffectsMu.Lock() // progress reports read the map before the first start
 		h.v3StartEffectsPending = make(map[string]*playbackStartSideEffectsStateV3)
+		h.v3StartEffectsMu.Unlock()
 		for range playbackStartSideEffectsWorkersV3 {
 			go func() {
 				for task := range h.v3StartEffectsQueue {
@@ -3193,6 +3264,9 @@ func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playback
 	if err != nil || !owner.Writer || (owner.ViewingID != "" && owner.ViewingID != task.session.ID) {
 		return
 	}
+	if !h.startStands(ctx, task.session.ID) {
+		return
+	}
 	if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
 		slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 	}
@@ -3216,12 +3290,21 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		}
 		h.v3StartEffectsMu.Unlock()
 	}()
-	if stopRequested || state.ctx.Err() != nil {
+	if stopRequested {
 		return
 	}
 	ctx := state.ctx
-
-	h.submitPlaybackStart(ctx, task)
+	if ctx.Err() == nil {
+		h.submitPlaybackStart(ctx, task)
+	}
+	h.v3StartEffectsMu.Lock()
+	state.told = true
+	h.v3StartEffectsMu.Unlock()
+	// After told: a report accepted from here on tells the provider itself. Those
+	// before it left their pause to this, so it runs even when the start timed out.
+	pauseCtx, cancelPause := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	h.scrobblePauseAfterStart(pauseCtx, task.session.ID)
+	cancelPause()
 	if ctx.Err() != nil {
 		return
 	}
@@ -3251,6 +3334,15 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
 	h.syncSessionsNow(ctx, "v3_start")
+}
+
+// playbackStartUntold reports whether this server still has to tell the watch
+// provider that the play started.
+func (h *PlaybackHandler) playbackStartUntold(sessionID string) bool {
+	h.v3StartEffectsMu.Lock()
+	defer h.v3StartEffectsMu.Unlock()
+	state := h.v3StartEffectsPending[sessionID]
+	return state != nil && !state.told
 }
 
 func (h *PlaybackHandler) waitForPlaybackStartSideEffectsV3(ctx context.Context, sessionID string) {
@@ -3967,12 +4059,8 @@ func (h *PlaybackHandler) prepareIdentityTransportV3(r *http.Request, session *p
 		releaseLifecycle()
 		return nil
 	}
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(identityRecipeCard(&routeSession), session, result)
-	}
 	return preparedTransportV3{
-		sessionRecipe:      sessionRecipe,
+		sessionRecipe:      sessionRecipeCardV3(identityRecipeCard(&routeSession), session, result),
 		url:                streamURL,
 		nodeURL:            nodeURL,
 		transportID:        transportID,
@@ -5043,16 +5131,13 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	card.RoutingWorkload = string(routingWorkloadV3(result))
 	card.RoutingExecution = string(noderouting.ExecutionAPI)
 	card.RoutingEgress = string(noderouting.EgressAPI)
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(card, session, result)
-	} else {
+	if !mode.headerAuth {
 		url = transcodeManifestURL(session.ID, h.signSessionToken(card, mode.headerAuth), mode.hlsQueryStreamToken)
 	}
 	committed := false
 	previousNodeURL, previousTransportID := h.liveTranscodeRouteV3(session)
 	return preparedTransportV3{
-		sessionRecipe:    sessionRecipe,
+		sessionRecipe:    sessionRecipeCardV3(card, session, result),
 		url:              withTransportMarkerV3(url, session.ID, outputSubdir, mode),
 		generation:       outputSubdir,
 		hwAccel:          ts.Opts().EffectiveEncoderHWAccel(),
@@ -5408,11 +5493,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	if routingWorkloadV3(result) == noderouting.WorkloadRemux {
 		rollbackRequired = func() error { return rollbackTransport(true) }
 	}
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(card, session, result)
-	}
-	return preparedTransportV3{sessionRecipe: sessionRecipe, url: withTransportMarkerV3(url, session.ID, transportID, mode), generation: transportID, nodeURL: node.URL, transportID: transportID, hwAccel: confirmedHWAccel, toneMapMode: confirmedToneMapMode,
+	return preparedTransportV3{sessionRecipe: sessionRecipeCardV3(card, session, result), url: withTransportMarkerV3(url, session.ID, transportID, mode), generation: transportID, nodeURL: node.URL, transportID: transportID, hwAccel: confirmedHWAccel, toneMapMode: confirmedToneMapMode,
 		routingWorkload: routingWorkloadV3(result), routingExecution: noderouting.ExecutionTranscode, routingExecutorID: node.ID, routingExecutorURL: node.URL,
 		routingEgress: routingEgress, routingEgressID: egressNodeID, routingEgressURL: egressNodeURL,
 		keyframePlan: keyframePlanV3{planned: nodeResp.KeyframePlanned, resume: nodeResp.KeyframePlanResume, seconds: nodeResp.KeyframePlanSeconds},
@@ -6197,7 +6278,7 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 			_ = h.abortPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID)
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusServiceUnavailable, commitErr.reason, commitErr.message)
 		}
-		h.recordSessionRecipeV3(r.Context(), updated.CurrentPlanID, transport, true)
+		h.recordSessionRecipeV3(r.Context(), updated.CurrentPlanID, transport)
 		if transport.afterDurableCommit != nil {
 			transport.afterDurableCommit()
 		}
@@ -6473,7 +6554,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 // Direct play keeps its stream URL the same way. A proxy URL carries a
 // freshly signed token in its path, so a re-signed URL for the same file
 // would look like a new stream and make the client reopen it from byte 0.
-func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
+func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string) preparedTransportV3 {
 	plan.Stream = record.CurrentPlan.Stream
 	reusedTimeline := record.CurrentPlan.Timeline
 	reusedTimeline.SourceStartSeconds = plan.Timeline.SourceStartSeconds
@@ -6481,14 +6562,12 @@ func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *p
 	plan.Timeline = reusedTimeline
 	plan.ExpiresAt = record.CurrentPlan.ExpiresAt
 	transport := reusedTransportV3(session, record.CurrentPlan.Stream.URL)
-	if mode.headerAuth {
-		transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
-		if transport.sessionRecipe != nil {
-			// The bytes are unchanged, but a subtitle change can change why
-			// the route adapts.
-			transport.sessionRecipe.AdaptationReasons = adaptationReasons
-			transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
-		}
+	transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
+	if transport.sessionRecipe != nil {
+		// The bytes are unchanged, but a subtitle change can change why
+		// the route adapts.
+		transport.sessionRecipe.AdaptationReasons = adaptationReasons
+		transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
 	}
 	slog.InfoContext(ctx, "protocol v3 replan reused active A/V transport",
 		logComponentKey, playbackLogValueV3,
@@ -7210,7 +7289,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		if transportReused {
-			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
+			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons)
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
@@ -8733,7 +8812,8 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	case errors.Is(err, playback.ErrPlaybackNotAllowed):
 		return &transportErrorV3{reason: "policy_denied", message: "Playback is denied by server policy."}
 	default:
-		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", cause: err}
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", retryable: transient, dependencyUnavailable: transient, cause: err}
 	}
 }
 
@@ -9351,15 +9431,6 @@ func sanitizeDiagnosticsV3(values map[string]string) map[string]string {
 		result[key] = value
 	}
 	return result
-}
-
-func containsStringFoldV3(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, wanted) {
-			return true
-		}
-	}
-	return false
 }
 
 // containsStringExactV3 compares attempt keys byte-for-byte: they are

@@ -1116,17 +1116,19 @@ libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
 
-`metadata.localized_titles` (default `false`) is a server-wide setting that
-saves the titles metadata providers (TMDB, TVDB) supply for a movie or series
-in every language during refreshes. With it on, a profile whose metadata
-language differs from the library's sees the title in its own language and
-search finds it; existing items gain their titles on their next scheduled or
-manual refresh. It uses about 4 MB of database space per 1,000 movies and
-series. With it off, libraries save titles only in their own language. Turning
-it off again stops new titles from being saved, while titles already saved
-stay visible and searchable. Titles come only from providers, never from AI,
-and seasons, episodes, and descriptions are not covered; see "Localized
-titles" in [catalog-api.md](catalog-api.md).
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

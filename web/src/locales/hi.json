@@ -26878,6 +26878,44 @@
       "value": "क्रेडिट मार्कर पहचानें (जहाँ तक संभव हो)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "डायलॉग प्रोसेसिंग"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ") को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "कोई टेक्स्ट प्रोवाइडर सेट नहीं है, इसलिए कुछ नहीं भेजा जाता। AI सेवाएँ में कोई प्रोवाइडर सेट अप करें।"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "पहले AI सेवाएँ में कोई टेक्स्ट प्रोवाइडर सेट अप करें।"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -30598,6 +30636,20 @@
       "value": "टास्क विफल रहा। जानकारी के लिए एडमिन डायग्नोस्टिक्स देखें।"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "अधिकतम रनटाइम "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " पूरा होने के बाद रोका गया"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -30608,6 +30660,36 @@
     {
       "type": 0,
       "value": "चल रहा है"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "ऑनलाइन मार्कर लुकअप बंद है। इसे चालू करने के लिए “मार्कर सोर्स” बदलें।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "मार्कर पाने के लिए कोई मार्कर प्रोवाइडर चालू नहीं है। इसे मार्कर प्रोवाइडर सेक्शन में बदलें।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“ऑनलाइन मार्कर सेव करें” को “लाइब्रेरी में सेव करें” पर सेट नहीं किया गया है। ज़रूरत पड़ने पर मार्कर अब भी लाए जाते हैं।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setup पर सेटअप पूरा करने तक ऑनलाइन मार्कर लुकअप रुके हुए हैं।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "छोड़ा गया"
     }
   ],
   "web.admin.common.title.header.accessGroups": [
@@ -38400,6 +38482,12 @@
       "value": "किसी डिवाइस पर डाउनलोड नहीं हैं।"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए किसी डिवाइस पर डाउनलोड नहीं हैं।"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38588,6 +38676,66 @@
     {
       "type": 0,
       "value": "ओरिजिनल"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "हटाएँ…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "हटाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए इस डिवाइस को हटाने से सिर्फ़ सर्वर पर मौजूद इसके डाउनलोड के रिकॉर्ड मिटते हैं। जो फ़ाइलें अब भी डिवाइस पर हैं, वे वहीं रहती हैं, किसी के फिर से साइन इन करने के बाद भी। इनमें वे डाउनलोड भी शामिल हैं, जिन्हें आपने वापस लिया था।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "डिवाइस हटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटा दिया गया"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "हटाया जा रहा है…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को सूची से हटाएँ"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39192,6 +39340,12 @@
     {
       "type": 0,
       "value": "और दिखाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किया गया"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -49043,6 +49197,12 @@
       "value": "इस अवधि में AI का कोई इस्तेमाल नहीं हुआ।"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "Watch Companion रीकैप"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -54465,6 +54625,12 @@
       "value": "भरोसा"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "फ़ाइल पाथ"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55841,6 +56007,118 @@
       "value": "पहले जैसा नहीं किया जा सका"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "ये फ़ाइलें किसी सीरीज़ की हैं, लेकिन किसी एपिसोड से लिंक नहीं हैं, इसलिए ये किसी भी सीज़न में दिखाई नहीं देतीं। फ़ाइल का नाम बदलकर उसमें सीज़न और एपिसोड नंबर डालें, जैसे "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", या किसी स्पेशल के लिए "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " समर्थित नहीं है), फिर लाइब्रेरी स्कैन करें। अगर फ़ाइल का नाम पहले से सही है, तो इसके बजाय सीरीज़ के पेज पर “मेटाडेटा रीफ़्रेश करें” इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली कोई एपिसोड फ़ाइल नहीं है।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "टाइटल, पाथ या लाइब्रेरी से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "आपके फ़िल्टर से बिना लिंक वाली कोई एपिसोड फ़ाइल मेल नहीं खाती।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइल दिखाई जा रही है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइलें दिखाई जा रही हैं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -55981,6 +56259,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "स्कैन में डिस्क इमेज, DVD और Blu-ray फ़ोल्डर और RealMedia फ़ाइलें शामिल नहीं की जातीं। कोई टाइटल जोड़ने के लिए, किसी दूसरे ऐप से उसे MKV या MP4 जैसी एक ही वीडियो फ़ाइल के रूप में सेव करें, फिर लाइब्रेरी स्कैन करें। जब तक मूल कॉपी लाइब्रेरी फ़ोल्डर में है, वह इस सूची में बनी रहती है।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "छोड़ी गई कोई फ़ाइल दर्ज नहीं है। यह सूची अपडेट करने के लिए कोई लाइब्रेरी स्कैन करें।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "पाथ या लाइब्रेरी से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "आपके फ़िल्टर से कोई फ़ाइल मेल नहीं खाती।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "डिस्क इमेज (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray या AVCHD फ़ोल्डर"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD फ़ाइलें (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "कैटलॉग न की गई फ़ाइलें"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -56727,6 +57059,12 @@
     {
       "type": 0,
       "value": "हटाया गया"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "रीसेट किया गया"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68471,13 +68809,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo में टेक्स्ट AI के योग्य अनुरोध आपके ChatGPT प्लान का इस्तेमाल करते हैं। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
+      "value": "अपने प्लान को टेक्स्ट AI के योग्य अनुरोधों में इस्तेमाल करने के लिए, टेक्स्ट मॉडल के प्रोवाइडर के रूप में “ChatGPT प्लान” चुनें, कोई मॉडल चुनें और सेव करें। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "अब आपका ChatGPT प्लान इस्तेमाल हो रहा है"
+      "value": "आपका ChatGPT प्लान कनेक्ट हो गया है"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69320,6 +69658,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "अपना ChatGPT खाता प्रोवाइडर में कनेक्ट या मैनेज करें।"
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
@@ -69488,6 +69832,12 @@
     {
       "type": 0,
       "value": "सबटाइटल, विवरण और टैगलाइन का अनुवाद करता है"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "सबटाइटल और विवरणों का अनुवाद करता है, और रीकैप लिखता है"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -72734,16 +73084,64 @@
       "value": "सामान्य"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "प्रोवाइडरों से मिले फ़िल्मों और सीरीज़ के टाइटल हर भाषा में सेव करता है, ताकि प्रोफ़ाइलें उन्हें अपनी भाषा में देख और खोज सकें। हर 1,000 आइटम पर डेटाबेस में लगभग 4 MB जगह लगती है। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+      "value": "सभी भाषाएँ"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "सभी भाषाओं में टाइटल सेव करना"
+      "value": "हर 1,000 आइटम पर डेटाबेस में लगभग 10 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर से मिले टाइटल और विवरण आपकी चुनी गई भाषाओं में सेव करता है, ताकि प्रोफ़ाइलें उन्हें देख सकें और अपनी भाषा में टाइटल खोज सकें। AI अनुवाद से सिर्फ़ छूटे हुए विवरण भरे जाते हैं। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "दूसरी भाषाओं में टाइटल और विवरण"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "हर भाषा के लिए, हर 1,000 आइटम पर डेटाबेस में लगभग 0.5 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "कम से कम एक भाषा चुनें। तब तक यह सेटिंग बंद रहेगी।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "सेव की जाने वाली भाषाएँ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "भाषाएँ चुनें"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "चुनी गई भाषाएँ"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -88758,10 +89156,46 @@
       "value": "स्टोरेज माइग्रेशन तैयार नहीं किया जा सका।"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज ने ऐक्सेस देने से मना कर दिया। बकेट का नाम, ऐक्सेस कुंजी और सीक्रेट कुंजी जाँचें। इन कुंजियों के पास बकेट की फ़ाइलों की सूची देखने और उन्हें पढ़ने, लिखने और मिटाने की अनुमति होनी चाहिए।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 बकेट नहीं मिला। बकेट का नाम और एंडपॉइंट जाँचें।"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "डेस्टिनेशन स्टोरेज की पुष्टि नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo नए फ़ोल्डर में नहीं लिख सकता। जिस सिस्टम उपयोगकर्ता के तहत Silo चलता है, उसे लिखने का ऐक्सेस दें। Docker में यह भी जाँचें कि फ़ोल्डर कंटेनर में माउंट किया गया है।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "नया फ़ोल्डर सिर्फ़ पढ़ने के लिए है। इसे लिखने के ऐक्सेस के साथ माउंट करें, फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "नए फ़ोल्डर के लिए पर्याप्त खाली जगह नहीं है। जगह खाली करें, लागू स्टोरेज कोटा बढ़ाएँ या कोई दूसरी डिस्क चुनें। इसके बाद फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज तक नहीं पहुँचा जा सका। एंडपॉइंट जाँचें, और यह भी कि यह सर्वर उससे कनेक्ट हो सकता है।"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -90878,6 +91312,12 @@
     {
       "type": 0,
       "value": "रन का इतिहास"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "विवरण"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -106041,6 +106481,20 @@
       "value": "कलेक्शन का क्रम"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116405,6 +116859,12 @@
       "value": "आइटम का क्रम नहीं बदला जा सका"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट क्रम लागू नहीं किया जा सका"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -118733,6 +119193,18 @@
       "value": "आपकी पंक्तियाँ रीसेट नहीं की जा सकीं"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "मैन्युअल मार्कर हटाए गए। डिटेक्शन और मार्कर प्रोवाइडर उन्हें फिर से लगा सकते हैं।"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "मार्कर रीसेट नहीं किए जा सके"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -119697,6 +120169,12 @@
     {
       "type": 0,
       "value": "सीरीज़ ब्राउज़ करें"
+    }
+  ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "कहानी याद दिलाएँ"
     }
   ],
   "web.detail.actions.download": [
@@ -120691,6 +121169,270 @@
     {
       "type": 0,
       "value": "लेखक"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "सबटाइटल लाइन · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "यह सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का पहला एपिसोड है।"
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " से पहले की कहानी जानें"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का रीकैप"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " चलाएँ"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "पिछली कहानी · एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "पिछली कहानी · एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " जारी रखें"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "इस एपिसोड में अब तक · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "अब तक · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "इस हिस्से में अब तक · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " से पहले"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " से पहले · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " जारी रखने से पहले"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर जारी रखने से पहले"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "कहानी याद दिलाएँ"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -137115,6 +137857,24 @@
       "value": "शुरुआत"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "इससे इस वर्शन पर मार्कर में हाथ से किए गए सभी बदलाव रद्द हो जाते हैं। ये मार्कर तब तक गायब रहेंगे, जब तक डिटेक्शन या कोई मार्कर प्रोवाइडर उन्हें न ढूँढ ले, और हो सकता है ऐसा न हो।"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137155,6 +137915,16 @@
     {
       "type": 0,
       "value": "कोई नहीं"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " को ऑटोमैटिक पर रीसेट किया गया"
     }
   ],
   "web.markers.history.set": [
@@ -139399,6 +140169,979 @@
     {
       "type": 0,
       "value": "चैप्टर"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "सबटाइटल पंक्ति · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "सबटाइटल पंक्ति · S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "एपिसोड का विवरण"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "सबटाइटल का AI सारांश।"
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "सबटाइटल का AI सारांश। जाँचने के लिए कोई पंक्ति चुनें।"
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "सबटाइटल का AI सारांश। किसी पल पर जाने के लिए उसे चुनें।"
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "पिछले 30 सेकंड में कुछ नहीं कहा गया।"
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "इस वीडियो के सबटाइटल पढ़े नहीं जा सके। बाद में फिर से कोशिश करें।"
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "Watch Party में सिर्फ़ होस्ट ही वीडियो को आगे-पीछे कर सकते हैं।"
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "फिर से चलाने के लिए कोई पंक्ति चुनें।"
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "इस वीडियो में टेक्स्ट सबटाइटल नहीं हैं।"
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "सबटाइटल पढ़े जा रहे हैं…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से फिर से चलाएँ: “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से पहले"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से पहले · "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    },
+    {
+      "type": 0,
+      "value": " सबटाइटल से"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी एपिसोड · दिखाएँ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड · दिखाएँ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी एपिसोड · छिपाएँ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड · छिपाएँ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "पिछला सीज़न"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का रीकैप"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "Watch Companion खोलें"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "अभी कहा गया "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " पंक्ति"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "अभी कहा गया "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " पंक्तियाँ"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी एपिसोड · देखने के लिए खोलें"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आखिरी "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड · देखने के लिए खोलें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "अब तक "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        },
+        {
+          "type": 0,
+          "value": " तक"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "अब तक "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· लिखा जा रहा है…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "कहानी याद दिलाएँ"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "रीकैप पर वापस जाएँ"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "पहले का कोई एपिसोड उपलब्ध नहीं है।"
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड लोड हो रहे हैं…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड · E"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "अब तक की कहानी का सारांश पाने के लिए वीडियो को थोड़ी देर रोकें।"
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "यह हिस्सा · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " पर जाएँ: "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "2:00 के बाद उपलब्ध है।"
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "यह एपिसोड · लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "यह फ़िल्म · लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "यह हिस्सा · लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक का रीकैप लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का रीकैप। पिछले सीज़न का रीकैप खुलता है।"
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में: सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": "। रीकैप खुलता है।"
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में: सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "। रीकैप खुलता है।"
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "रीकैप नहीं लिखा जा सका। बाद में फिर से कोशिश करें।"
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "रीकैप के लिए पहले का कोई सीज़न नहीं है।"
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "सीज़न के पहले एपिसोड पर उपलब्ध है।"
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "इस सीज़न में इससे पहले कुछ नहीं है।"
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "अभी रीकैप के लिए कुछ नहीं है।"
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "इस लाइब्रेरी के लिए रीकैप उपलब्ध नहीं हैं।"
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "पिछले सीज़न का रीकैप लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "पहले के एपिसोड तैयार किए जा रहे हैं…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "रीकैप लिखा जा रहा है…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "अभी कहा गया"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "Watch Companion के सेक्शन"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "पिछले एपिसोड में"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "अब तक"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "रीकैप का अनुवाद नहीं किया जा सका। मूल रीकैप दिखाया जा रहा है।"
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 1,
+      "value": "language"
+    },
+    {
+      "type": 0,
+      "value": " से अनुवादित"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "मूल रीकैप लोड नहीं किया जा सका। फिर से कोशिश करें।"
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "मूल दिखाएँ"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "अनुवाद दिखाएँ"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "रीकैप का अनुवाद हो रहा है…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [
@@ -142839,6 +144582,12 @@
     {
       "type": 0,
       "value": "अपलोड किए गए प्रोफ़ाइल अवतार चालू करने के लिए निजी S3 अवतार स्टोरेज कॉन्फ़िगर करें।"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "नाम के पहले अक्षर इस्तेमाल करें"
     }
   ],
   "web.profiles.excludedTags.hint": [

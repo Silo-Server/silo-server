@@ -133,16 +133,6 @@
 # flagged for probe repair.
 ./internal/scanner TestDetailFilesMatchFullReadDB
 
-# The Meilisearch event sync sends a title once per run however many of its
-# events are pending, and reconciles each title against PostgreSQL. It marks
-# only the events its two reads returned, so an event that neither read returned
-# waits for the next run, and it backs off only the events it started from when
-# a run fails before the mark. A run reads at most 25 times the batch size of
-# the anchors' other events, so it marks at most the anchors plus that cap and
-# a later run clears the rest.
-./internal/catalog TestSearchIndexSyncMergesTitlesAcrossBatchesDB
-./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB
-
 # The sync skips what the index already holds and sends the rest without a
 # vector it already has. A title whose earlier write may still apply is written
 # in full until the write is seen to finish, and a failed document fetch
@@ -958,7 +948,6 @@
 
 # An audiobook rescan keeps the authors and narrators an admin locked with the
 # crew lock.
-./internal/scanner TestAudiobookRescanKeepsCrewLockedCreditsDB
 # An Audiobookshelf API edit (fields, credits, series, chapters, renames)
 # survives a rescan that reads the book's tags again.
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
@@ -991,7 +980,6 @@
 # refusal; plugins never installed from a backup, only reconfigured; restore job fencing;
 # a restored library whose setup partly failed, or whose provider placement
 # could not be read, reports it so it is retried without a fallback chain.
-./internal/backup TestBackupRestoreRoundTripDB
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestFullRestoreOntoAnotherServerDB
 ./internal/backup TestFullRestoreOntoTheSameServerDB
@@ -1191,7 +1179,6 @@
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
-./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB

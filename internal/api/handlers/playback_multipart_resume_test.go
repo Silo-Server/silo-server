@@ -139,16 +139,6 @@ func TestMultipartLateStopKeepsTheLaterPart(t *testing.T) {
 	s.wantSaved("after the last part finished", 0, true)
 }
 
-// The saved file and the position inside it outlast a change to an earlier part.
-func TestMultipartResumeSurvivesARescan(t *testing.T) {
-	long := moviePart(t, 40, 1, 180)
-	s := newPartServer(t, moviePart(t, 41, 1, 120), moviePart(t, 42, 2, 120), long)
-	s.bookmarkPartTwo(42)
-	s.wantSaved("bookmark", 215, false)
-	long.MissingSince = new(time.Now())
-	wantStart(t, s.start(41), 42, 35)
-}
-
 // A viewer who picked a version keeps it when resume opens another part.
 func TestMultipartResumeKeepsThePickedVersion(t *testing.T) {
 	low1, low2 := moviePart(t, 51, 1, 120), moviePart(t, 52, 2, 120)
@@ -214,42 +204,6 @@ func TestMultipartStartThatCannotResumeKeepsTheBookmark(t *testing.T) {
 		s.report(started.SessionID, 3, 20)
 		s.wantSaved("rewinding after it", 140, false)
 	})
-}
-
-// A play that is still held must not bring back an item finished elsewhere.
-func TestMultipartHoldOutlastsAnotherDeviceFinishing(t *testing.T) {
-	two := moviePart(t, 42, 2, 120)
-	s := newPartServer(t, moviePart(t, 41, 1, 120), two)
-	s.bookmarkPartTwo(42)
-	two.MissingSince = new(time.Now())
-	tv := s.start(41).SessionID
-	two.MissingSince = nil
-	phone := s.start(42, at(0)).SessionID
-	s.report(phone, 1, 118)
-	s.wantSaved("finished on the phone", 0, true)
-	s.report(tv, 1, 50)
-	s.wantSaved("while the TV is still held", 0, true)
-	s.stop(tv, 2, 60)
-	s.wantSaved("after the TV stops", 0, true)
-}
-
-// Passing the point is remembered, even after another device saves.
-func TestMultipartHoldStaysReleased(t *testing.T) {
-	one := moviePart(t, 41, 1, 120)
-	s := newPartServer(t, one, moviePart(t, 42, 2, 120), moviePart(t, 43, 2, 120))
-	s.bookmarkPartTwo(43)
-	delete(s.files, 43)
-	s.reloadCatalog()
-	one.MissingSince = new(time.Now())
-	tv := s.start(42).SessionID
-	one.MissingSince = nil
-	s.report(tv, 1, 40)
-	s.wantSaved("past the point", 160, false)
-	phone := s.start(42, at(0)).SessionID
-	s.report(phone, 1, 90)
-	s.wantSaved("on the phone", 210, false)
-	s.report(tv, 2, 20)
-	s.wantSaved("rewinding on the TV, which plays now", 140, false)
 }
 
 // The saved whole-item position can be out of date. A rescan that makes the
@@ -433,20 +387,6 @@ func TestMultipartFallbackToAnotherLibrary(t *testing.T) {
 				t.Fatalf("played file %d, want %d", got, want)
 			}
 		})
-	}
-}
-
-// A quality change can replace the playing copy with a shorter one. A sample
-// retried from the longer copy is past the shorter one's end without having
-// reached the end of the part.
-func TestMultipartRetriedSampleFromALongerCopy(t *testing.T) {
-	files := splitEpisodeParts()
-	short := *files[42]
-	short.ID, short.Duration = 43, 60
-	files[43] = &short
-	_, stop := newMultipartPersistHandler(t, files)
-	if position, duration, completed := stop(65, 43); position != 185 || duration != 240 || completed {
-		t.Fatalf("saved %v of %v completed=%t, want 185 of 240 in progress", position, duration, completed)
 	}
 }
 

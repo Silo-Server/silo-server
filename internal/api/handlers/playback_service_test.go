@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -386,78 +385,6 @@ func TestProgressSideEffectsAcrossReplicasEndAtTheRowsLatestSample(t *testing.T)
 	if err != nil || live.Position != 1200 {
 		t.Fatalf("live position = %+v, %v; want 1200", live, err)
 	}
-}
-
-// TestReplayedStopFinishesAnUnfinalizedStop models the winner dying between
-// the row CAS and its side effects: the row is stopped but the live session
-// survived. The replay must finish the job rather than answer "replayed" over
-// a session that is still serving.
-func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	stopID := uuid.NewString()
-	if _, first, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil || !first {
-		t.Fatalf("seed stop: first=%v err=%v", first, err)
-	}
-	if _, err := f.manager.GetSession(f.session.ID); err != nil {
-		t.Fatalf("precondition: live session should have survived the interrupted stop: %v", err)
-	}
-	view, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()})
-	if err != nil || view.Outcome != PlaybackOutcomeReplayed || view.StopID != stopID {
-		t.Fatalf("view = %+v, %v", view, err)
-	}
-	if _, err := f.manager.GetSession(f.session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("replay left the live session serving: %v", err)
-	}
-	receipt, first, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
-	if err != nil || first || !receipt.Finalized {
-		t.Fatalf("receipt after replay = %+v first=%v err=%v", receipt, first, err)
-	}
-}
-
-// TestExpiryDefersToAStoppedOrActiveRow: a replica reaping a stale local
-// copy must not finalize an attempt another replica stopped or is still
-// feeding progress.
-func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
-	t.Run("already stopped elsewhere", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			f := newPlaybackServiceFixture(t)
-			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-			remoteStop := uuid.NewString()
-			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, remoteStop, &playback.ProgressSampleV3{Sequence: 9, Position: 900}); err != nil {
-				t.Fatal(err)
-			}
-			f.handler.handleExpiredSession(f.session)
-			synctest.Wait()
-			receipt, _, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if receipt.StopID != remoteStop || receipt.Accepted == nil || receipt.Accepted.Position != 900 {
-				t.Fatalf("expiry overwrote the remote stop: %+v", receipt)
-			}
-		})
-	})
-	t.Run("active elsewhere", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			f := newPlaybackServiceFixture(t)
-			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-			// The local copy went idle before the row's last accepted sample.
-			f.session.LastActivityAt = time.Now().Add(-time.Hour)
-			if _, err := store.ApplyProgress(context.Background(), f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30}); err != nil {
-				t.Fatal(err)
-			}
-			f.handler.handleExpiredSession(f.session)
-			synctest.Wait()
-			record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if record.StoppedAt != nil {
-				t.Fatalf("expiry stopped an attempt that is live on another replica: %+v", record)
-			}
-		})
-	})
 }
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {

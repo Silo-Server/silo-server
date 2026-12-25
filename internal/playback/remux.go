@@ -280,8 +280,8 @@ func (e *remuxStderr) snapshot() (tail string, demuxError bool) {
 	return strings.TrimSpace(string(e.tail)), e.demuxError
 }
 
-// errRemuxSourceEndedEarly reports an FFmpeg run that exited 0 after its
-// demuxer failed, so its output ends before the source does.
+// errRemuxSourceEndedEarly reports an FFmpeg run whose demuxer failed, so its
+// output ends before the source does, even when FFmpeg exits 0.
 var errRemuxSourceEndedEarly = errors.New("ffmpeg stopped reading the source on a demux error")
 
 // RemuxDVMode makes Profile 7 handling an explicit byte-level recipe choice.
@@ -595,17 +595,6 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	return args
 }
 
-// StartRemux starts an ffmpeg process that copies codecs to a new container.
-// When transcodeAudio is false the command is:
-//
-//	ffmpeg -i {input} -c copy -f {format} -movflags delay_moov+default_base_moof -frag_duration 500000 pipe:1
-//
-// When transcodeAudio is true video is copied but audio is transcoded to AAC.
-// The caller must call Close() when done to clean up resources.
-func StartRemux(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int) (*RemuxSession, error) {
-	return StartRemuxWithDVMode(ctx, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxDVLegacyAutoV3, "")
-}
-
 // StartRemuxWithDVMode starts a remux with explicit Dolby Vision behavior.
 // ffmpegPath selects the binary to execute (empty = process-global discovery);
 // v3 callers must pass the configured playback path so the strip capability
@@ -887,21 +876,6 @@ func RemuxContentType(audioOnly bool) string {
 		return AudioOnlyRemuxMIMEV3
 	}
 	return ""
-}
-
-// ServeRemux streams a remuxed file to the HTTP response.
-// It starts an ffmpeg remux session and copies the output directly to the
-// response writer. The response is streamed (chunked transfer) since the
-// total size is not known in advance.
-// When transcodeAudio is true, audio is transcoded to AAC while video is copied.
-func ServeRemux(w http.ResponseWriter, r *http.Request, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int) error {
-	return ServeRemuxWithOptions(w, r, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxServeOptions{})
-}
-
-// ServeRemuxWithDVMode streams an explicitly declared Dolby Vision recipe.
-// ffmpegPath selects the binary to execute (empty = process-global discovery).
-func ServeRemuxWithDVMode(w http.ResponseWriter, r *http.Request, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string) error {
-	return ServeRemuxWithOptions(w, r, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, RemuxServeOptions{DVMode: mode, FFmpegPath: ffmpegPath})
 }
 
 // ServeRemuxWithOptions is the full remux transport, taking its optional
