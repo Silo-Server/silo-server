@@ -978,6 +978,35 @@ func TestBooksBesideABookDB(t *testing.T) {
 	t.Run("tabs, precomputed", check)
 }
 
+// countedProbes stands in for the repair of files and counts those it is given.
+type countedProbes struct{ files []string }
+
+func (p *countedProbes) EnsureProbeOnly(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	p.files = append(p.files, file.ContentID)
+	return file, nil
+}
+
+func (p *countedProbes) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return p.EnsureProbeOnly(ctx, file)
+}
+
+// The page of a book reads no audio file for the tracks that it does not show, only
+// for a recording whose length is unknown.
+func TestBookPageProbesOnlyWhatItShowsDB(t *testing.T) {
+	b := newBookTable(t)
+	b.add("book", tableEdition{name: "known", kind: "audiobook", library: "open"}, tableEdition{name: "unknown", kind: "audiobook", library: "open"})
+	b.exec(`UPDATE media_files SET base_type = 'audiobook', container = 'mp3', codec_audio = 'mp3', probe_source = 'local', probe_updated_at = now(), chapters = '[]' WHERE content_id LIKE $1 || '%'`, b.tag)
+	b.exec(`UPDATE media_files SET duration = 0 WHERE content_id = $1`, b.id("unknown"))
+	var probes countedProbes
+	b.details.SetProbeEnsurer(&probes)
+	if detail, err := b.details.GetItemDetail(t.Context(), b.id("book"), b.viewer(nil)); err != nil || len(detail.Book.Editions) != 2 {
+		t.Fatalf("%+v, %v", detail, err)
+	}
+	if !slices.Equal(probes.files, []string{b.id("unknown")}) {
+		t.Errorf("the page had %q probed, want only the recording of unknown length", probes.files)
+	}
+}
+
 func TestPlayEdition(t *testing.T) {
 	now := time.Now()
 	for name, tc := range map[string]struct {

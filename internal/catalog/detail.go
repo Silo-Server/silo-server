@@ -2361,7 +2361,7 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 			skipMarkers:          opts.SkipMarkers,
 			skipAudioPreferences: opts.SkipAudioPreferences,
 			skipCredits:          opts.SkipCredits,
-			skipRelatedBooks:     opts.skipRelatedBooks,
+			forBookPage:          opts.forBookPage,
 			haveBook:             true,
 			book:                 books[id],
 			audioResolver:        audioResolvers[id],
@@ -2568,7 +2568,7 @@ type itemDetailPrefetch struct {
 	skipMarkers          bool
 	skipAudioPreferences bool
 	skipCredits          bool
-	skipRelatedBooks     bool
+	forBookPage          bool
 	// audioResolver, when set, carries the item's audio-preference lookups
 	// already resolved for the page (see prefetchAudioResolvers).
 	audioResolver *audioPrefResolver
@@ -2697,7 +2697,7 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 		detail.WorkID = books[item.ContentID]
 	}
 	var related relatedBooks
-	if slices.Contains(editionItemTypes, item.Type) && (pf == nil || !pf.skipRelatedBooks) {
+	if slices.Contains(editionItemTypes, item.Type) && (pf == nil || !pf.forBookPage) {
 		related = s.relatedBooks(ctx, base, detail.WorkID, filter)
 	}
 	if item.Type == detailTypeAudiobook {

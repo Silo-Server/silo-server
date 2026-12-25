@@ -632,6 +632,19 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 		data, _ := os.ReadFile(lib.probes)
 		return strings.Count(string(data), "run")
 	}
+	// A row that is incomplete makes the first page or play of the book probe again.
+	wantComplete := func(step string) {
+		t.Helper()
+		files, err := NewFileRepository(lib.pool).GetByContentID(t.Context(), lib.id(part1))
+		if err != nil || len(files) != 2 {
+			t.Fatalf("%s: %d files, %v", step, len(files), err)
+		}
+		for _, file := range files {
+			if NeedsCriticalProbeRepair(file) {
+				t.Errorf("%s: %s would be probed again", step, file.FilePath)
+			}
+		}
+	}
 	const isbn = `SELECT b.isbn FROM book_info_files b WHERE b.media_folder_id = mf.media_folder_id AND b.root_path = mf.observed_root_path`
 
 	lib.scan()
@@ -639,6 +652,7 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	lib.want("library root", "loose one.mp3", "Loose / Tagged Author")
 	lib.wantValue("tagged ISBN", part1, isbn, tagISBN)
 	lib.wantValue("tagged ISBN is no provider identity", part1, providerIDValue+`'isbn'`, "")
+	wantComplete("scanned")
 
 	// Only the info file changes from here on, so no audio is probed again.
 	runs := probed()
@@ -648,6 +662,7 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	lib.want("info file, second part", part2, "Info Emma / Jane Austen, Ed Poe / Info overview / OL5W")
 	lib.wantValue("info file ISBN", part1, isbn, infoISBN)
 	lib.wantValue("info file ASIN", part1, providerIDValue+`'asin'`, wrong)
+	wantComplete("info file read")
 	lib.write(infoFile, `{"title":"Info Emma","asin":"`+taken+`"}`)
 	lib.scan()
 	lib.wantValue("ASIN corrected to another book's", part1, providerIDValue+`'asin'`, "")

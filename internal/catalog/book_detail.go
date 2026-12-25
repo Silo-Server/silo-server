@@ -201,6 +201,23 @@ func seriesID(item *models.MediaItem) string {
 	return textID(item)
 }
 
+// prepareEditionFiles is prepareBrowseFiles for the editions on a book's page. It
+// leaves alone a recording whose length and chapters are known, though its audio
+// tracks are not: before they were stored with a scan, no audiobook had them until
+// it was first opened. The page shows no tracks, probing every file of every edition
+// can take seconds, and a play makes up for it.
+func (s *DetailService) prepareEditionFiles(ctx context.Context, files []*models.MediaFile) []*models.MediaFile {
+	prepared := make([]*models.MediaFile, 0, len(files))
+	for _, file := range files {
+		if file != nil && file.Duration > 0 && file.Chapters != nil && file.Container != "" {
+			prepared = append(prepared, file)
+			continue
+		}
+		prepared = append(prepared, s.prepareBrowseFiles(ctx, []*models.MediaFile{file})...)
+	}
+	return prepared
+}
+
 // attachEditions describes the editions of a book on its page, audiobooks first,
 // and names those that its buttons open. Each edition is read as its own page reads
 // it.
@@ -225,7 +242,7 @@ func (s *DetailService) attachEditions(ctx context.Context, base, item *models.M
 		read = filter.WithoutPresentationLibrary()
 	}
 	details, err := s.GetItemDetailsByIDsWithOptions(ctx, ids, read, ItemDetailBatchOptions{
-		SkipFolderPaths: true, SkipSubtitleDefaults: true, SkipPlaybackPreviews: true, SkipRatingSources: true, skipRelatedBooks: true,
+		SkipFolderPaths: true, SkipSubtitleDefaults: true, SkipPlaybackPreviews: true, SkipRatingSources: true, forBookPage: true,
 	})
 	if err != nil {
 		return fmt.Errorf("reading the editions of a book: %w", err)

@@ -7,6 +7,7 @@
 # A book's page misses an edition or its details, or shows an edition, a file or
 # progress that the viewer may not see.
 ./internal/catalog TestBookPageEditionsDB
+./internal/catalog TestBookPageProbesOnlyWhatItShowsDB
 # A child profile reads the title, description, cover, authors or series of an
 # edition they may not see on a book that they may.
 ./internal/catalog TestBookShowsNothingOfAHiddenEditionDB

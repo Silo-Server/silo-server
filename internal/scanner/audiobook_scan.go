@@ -2001,6 +2001,7 @@ func (s *Scanner) upsertAudiobookPresentationTx(
 			AudioDetails:       af.AudioDetails,
 			Bitrate:            af.Bitrate,
 			CodecAudio:         af.CodecAudio,
+			AudioTracks:        af.AudioTracks,
 			Container:          af.Container,
 			AudioChannels:      af.AudioChannels,
 		}

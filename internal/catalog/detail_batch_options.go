@@ -61,9 +61,10 @@ type ItemDetailBatchOptions struct {
 	SkipAudioPreferences bool
 	// SkipRatingSources leaves RatingSources unset, skipping item_rating_sources.
 	SkipRatingSources bool
-	// skipRelatedBooks leaves an audiobook's and an ebook's series and related
-	// rows empty, for the editions of a book's page, which has its own.
-	skipRelatedBooks bool
+	// forBookPage reads the editions of a book for its page. It leaves their
+	// series and related rows empty, since the book has its own, and probes only
+	// files that lack something the page shows.
+	forBookPage bool
 }
 
 func (o ItemDetailBatchOptions) fileProjection() DetailFileProjection {
@@ -182,7 +183,11 @@ func (s *DetailService) populateMediaItemPlayback(
 	if item.Type == detailTypeAudiobook {
 		sortAudiobookMediaFiles(files)
 	}
-	files = s.prepareBrowseFiles(ctx, files)
+	if pf != nil && pf.forBookPage {
+		files = s.prepareEditionFiles(ctx, files)
+	} else {
+		files = s.prepareBrowseFiles(ctx, files)
+	}
 	if item.Type == detailTypeAudiobook {
 		files = s.applyAudiobookChapterOverride(ctx, item.ContentID, files)
 	}

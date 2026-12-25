@@ -4597,6 +4597,26 @@ func identityEvidenceEqual(existing, expected []byte) bool {
 }
 
 // applyProbeData copies normalized probe facts onto a media file.
+func probedAudioTracks(probe *ProbeData) []models.AudioTrack {
+	tracks := make([]models.AudioTrack, len(probe.AudioTracks))
+	for i, at := range probe.AudioTracks {
+		tracks[i] = models.AudioTrack{
+			Title:         at.Title,
+			EmbeddedTitle: at.EmbeddedTitle,
+			Language:      at.Language,
+			Codec:         at.Codec,
+			Profile:       at.Profile,
+			Layout:        at.Layout,
+			Channels:      at.Channels,
+			Bitrate:       at.Bitrate,
+			SampleRate:    at.SampleRate,
+			BitDepth:      at.BitDepth,
+			Default:       at.Default,
+		}
+	}
+	return tracks
+}
+
 func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) {
 	mf.CodecVideo = probe.CodecVideo
 	mf.CodecAudio = probe.CodecAudio
@@ -4654,23 +4674,7 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 	}
 	mf.VideoTracks = videoTracks
 
-	audioTracks := make([]models.AudioTrack, len(probe.AudioTracks))
-	for i, at := range probe.AudioTracks {
-		audioTracks[i] = models.AudioTrack{
-			Title:         at.Title,
-			EmbeddedTitle: at.EmbeddedTitle,
-			Language:      at.Language,
-			Codec:         at.Codec,
-			Profile:       at.Profile,
-			Layout:        at.Layout,
-			Channels:      at.Channels,
-			Bitrate:       at.Bitrate,
-			SampleRate:    at.SampleRate,
-			BitDepth:      at.BitDepth,
-			Default:       at.Default,
-		}
-	}
-	mf.AudioTracks = audioTracks
+	mf.AudioTracks = probedAudioTracks(probe)
 
 	subtitleTracks := make([]models.SubtitleTrack, len(probe.SubtitleTracks))
 	for i, st := range probe.SubtitleTracks {
