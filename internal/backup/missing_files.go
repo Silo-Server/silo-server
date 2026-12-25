@@ -32,8 +32,8 @@ const (
 )
 
 // missingHereListTimeout bounds the listing, so a store that answers it slowly
-// or never leaves time to check the rest one by one. A variable so tests can
-// lower it.
+// or never leaves time to check several thousand files one by one before the
+// web app stops waiting. A variable so tests can lower it.
 var missingHereListTimeout = 30 * time.Second
 
 // missingHere lists the keys missing from the named store, in key order. A

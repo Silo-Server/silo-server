@@ -925,6 +925,9 @@ func TestPreviewComparesManyImagesDB(t *testing.T) {
 			if tc.maxRequests > 0 && requests > tc.maxRequests {
 				t.Errorf("comparing %d images took %d storage requests, want at most %d", images, requests, tc.maxRequests)
 			}
+			if lists := tc.store.lists.Load(); tc.store.identity == local && lists > 0 {
+				t.Errorf("local storage was listed %d times, want each file checked", lists)
+			}
 			if q.queries > 10 {
 				t.Errorf("comparing %d images took %d queries, want at most 10", images, q.queries)
 			}
