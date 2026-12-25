@@ -86,6 +86,9 @@
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
+# A history page reads its own plays, not the profile's whole history.
+./internal/userstore/pgstore TestListHistoryPageReadsOnlyThePageDB
+
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
