@@ -11,7 +11,8 @@
     "audio_transcode_allowed": true,
     "download_allowed": true,
     "download_transcode_allowed": true,
-    "requests_allowed": true
+    "requests_allowed": true,
+    "watch_party_guests_allowed": true
   },
   "ungrouped": {
     "library_ids": null,
@@ -25,6 +26,7 @@
     "audio_transcode_allowed": true,
     "download_allowed": true,
     "download_transcode_allowed": false,
-    "requests_allowed": true
+    "requests_allowed": true,
+    "watch_party_guests_allowed": true
   }
 }

@@ -108,16 +108,16 @@ type GuestMessage struct {
 // by leaving fields out of a member's Snapshot.
 type GuestSnapshot struct {
 	RoomID                string               `json:"room_id"`
-	Phase                 RoomPhase            `json:"phase"`
-	PlaybackState         RoomPlaybackState    `json:"playback_state"`
-	SelectionRevision     int64                `json:"selection_revision"`
+	Phase                 RoomPhase            `json:"phase" enum:"lobby,playing,ended"`
+	PlaybackState         RoomPlaybackState    `json:"playback_state" enum:"idle,waiting,paused,playing"`
+	SelectionRevision     int64                `json:"selection_revision" doc:"Changes with every new title; read the session again for that title"`
 	IsPaused              bool                 `json:"is_paused"`
 	AnchorPositionSeconds float64              `json:"anchor_position_seconds"`
-	AnchorUpdatedAt       string               `json:"anchor_updated_at"`
+	AnchorUpdatedAt       string               `json:"anchor_updated_at" format:"date-time"`
 	Generation            int64                `json:"generation"`
 	HostName              string               `json:"host_name"`
 	HostConnected         bool                 `json:"host_connected"`
-	CanStart              bool                 `json:"can_start"`
+	CanStart              bool                 `json:"can_start" doc:"Whether a playback start is likely to be admitted now; the start itself decides"`
 	UpNext                *GuestUpNext         `json:"up_next,omitempty"`
 	SelfIgnoreWait        bool                 `json:"self_ignore_wait"`
 	AttachedSessionID     string               `json:"attached_session_id,omitempty"`

@@ -31,6 +31,7 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 		"MaxProfiles":                func(p *access.EffectiveUserPolicy) { p.MaxProfiles = 5 },
 		"Permissions":                func(p *access.EffectiveUserPolicy) { p.Permissions = []string{"marker_edit"} },
 		"RequestsAllowed":            func(p *access.EffectiveUserPolicy) { p.RequestsAllowed = true },
+		"WatchPartyGuestsAllowed":    func(p *access.EffectiveUserPolicy) { p.WatchPartyGuestsAllowed = true },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[access.EffectiveUserPolicy]()) {
 		widen, ok := accessWidenings[f.Name]

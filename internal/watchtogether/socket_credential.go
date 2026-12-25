@@ -57,6 +57,26 @@ func (s *RoomSocketCredentialStore) Mint(ctx context.Context, credential RoomSoc
 			credential.ExpiresAt = expiry
 		}
 	}
+	return mintSocketTicket(ctx, s.redis, roomSocketTicketPrefix, credential, credential.ExpiresAt)
+}
+
+// Consume burns the credential even on a room mismatch. Storage consumption is
+// not authority validation or admission to a live room.
+func (s *RoomSocketCredentialStore) Consume(ctx context.Context, ticket, roomID string) (RoomSocketCredential, error) {
+	var credential RoomSocketCredential
+	if s == nil || s.redis == nil || !takeSocketTicket(ctx, s.redis, roomSocketTicketPrefix, ticket, &credential) {
+		return RoomSocketCredential{}, ErrRoomSocketCredential
+	}
+	now := time.Now()
+	if credential.RoomID != roomID || !validRoomSocketCredential(credential, now) || !credential.ExpiresAt.After(now) {
+		return RoomSocketCredential{}, ErrRoomSocketCredential
+	}
+	return credential, nil
+}
+
+// mintSocketTicket stores credential under a new single-use ticket until
+// expires.
+func mintSocketTicket(ctx context.Context, client *redis.Client, prefix string, credential any, expires time.Time) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -66,34 +86,25 @@ func (s *RoomSocketCredentialStore) Mint(ctx context.Context, credential RoomSoc
 	if err != nil {
 		return "", err
 	}
-	ttl := time.Until(credential.ExpiresAt)
+	ttl := time.Until(expires)
 	if ttl <= 0 {
 		return "", ErrRoomSocketCredential
 	}
-	result, err := s.redis.SetArgs(ctx, roomSocketTicketPrefix+ticket, payload, redis.SetArgs{Mode: "NX", TTL: ttl}).Result()
+	result, err := client.SetArgs(ctx, prefix+ticket, payload, redis.SetArgs{Mode: "NX", TTL: ttl}).Result()
 	if err != nil || result != "OK" {
 		return "", ErrRoomSocketCredential
 	}
 	return ticket, nil
 }
 
-// Consume burns the credential even on a room mismatch. Storage consumption is
-// not authority validation or admission to a live room.
-func (s *RoomSocketCredentialStore) Consume(ctx context.Context, ticket, roomID string) (RoomSocketCredential, error) {
-	var credential RoomSocketCredential
-	if s == nil || s.redis == nil || len(ticket) != 43 {
-		return credential, ErrRoomSocketCredential
+// takeSocketTicket reads the ticket's credential and uses the ticket up.
+func takeSocketTicket(ctx context.Context, client *redis.Client, prefix, ticket string, credential any) bool {
+	if len(ticket) != 43 {
+		return false
 	}
 	if raw, err := base64.RawURLEncoding.DecodeString(ticket); err != nil || len(raw) != 32 {
-		return credential, ErrRoomSocketCredential
+		return false
 	}
-	data, err := s.redis.GetDel(ctx, roomSocketTicketPrefix+ticket).Bytes()
-	if err != nil || json.Unmarshal(data, &credential) != nil {
-		return RoomSocketCredential{}, ErrRoomSocketCredential
-	}
-	now := time.Now()
-	if credential.RoomID != roomID || !validRoomSocketCredential(credential, now) || !credential.ExpiresAt.After(now) {
-		return RoomSocketCredential{}, ErrRoomSocketCredential
-	}
-	return credential, nil
+	data, err := client.GetDel(ctx, prefix+ticket).Bytes()
+	return err == nil && json.Unmarshal(data, credential) == nil
 }

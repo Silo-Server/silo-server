@@ -33,6 +33,7 @@ type GroupPolicy struct {
 	MaxProfiles                int      // household profiles per account; at least 1
 	AllowedPermissions         []string // nil = all assignable
 	RequestsAllowed            bool
+	WatchPartyGuestsAllowed    bool
 }
 
 // EffectiveUserPolicy is the fully resolved policy for an account: every field
@@ -52,6 +53,7 @@ type EffectiveUserPolicy struct {
 	MaxProfiles                int
 	Permissions                []string
 	RequestsAllowed            bool
+	WatchPartyGuestsAllowed    bool
 }
 
 // AdminPolicy is the policy under an admin account's own overrides: full
@@ -92,6 +94,7 @@ func NoGroupPolicy() GroupPolicy {
 		MaxProfiles:                DefaultMaxProfiles,
 		AllowedPermissions:         nil,
 		RequestsAllowed:            true,
+		WatchPartyGuestsAllowed:    true,
 	}
 }
 
@@ -149,6 +152,7 @@ func ApplyGroupPolicy(user *models.User, group *GroupPolicy) EffectiveUserPolicy
 		MaxProfiles:                inheritInt(user.MaxProfiles, base.MaxProfiles),
 		Permissions:                cloneStrings(user.Permissions),
 		RequestsAllowed:            inheritBool(user.RequestsAllowed, base.RequestsAllowed),
+		WatchPartyGuestsAllowed:    inheritBool(user.WatchPartyGuestsAllowed, base.WatchPartyGuestsAllowed),
 	}
 	if group != nil && group.AllowedPermissions != nil {
 		effective.Permissions = intersectStrings(user.Permissions, group.AllowedPermissions)
@@ -314,6 +318,7 @@ func WiderThan(policy, limit EffectiveUserPolicy) []PolicyWidening {
 	allowed("transcode_allowed", policy.TranscodeAllowed, limit.TranscodeAllowed)
 	allowed("audio_transcode_allowed", policy.AudioTranscodeAllowed, limit.AudioTranscodeAllowed)
 	allowed("requests_allowed", policy.RequestsAllowed, limit.RequestsAllowed)
+	allowed("watch_party_guests_allowed", policy.WatchPartyGuestsAllowed, limit.WatchPartyGuestsAllowed)
 	granted := map[string]bool{}
 	for _, p := range limit.Permissions {
 		granted[strings.TrimSpace(p)] = true

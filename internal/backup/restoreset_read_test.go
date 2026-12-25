@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 )
 
 // mutate changes one thing about a valid restore set.
@@ -436,5 +438,23 @@ func TestReadRestoreSetReadsEveryFormatVersion(t *testing.T) {
 				t.Fatalf("read = %v, want ok %v", err, c.ok)
 			}
 		})
+	}
+}
+
+// TestRestoreSetWithoutWatchPartyGuestPolicy: an account in a set from before
+// hosts could be kept from inviting guests was allowed everything about it, so
+// it restores instead of being refused as granted more here.
+func TestRestoreSetWithoutWatchPartyGuestPolicy(t *testing.T) {
+	var older EffectivePolicy
+	if err := decodeStrict([]byte(`{"max_profiles":5}`), &older); err != nil {
+		t.Fatal(err)
+	}
+	here := access.EffectiveUserPolicy{MaxProfiles: 5, WatchPartyGuestsAllowed: true}
+	if wider := access.WiderThan(here, older.access()); len(wider) != 0 {
+		t.Fatalf("this server grants more than the older set: %+v", wider)
+	}
+	blocked := effectivePolicyOf(access.EffectiveUserPolicy{MaxProfiles: 5})
+	if wider := access.WiderThan(here, blocked.access()); len(wider) != 1 || wider[0].Field != "watch_party_guests_allowed" {
+		t.Fatalf("a restriction in the set was lost: %+v", wider)
 	}
 }

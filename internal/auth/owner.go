@@ -182,6 +182,7 @@ func changesAccessPolicy(target *models.User, input models.UpdateUserInput) bool
 		changesOverride(input.DownloadAllowed, target.DownloadAllowed) ||
 		changesOverride(input.DownloadTranscodeAllowed, target.DownloadTranscodeAllowed) ||
 		changesOverride(input.RequestsAllowed, target.RequestsAllowed) ||
+		changesOverride(input.WatchPartyGuestsAllowed, target.WatchPartyGuestsAllowed) ||
 		changesPermissions(input.Permissions, target.Permissions)
 }
 

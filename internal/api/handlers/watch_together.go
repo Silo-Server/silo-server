@@ -123,7 +123,8 @@ type watchTogetherRoomConn struct {
 	conn           watchTogetherSocket
 	outgoing       chan watchTogetherFrame
 	done           chan struct{}
-	replaced       chan struct{}
+	replaced       chan struct{} // closed once terminal is set
+	terminal       []byte
 	stopOnce       sync.Once
 	closeOnce      sync.Once
 	replaceOnce    sync.Once
@@ -170,11 +171,20 @@ func (c *watchTogetherRoomConn) Close() error {
 // stop ends the writer and refuses further frames, leaving the transport open.
 func (c *watchTogetherRoomConn) stop() { c.stopOnce.Do(func() { close(c.done) }) }
 
-// CloseReplaced uses the socket's single writer and waits for the terminal
-// frame to be written before closing. A blocked peer can delay takeover by at
-// most one second.
+// CloseReplaced tells the viewer that another device took their place, then
+// closes.
 func (c *watchTogetherRoomConn) CloseReplaced() error {
-	c.replaceOnce.Do(func() { close(c.replaced) })
+	return c.closeWith([]byte(`{"type":"connection_replaced","reason":"This profile joined the Watch Party on another device."}`))
+}
+
+// closeWith uses the socket's single writer and waits for the terminal frame
+// to be written before closing. A blocked peer can delay it by at most one
+// second.
+func (c *watchTogetherRoomConn) closeWith(terminal []byte) error {
+	c.replaceOnce.Do(func() {
+		c.terminal = terminal
+		close(c.replaced)
+	})
 	timer := time.NewTimer(watchTogetherReplacementTimeout)
 	defer timer.Stop()
 	select {
@@ -213,7 +223,7 @@ func (c *watchTogetherRoomConn) writeLoop() {
 		case <-c.replaced:
 			terminal = true
 			writeTimeout = watchTogetherReplacementTimeout
-			frame = watchTogetherFrame{data: []byte(`{"type":"connection_replaced","reason":"This profile joined the Watch Party on another device."}`)}
+			frame = watchTogetherFrame{data: c.terminal}
 		default:
 		}
 		if frame.ping {
@@ -246,6 +256,19 @@ func (c *watchTogetherRoomConn) WriteError(code, message string) {
 		"type":    "error",
 		"code":    code,
 		"message": message,
+	})
+}
+
+// writePong answers a client's ping. The echoed timestamps only serve the
+// client's clock-offset estimate; latency for command scheduling is measured
+// server-side from protocol-level ping/pong.
+func (c *watchTogetherRoomConn) writePong(clientSentAt string) error {
+	now := time.Now().UTC()
+	return c.WriteJSON(map[string]string{
+		"type":               "pong",
+		"client_sent_at":     clientSentAt,
+		"server_received_at": now.Format(time.RFC3339Nano),
+		"server_sent_at":     time.Now().UTC().Format(time.RFC3339Nano),
 	})
 }
 
@@ -318,20 +341,7 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 	}
 	defer h.Service.Disconnect(reg, false)
 
-	configureWebSocket(conn)
-	// Measure round-trip latency from protocol-level ping/pong on the server
-	// clock; client-reported timestamps are subject to clock skew and cannot
-	// be trusted for command scheduling.
-	conn.SetPongHandler(func(string) error {
-		_ = conn.SetReadDeadline(time.Now().Add(wsPingInterval + wsPongTimeout))
-		if sentAt := realtimeConn.TakePingSentAt(); !sentAt.IsZero() {
-			_ = h.Service.HandlePingForConnection(ctx, reg, userID, profileID, time.Since(sentAt).Milliseconds())
-		}
-		return nil
-	})
-	startWebSocketPingLoop(ctx, realtimeConn.WritePing)
-	// Prime an RTT sample right away instead of waiting for the first tick.
-	_ = realtimeConn.WritePing()
+	h.keepRoomConnection(ctx, conn, realtimeConn, reg, userID, profileID)
 
 	for {
 		_, data, err := wsconn.ReadMessage(conn, wsMaxClientMessageBytes)
@@ -348,6 +358,25 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 			realtimeConn.WriteError("bad_request", err.Error())
 		}
 	}
+}
+
+// keepRoomConnection sets the connection's limits, pings it until ctx ends and
+// records its latency.
+func (h *WatchTogetherHandler) keepRoomConnection(ctx context.Context, conn *websocket.Conn, realtimeConn *watchTogetherRoomConn, reg *watchtogether.Registration, userID int, profileID string) {
+	configureWebSocket(conn)
+	// Measure round-trip latency from protocol-level ping/pong on the server
+	// clock; client-reported timestamps are subject to clock skew and cannot
+	// be trusted for command scheduling.
+	conn.SetPongHandler(func(string) error {
+		_ = conn.SetReadDeadline(time.Now().Add(wsPingInterval + wsPongTimeout))
+		if sentAt := realtimeConn.TakePingSentAt(); !sentAt.IsZero() {
+			_ = h.Service.HandlePingForConnection(ctx, reg, userID, profileID, time.Since(sentAt).Milliseconds())
+		}
+		return nil
+	})
+	startWebSocketPingLoop(ctx, realtimeConn.WritePing)
+	// Prime an RTT sample right away instead of waiting for the first tick.
+	_ = realtimeConn.WritePing()
 }
 
 // otherAppSeatHeldMessage is the error frame's message when a session
@@ -508,16 +537,7 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 		if err := json.Unmarshal(data, &msg); err != nil {
 			return err
 		}
-		// The echoed timestamps only serve the client's clock-offset estimate;
-		// latency for command scheduling is measured server-side from
-		// protocol-level ping/pong.
-		now := time.Now().UTC()
-		return rc.WriteJSON(map[string]string{
-			"type":               "pong",
-			"client_sent_at":     msg.ClientSentAt,
-			"server_received_at": now.Format(time.RFC3339Nano),
-			"server_sent_at":     time.Now().UTC().Format(time.RFC3339Nano),
-		})
+		return rc.writePong(msg.ClientSentAt)
 	default:
 		return errors.New("unsupported room websocket message")
 	}

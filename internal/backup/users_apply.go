@@ -542,7 +542,7 @@ func restoredAccount(a AccountEntry, plan accountPlan) auth.RestoredAccount {
 		MaxPlaybackQuality: p.MaxPlaybackQuality, MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps,
 		TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed, MaxProfiles: p.MaxProfiles,
-		DownloadAllowed: p.DownloadAllowed, DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, RequestsAllowed: p.RequestsAllowed,
+		DownloadAllowed: p.DownloadAllowed, DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, RequestsAllowed: p.RequestsAllowed, WatchPartyGuestsAllowed: p.WatchPartyGuestsAllowed,
 		AccessGroupID: plan.groupID}
 }
 
