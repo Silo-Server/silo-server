@@ -35,16 +35,20 @@ func TestItemsQueryRepeatedListsMatchJoined(t *testing.T) {
 	parse := func(params string) itemsQuery {
 		return parseItemsQuery(httptest.NewRequest("GET", "/Items?"+params, nil), codec)
 	}
-	for _, tc := range []struct{ name, repeated, joined string }{
-		{"genre names with a comma", "Genres=Action%2C+Adventure&Genres=Drama%7CHorror", "Genres=Action%2C+Adventure%7CDrama%7CHorror"},
-		{"years", "Years=2020&Years=2021,2022", "Years=2020,2021,2022"},
-		{"genre ids", "GenreIds=" + drama + "&GenreIds=" + comedy, "GenreIds=" + drama + "," + comedy},
-		{"person ids", "PersonIds=unknown&PersonIds=" + person, "PersonIds=unknown," + person},
-		{"filters", "Filters=IsPlayed&Filters=IsFavorite", "Filters=IsPlayed,IsFavorite"},
+	for _, tc := range []struct{ name, repeated, joined, browseParam, want string }{
+		{"genre names with a comma", "Genres=Action%2C+Adventure&Genres=Drama%7CHorror", "Genres=Action%2C+Adventure%7CDrama%7CHorror", "genres", "Action, Adventure|Drama|Horror"},
+		{"years", "Years=2020&Years=2021,2022", "Years=2020,2021,2022", "years", "2020,2021,2022"},
+		{"genre ids", "GenreIds=" + drama + "&GenreIds=" + comedy, "GenreIds=" + drama + "," + comedy, "genres", "Drama|Comedy"},
+		{"person ids", "PersonIds=unknown&PersonIds=" + person, "PersonIds=unknown," + person, "person_id", "7"},
+		{"filters", "Filters=IsPlayed&Filters=IsFavorite", "Filters=IsPlayed,IsFavorite", "is_favorite", "true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, want := parse(tc.repeated), parse(tc.joined); !reflect.DeepEqual(got, want) {
-				t.Fatalf("%s parsed as\n%+v\nwant the same as %s\n%+v", tc.repeated, got, tc.joined, want)
+			got, joined := parse(tc.repeated), parse(tc.joined)
+			if !reflect.DeepEqual(got, joined) {
+				t.Errorf("%s parsed as\n%+v\nwant the same as %s\n%+v", tc.repeated, got, tc.joined, joined)
+			}
+			if value := buildBrowseParams(got).Get(tc.browseParam); value != tc.want || got.matchesNothing() {
+				t.Errorf("%s browses %s=%q (matches nothing: %v), want %q", tc.repeated, tc.browseParam, value, got.matchesNothing(), tc.want)
 			}
 		})
 	}
