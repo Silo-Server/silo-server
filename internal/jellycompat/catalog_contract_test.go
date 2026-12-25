@@ -64,6 +64,7 @@ func TestFolderFilterKeepsListedEpisodes(t *testing.T) {
 		library + "&Filters=IsNotFolder&Filters=IsResumable": {compatMovieType, compatEpisodeType},
 		library + "&Filters=IsNotFolder&Filters=IsPlayed":    {compatMovieType, compatEpisodeType},
 		library + "&Filters=IsNotFolder&Filters=IsUnplayed":  {compatMovieType},
+		library + "&Filters=IsNotFolder,IsPlayed,IsFavorite": {compatMovieType},
 		series + "&IsFolder=false&ExcludeItemTypes=Season":   {compatMovieType, compatEpisodeType},
 		series + "&IsFolder=false":                           nil,
 	} {

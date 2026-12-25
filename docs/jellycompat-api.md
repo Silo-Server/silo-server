@@ -351,10 +351,13 @@ collection order and the membership limit of a smart collection. A bare
 `Filters` values, `Filters=IsNotFolder` at the root searches the catalog.
 A recursive browse with either folder filter can list episodes without
 an explicit type. A non-recursive library browse without `Ids` still needs an
-explicit `IncludeItemTypes` naming `Episode` to return episodes.
+explicit `IncludeItemTypes` naming `Episode` to return episodes, except for
+resume and played lists (`Filters=IsResumable` or `IsPlayed` with no other
+catalog or favorites filter), which return a library's episodes without it.
 
-For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named
-movies, series and episodes eligible. Other filters still apply. For
+For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named movies,
+series and episodes eligible. The same holds when listing a collection by
+`ParentId`, whose members then stay eligible. Other filters still apply. For
 example, `MediaTypes=Audio&IsFolder=false` returns no named videos and
 counts none toward `TotalRecordCount`, even with `Limit=0`. When a folder filter
 is the only filter and there is no sort, the reply keeps the order of `Ids`.

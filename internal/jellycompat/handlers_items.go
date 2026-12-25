@@ -217,8 +217,9 @@ func (q *itemsQuery) excludeFolders() {
 	if q.allowsItemType(compatMovieType) {
 		leaves = append(leaves, compatMovieType)
 	}
-	// Resume and played lists hold a library's episodes at any depth.
-	listsProgress := q.isResumable || (q.isPlayed != nil && *q.isPlayed)
+	// Resume and played lists hold a library's episodes at any depth. Another
+	// filter makes them a catalog browse, which doesn't.
+	listsProgress := (q.isResumable || (q.isPlayed != nil && *q.isPlayed)) && !q.hasIntersectingFilters()
 	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.hasIDs || q.parentLibraryID == 0 || q.includesEpisode || listsProgress) {
 		leaves = append(leaves, compatEpisodeType)
 	}
