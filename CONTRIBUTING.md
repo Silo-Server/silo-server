@@ -206,7 +206,7 @@ migrations, and repository layout, including how to iterate against
 While iterating, run the focused tests for what you touched:
 
 ```sh
-go test ./internal/<package>/...
+go test -trimpath -count=1 ./internal/<package>/...
 cd web && pnpm exec vitest run path/to/changed.test.tsx
 ```
 
@@ -219,10 +219,10 @@ pull request take effect only after it merges.
 ```sh
 # Go
 make embed-stub
-go build ./...
+go build -trimpath ./...              # shares compiled packages with make and other worktrees
 gofmt -l .                      # must print nothing
 go mod tidy -diff               # must print nothing
-go vet ./...
+go vet -trimpath ./...
 make lint-changed                   # BASE_REF=origin/<pr-base> when not main
 make test-go
 
@@ -245,7 +245,7 @@ make verify-apiv2-openapi
 make verify-apiv2-web-types
 make verify-apiv2-contract          # BASE_REF=origin/<pr-base> when not main
 make verify-apiv2-fixtures
-go test -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+go test -trimpath -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
 make verify-darwin-node             # type-checks the macOS node
 make verify-local-paths
 make verify-case-collisions
@@ -277,9 +277,10 @@ open pull requests, so a job costs queue time as well as its own minutes. Add a
 step to an existing job before you add a job, and run a check only when its
 inputs change.
 
-- `Go test` has four shards: `internal/apiv2` with the packages that import it,
-  and the rest split three ways. Each shard compiles its packages once, runs all
-  their tests without a database, then runs the listed tests that need Postgres.
+- `Go test` has six shards: the packages that import `internal/apiv2`,
+  `internal/apiv2` itself, and the rest split four ways. Each shard compiles its
+  packages once, runs all their tests without a database, then runs the listed
+  tests that need Postgres.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
   with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
@@ -311,7 +312,7 @@ fails the job. A test that pins a statement count or query plan belongs in the
 budget list, added in the same change.
 
 Run `make test-db-pins` for both lists when you change database or query code or
-add a pin, or `make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to
+add a pin, or `make test-shard TEST_SHARD=1/6` through `TEST_SHARD=6/6` to
 reproduce one CI job. Both copy a disposable, migrated database, so nothing else
 may be connected to it. To run the lists without copying, use
 `go run ./scripts/ci/dbpins -shared -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt -list scripts/ci/db-contracts`.

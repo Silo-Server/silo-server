@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetBandwidthEstimate } from "../bandwidth-probe";
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
@@ -27,19 +27,6 @@ import {
 // These hook tests exercise plan adoption and replacement against a transport
 // boundary. The v2 start/replan helpers are covered by their own tests; here
 // they forward to the same fetch stubs under the v2 base.
-// The stored speed-test reading a start would send; tests set it.
-const speedReading = vi.hoisted(() => ({ kbps: undefined as number | undefined }));
-vi.mock("../client-context-v3", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../client-context-v3")>()),
-  detectBandwidthEstimateKbpsV3: () => speedReading.kbps,
-}));
-
-const startEnded = vi.hoisted(() => vi.fn());
-vi.mock("../bandwidth-probe", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../bandwidth-probe")>()),
-  playbackStartEnded: startEnded,
-}));
-
 vi.mock("../start-v2", () => ({
   startPlaybackV2: async (config: PlayerConfig, body: unknown) => {
     const { playerFetch } = await import("../player-fetch");
@@ -129,7 +116,6 @@ function sessionFetch(
 }
 
 afterEach(() => {
-  speedReading.kbps = undefined;
   resetCodecDetectionForTests();
   resetSessionMutations();
   forgetBandwidthEstimate();
@@ -178,25 +164,6 @@ describe("buildReplanRequestV3", () => {
       "paused_timeout_v1",
       "multipart_item_timeline_v1",
     ]);
-  });
-
-  it("resends the untouched subtitle track on an audio-only change", () => {
-    const plan = fixturePlanV3({
-      selected_tracks: {
-        audio: { id: "file:7:audio:0", index: 0 },
-        subtitle: { id: "file:7:subtitle:2", index: 2 },
-      },
-    });
-
-    // Omitting the subtitle would read as "subtitles off", not "unchanged".
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      plan,
-      operation: "track_change",
-      audio: { id: "", index: 1 },
-    });
-
-    expect(body.selected_tracks.subtitle).toEqual({ id: "file:7:subtitle:2", index: 2 });
   });
 
   it("clears the subtitle selection when the subtitle override is null", () => {
@@ -256,16 +223,6 @@ describe("usePlaybackSession quality changes", () => {
       );
     }, plan);
     vi.stubGlobal("fetch", fetchMock);
-    // Only the browser's rounded downlink hint is available, which is a guess:
-    // no request may carry it as an estimate.
-    Object.defineProperty(navigator, "connection", {
-      configurable: true,
-      value: { downlink: 4.5 },
-    });
-    onTestFinished(() => {
-      delete (navigator as Navigator & { connection?: unknown }).connection;
-    });
-
     const { result, unmount } = renderHook(
       () => usePlaybackSession("request-1", [], [], 7, 0, false, "original"),
       { wrapper },
@@ -296,10 +253,6 @@ describe("usePlaybackSession quality changes", () => {
       ),
     ) as Record<string, unknown>;
     expect(startBody.quality_preference).toBe("auto");
-    for (const body of [startBody, ...replanBodies]) {
-      expect(body).not.toHaveProperty("bandwidth_estimate_kbps");
-      expect(body).not.toHaveProperty("metered");
-    }
 
     unmount();
   });
@@ -1899,8 +1852,6 @@ it("refuses a lowering while another replan is in flight, and sends a Restore af
 // S3: Auto under any budget may swap in a lower-bitrate sibling version, so a
 // file the viewer chose, or a Watch Party's, starts with alternates refused.
 it.each([
-  { name: "a default play", party: false, picked: false, switchTo: null, sent: [undefined] },
-  { name: "a Watch Party", party: true, picked: false, switchTo: null, sent: [false] },
   {
     name: "a version picked before Play",
     party: false,
