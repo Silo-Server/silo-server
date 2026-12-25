@@ -121,11 +121,14 @@ except on Jellyfin, where every viewer is counted live. The collection list quer
 directly (`ListLibraryCollectionsOptions.Viewer`): stored members are counted under the ceiling in
 the pass that counts them anyway, and smart collections use the counts `SmartCountRefresher` stores
 in `library_collection_quality_counts` for each ceiling set on an account, profile or access group.
+With the SQLite user store, or when only a custom policy sets the ceiling, there is no such row for
+a profile's ceiling and its smart collections are counted live.
 A stored count is used only when its `total` matches `item_count_cached`; when no matching row
 exists, the collection is counted live. An older count whose total happens to match, for example
 after a node on an older version recounts, lasts until the next recount. While any ceiling is in
-use, a scan recounts every smart collection rather than only those drawing from the scanned
-library, because a 1080p copy added to one library can make a movie in another library playable.
+use, a scan also updates these counts for the smart collections that hold movies and don't draw
+from the scanned library, because a 1080p copy added to one library can make a movie in another
+library playable.
 
 ## Personal collections
 

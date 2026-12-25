@@ -87,13 +87,14 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 			}
 		}
 	}
+	refresher := &SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}
+	refresher.RefreshLibraries(ctx, []int{library})
 	// The refresher keeps counts for the limits in use. A file added to any
 	// library can change them, so a scan of another one recounts these too.
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE username LIKE $1`, prefix+"%") })
 	if _, err := pool.Exec(ctx, `INSERT INTO users(username,role,max_playback_quality) VALUES($1,'user','2160p'),($1||'b','user','1080p')`, prefix); err != nil {
 		t.Fatal(err)
 	}
-	refresher := &SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}
 	refresher.RefreshLibraries(ctx, []int{library + 1})
 	// A count from before another server's recount is not read.
 	tag, err := pool.Exec(ctx, `UPDATE library_collection_quality_counts SET playable = 99, total = total + 1 WHERE quality = '2160p' AND collection_id = (SELECT id FROM library_collections WHERE slug = $1)`, fmt.Sprintf("%s-%d", prefix, storedCount))

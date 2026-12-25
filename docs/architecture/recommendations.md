@@ -419,9 +419,9 @@ empty is cached empty (see Cluster rows).
 
 Rows are built under the scope the API resolves for the profile (the policy
 viewer resolver, with `access.Resolver` as the legacy fallback): account and
-access-group libraries, profile restrictions, hidden libraries and maturity
-limits, with PIN verification skipped. A profile
-whose scope cannot be resolved is not cached. Profile restriction, hidden
+access-group libraries, profile restrictions, hidden libraries, maturity
+limits and the playback-quality ceiling, with PIN verification skipped. A profile
+whose scope cannot be resolved is not cached. Profile restriction, quality ceiling, hidden
 library, account and access-group changes trigger a rebuild; account- and
 group-wide changes mark the affected profiles stale in one statement for the
 stale sweep. A policy change marks every profile stale the same way, since a

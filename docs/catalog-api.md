@@ -622,7 +622,11 @@ only that library's versions.
 The profile's own records keep movies above the ceiling: favorites, the watchlist, watch history
 (including the Jellyfin played filter), and hand-picked or imported personal collections
 (including ones another profile shares with the viewer) across their pages, counts, filter values
-and Home rows. Smart collections, both server and personal, leave them out.
+and Home rows. Smart collections, both server and personal, leave them out, and so do the two
+request rows on Home. A box set lists only its movies within the ceiling, so the page of a movie
+above it shows no box set.
+
+The ceiling hides movies only. A series stays listed even when every episode is above the ceiling.
 
 When a Jellyfin request names a server collection as its parent, reads of favorites, played
 titles, Play all, Shuffle, and `Ids` lists that also filter or sort return only members the
@@ -1523,7 +1527,7 @@ movies themselves; clients show matching box sets ahead of them.
 `GET /api/v2/catalog/items/{id}/box-set?library_id=` (`getCatalogItemBoxSet`)
 answers the box set a movie's page shows, as `getCatalogBoxSet` would answer
 it: from `library_id`, or else the first of the movie's libraries with box sets
-on, when the viewer can see the movie and at least `box_set_min_movies` of the
+on, when the viewer's listings include the movie and at least `box_set_min_movies` of the
 collection's movies there. `box_set` is absent when there is none, including
 for a title that is not a movie (a series or an audiobook); like the
 membership reads (see personal-lists in the API contract), that ordinary

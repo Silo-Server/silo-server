@@ -15,12 +15,24 @@ import (
 // membership row. The first run after the migration that adds the columns fills
 // them.
 func repairMovieQuality(ctx context.Context, pool *pgxpool.Pool) error {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquiring a connection to repair movie quality: %w", err)
+	}
+	defer conn.Release()
+	// The table's statement triggers keep the plan of their first run on a
+	// connection. One made for a single changed row reads every changed row
+	// again for each of them: repairing 15,000 rows took 16 seconds instead of
+	// 0.6, with the rows held.
+	if _, err := conn.Exec(ctx, `DISCARD PLANS`); err != nil {
+		return fmt.Errorf("discarding plans before repairing movie quality: %w", err)
+	}
 	var repaired int64
 	// A file that changes while the statement runs can get the older answer, so
 	// it runs again until nothing is left to correct.
 	for range 3 {
 		// It holds many rows, so it must not wait for one.
-		tag, err := pool.Exec(ctx, `
+		tag, err := conn.Exec(ctx, `
 			WITH stale AS MATERIALIZED (
 				SELECT * FROM stale_movie_quality
 			), free AS MATERIALIZED (
@@ -47,7 +59,7 @@ func repairMovieQuality(ctx context.Context, pool *pgxpool.Pool) error {
 	// The first repair rewrites a share of the table that autovacuum may leave
 	// alone. Until a vacuum, every listing that reads memberships from an index
 	// alone has to visit the table as well, for viewers without a ceiling too.
-	if _, err := pool.Exec(ctx, `VACUUM (ANALYZE) media_item_libraries`); err != nil {
+	if _, err := conn.Exec(ctx, `VACUUM (ANALYZE) media_item_libraries`); err != nil {
 		return fmt.Errorf("vacuuming library memberships: %w", err)
 	}
 	return nil

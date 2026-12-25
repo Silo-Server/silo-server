@@ -735,7 +735,7 @@ first, keep those whose state is `available` (the
 same `Request.State` the request pages show, so a season request counts once
 its seasons are in), and list each title once
 (`Service.AvailableRequestedContentIDs`). The section fetcher then applies the
-viewer's library access, rating ceiling and the row's limit, so a title the
+viewer's library access, rating and playback-quality ceilings and the row's limit, so a title the
 viewer cannot open never shows, and the row never names who asked. Neither row
 uses the shared section cache. The read never writes: a match by TVDB or IMDb
 ID leaves the TMDB ID backfill to the request pages and the reconcile pass.
