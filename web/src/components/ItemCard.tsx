@@ -139,7 +139,7 @@ function audiobookStatusLabel(t: Translate, item: BrowseItem): string | null {
 }
 
 /** "Added 3 minutes ago", counting up while the card stays on screen. */
-function AddedAgo({ addedAt, fallback }: { addedAt: string; fallback: string }) {
+function AddedAgo({ addedAt, fallback }: { addedAt: string; fallback: string | null }) {
   return <>{useTimeAgo(addedAt) ?? fallback}</>;
 }
 
