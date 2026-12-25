@@ -762,7 +762,9 @@ func (s *Service) attachSessionForConnection(
 		member.playedInRoom = false
 		member.sessionID = sessionID
 		member.isReady = false
-		member.isBuffering = live.room.Phase == RoomPhasePlaying && live.room.PlaybackState == RoomPlaybackStateWaiting
+		// The room resumes without waiting for a party guest, so one who is
+		// still loading then has not fallen behind.
+		member.isBuffering = live.room.Phase == RoomPhasePlaying && live.room.PlaybackState == RoomPlaybackStateWaiting && !member.isPartyGuest()
 		member.syncingToRoom = false
 	}
 

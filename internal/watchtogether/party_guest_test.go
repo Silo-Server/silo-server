@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -67,6 +68,39 @@ func TestPartyGuestNeverHoldsOrMovesTheRoom(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// A guest's stream starts with everyone's and is often ready just after the
+// room resumes. The guest's player says the party went on without them only when
+// they then stall.
+func TestPartyGuestWhoStartsWithTheRoomIsNotBehind(t *testing.T) {
+	f := newBufferingRoom(t)
+	f.addPartyGuest()
+	f.member(testGuestProfile).sessionID = ""
+	f.hostRequest(TransportRequest{Action: TransportActionSeek, PositionSeconds: new(0.0)})
+	session := &roomPlaybackSession{ProfileID: testGuestProfile}
+	if _, err := f.s.attachSessionForConnection(t.Context(), f.reg(testGuestProfile), 0, testGuestProfile, testGuestProfile+"-session",
+		session, &models.MediaFile{ContentID: *f.repo.room.SelectedContentID}); err != nil {
+		t.Fatal(err)
+	}
+	f.ready("host", 0)
+	if f.repo.room.PlaybackState != RoomPlaybackStatePlaying {
+		t.Fatalf("room is %s, want playing", f.repo.room.PlaybackState)
+	}
+	behind := func() bool {
+		f.s.mu.Lock()
+		defer f.s.mu.Unlock()
+		snapshot := f.s.guestSnapshotLocked(f.s.rooms[f.repo.room.ID], testGuestProfile)
+		self := slices.IndexFunc(snapshot.Members, func(m GuestMemberSummary) bool { return m.IsSelf })
+		return snapshot.SelfIgnoreWait || snapshot.Members[self].IsBuffering
+	}
+	if behind() {
+		t.Fatal("a guest who is still loading is told the party went on without them")
+	}
+	f.buffer(testGuestProfile)
+	if !behind() {
+		t.Fatal("a guest who stalls is not told that the party plays on")
 	}
 }
 
