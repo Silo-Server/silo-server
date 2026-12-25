@@ -80,14 +80,29 @@ bucket, can still be restored into a new install:
    directory until the restored server works. The backup sits beside the
    database there (`config/silo/artwork/backups` under `SILO_DATA_ROOT` with
    `docker-compose.yml`), so clearing the directory for a new install deletes it.
+   Prefer a nightly or manual backup: one whose name ends in `-before-upgrade`
+   holds [only the database](backups.md#restoring-one).
 2. Install the same Silo version or a newer one, with a new `SECRET_KEY` and an
-   empty data directory, and start it once. Create no account. Then stop Silo but
-   leave PostgreSQL running.
-3. Run `silo backup restore --from <backup> --accept-lost-credentials` (see
-   [Full restore](backups.md#full-restore)). The new key cannot verify the
-   backup, so the command also needs `--accept-superuser` when the database role
-   is a superuser, as it is in both Compose files. Use it only for a backup you
-   trust.
+   empty data directory, and start it once. Create no account. If the old install
+   used its own artwork path, set the same one (`SILO_ARTWORK_PATH`) before that
+   start: the restore refuses a backup that records another storage location.
+3. Stop Silo but leave PostgreSQL running, then run the
+   [full restore](backups.md#full-restore) with `--accept-lost-credentials`. The
+   new key cannot verify the backup, so the command also needs
+   `--accept-superuser` when the database role is a superuser, as it is in both
+   Compose files. Use it only for a backup you trust. With `docker-compose.yml`,
+   where one container runs both, put the backup folder in `config/silo`, owned by
+   the `PUID` account, and run:
+
+   ```sh
+   docker compose exec silo /command/s6-svc -d /run/service/svc-silo
+   docker compose exec silo /command/s6-svwait -D /run/service/svc-silo
+   docker compose exec -w /config/silo silo /command/s6-envdir /run/s6/container_environment \
+     /command/s6-setuidgid silo silo backup restore --from /config/silo/<backup> \
+     --accept-lost-credentials --accept-superuser
+   ```
+
+   When it has finished, `docker compose restart silo` starts Silo again.
 
 Accounts, profiles, watch history and libraries come back, and everyone signs in
 again. The rest needs work:
@@ -107,6 +122,9 @@ again. The rest needs work:
 - **Settings that describe the server are the new install's:** public URLs,
   storage, search and AI providers. So is any access or delivery setting that is
   stricter there; the command names those.
+- **A `before-upgrade` backup brings back no files.** For uploaded artwork, avatars,
+  branding and subtitles, copy everything except `backups/` from the old artwork
+  directory into the new one while Silo is stopped.
 
 **Backups in an S3 bucket are lost.** Every object of an S3 backup is encrypted
 with a key derived from `SECRET_KEY` (HKDF-SHA256, info
