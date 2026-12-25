@@ -416,7 +416,9 @@ func (m *ArtifactManager) overCeiling(loc storageLocation, justFreed int64, last
 
 // expireAtLocation expires least recently used files at one location that no
 // in-flight download needs and nothing used since cutoff, until need bytes are
-// freed (need < 0 means every such file). It returns the bytes freed.
+// freed (need < 0 means every such file). It returns the bytes freed. It stops
+// when the server's directory is busy or not answering: expiring more rows would
+// only leave their files behind.
 func (m *ArtifactManager) expireAtLocation(ctx context.Context, loc storageLocation, cutoff time.Time, need int64, reason string) int64 {
 	var freed int64
 	batch := newStorageBatchID()
@@ -433,7 +435,11 @@ func (m *ArtifactManager) expireAtLocation(ctx context.Context, loc storageLocat
 			if need >= 0 && freed >= need {
 				break
 			}
-			if m.expireArtifact(ctx, a, reason, batch, nil) {
+			expired, err := m.expireArtifact(ctx, a, reason, batch, nil)
+			if errors.Is(err, downloadstorage.ErrDirBusy) || errors.Is(err, downloadstorage.ErrDirTimeout) {
+				return freed
+			}
+			if expired {
 				freed += a.FileSize
 				progressed = true
 			}
@@ -447,29 +453,29 @@ func (m *ArtifactManager) expireAtLocation(ctx context.Context, loc storageLocat
 
 // expireArtifact expires one ready file and removes its bytes: a local file
 // directly, a node file through the remote cleanup queue the expiry wrote.
-// It returns false when the row changed first or a server file could not be
-// removed.
-func (m *ArtifactManager) expireArtifact(ctx context.Context, a *Artifact, reason, batch string, actor *int) bool {
+// It returns false when the row changed first, and an error when the row could
+// not be expired or a server file could not be removed.
+func (m *ArtifactManager) expireArtifact(ctx context.Context, a *Artifact, reason, batch string, actor *int) (bool, error) {
 	applied, err := m.repo.ExpireReady(ctx, a, missingArtifactRetireGrace)
 	if err != nil {
 		slog.WarnContext(ctx, "expiring prepared file failed", "component", "downloads", "artifact_id", a.ID, "error", err)
-		return false
+		return false, err
 	}
 	if !applied {
-		return false
+		return false, nil
 	}
 	// The bytes count as freed only once they are gone. A file that stays has
 	// no ready row left, so the next reconciliation reports it as untracked.
 	if err := m.removeExpiredLocalBytes(ctx, a); err != nil {
 		slog.WarnContext(ctx, "removing expired prepared file failed", "component", "downloads", "artifact_id", a.ID, "error", err)
-		return false
+		return false, err
 	}
 	recordStorageFreed(locationKeyForNode(a.OriginNodeID), reason, a.FileSize)
 	if err := m.repo.RecordArtifactEvent(ctx, batch, reason, locationKeyForNode(a.OriginNodeID), a.ID, a.FileSize, actor, ""); err != nil {
 		slog.WarnContext(ctx, "recording prepared-file clean-up failed", "component", "downloads", "artifact_id", a.ID, "error", err)
 	}
 	slog.InfoContext(ctx, "expired prepared download file", "component", "downloads", "artifact_id", a.ID, "reason", reason, "bytes", a.FileSize)
-	return true
+	return true, nil
 }
 
 // refreshStorageFull recomputes which nodes are over their budget or the disk
