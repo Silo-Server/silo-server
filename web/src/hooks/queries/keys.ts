@@ -216,6 +216,17 @@ export const libraryCollectionTitleKeys = {
   library: (libraryId: number) => ["libraryCollectionTitles", libraryId] as const,
 };
 
+/**
+ * The Watch Companion's reads (player/companion/useWatchCompanion.ts). Its capability is under
+ * `all` too.
+ */
+export const watchCompanionKeys = {
+  all: ["watch-companion"] as const,
+  reads: () => ["watch-companion", "read"] as const,
+  earlier: () => ["watch-companion", "earlier"] as const,
+  justSaid: () => ["watch-companion", "just-said"] as const,
+};
+
 export const profileKeys = {
   all: ["profiles"] as const,
   list: () => ["profiles", "list"] as const,
@@ -652,6 +663,14 @@ export const adminKeys = {
   autoscanEvents: (params?: Record<string, unknown>) =>
     ["admin", "autoscan", "events", params ?? {}] as const,
 };
+
+/**
+ * Matches a title page's recap read, whose fifth part is `titlePage`: watch state moves what it
+ * answers for, which is what Play would start. A player's read names the file playing instead.
+ */
+export function isTitlePageRecapKey(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === "watch-companion" && queryKey[1] === "read" && queryKey[4] === true;
+}
 
 /** Matches every cached catalogKeys.itemUnavailableEpisodes list, whatever season it belongs to. */
 export function isItemUnavailableEpisodesKey(queryKey: readonly unknown[]): boolean {
