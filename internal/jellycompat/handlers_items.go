@@ -555,7 +555,13 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 // pages request it before listing the titles. A name on no title the viewer can
 // see reads as unknown, as a person does. This counts titles because the genre
 // and studio lists are capped, so a name missing from them can still be visible.
+// Browse filters split names on "|", so a name containing one can't be checked,
+// or listed by its own page, and also reads as unknown.
 func (h *ItemsHandler) handleNameItem(w http.ResponseWriter, r *http.Request, session *Session, item baseItemDTO, browseParam string) {
+	if strings.Contains(item.Name, "|") {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
 	titles, err := h.content.BrowseItems(r.Context(), session, url.Values{
 		browseParam: {item.Name}, "limit": {"1"}, "count_only": {"true"},
 	})

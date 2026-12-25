@@ -26,8 +26,15 @@ func (s *genresContentService) ListItemFilters(context.Context, *Session, url.Va
 
 func (s *genresContentService) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
 	total := 0
-	if slices.Contains(s.genres, params.Get("genres")) || slices.Contains(s.studios, params.Get("studios")) {
-		total = 1
+	for _, name := range splitNonemptyGenres(params.Get("genres")) {
+		if slices.Contains(s.genres, name) {
+			total++
+		}
+	}
+	for _, name := range splitNonemptyGenres(params.Get("studios")) {
+		if slices.Contains(s.studios, name) {
+			total++
+		}
 	}
 	return &upstreamBrowseResponse{Total: total}, nil
 }
@@ -86,9 +93,13 @@ func TestGenreAndStudioIDsOpenAsItems(t *testing.T) {
 					t.Errorf("item = %q %q %q on server %q, want %q %q %q on %q", item.ID, item.Type, item.Name, item.ServerID, listed.ID, tc.wantType, tc.wantNames[i], listed.ServerID)
 				}
 			}
-			// Encoding registers the name, as another viewer's list would.
-			var hidden map[string]any
-			get(itemPath+codec.EncodeStringID(tc.kind, "Hidden"), http.StatusNotFound, &hidden)
+			// Encoding registers the name, as another viewer's list would. The
+			// browse splits names on "|", so the second one must not pass as
+			// the visible name it contains.
+			for _, name := range []string{"Hidden", "Hidden|" + tc.wantNames[0]} {
+				var hidden map[string]any
+				get(itemPath+codec.EncodeStringID(tc.kind, name), http.StatusNotFound, &hidden)
+			}
 		})
 	}
 }
