@@ -169,6 +169,18 @@ func TestEbookProgressEventsPostgres(t *testing.T) {
 	if err != nil || len(rows) != 1 || !rows["book"].UpdatedAt.Equal(resumed.UpdatedAt) {
 		t.Fatalf("resumed reading history = %+v, %v", rows, err)
 	}
+	// Marking a hidden book read shows it again, even when its position and so
+	// the cutoff are dated slightly ahead.
+	if _, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items VALUES (1, 'ahead', 'book', $1)`, ahead.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := markEbookRead(ctx, store, 1, "ahead", "book", time.Now().UTC(), nil); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = store.ListByContentIDs(ctx, 1, "ahead", []string{"book"})
+	if err != nil || rows["book"].Progress != 1 || rows["book"].Location != "new" {
+		t.Fatalf("hidden book marked read = %+v, %v", rows, err)
+	}
 }
 
 func TestEbookProgressAuthorizationBeforeWrite(t *testing.T) {
