@@ -1388,9 +1388,13 @@ func TestDeletedEbookFormatKeepsReadingPlaceDB(t *testing.T) {
 			other := newBookScanTestFolder(lib.t, lib.pool, "ebooks")
 			lib.exec(`UPDATE media_files SET media_folder_id = $1 WHERE file_path = $2`, other.ID, lib.path("Both.epub"))
 			lib.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, lib.id("Both.fb2"), other.ID)
-			// Another deletion, still running, holds the file that would come first.
+			// Two EPUBs would come first, but one is in a library that is about to be
+			// deleted, and another deletion, still running, holds the other.
+			next := newBookScanTestFolder(lib.t, lib.pool, "ebooks")
+			lib.exec(`UPDATE media_folders SET enabled = false WHERE id = ANY($1)`, []int{other.ID, next.ID})
 			lib.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, base_type, container)
-				VALUES ($1, $2, $3, 1, 'ebook', 'epub')`, lib.id("Both.fb2"), lib.folder.ID, lib.path("Going.epub"))
+				VALUES ($1, $2, $3, 1, 'ebook', 'epub'), ($1, $4, $5, 2, 'ebook', 'epub')`,
+				lib.id("Both.fb2"), lib.folder.ID, lib.path("Going.epub"), next.ID, lib.path("../next library/Both.epub"))
 			going, err := lib.pool.Begin(lib.t.Context())
 			if err != nil {
 				lib.t.Fatal(err)
