@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -79,48 +80,101 @@ func TestTransferAdmissionHoldsTheAccountToItsLimitsDB(t *testing.T) {
 	for file := range admitted {
 		held = file
 	}
-	renewed, err := admit(key("tv", held))
-	if err != nil {
-		t.Fatalf("a transfer that holds its slot was refused: %v", err)
+	release := func(hold TransferHold, end TransferEnd) {
+		t.Helper()
+		if err := f.repo.ReleaseTransfer(ctx, hold.ID, end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reset := func() {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, `DELETE FROM download_transfers WHERE user_id = $1`, f.userID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := admit(key("phone", held)); err == nil {
 		t.Fatal("a second client got in on the first one's slot")
 	}
-	if err := f.repo.ReleaseTransfer(ctx, TransferHold{ID: renewed.ID, Expires: renewed.Expires.Add(-time.Second)}, true); err != nil {
-		t.Fatal(err)
+
+	// One response of a transfer may not free the slot others still use, such
+	// as a player's, for which a second request asks a range past the end.
+	reset()
+	limiter.Reload(1, 0, 0)
+	playing, _ := admit(key("tv", 1))
+	probe, _ := admit(key("tv", 1))
+	if playing.ID == "" || probe.ID != playing.ID {
+		t.Fatalf("two responses of a transfer hold %q and %q", playing.ID, probe.ID)
 	}
-	if _, err := admit(key("phone", held)); err == nil {
-		t.Fatal("a finished request freed the slot another request of its transfer renewed")
+	release(probe, TransferEnd{})
+	if _, err := admit(key("tv", 2)); err == nil {
+		t.Fatal("an empty answer freed the slot of a response that is still open")
 	}
-	if err := f.repo.ReleaseTransfer(ctx, renewed, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admit(key("phone", held)); err != nil {
+	release(playing, TransferEnd{Sent: true, Whole: true})
+	if _, err := admit(key("tv", 2)); err != nil {
 		t.Fatalf("a finished transfer kept its slot: %v", err)
 	}
-	if _, err := admit(key("tv", held)); err == nil {
-		t.Fatal("a released transfer went on without a free slot")
+	if _, err := f.repo.ContinueTransfer(ctx, playing.ID); !errors.Is(err, ErrTransferSlotLost) {
+		t.Fatalf("renewing a finished transfer = %v", err)
 	}
 
-	// The period quota: a file costs one, whichever client asks, and one that
-	// sent nothing costs none.
-	if _, err := f.pool.Exec(ctx, `DELETE FROM download_transfers WHERE user_id = $1`, f.userID); err != nil {
+	// An account-level download takes one slot per client that fetches it, and
+	// none once nobody does.
+	reset()
+	id := uuid.NewString()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO downloads (id, user_id, media_file_id, content_id, format, status) VALUES ($1, $2, $3, $4, 'original', 'queued')`,
+		id, f.userID, f.fileID, f.contentID); err != nil {
 		t.Fatal(err)
 	}
-	limiter.Reload(0, 1, time.Hour)
-	first, err := admit(key("tv", 101))
-	if err != nil || !first.Charged {
-		t.Fatalf("first file: %+v, %v", first, err)
+	account := func(client string) TransferKey {
+		k := key(client, f.fileID)
+		k.DownloadID = id
+		return k
 	}
-	if again, err := admit(key("phone", 101)); err != nil || again.Charged {
-		t.Fatalf("the same file on another client: %+v, %v", again, err)
+	if _, err := admit(key("tv", 3)); err == nil {
+		t.Fatal("a queued download holds no slot")
+	}
+	if _, err := admit(account("tv")); err != nil {
+		t.Fatalf("a queued download can't use the slot it holds: %v", err)
+	}
+	if _, err := admit(account("phone")); err == nil {
+		t.Fatal("a second sign-in fetched the same download past the limit")
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = 'downloading' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now() WHERE user_id = $1`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.repo.CountActiveByUser(ctx, f.userID); err != nil || n != 0 {
+		t.Fatalf("an abandoned download still holds %d slots, %v", n, err)
+	}
+
+	// The period quota: a file costs one, whoever asks for it, and one that
+	// sent nothing costs none.
+	limiter.Reload(0, 1, time.Hour)
+	if _, err := admit(key("tv", f.fileID)); err != nil {
+		t.Fatalf("a file whose registration paid was charged again: %v", err)
 	}
 	if _, err := admit(key("tv", 102)); !errors.Is(err, ErrPeriodLimitReached) {
-		t.Fatalf("second file = %v, want the period limit", err)
+		t.Fatalf("a file nothing paid for = %v, want the period limit", err)
 	}
-	if err := f.repo.ReleaseTransfer(ctx, first, false); err != nil {
+	reset()
+	if _, err := f.pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	first, err := admit(key("tv", 101))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := admit(key("phone", 101))
+	if err != nil {
+		t.Fatalf("the same file on another client: %v", err)
+	}
+	release(first, TransferEnd{})
+	if _, err := admit(key("tv", 102)); !errors.Is(err, ErrPeriodLimitReached) {
+		t.Fatalf("second file = %v; the first is still being sent to the phone", err)
+	}
+	release(second, TransferEnd{})
 	if _, err := admit(key("tv", 102)); err != nil {
 		t.Fatalf("a request that sent nothing was charged: %v", err)
 	}
@@ -188,7 +242,7 @@ func TestSendingAFileHoldsASlotUntilItIsDeliveredDB(t *testing.T) {
 	}
 
 	// The slot runs out unrenewed, as when the database is gone.
-	expired := &heldResponse{observedDownloadResponse: observedDownloadResponse{ResponseWriter: httptest.NewRecorder()}, hold: TransferHold{ID: "x", Until: time.Now()}}
+	expired := &heldResponse{observedDownloadResponse: observedDownloadResponse{ResponseWriter: httptest.NewRecorder()}, until: time.Now()}
 	if n, err := expired.Write([]byte("film")); n != 0 || !errors.Is(err, ErrTransferSlotLost) {
 		t.Fatalf("sent %d bytes without a slot: %v", n, err)
 	}

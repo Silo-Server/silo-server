@@ -1,13 +1,15 @@
 -- +goose Up
 CREATE TABLE download_transfers (
-    id            TEXT PRIMARY KEY,
-    user_id       INTEGER     NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    profile_id    TEXT        NOT NULL,
-    client_key    TEXT        NOT NULL,
-    media_file_id INTEGER     NOT NULL,
-    download_id   TEXT        NOT NULL DEFAULT '',
-    charged_at    TIMESTAMPTZ,
-    expires_at    TIMESTAMPTZ NOT NULL,
+    id             TEXT PRIMARY KEY,
+    user_id        INTEGER     NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    profile_id     TEXT        NOT NULL,
+    client_key     TEXT        NOT NULL,
+    media_file_id  INTEGER     NOT NULL,
+    download_id    TEXT        NOT NULL DEFAULT '',
+    charged_at     TIMESTAMPTZ,
+    expires_at     TIMESTAMPTZ NOT NULL,
+    open_responses INTEGER     NOT NULL DEFAULT 1,
+    sent           BOOLEAN     NOT NULL DEFAULT false,
     UNIQUE (user_id, profile_id, client_key, media_file_id)
 );
 COMMENT ON TABLE download_transfers IS
@@ -15,7 +17,9 @@ COMMENT ON TABLE download_transfers IS
 COMMENT ON COLUMN download_transfers.expires_at IS
     'Until when the transfer holds one of its account''s concurrent download slots.';
 COMMENT ON COLUMN download_transfers.charged_at IS
-    'When the period quota was charged; NULL for a registered download, which its downloads row charges.';
+    'When the period quota was charged; NULL when a downloads row pays for the file.';
+COMMENT ON COLUMN download_transfers.open_responses IS
+    'Responses that share the slot. A server that dies leaves its own in the count, and the slot then runs out.';
 CREATE INDEX download_transfers_expires_idx ON download_transfers (expires_at);
 
 -- +goose Down

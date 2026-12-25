@@ -81,7 +81,7 @@ type Server struct {
 	artifactMiss func(ctx context.Context, downloadToken string) error
 	// downloadSlots holds the slots of the account's download limits
 	// (SetDownloadSlots).
-	downloadSlots func(downloadToken string) downloads.TransferSlot
+	downloadSlots func(downloadToken string) downloads.TransferSlots
 	// grantAuthorizer decides the credential-free /stream/v3 routes: what to
 	// serve and whether the caller may still have it. Nil answers them 503.
 	grantAuthorizer GrantAuthorizer

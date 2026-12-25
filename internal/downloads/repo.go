@@ -117,8 +117,9 @@ func (r *Repository) PruneEphemeralOlderThan(ctx context.Context, cutoff time.Ti
 // An account-level transfer is served by one API process, which renews its
 // row when serving starts and every transferLeaseRenewal after that
 // (Service.ServeFile). A row that has gone unrenewed for transferLease belongs
-// to a process that died mid-transfer: it no longer holds a concurrent slot,
-// and a later request fails it instead of serving it. The lease spans several
+// to a process that died mid-transfer, and a later request fails it instead of
+// serving it. The concurrent slot has a shorter hold of its own
+// (AdmitTransfer). The lease spans several
 // renewals so a slow database write doesn't drop a live transfer.
 const (
 	transferLeaseRenewal = time.Minute
@@ -127,13 +128,13 @@ const (
 
 // concurrentSlotPredicate matches the download rows that count toward an
 // account's concurrent limit: an entry whose file is being prepared, and an
-// account-level row that is queued or transferring, whose transitions the
-// server makes itself (a transferring row only while its transfer lease
-// holds; $3 is transferLease in seconds). A device entry is downloading
-// because its device said so, and nothing ends that report when the transfer
-// fails, is paused, or the app is removed, so it holds no slot.
-const concurrentSlotPredicate = `(status = 'preparing' OR (device_id IS NULL AND (status = 'queued'
-	OR (status = 'downloading' AND updated_at >= now() - make_interval(secs => $3)))))`
+// account-level row that waits to be sent. A file that is being sent counts as
+// a transfer (download_transfers), whatever its row says.
+const concurrentSlotPredicate = `(status = 'preparing' OR (device_id IS NULL AND status = 'queued'))`
+
+// paidDownloadPredicate matches the registered downloads that spend the period
+// quota since $2.
+const paidDownloadPredicate = `created_at >= $2 AND status NOT IN ('cancelled', 'failed')`
 
 // rowQuerier is a pool, or a transaction whose own writes must be counted.
 type rowQuerier interface {
@@ -143,22 +144,22 @@ type rowQuerier interface {
 // CountActiveByUser returns how many slots of the concurrent limit a user
 // holds, leaving out the downloads named in except.
 func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except ...string) (int, error) {
-	return countActive(ctx, r.pool, userID, except...)
+	return countActive(ctx, r.pool, userID, except, except)
 }
 
-// countActive counts the files being sent (download_transfers) and the
-// download rows that hold a slot of their own. A row whose file is being sent
-// counts once.
-func countActive(ctx context.Context, q rowQuerier, userID int, except ...string) (int, error) {
+// countActive counts the files being sent (download_transfers), except those
+// of the downloads exceptSent, and the download rows that hold a slot of their
+// own, except exceptRows. A row whose file is being sent counts once.
+func countActive(ctx context.Context, q rowQuerier, userID int, exceptRows, exceptSent []string) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
 		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+concurrentSlotPredicate+`
 		     AND id <> ALL($2::text[])
 		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > now()))
 		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > now()
-		     AND (download_id = '' OR download_id <> ALL($2::text[])))`,
-		userID, append([]string{}, except...), // never nil: a NULL array would match no row
-		transferLease.Seconds(),
+		     AND (download_id = '' OR download_id <> ALL($3::text[])))`,
+		// Never nil: a NULL array would match no row.
+		userID, append([]string{}, exceptRows...), append([]string{}, exceptSent...),
 	).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("counting active downloads: %w", err)
@@ -177,7 +178,7 @@ func (r *Repository) CountByUserSince(ctx context.Context, userID int, since tim
 func countSince(ctx context.Context, q rowQuerier, userID int, since time.Time) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
-		`SELECT (SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND created_at >= $2 AND status NOT IN ('cancelled', 'failed'))
+		`SELECT (SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND `+paidDownloadPredicate+`)
 		   + (SELECT COUNT(DISTINCT media_file_id) FROM download_transfers WHERE user_id = $1 AND charged_at >= $2)`,
 		userID, since,
 	).Scan(&count)

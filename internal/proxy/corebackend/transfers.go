@@ -2,7 +2,6 @@ package corebackend
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/downloads"
@@ -19,27 +18,33 @@ type TransferCore interface {
 
 // DownloadSlots returns what proxy.Server.SetDownloadSlots takes: the slot of
 // the download a client's token is for, held on the core.
-func DownloadSlots(core TransferCore) func(downloadToken string) downloads.TransferSlot {
-	return func(downloadToken string) downloads.TransferSlot {
-		return &transferSlot{core: core, token: downloadToken}
+func DownloadSlots(core TransferCore) func(downloadToken string) downloads.TransferSlots {
+	return func(downloadToken string) downloads.TransferSlots {
+		return transferSlots{core: core, token: downloadToken}
 	}
 }
 
-// transferSlot is one response's slot. SendHeld never makes two of its calls
-// at once.
-type transferSlot struct {
+type transferSlots struct {
 	core  TransferCore
 	token string
-	// id is the transfer once the core named it. The token expires before a
-	// long download ends.
-	id string
 }
 
-func (s *transferSlot) Hold(ctx context.Context) (downloads.TransferHold, error) {
-	req := nodecontrol.DownloadTransferRequest{TransferID: s.id}
-	if s.id == "" {
-		req.DownloadToken = s.token
-	}
+func (s transferSlots) Take(ctx context.Context) (downloads.TransferHold, error) {
+	return s.ask(ctx, nodecontrol.DownloadTransferRequest{DownloadToken: s.token})
+}
+
+// Renew names the transfer: the token expires before a long download ends.
+func (s transferSlots) Renew(ctx context.Context, id string) (downloads.TransferHold, error) {
+	return s.ask(ctx, nodecontrol.DownloadTransferRequest{TransferID: id})
+}
+
+func (s transferSlots) Release(ctx context.Context, id string, end downloads.TransferEnd) error {
+	ended := nodecontrol.DownloadTransferEnd(end)
+	_, err := s.ask(ctx, nodecontrol.DownloadTransferRequest{TransferID: id, End: &ended})
+	return err
+}
+
+func (s transferSlots) ask(ctx context.Context, req nodecontrol.DownloadTransferRequest) (downloads.TransferHold, error) {
 	asked := time.Now()
 	callCtx, cancel := context.WithTimeout(ctx, transferCallTimeout)
 	defer cancel()
@@ -50,21 +55,10 @@ func (s *transferSlot) Hold(ctx context.Context) (downloads.TransferHold, error)
 			return downloads.TransferHold{}, downloads.ErrConcurrentLimitReached
 		case nodecontrol.ProxyRefusalPeriodLimit:
 			return downloads.TransferHold{}, downloads.ErrPeriodLimitReached
-		}
-		if nodecontrol.Status(err) == http.StatusNotFound && s.id != "" {
+		case nodecontrol.ProxyRefusalNotFound:
 			return downloads.TransferHold{}, downloads.ErrTransferSlotLost
 		}
 		return downloads.TransferHold{}, err //nolint:wrapcheck // Answered as 503.
 	}
-	s.id = held.TransferID
-	return downloads.TransferHold{
-		ID: held.TransferID, Until: asked.Add(time.Duration(held.HoldMillis) * time.Millisecond),
-		Expires: time.UnixMicro(held.Version), Charged: held.Charged,
-	}, nil
-}
-
-func (s *transferSlot) Release(ctx context.Context, hold downloads.TransferHold, sent bool) error {
-	_, err := s.core.HoldDownloadTransfer(ctx, nodecontrol.DownloadTransferRequest{TransferID: hold.ID,
-		Release: &nodecontrol.DownloadTransferRelease{Version: hold.Expires.UnixMicro(), Charged: hold.Charged, Sent: sent}})
-	return err //nolint:wrapcheck // SendHeld logs it.
+	return downloads.TransferHold{ID: held.TransferID, Until: asked.Add(time.Duration(held.HoldMillis) * time.Millisecond)}, nil
 }

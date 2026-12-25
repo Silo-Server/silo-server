@@ -20,9 +20,9 @@ const heldDownloadSecret = "held-download-secret"
 
 // oneSlot admits one transfer at a time, as an account limited to one does.
 type oneSlot struct {
-	keys     []downloads.TransferKey
-	live     bool
-	released []downloads.TransferHold
+	keys  []downloads.TransferKey
+	live  bool
+	ended []downloads.TransferEnd
 }
 
 func (o *oneSlot) HoldTransfer(_ context.Context, key downloads.TransferKey) (downloads.TransferHold, error) {
@@ -31,19 +31,22 @@ func (o *oneSlot) HoldTransfer(_ context.Context, key downloads.TransferKey) (do
 	}
 	o.live = true
 	o.keys = append(o.keys, key)
-	return downloads.TransferHold{ID: "transfer", Until: time.Now().Add(time.Minute), Charged: true, Expires: time.UnixMicro(7)}, nil
+	return downloads.TransferHold{ID: "transfer", Until: time.Now().Add(time.Minute)}, nil
 }
 
 func (o *oneSlot) ContinueTransfer(_ context.Context, id string) (downloads.TransferHold, error) {
 	if id != "transfer" || !o.live {
 		return downloads.TransferHold{}, downloads.ErrTransferSlotLost
 	}
-	return downloads.TransferHold{ID: id, Until: time.Now().Add(time.Minute), Expires: time.UnixMicro(8)}, nil
+	return downloads.TransferHold{ID: id, Until: time.Now().Add(time.Minute)}, nil
 }
 
-func (o *oneSlot) ReleaseTransfer(_ context.Context, hold downloads.TransferHold, _ bool) error {
+func (o *oneSlot) ReleaseTransfer(_ context.Context, id string, end downloads.TransferEnd) error {
+	if id != "transfer" {
+		return errors.New("released another transfer")
+	}
 	o.live = false
-	o.released = append(o.released, hold)
+	o.ended = append(o.ended, end)
 	return nil
 }
 
@@ -75,14 +78,14 @@ func TestProxiedDownloadHoldsItsSlotOnTheCore(t *testing.T) {
 		return signed
 	}
 	account := &oneSlot{}
-	slots := func(proxyID int) func(string) downloads.TransferSlot {
+	slots := func(proxyID int) func(string) downloads.TransferSlots {
 		return corebackend.DownloadSlots(coreCall{&proxyDownloadTransfers{tokens: tokens, transfers: account}, proxyID})
 	}
 	path := filepath.Join(t.TempDir(), "film.mkv")
 	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	get := func(slot downloads.TransferSlot, during func()) (*httptest.ResponseRecorder, error) {
+	get := func(slot downloads.TransferSlots, during func()) (*httptest.ResponseRecorder, error) {
 		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		return w, downloads.SendHeld(t.Context(), w, r, slot, func(w http.ResponseWriter) error {
 			during()
@@ -97,7 +100,7 @@ func TestProxiedDownloadHoldsItsSlotOnTheCore(t *testing.T) {
 			t.Errorf("a second download = %v", err)
 		}
 		// The renewal names the transfer, because the token runs out first.
-		if hold, err := slot.Hold(t.Context()); err != nil || !hold.Expires.Equal(time.UnixMicro(8)) {
+		if hold, err := slot.Renew(t.Context(), "transfer"); err != nil || time.Until(hold.Until) < 50*time.Second {
 			t.Errorf("renewal = %+v, %v", hold, err)
 		}
 	})
@@ -108,17 +111,17 @@ func TestProxiedDownloadHoldsItsSlotOnTheCore(t *testing.T) {
 	if len(account.keys) != 1 || account.keys[0] != want {
 		t.Fatalf("held for %+v, want %+v", account.keys, want)
 	}
-	if len(account.released) != 1 || !account.released[0].Expires.Equal(time.UnixMicro(7)) || !account.released[0].Charged {
-		t.Fatalf("released %+v, want the slot as it was taken", account.released)
+	if len(account.ended) != 1 || account.ended[0] != (downloads.TransferEnd{Sent: true, Whole: true}) {
+		t.Fatalf("ended as %+v, want the whole file sent", account.ended)
 	}
 
-	if _, err := slot.Hold(t.Context()); !errors.Is(err, downloads.ErrTransferSlotLost) {
+	if _, err := slot.Renew(t.Context(), "transfer"); !errors.Is(err, downloads.ErrTransferSlotLost) {
 		t.Fatalf("renewing a released slot = %v", err)
 	}
-	for name, slot := range map[string]downloads.TransferSlot{
+	for name, slot := range map[string]downloads.TransferSlots{
 		"another proxy's token": slots(3)(token(time.Minute)), "an expired token": slots(2)(token(-time.Minute)),
 	} {
-		if _, err := slot.Hold(t.Context()); nodecontrol.Status(err) != http.StatusForbidden {
+		if _, err := slot.Take(t.Context()); nodecontrol.Status(err) != http.StatusForbidden {
 			t.Errorf("%s = %v, want 403", name, err)
 		}
 	}

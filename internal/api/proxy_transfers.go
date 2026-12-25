@@ -16,7 +16,7 @@ import (
 type downloadTransfers interface {
 	HoldTransfer(ctx context.Context, key downloads.TransferKey) (downloads.TransferHold, error)
 	ContinueTransfer(ctx context.Context, id string) (downloads.TransferHold, error)
-	ReleaseTransfer(ctx context.Context, hold downloads.TransferHold, sent bool) error
+	ReleaseTransfer(ctx context.Context, id string, end downloads.TransferEnd) error
 }
 
 // proxyDownloadTransfers is the core's authority of POST
@@ -30,9 +30,8 @@ var _ nodecontrol.ProxyTransferAuthority = (*proxyDownloadTransfers)(nil)
 
 // HoldDownloadTransfer implements nodecontrol.ProxyTransferAuthority.
 func (a *proxyDownloadTransfers) HoldDownloadTransfer(ctx context.Context, proxyID int, req nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
-	if release := req.Release; release != nil {
-		hold := downloads.TransferHold{ID: req.TransferID, Expires: time.UnixMicro(release.Version), Charged: release.Charged}
-		return &nodecontrol.DownloadTransferResponse{}, a.transfers.ReleaseTransfer(ctx, hold, release.Sent) //nolint:wrapcheck // Answered as 503.
+	if req.End != nil {
+		return &nodecontrol.DownloadTransferResponse{}, a.transfers.ReleaseTransfer(ctx, req.TransferID, downloads.TransferEnd(*req.End)) //nolint:wrapcheck // Answered as 503.
 	}
 	var hold downloads.TransferHold
 	var err error
@@ -60,8 +59,5 @@ func (a *proxyDownloadTransfers) HoldDownloadTransfer(ctx context.Context, proxy
 	case hold.ID == "":
 		return &nodecontrol.DownloadTransferResponse{}, nil
 	}
-	return &nodecontrol.DownloadTransferResponse{
-		TransferID: hold.ID, HoldMillis: int(time.Until(hold.Until) / time.Millisecond),
-		Version: hold.Expires.UnixMicro(), Charged: hold.Charged,
-	}, nil
+	return &nodecontrol.DownloadTransferResponse{TransferID: hold.ID, HoldMillis: int(time.Until(hold.Until) / time.Millisecond)}, nil
 }

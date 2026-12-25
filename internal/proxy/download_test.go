@@ -183,12 +183,15 @@ func TestProxyBoundTokensServeOnlyOnTheirProxy(t *testing.T) {
 	}
 }
 
-type fakeSlot struct{ err error }
+type fakeSlots struct{ err error }
 
-func (s fakeSlot) Hold(context.Context) (downloads.TransferHold, error) {
+func (s fakeSlots) Take(context.Context) (downloads.TransferHold, error) {
 	return downloads.TransferHold{ID: "transfer", Until: time.Now().Add(time.Minute)}, s.err
 }
-func (fakeSlot) Release(context.Context, downloads.TransferHold, bool) error { return nil }
+func (fakeSlots) Renew(context.Context, string) (downloads.TransferHold, error) {
+	return downloads.TransferHold{}, downloads.ErrTransferSlotLost
+}
+func (fakeSlots) Release(context.Context, string, downloads.TransferEnd) error { return nil }
 
 // A download under the account's limits leaves this proxy only with a slot.
 func TestProxyHeldDownloadNeedsASlot(t *testing.T) {
@@ -198,12 +201,12 @@ func TestProxyHeldDownloadNeedsASlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := signToken(t, streamtoken.Claims{SessionID: "download-1", MediaPath: path, PlayMethod: streamtoken.PlayMethodHeldDownload, UserID: 7, MediaFileID: 42}, secret, time.Minute)
-	slots := func(err error) func(string) downloads.TransferSlot {
-		return func(string) downloads.TransferSlot { return fakeSlot{err} }
+	slots := func(err error) func(string) downloads.TransferSlots {
+		return func(string) downloads.TransferSlots { return fakeSlots{err} }
 	}
 	for name, tc := range map[string]struct {
 		method     string
-		slots      func(string) downloads.TransferSlot
+		slots      func(string) downloads.TransferSlots
 		status     int
 		body       bool
 		retryAfter bool

@@ -248,7 +248,7 @@ func (s *Server) SetArtifactMissCallback(report func(ctx context.Context, downlo
 // SetDownloadSlots installs the slots of the account's download limits: slots
 // returns the one of the client's download token, as presented. Without it a
 // download under those limits answers 503.
-func (s *Server) SetDownloadSlots(slots func(downloadToken string) downloads.TransferSlot) {
+func (s *Server) SetDownloadSlots(slots func(downloadToken string) downloads.TransferSlots) {
 	s.downloadSlots = slots
 }
 

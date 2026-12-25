@@ -171,22 +171,20 @@ type DownloadBudgetResponse struct {
 // account's download limits a download must hold while the proxy sends it.
 // Exactly one of DownloadToken and TransferID is set.
 type DownloadTransferRequest struct {
-	// DownloadToken is the client's token as presented. It takes the slot, or
-	// renews the one that client already holds for the file.
+	// DownloadToken is the client's token as presented. It takes the slot for
+	// one response, which shares it with the others of that client and file.
 	DownloadToken string `json:"download_token,omitempty"`
 	// TransferID renews a slot this proxy took. The token may have expired.
 	TransferID string `json:"transfer_id,omitempty"`
-	// Release gives TransferID's slot back instead.
-	Release *DownloadTransferRelease `json:"release,omitempty"`
+	// End ends one response of TransferID instead.
+	End *DownloadTransferEnd `json:"end,omitempty"`
 }
 
-// DownloadTransferRelease ends a transfer. Version and Charged are those of
-// the last answer about it: the slot stays if anyone renewed it since.
-type DownloadTransferRelease struct {
-	Version int64 `json:"version"`
-	Charged bool  `json:"charged,omitempty"`
-	// Sent says the client got some of the file.
-	Sent bool `json:"sent,omitempty"`
+// DownloadTransferEnd is how one response ended: whether the client got some
+// of the file, and whether it got all of it.
+type DownloadTransferEnd struct {
+	Sent  bool `json:"sent,omitempty"`
+	Whole bool `json:"whole,omitempty"`
 }
 
 // DownloadTransferResponse is a held slot. The proxy may send for HoldMillis
@@ -195,8 +193,6 @@ type DownloadTransferRelease struct {
 type DownloadTransferResponse struct {
 	TransferID string `json:"transfer_id,omitempty"`
 	HoldMillis int    `json:"hold_ms,omitempty"`
-	Version    int64  `json:"version,omitempty"`
-	Charged    bool   `json:"charged,omitempty"`
 }
 
 // Reasons a proxy route refuses a request, in the body of a 403, 404, 409 or

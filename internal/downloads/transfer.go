@@ -42,18 +42,13 @@ type TransferHold struct {
 	// measured on this process's clock from before the database was asked, so
 	// it never outlasts the slot.
 	Until time.Time
-	// Charged reports that this admission charged the period quota, so a
-	// request that then sends nothing can give the charge back.
-	Charged bool
-	// Expires is the slot's end on the database clock. It names this
-	// admission: every later one moves it.
-	Expires time.Time
 }
 
-// AdmitTransfer takes or renews key's concurrent slot. It returns
-// ErrConcurrentLimitReached or ErrPeriodLimitReached when the account has none
-// left. A transfer that still holds its slot is never refused. With no limit
-// set there is nothing to hold, and the zero TransferHold never runs out.
+// AdmitTransfer takes key's concurrent slot for one response, or joins the
+// other responses that hold it. It returns ErrConcurrentLimitReached or
+// ErrPeriodLimitReached when the account has none left. Each admitted response
+// ends with ReleaseTransfer. With no limit set there is nothing to hold, and
+// the zero TransferHold never runs out.
 func (l *QuantityLimiter) AdmitTransfer(ctx context.Context, key TransferKey) (TransferHold, error) {
 	return l.admitTransfer(ctx, key, false)
 }
@@ -107,21 +102,6 @@ func LimitRetryAfter(err error) int {
 	return 0
 }
 
-// ContinueTransfer renews the slot of the transfer id names, whose key only the
-// database keeps. It returns ErrTransferSlotLost when there is none any more.
-func (l *QuantityLimiter) ContinueTransfer(ctx context.Context, id string) (TransferHold, error) {
-	var key TransferKey
-	err := l.repo.pool.QueryRow(ctx, `SELECT user_id, profile_id, client_key, media_file_id, download_id
-		FROM download_transfers WHERE id = $1`, id).Scan(&key.UserID, &key.ProfileID, &key.ClientKey, &key.MediaFileID, &key.DownloadID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return TransferHold{}, ErrTransferSlotLost
-	}
-	if err != nil {
-		return TransferHold{}, fmt.Errorf("read download transfer: %w", err)
-	}
-	return l.AdmitTransfer(ctx, key)
-}
-
 // errQuotaBusy reports that another request holds the account's quota lock.
 var errQuotaBusy = errors.New("download quota lock is busy")
 
@@ -140,41 +120,49 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 		if !locked {
 			return errQuotaBusy
 		}
-		var live, charged bool
-		err := tx.QueryRow(ctx, `SELECT id, expires_at > now(),
-				COALESCE($5 > 0 AND charged_at > now() - $6::interval, false)
+		// A row whose slot ran out keeps only what it was charged.
+		var live bool
+		var chargedAt *time.Time
+		err := tx.QueryRow(ctx, `SELECT id, expires_at > now(), CASE WHEN charged_at > now() - $5::interval THEN charged_at END
 			FROM download_transfers WHERE user_id = $1 AND profile_id = $2 AND client_key = $3 AND media_file_id = $4`,
-			key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, limits.perPeriod, limits.period).Scan(&hold.ID, &live, &charged)
+			key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, limits.period).Scan(&hold.ID, &live, &chargedAt)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read download transfer: %w", err)
 		}
-		if hold.ID == "" {
+		if !live {
+			// A new name, so the responses of the ended transfer can neither
+			// renew nor release this one.
 			hold.ID = uuid.NewString()
-		}
-		if !live && limits.concurrent > 0 {
-			active, err := countActive(ctx, tx, key.UserID, key.DownloadID)
-			if err != nil {
-				return err
+			if limits.concurrent > 0 {
+				// The download's own row holds the slot it is about to use.
+				active, err := countActive(ctx, tx, key.UserID, []string{key.DownloadID}, nil)
+				if err != nil {
+					return err
+				}
+				if active >= limits.concurrent {
+					return ErrConcurrentLimitReached
+				}
 			}
-			if active >= limits.concurrent {
-				return ErrConcurrentLimitReached
-			}
-		}
-		if key.DownloadID == "" && !live && !charged {
-			if hold.Charged, err = chargePeriod(ctx, tx, key, limits); err != nil {
-				return err
+			if key.DownloadID == "" && chargedAt == nil {
+				if chargedAt, err = chargePeriod(ctx, tx, key, limits); err != nil {
+					return err
+				}
 			}
 		}
 		if checkOnly {
 			return nil
 		}
-		err = tx.QueryRow(ctx, `INSERT INTO download_transfers (id, user_id, profile_id, client_key, media_file_id, download_id, charged_at, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END, now() + $8::interval)
-			ON CONFLICT (user_id, profile_id, client_key, media_file_id) DO UPDATE SET
-				download_id = excluded.download_id, expires_at = excluded.expires_at,
-				charged_at = COALESCE(excluded.charged_at, download_transfers.charged_at)
-			RETURNING expires_at`,
-			hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, hold.Charged, transferHold).Scan(&hold.Expires)
+		if live {
+			_, err = tx.Exec(ctx, `UPDATE download_transfers SET open_responses = open_responses + 1, expires_at = now() + $2::interval WHERE id = $1`,
+				hold.ID, transferHold)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO download_transfers (id, user_id, profile_id, client_key, media_file_id, download_id, charged_at, expires_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8::interval)
+				ON CONFLICT (user_id, profile_id, client_key, media_file_id) DO UPDATE SET
+					id = excluded.id, download_id = excluded.download_id, charged_at = excluded.charged_at,
+					expires_at = excluded.expires_at, open_responses = 1, sent = download_transfers.sent AND excluded.charged_at IS NOT NULL`,
+				hold.ID, key.UserID, key.ProfileID, key.ClientKey, key.MediaFileID, key.DownloadID, chargedAt, transferHold)
+		}
 		if err != nil {
 			return fmt.Errorf("save download transfer: %w", err)
 		}
@@ -191,39 +179,68 @@ func (r *Repository) tryAdmitTransfer(ctx context.Context, key TransferKey, limi
 	return hold, nil
 }
 
-// chargePeriod decides whether a direct download of key's file is a new use of
-// the period quota. An account pays for a file once per period, whichever of
-// its clients asks again.
-func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transferLimits) (bool, error) {
-	var paid bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM download_transfers
-		WHERE user_id = $1 AND media_file_id = $2 AND charged_at > now() - $3::interval)`,
-		key.UserID, key.MediaFileID, limits.period).Scan(&paid); err != nil {
-		return false, fmt.Errorf("read period charge: %w", err)
+// chargePeriod returns when a direct download of key's file counts toward the
+// period quota from, or nil when a registered download already pays for it. An
+// account pays for a file once per period, whichever of its clients asks again:
+// they share the time it was first charged.
+func chargePeriod(ctx context.Context, tx pgx.Tx, key TransferKey, limits transferLimits) (*time.Time, error) {
+	var registered bool
+	var paidAt *time.Time
+	now := time.Now()
+	since := now.Add(-limits.period)
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downloads WHERE user_id = $1 AND media_file_id = $3 AND `+paidDownloadPredicate+`),
+			(SELECT min(charged_at) FROM download_transfers WHERE user_id = $1 AND media_file_id = $3 AND charged_at >= $2)`,
+		key.UserID, since, key.MediaFileID).Scan(&registered, &paidAt); err != nil {
+		return nil, fmt.Errorf("read period charge: %w", err)
 	}
-	if paid {
-		return false, nil
+	if registered || paidAt != nil {
+		return paidAt, nil
 	}
 	if limits.perPeriod > 0 {
-		used, err := countSince(ctx, tx, key.UserID, time.Now().Add(-limits.period))
+		used, err := countSince(ctx, tx, key.UserID, since)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if used >= limits.perPeriod {
-			return false, ErrPeriodLimitReached
+			return nil, ErrPeriodLimitReached
 		}
 	}
-	return true, nil
+	return &now, nil
 }
 
-// ReleaseTransfer gives hold's slot back before it runs out, unless another
-// request of the transfer took or renewed the slot since. sent reports whether
-// the client got any of the file; when it got none, the period charge this
-// admission made goes back too.
-func (r *Repository) ReleaseTransfer(ctx context.Context, hold TransferHold, sent bool) error {
-	if _, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now(),
-			charged_at = CASE WHEN $2 THEN NULL ELSE charged_at END
-		WHERE id = $1 AND expires_at = $3`, hold.ID, hold.Charged && !sent, hold.Expires); err != nil {
+// ContinueTransfer renews the slot id names for a response that is still open.
+// It returns ErrTransferSlotLost once the slot ran out: the response had to
+// stop by then, and another transfer may have it.
+func (r *Repository) ContinueTransfer(ctx context.Context, id string) (TransferHold, error) {
+	hold := TransferHold{ID: id, Until: time.Now().Add(transferHold)}
+	tag, err := r.pool.Exec(ctx, `UPDATE download_transfers SET expires_at = now() + $2::interval WHERE id = $1 AND expires_at > now()`, id, transferHold)
+	if err != nil {
+		return TransferHold{}, fmt.Errorf("renew download transfer: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return TransferHold{}, ErrTransferSlotLost
+	}
+	return hold, nil
+}
+
+// TransferEnd is how one response of a transfer ended.
+type TransferEnd struct {
+	// Sent says the client got some of the file.
+	Sent bool `json:"sent,omitempty"`
+	// Whole says it got all of it. After a part, the client may ask for the
+	// next one, so the slot stays until it runs out.
+	Whole bool `json:"whole,omitempty"`
+}
+
+// ReleaseTransfer ends one response of the transfer id names. The last one to
+// end frees the slot when the client has the whole file, or nothing of it; in
+// that case the file is not charged either.
+func (r *Repository) ReleaseTransfer(ctx context.Context, id string, end TransferEnd) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE download_transfers SET
+			open_responses = open_responses - 1, sent = sent OR $2,
+			expires_at = CASE WHEN open_responses <= 1 AND ($3 OR NOT (sent OR $2)) THEN LEAST(expires_at, now()) ELSE expires_at END,
+			charged_at = CASE WHEN open_responses <= 1 AND NOT (sent OR $2) THEN NULL ELSE charged_at END
+		WHERE id = $1`, id, end.Sent, end.Whole); err != nil {
 		return fmt.Errorf("release download transfer: %w", err)
 	}
 	return nil
