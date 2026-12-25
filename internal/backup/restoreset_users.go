@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // UserDocument is users/<account id>.json: one account, its profiles with
@@ -681,7 +682,8 @@ func validateUserDocument(doc *UserDocument) ([]string, error) {
 	seen := map[string]bool{}
 	for i := range doc.Profiles {
 		p := &doc.Profiles[i]
-		if !userdata.ValidContentID(p.ID) || seen[p.ID] {
+		// A profile must not pass for a Watch Party guest of its account.
+		if !userdata.ValidContentID(p.ID) || strings.HasPrefix(p.ID, playback.PartyGuestProfilePrefix) || seen[p.ID] {
 			return nil, fmt.Errorf("profile id %q is not valid or is listed twice", p.ID)
 		}
 		seen[p.ID] = true

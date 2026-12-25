@@ -335,9 +335,12 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 		"user document of another account": replace("users/5.json", func(e *testEntry) {
 			e.data = mustJSON(testUserDocument(6, "upload:profile-avatars/5/p1/original.webp"))
 		}),
-		"an unknown role":            userCase(func(d *UserDocument) { d.Account.Role = "owner" }),
-		"unknown profile data":       userCase(func(d *UserDocument) { d.Profiles[0].Data["passwords"] = json.RawMessage(`{}`) }),
-		"repeated profile id":        userCase(func(d *UserDocument) { d.Profiles = append(d.Profiles, d.Profiles[0]) }),
+		"an unknown role":      userCase(func(d *UserDocument) { d.Account.Role = "owner" }),
+		"unknown profile data": userCase(func(d *UserDocument) { d.Profiles[0].Data["passwords"] = json.RawMessage(`{}`) }),
+		"repeated profile id":  userCase(func(d *UserDocument) { d.Profiles = append(d.Profiles, d.Profiles[0]) }),
+		"a Watch Party guest's profile id": userCase(func(d *UserDocument) {
+			d.Profiles[0].ID = "guest:3f0c2a52-6f7c-4f0e-9d0e-0a4b1c2d3e4f"
+		}),
 		"avatar outside the avatars": userCase(func(d *UserDocument) { d.Profiles[0].Avatar = "upload:library-posters/3.jpg" }),
 	} {
 		t.Run(name, func(t *testing.T) {

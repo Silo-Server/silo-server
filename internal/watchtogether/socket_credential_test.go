@@ -177,3 +177,30 @@ func TestRoomSocketCredentialRequiresAuthorityAndStorage(t *testing.T) {
 		}
 	}
 }
+
+// A guest's ticket opens only the guests' socket, a member's only the
+// members', and each opens it once.
+func TestGuestSocketTicketsAreTheirOwn(t *testing.T) {
+	a, b := roomSocketRedis(t)
+	members, guests := NewRoomSocketCredentialStore(a), NewGuestSocketCredentialStore(b)
+	member, err := members.Mint(t.Context(), roomSocketCredential())
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest, _, err := guests.Mint(t.Context(), GuestPrincipal{GuestID: testGuestID, RoomID: "synthetic-room"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guests.Consume(t.Context(), member); !errors.Is(err, ErrRoomSocketCredential) {
+		t.Fatalf("member's ticket on the guests' socket: %v", err)
+	}
+	if _, err := members.Consume(t.Context(), guest, "synthetic-room"); !errors.Is(err, ErrRoomSocketCredential) {
+		t.Fatalf("guest's ticket on the members' socket: %v", err)
+	}
+	if credential, err := guests.Consume(t.Context(), guest); err != nil || credential.GuestID != testGuestID {
+		t.Fatalf("guest's ticket: %+v %v", credential, err)
+	}
+	if _, err := guests.Consume(t.Context(), guest); !errors.Is(err, ErrRoomSocketCredential) {
+		t.Fatalf("guest's ticket used twice: %v", err)
+	}
+}

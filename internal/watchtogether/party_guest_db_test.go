@@ -1,0 +1,562 @@
+package watchtogether
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"os"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
+)
+
+const (
+	guestsOnSQL  = `INSERT INTO server_settings (key, value) VALUES ('watch_party.guests_enabled', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'`
+	guestsOffSQL = `UPDATE server_settings SET value = 'false' WHERE key = 'watch_party.guests_enabled'`
+)
+
+// partyGuestFixture is a playing room of a host whose account may invite
+// guests, on a server that allows them.
+type partyGuestFixture struct {
+	t         *testing.T
+	pool      *pgxpool.Pool
+	s         *Service
+	hostID    int
+	groupID   int64
+	folderID  int
+	fileID    int
+	roomID    string
+	login     string
+	sessionID string
+}
+
+func newPartyGuestFixture(t *testing.T) *partyGuestFixture {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	f := &partyGuestFixture{t: t, pool: pool, roomID: uuid.NewString(), login: uuid.NewString(), sessionID: uuid.NewString()}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM server_settings WHERE key LIKE 'watch_party.%'`)
+		_, _ = pool.Exec(ctx, `DELETE FROM watch_together_guest_streams WHERE room_id = $1`, f.roomID)
+		_, _ = pool.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE user_id = $1`, f.hostID)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, f.hostID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, f.fileID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, f.folderID)
+		_, _ = pool.Exec(ctx, `DELETE FROM access_groups WHERE id = $1`, f.groupID)
+	})
+	f.exec(guestsOnSQL)
+	name := "party-guests-" + f.roomID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, name).Scan(&f.groupID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role, access_group_id) VALUES ($1, 'user', $2) RETURNING id`, name, f.groupID).Scan(&f.hostID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id`, name).Scan(&f.folderID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_files (media_folder_id, file_path) VALUES ($1, $2) RETURNING id`, f.folderID, "/synthetic/"+name).Scan(&f.fileID); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, f.login, f.hostID)
+	f.saveAttempt("host-attempt-"+f.roomID, f.sessionID, "host")
+
+	room := baseRoom(time.Now())
+	room.ID, room.Code, room.JoinToken = f.roomID, f.roomID, f.roomID
+	room.HostUserID, room.SelectedFileID = f.hostID, new(f.fileID)
+	repo := NewRepository(pool)
+	if _, err := repo.CreateRoom(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	f.s = f.newService()
+	host, _, err := f.s.Connect(t.Context(), f.roomID, f.hostID, "host", new(recordingConn), f.login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.AttachSessionForConnection(t.Context(), host, f.hostID, "host", f.sessionID); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// newService returns another server's view of the same rooms.
+func (f *partyGuestFixture) newService() *Service {
+	sessions := &stubSessions{session: &playback.Session{UserID: f.hostID, ProfileID: "host", MediaFileID: f.fileID}}
+	s := NewService(NewRepository(f.pool), sessions, &stubFiles{file: &models.MediaFile{ID: f.fileID, ContentID: "movie-1"}}, nil, nil, nil)
+	s.SetGuestStore(NewGuestStore(f.pool))
+	f.t.Cleanup(s.Close)
+	return s
+}
+
+func (f *partyGuestFixture) exec(sql string, args ...any) {
+	f.t.Helper()
+	if _, err := f.pool.Exec(f.t.Context(), sql, args...); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *partyGuestFixture) saveAttempt(attemptID, sessionID, profileID string) {
+	f.t.Helper()
+	f.exec(`INSERT INTO playback_v3_attempts (playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id,
+			effective_media_file_id, current_plan_id, current_plan, normalized_request, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $5, 'plan', '{}', '{}', now() + interval '1 day')`, attemptID, sessionID, f.hostID, profileID, f.fileID)
+}
+
+func (f *partyGuestFixture) invite() GuestInvite {
+	f.t.Helper()
+	invite, err := f.s.CreateGuestInvite(f.t.Context(), f.roomID, f.hostID, "host")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return invite
+}
+
+func (f *partyGuestFixture) seat() (GuestPrincipal, string) {
+	f.t.Helper()
+	pass := newTestGuestPass()
+	guest, err := f.s.ClaimGuestInvite(f.t.Context(), f.invite().Token, pass, "Alex")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return guest, pass
+}
+
+func newTestGuestPass() string {
+	a, b := uuid.New(), uuid.New()
+	return guestPassPrefix + base64.RawURLEncoding.EncodeToString(slices.Concat(a[:], b[:]))
+}
+
+// waitBlocked returns once a statement waits for a lock the transaction with
+// this backend holds.
+func (f *partyGuestFixture) waitBlocked(backend uint32) {
+	f.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var blocked bool
+		if err := f.pool.QueryRow(f.t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))`, int64(backend)).Scan(&blocked); err != nil {
+			f.t.Fatal(err)
+		}
+		if blocked {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.t.Fatal("nothing waited for the transaction")
+}
+
+func TestGuestInviteSeatsOnePersonDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	invite := f.invite()
+	for range 2 {
+		if _, err := f.s.LookupGuestInvite(t.Context(), invite.Token); err != nil {
+			t.Fatalf("looking at an invite used it: %v", err)
+		}
+	}
+	var won atomic.Pointer[string]
+	var seats atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			pass := newTestGuestPass()
+			_, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, pass, "Alex")
+			switch {
+			case err == nil:
+				seats.Add(1)
+				won.Store(&pass)
+			case !errors.Is(err, ErrGuestInviteInvalid):
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if seats.Load() != 1 {
+		t.Fatalf("one invite seated %d people", seats.Load())
+	}
+	// The answer to a claim can be lost. Asking again keeps the seat and name.
+	again, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, *won.Load(), "Someone else")
+	if err != nil || again.GuestID != invite.Guest.ID || again.DisplayName != "Alex" {
+		t.Fatalf("repeated claim: %+v %v", again, err)
+	}
+	if _, err := f.s.LookupGuestInvite(t.Context(), invite.Token); !errors.Is(err, ErrGuestInviteInvalid) {
+		t.Fatalf("used invite: %v", err)
+	}
+	if _, err := f.s.ClaimGuestInvite(t.Context(), f.invite().Token, *won.Load(), "Alex"); !errors.Is(err, ErrGuestPassReused) {
+		t.Fatalf("one pass for two seats: %v", err)
+	}
+}
+
+// Whatever takes the right to have guests away ends invites and seats for good:
+// giving it back must not let anyone in again. No sweep runs here.
+func TestGuestAccessEndsForGoodDB(t *testing.T) {
+	for name, test := range map[string]struct {
+		off, on string
+		reason  string
+	}{
+		"switch": {guestsOffSQL, guestsOnSQL, GuestEndDisabled},
+		"setting_removed": {
+			`DELETE FROM server_settings WHERE key = 'watch_party.guests_enabled'`, guestsOnSQL, GuestEndDisabled,
+		},
+		"account_permission": {
+			`UPDATE users SET watch_party_guests_allowed = false WHERE id = $1`,
+			`UPDATE users SET watch_party_guests_allowed = NULL WHERE id = $1`, GuestEndNotAllowed,
+		},
+		"group_permission": {
+			`UPDATE access_groups SET watch_party_guests_allowed = false WHERE id = (SELECT access_group_id FROM users WHERE id = $1)`,
+			`UPDATE access_groups SET watch_party_guests_allowed = true WHERE id = (SELECT access_group_id FROM users WHERE id = $1)`, GuestEndNotAllowed,
+		},
+		"moved_to_a_group_without_it": {
+			`WITH g AS (INSERT INTO access_groups (name, watch_party_guests_allowed) VALUES (gen_random_uuid()::text, false) RETURNING id)
+				UPDATE users SET access_group_id = (SELECT id FROM g) WHERE id = $1`,
+			`WITH g AS (DELETE FROM access_groups WHERE NOT watch_party_guests_allowed)
+				UPDATE users SET access_group_id = NULL WHERE id = $1`, GuestEndNotAllowed,
+		},
+		"account_disabled": {
+			`UPDATE users SET enabled = false WHERE id = $1`, `UPDATE users SET enabled = true WHERE id = $1`, GuestEndNotAllowed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPartyGuestFixture(t)
+			guest, pass := f.seat()
+			unused := f.invite()
+			stream, err := f.s.ReserveGuestStart(t.Context(), guest, "guest-attempt-"+f.roomID, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, change := range []string{test.off, test.on} {
+				var args []any
+				if change != guestsOffSQL && change != guestsOnSQL && name != "setting_removed" {
+					args = append(args, f.hostID)
+				}
+				f.exec(change, args...)
+				var ended *GuestEndedError
+				if _, err := f.s.AuthenticateGuest(t.Context(), pass); !errors.As(err, &ended) || ended.Reason != test.reason {
+					t.Fatalf("seat: %v", err)
+				}
+				if _, err := f.s.ClaimGuestInvite(t.Context(), unused.Token, newTestGuestPass(), "Kim"); !errors.Is(err, ErrGuestInviteInvalid) {
+					t.Fatalf("invite: %v", err)
+				}
+				if allowed, err := f.s.GuestStreamAllowed(t.Context(), stream.AttemptID); err != nil || allowed {
+					t.Fatalf("stream: %v %v", allowed, err)
+				}
+			}
+			f.invite()
+		})
+	}
+}
+
+func TestGuestInviteEndsWithItsRoomOrTimeDB(t *testing.T) {
+	for name, end := range map[string]func(*partyGuestFixture, GuestInvite){
+		"expired": func(f *partyGuestFixture, invite GuestInvite) {
+			f.exec(`UPDATE watch_together_guests SET expires_at = now() WHERE id = $1`, invite.Guest.ID)
+		},
+		"cancelled": func(f *partyGuestFixture, invite GuestInvite) {
+			if err := f.s.EndGuestAsHost(f.t.Context(), f.roomID, f.hostID, "host", invite.Guest.ID); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+		"room_ended": func(f *partyGuestFixture, _ GuestInvite) {
+			if err := f.s.CloseRoom(f.t.Context(), f.roomID, f.hostID, "host"); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPartyGuestFixture(t)
+			invite := f.invite()
+			end(f, invite)
+			if _, err := f.s.ClaimGuestInvite(t.Context(), invite.Token, newTestGuestPass(), "Alex"); !errors.Is(err, ErrGuestInviteInvalid) {
+				t.Fatalf("claim: %v", err)
+			}
+		})
+	}
+}
+
+// Two invites made at once cannot both take the last place. An invite counts
+// until it expires or ends.
+func TestGuestLimitHoldsForConcurrentInvitesDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	f.exec(`INSERT INTO server_settings (key, value) VALUES ('watch_party.max_guests', '2')`)
+	first := f.invite()
+	servers := []*Service{f.s, f.newService()}
+	create := func() int32 {
+		var made atomic.Int32
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Go(func() {
+				_, err := servers[i%2].CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+				if err == nil {
+					made.Add(1)
+				} else if !errors.Is(err, ErrGuestLimit) {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		return made.Load()
+	}
+	if made := create(); made != 1 {
+		t.Fatalf("%d invites for the last place", made)
+	}
+	f.exec(`UPDATE watch_together_guests SET expires_at = now() WHERE id = $1`, first.Guest.ID)
+	if made := create(); made != 1 {
+		t.Fatalf("%d invites for the place of an expired one", made)
+	}
+}
+
+// An invite made while guests are being turned off is ended by that change or
+// refused, whichever comes first.
+func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
+	for name, off := range map[string]string{
+		"switch":  `UPDATE server_settings SET value = 'false' WHERE key = 'watch_party.guests_enabled' AND $1::int > 0`,
+		"account": `UPDATE users SET watch_party_guests_allowed = false WHERE id = $1`,
+		"group":   `UPDATE access_groups SET watch_party_guests_allowed = false WHERE id = (SELECT access_group_id FROM users WHERE id = $1)`,
+	} {
+		t.Run(name+"/invite_first", func(t *testing.T) {
+			f := newPartyGuestFixture(t)
+			tx, err := f.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			token, hash, err := newGuestInviteToken()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.WithValue(t.Context(), roomOperationKey{}, &roomOperation{tx: tx})
+			if _, err := f.s.guests.createInvite(ctx, Room{ID: f.roomID, HostUserID: f.hostID, HostProfileID: "host"}, hash); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := f.pool.Exec(t.Context(), off, f.hostID)
+				done <- err
+			}()
+			f.waitBlocked(tx.Conn().PgConn().PID())
+			if err := errors.Join(tx.Commit(t.Context()), <-done); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.LookupGuestInvite(t.Context(), token); !errors.Is(err, ErrGuestInviteInvalid) {
+				t.Fatalf("invite outlived the change: %v", err)
+			}
+			var open bool
+			if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM watch_together_guests WHERE room_id = $1 AND ended_at IS NULL)`, f.roomID).Scan(&open); err != nil || open {
+				t.Fatalf("invite would work again after the change is undone: %v %v", open, err)
+			}
+		})
+		t.Run(name+"/change_first", func(t *testing.T) {
+			f := newPartyGuestFixture(t)
+			tx, err := f.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(t.Context(), off, f.hostID); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "host")
+				done <- err
+			}()
+			f.waitBlocked(tx.Conn().PgConn().PID())
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; !errors.Is(err, ErrGuestsDisabled) && !errors.Is(err, ErrGuestsNotAllowed) {
+				t.Fatalf("invite after the change: %v", err)
+			}
+		})
+	}
+}
+
+// Only the host's account and profile manage guests, and only their room's.
+func TestGuestsAreManagedByTheirHostDB(t *testing.T) {
+	f, other := newPartyGuestFixture(t), newPartyGuestFixture(t)
+	guest, _ := f.seat()
+	if _, err := f.s.CreateGuestInvite(t.Context(), f.roomID, f.hostID, "second-profile"); !errors.Is(err, ErrRoomForbidden) {
+		t.Errorf("another profile invited: %v", err)
+	}
+	if _, _, err := f.s.ListGuests(t.Context(), f.roomID, other.hostID, "host"); !errors.Is(err, ErrRoomForbidden) {
+		t.Errorf("another account listed: %v", err)
+	}
+	if err := other.s.EndGuestAsHost(t.Context(), other.roomID, other.hostID, "host", guest.GuestID); !errors.Is(err, ErrGuestNotFound) {
+		t.Errorf("another party's host removed the guest: %v", err)
+	}
+	if err := f.s.EndGuestAsHost(t.Context(), f.roomID, f.hostID, "host", "guest\x00"); !errors.Is(err, ErrGuestNotFound) {
+		t.Errorf("malformed guest ID: %v", err)
+	}
+	if _, err := f.s.CreateGuestInvite(t.Context(), "room\x00", f.hostID, "host"); !errors.Is(err, ErrRoomNotFound) {
+		t.Errorf("malformed room ID: %v", err)
+	}
+	if _, err := f.s.SeatByID(t.Context(), guest.GuestID); err != nil {
+		t.Errorf("guest lost their seat: %v", err)
+	}
+}
+
+// Removing a guest on one server closes the connection another one holds, and
+// their invite and pass do not let them back in.
+func TestRemovedGuestLeavesEveryServerDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	guest, _ := f.seat()
+	remote := f.newService()
+	conn := &closingGuestConn{ended: make(chan struct{}, 1)}
+	reg, snapshot, err := remote.ConnectGuest(t.Context(), guest, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Members) != 2 || !snapshot.CanStart {
+		t.Fatalf("guest's first view: %+v", snapshot)
+	}
+	views, _, err := f.s.ListGuests(t.Context(), f.roomID, f.hostID, "host")
+	if err != nil || len(views) != 1 || !views[0].Connected || views[0].DisplayName != "Alex" {
+		t.Fatalf("host's list: %+v %v", views, err)
+	}
+	for range 2 {
+		if err := f.s.EndGuestAsHost(t.Context(), f.roomID, f.hostID, "host", guest.GuestID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := remote.reconcileRoom(t.Context(), f.roomID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-conn.ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other server kept the connection")
+	}
+	if err := remote.HandleGuestMessage(t.Context(), reg, guest, GuestMessage{Type: "ready", Report: StateReport{SessionID: f.sessionID}}); err == nil {
+		t.Fatal("a removed guest's message was accepted")
+	}
+	var ended *GuestEndedError
+	if _, _, err := remote.ConnectGuest(t.Context(), guest, new(recordingConn)); !errors.As(err, &ended) || ended.Reason != GuestEndRemoved {
+		t.Fatalf("removed guest came back: %v", err)
+	}
+}
+
+type closingGuestConn struct {
+	recordingConn
+	ended chan struct{}
+}
+
+func (c *closingGuestConn) CloseGuestEnded() { c.ended <- struct{}{} }
+
+// A guest may attach only the stream they were given, not the host's.
+func TestGuestAttachesOnlyTheirStreamDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	guest, _ := f.seat()
+	reg, _, err := f.s.ConnectGuest(t.Context(), guest, new(recordingConn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attach := func(sessionID string) error {
+		return f.s.HandleGuestMessage(t.Context(), reg, guest, GuestMessage{Type: "attach_session", Report: StateReport{SessionID: sessionID}})
+	}
+	if err := attach(f.sessionID); !errors.Is(err, ErrSessionMismatch) {
+		t.Fatalf("host's session: %v", err)
+	}
+	stream := f.startStream(guest, "guest-attempt-"+f.roomID)
+	if err := attach(stream); err != nil {
+		t.Fatalf("own session: %v", err)
+	}
+	snapshot, err := f.s.GuestSnapshot(t.Context(), guest)
+	if err != nil || snapshot.AttachedSessionID != stream {
+		t.Fatalf("snapshot %+v %v", snapshot, err)
+	}
+}
+
+// startStream takes a start through to a saved attempt and returns its session.
+func (f *partyGuestFixture) startStream(guest GuestPrincipal, attemptID string) string {
+	f.t.Helper()
+	if _, err := f.s.ReserveGuestStart(f.t.Context(), guest, attemptID, 1); err != nil {
+		f.t.Fatal(err)
+	}
+	sessionID := uuid.NewString()
+	if err := f.s.BindGuestSession(f.t.Context(), attemptID, sessionID, f.fileID); err != nil {
+		f.t.Fatal(err)
+	}
+	f.saveAttempt(attemptID, sessionID, guest.ProfileID())
+	return sessionID
+}
+
+// A guest's stream lives only while the party plays what it was started for and
+// its host is signed in and watching.
+func TestGuestStreamFollowsThePartyDB(t *testing.T) {
+	for name, test := range map[string]struct {
+		change string
+		runs   bool
+	}{
+		"nothing":                      {`SELECT $1::text`, true},
+		"host_stopped_a_minute_ago":    {`UPDATE playback_v3_attempts SET stopped_at = now() - interval '1 minute' WHERE session_id = (SELECT (r.runtime->'members'->(r.host_user_id || ':host')->>'session_id')::uuid FROM watch_together_rooms r WHERE r.id = $1)`, true},
+		"host_stopped_minutes_ago":     {`UPDATE playback_v3_attempts SET stopped_at = now() - interval '3 minutes' WHERE session_id = (SELECT (r.runtime->'members'->(r.host_user_id || ':host')->>'session_id')::uuid FROM watch_together_rooms r WHERE r.id = $1)`, false},
+		"host_signed_out":              {`UPDATE auth_sessions SET revoked_at = now() WHERE user_id = (SELECT host_user_id FROM watch_together_rooms WHERE id = $1)`, false},
+		"another_title":                {`UPDATE watch_together_rooms SET selection_revision = 2 WHERE id = $1`, false},
+		"another_version_of_the_title": {`UPDATE watch_together_rooms SET selected_file_id = selected_file_id + 1 WHERE id = $1`, false},
+		"back_in_the_lobby":            {`UPDATE watch_together_rooms SET phase = 'lobby' WHERE id = $1`, false},
+		"guest_removed":                {`UPDATE watch_together_guests SET ended_at = now(), end_reason = 'removed' WHERE room_id = $1`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPartyGuestFixture(t)
+			guest, _ := f.seat()
+			session := f.startStream(guest, "guest-attempt-"+f.roomID)
+			f.exec(test.change, f.roomID)
+			if _, runs, err := f.s.GuestStreamAuthorized(t.Context(), session); err != nil || runs != test.runs {
+				t.Fatalf("runs = %v, %v", runs, err)
+			}
+			if err := f.s.RevokeGuestStreams(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			due, err := f.s.NextGuestStreamsToEnd(t.Context(), GuestStreamKey{}, 10)
+			if ends := slices.ContainsFunc(due, func(s GuestStream) bool { return s.SessionID == session }); err != nil || ends == test.runs {
+				t.Fatalf("sweep ends it = %v, %v", ends, err)
+			}
+		})
+	}
+}
+
+// A guest has one stream. A new start takes the authority of the last one, even
+// of one that is still being prepared, and a repeated start is itself.
+func TestGuestStartReplacesTheirLastDB(t *testing.T) {
+	f := newPartyGuestFixture(t)
+	guest, _ := f.seat()
+	other, _ := f.seat()
+	first, second := "first-"+f.roomID, "second-"+f.roomID
+	reserved, err := f.s.ReserveGuestStart(t.Context(), guest, first, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE watch_together_rooms SET anchor_position_seconds = 4000 WHERE id = $1`, f.roomID)
+	if again, err := f.s.ReserveGuestStart(t.Context(), guest, first, 1); err != nil || again.StartPosition != reserved.StartPosition || again.Revoked {
+		t.Fatalf("repeated start: %+v %v", again, err)
+	}
+	if _, err := f.s.ReserveGuestStart(t.Context(), other, first, 1); !errors.Is(err, ErrGuestAttemptReused) {
+		t.Fatalf("another guest's attempt: %v", err)
+	}
+	if _, err := f.s.ReserveGuestStart(t.Context(), guest, second, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.BindGuestSession(t.Context(), first, uuid.NewString(), f.fileID); !errors.Is(err, ErrGuestStreamRevoked) {
+		t.Fatalf("replaced start went on: %v", err)
+	}
+	if err := f.s.BindGuestSession(t.Context(), second, uuid.NewString(), f.fileID+1); !errors.Is(err, ErrGuestStreamRevoked) {
+		t.Fatalf("start of another file went on: %v", err)
+	}
+	if _, err := f.s.ReserveGuestStart(t.Context(), guest, "old-title-"+f.roomID, 0); !errors.Is(err, ErrGuestNotReady) {
+		t.Fatalf("start of an earlier title: %v", err)
+	}
+}
