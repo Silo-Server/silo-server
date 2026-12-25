@@ -42,6 +42,8 @@ var (
 	// ErrGuestInviteInvalid is the one answer for an invite that is unknown,
 	// used, expired or ended.
 	ErrGuestInviteInvalid = errors.New("watch party invite is not valid")
+	// ErrGuestPassReused: the pass already opens another seat.
+	ErrGuestPassReused = errors.New("watch party guest pass is already in use")
 	// ErrGuestNotFound: the party has no such invite or guest.
 	ErrGuestNotFound = errors.New("watch party guest not found")
 	// ErrGuestUnknown: no seat has this pass or ID.

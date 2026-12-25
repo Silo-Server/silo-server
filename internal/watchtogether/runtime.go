@@ -57,6 +57,9 @@ type runtimeMember struct {
 	SyncingToRoom     bool              `json:"syncing_to_room,omitempty"`
 	LobbyReady        bool              `json:"lobby_ready,omitempty"`
 	LastStallAt       time.Time         `json:"last_stall_at,omitzero"`
+	// LoginSessionID is the login the host's connection was opened with. Party
+	// guests may stream only while it is active.
+	LoginSessionID string `json:"login_session_id,omitempty"`
 }
 
 type roomOperationKey struct{}
@@ -217,9 +220,13 @@ func withRoomOperation[T any](ctx context.Context, s *Service, roomID string, fn
 			canceled = state.UpNext.TransitionID
 		}
 	}
+	guestsMayEnd := live.room.Phase != room.Phase || live.room.SelectionRevision != room.SelectionRevision
 	s.mu.Unlock()
 	if canceled != "" {
 		s.cleanupPreparation(roomID, canceled)
+	}
+	if guestsMayEnd {
+		s.kickGuests()
 	}
 	for _, dispatch := range op.afterCommit {
 		dispatch()
@@ -243,7 +250,7 @@ func (s *Service) runtimeLocked(live *liveRoom) roomRuntime {
 			Connected: memberConnected(m), LeaseUntil: m.leaseUntil, DisconnectedAt: m.disconnectedAt,
 			SessionID: m.sessionID, IsReady: m.isReady, IsBuffering: m.isBuffering, IgnoreWait: m.ignoreWait,
 			LastPingMS: m.lastPingMS, CorrectionCommand: m.correctionCommand, WaitingCommand: m.waitingCommand,
-			SyncingToRoom: m.syncingToRoom, LobbyReady: m.lobbyReady, LastStallAt: m.lastStallAt,
+			SyncingToRoom: m.syncingToRoom, LobbyReady: m.lobbyReady, LastStallAt: m.lastStallAt, LoginSessionID: m.loginSessionID,
 		}
 	}
 	return runtime
@@ -277,7 +284,7 @@ func (s *Service) adoptRuntimeLocked(ctx context.Context, live *liveRoom, room R
 			ignoreWait: stored.IgnoreWait, lastPingMS: stored.LastPingMS, waitingCommand: stored.WaitingCommand,
 			correctionCommand: stored.CorrectionCommand,
 			remoteConnected:   stored.Connected, syncingToRoom: stored.SyncingToRoom, lobbyReady: stored.LobbyReady,
-			lastStallAt: stored.LastStallAt,
+			lastStallAt: stored.LastStallAt, loginSessionID: stored.LoginSessionID,
 		}
 		if old := live.members[key]; old != nil && old.connectionID == stored.ConnectionID && stored.Connected {
 			m.connection, m.lastCommandID, m.otherApp = old.connection, old.lastCommandID, old.otherApp
@@ -316,7 +323,7 @@ func (s *Service) adoptRuntimeLocked(ctx context.Context, live *liveRoom, room R
 			if room.Phase != RoomPhaseEnded && memberConnected(current) && current.connectionID != old.connectionID {
 				afterRoomCommit(ctx, func() { closeReplacedConnection(conn) })
 			} else {
-				afterRoomCommit(ctx, func() { _ = conn.Close() })
+				afterRoomCommit(ctx, func() { closeDroppedConnection(old) })
 			}
 		}
 	}
@@ -477,8 +484,10 @@ func (s *Service) reconcileRooms(ctx context.Context, rooms []string) {
 	workers.Wait()
 }
 
-func (s *Service) Connect(ctx context.Context, roomID string, user int, profile string, conn RoomConnection) (*Registration, Snapshot, error) {
-	return s.connectAs(ctx, roomID, user, profile, conn, false)
+// Connect connects a member. loginSessionID is the login their connection was
+// opened with.
+func (s *Service) Connect(ctx context.Context, roomID string, user int, profile string, conn RoomConnection, loginSessionID string) (*Registration, Snapshot, error) {
+	return s.connectAs(ctx, roomID, user, profile, conn, loginSessionID, false)
 }
 
 // ConnectOtherApp is Connect for a session another app the person allowed
@@ -488,11 +497,11 @@ func (s *Service) Connect(ctx context.Context, roomID string, user int, profile 
 // whether that device is connected to this server or to another one (the
 // room's stored runtime, read under its row lock, says so). The person's
 // device connecting later still replaces the app's connection.
-func (s *Service) ConnectOtherApp(ctx context.Context, roomID string, user int, profile string, conn RoomConnection) (*Registration, Snapshot, error) {
-	return s.connectAs(ctx, roomID, user, profile, conn, true)
+func (s *Service) ConnectOtherApp(ctx context.Context, roomID string, user int, profile string, conn RoomConnection, loginSessionID string) (*Registration, Snapshot, error) {
+	return s.connectAs(ctx, roomID, user, profile, conn, loginSessionID, true)
 }
 
-func (s *Service) connectAs(ctx context.Context, roomID string, user int, profile string, conn RoomConnection, otherApp bool) (*Registration, Snapshot, error) {
+func (s *Service) connectAs(ctx context.Context, roomID string, user int, profile string, conn RoomConnection, loginSessionID string, otherApp bool) (*Registration, Snapshot, error) {
 	type connected struct {
 		reg      *Registration
 		snapshot Snapshot
@@ -502,7 +511,7 @@ func (s *Service) connectAs(ctx context.Context, roomID string, user int, profil
 		displayName = s.profileNames.ProfileDisplayName(ctx, user, profile)
 	}
 	result, err := withRoomOperation(ctx, s, roomID, func(ctx context.Context) (connected, error) {
-		reg, snapshot, err := s.connect(ctx, roomID, user, profile, conn, displayName, otherApp)
+		reg, snapshot, err := s.connect(ctx, roomID, user, profile, conn, displayName, loginSessionID, otherApp)
 		return connected{reg, snapshot}, err
 	})
 	return result.reg, result.snapshot, err
