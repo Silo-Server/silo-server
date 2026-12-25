@@ -172,7 +172,7 @@ func ExtractSubtitlePacketsWithFormat(ctx context.Context, in *SubtitlePacketInp
 		return nil, err
 	}
 	args := append(in.inputArgs(), subtitleFormatOutputArgs(0, outputFormat)...)
-	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, in, 0)
+	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, in, "", 0)
 }
 
 // ExtractSubtitlePacketsWebVTT converts in's packets to WebVTT with the
@@ -184,7 +184,7 @@ func ExtractSubtitlePacketsWebVTT(ctx context.Context, in *SubtitlePacketInput, 
 		return nil, err
 	}
 	args := append(in.inputArgs(), "-map", "0:s:0", "-c:s", "webvtt", "-f", "webvtt", "pipe:1")
-	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, in, 0)
+	return runSubtitleExtract(ctx, firstFFmpegPath(ffmpegPath), args, in, "", 0)
 }
 
 // startSubtitleCommand starts cmd, writing in's stream to its stdin when in

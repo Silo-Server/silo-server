@@ -176,7 +176,11 @@ func StreamExtractSubtitle(ctx context.Context, opts StreamExtractOpts) error {
 		// ffmpeg converted what it got, but not the whole track.
 		return fmt.Errorf("write subtitle packets to ffmpeg: %w", feedErr)
 	}
-	stopped, err := sourceDemuxStopped(stderrBuf.String())
+	input := opts.InputPath
+	if opts.Packets != nil {
+		input = ""
+	}
+	stopped, err := sourceDemuxStopped(ctx, stderrBuf.String(), input)
 	if err != nil {
 		if opts.DurationSeconds > 0 {
 			// FFmpeg reads past a window's end to the track's next cue, so

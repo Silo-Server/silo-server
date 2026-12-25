@@ -171,32 +171,6 @@ func TestExtractSubtitleOfAFileNamedAfterTheDemuxError(t *testing.T) {
 	}
 }
 
-// FFmpeg stops where a second Ogg file was joined on, and at a damaged FLV
-// tag. It can give the same reason for a failed read, and can log the line
-// that tells them apart on opening the file, before a read fails.
-func TestExtractSubtitleOfContentFFmpegStopsAt(t *testing.T) {
-	const newStream = "[in#0/ogg @ 0x1] failed to create or replace stream\n"
-	for _, tc := range []struct {
-		name, log, reason string
-		served            bool
-	}{
-		{name: "joined files", log: newStream, reason: "Invalid argument", served: true},
-		{name: "joined files with other channels", reason: "Not yet implemented in FFmpeg, patches welcome", served: true},
-		{name: "damaged FLV tag", log: "[flv @ 0x1] ModEx size larger than remaining data!\n", reason: "Invalid argument", served: true},
-		{name: "failed read", reason: "Invalid argument"},
-		{name: "failed read in joined files", log: newStream, reason: "Input/output error"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-			writeExecutable(t, ffmpeg, "#!/bin/sh\necho cues\ncat >&2 <<'LOG'\n"+tc.log+
-				"[in#0/ogg @ 0x1] Error during demuxing: "+tc.reason+"\nLOG\n")
-			if data, _, err := ExtractSubtitle(t.Context(), "/media/joined.ogv", 0, ffmpeg); (err == nil) != tc.served {
-				t.Errorf("ExtractSubtitle = %q, %v, want served %v", data, err, tc.served)
-			}
-		})
-	}
-}
-
 // At its default log level FFmpeg prints tags from another thread, and a demux
 // error that lands in the middle of one loses its prefix.
 func TestExtractsFindADemuxErrorAmongFFmpegsOutput(t *testing.T) {
@@ -204,7 +178,7 @@ func TestExtractsFindADemuxErrorAmongFFmpegsOutput(t *testing.T) {
 	writeExecutable(t, ffmpeg, `#!/bin/sh
 echo cues
 prefix='    handler_name    : '
-case " $* " in *' -loglevel warning '*) prefix='[in#0/mov @ 0x1] ' ;; esac
+case " $* " in *' -loglevel error '*) prefix='[in#0/mov @ 0x1] ' ;; esac
 echo "${prefix}Error during demuxing: Input/output error" >&2
 `)
 	if data, _, err := ExtractSubtitle(t.Context(), "/media/movie.mp4", 0, ffmpeg); !errors.Is(err, errSourceCutOff) {

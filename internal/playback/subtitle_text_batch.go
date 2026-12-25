@@ -87,7 +87,7 @@ func ExtractTextSubtitlesToFiles(ctx context.Context, inputPath string, outputs 
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("ffmpeg subtitle batch extraction failed: %w (stderr: %s)", err, truncateStderr(stderr.String()))
 	}
-	_, err := sourceDemuxStopped(stderr.String())
+	_, err := sourceDemuxStopped(ctx, stderr.String(), inputPath)
 	return err
 }
 
