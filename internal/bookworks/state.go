@@ -31,22 +31,27 @@ func (s *Service) StateItems(ctx context.Context, ids []string) (map[string]stri
 	return readStateItems(ctx, s.pool, stateItemsSQL("public.book_state_item(u.id)"), ids)
 }
 
-// StateMoves returns where the state on each of ids went with the moves made
-// after the given one, and the last move. IDs whose state stays are left out.
-func (s *Service) StateMoves(ctx context.Context, ids []string, after int64) (moved map[string]string, last int64, err error) {
+// StateMoves returns where the state on each of held went with the moves made
+// after the given one, leaving out those whose state stays. With it come what
+// StateItems returns for ids, and the last move, for which both hold.
+func (s *Service) StateMoves(ctx context.Context, held []string, after int64, ids []string) (moved, state map[string]string, last int64, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// A move can commit after one with a higher number. This waits for every
-		// transaction that has noted one, so there is no gap below the last.
+		// transaction that has noted one, so there is no gap below the last, and
+		// keeps others from noting one between the two reads.
 		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '10s'`); err != nil {
 			return fmt.Errorf("limiting the wait for book moves: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `LOCK TABLE book_state_moves IN SHARE MODE`); err != nil {
 			return fmt.Errorf("waiting for book moves: %w", err)
 		}
-		moved, last, err = readStateItems(ctx, tx, stateItemsSQL("public.book_state_item(u.id, $2)"), ids, after)
+		if moved, last, err = readStateItems(ctx, tx, stateItemsSQL("public.book_state_item(u.id, $2)"), held, after); err != nil {
+			return err
+		}
+		state, _, err = readStateItems(ctx, tx, stateItemsSQL("public.book_state_item(u.id)"), ids)
 		return err
 	})
-	return moved, last, err
+	return moved, state, last, err
 }
 
 func readStateItems(ctx context.Context, q interface {

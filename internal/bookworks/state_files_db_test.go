@@ -276,8 +276,44 @@ func (m *lateMoves) StateItems(ctx context.Context, ids []string) (map[string]st
 	return state, last, err
 }
 
+// restlessMoves makes another book move after each answer.
+type restlessMoves struct {
+	*Service
+	move func()
+}
+
+func (m *restlessMoves) StateItems(ctx context.Context, ids []string) (map[string]string, int64, error) {
+	defer m.move()
+	return m.Service.StateItems(ctx, ids)
+}
+
+func (m *restlessMoves) StateMoves(ctx context.Context, held []string, after int64, ids []string) (moved, state map[string]string, last int64, err error) {
+	defer m.move()
+	return m.Service.StateMoves(ctx, held, after, ids)
+}
+
+// While a server groups a library, a book moves at any moment. Lists can still be
+// read and written.
+func TestFileStateKeepsUpWithMovingBooksDB(t *testing.T) {
+	s := newShelf(t)
+	moves := 0
+	v := s.serverWith(t.TempDir(), &restlessMoves{Service: s.service, move: func() {
+		moves++
+		s.ensure(s.add(book{title: fmt.Sprintf("Moving %d", moves), author: "Tom Hale"}))
+	}})
+	edition := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	v.must(v.AddFavorite(t.Context(), fileProfile, edition))
+	work := s.ensure(edition)
+	if listed, err := v.ListFavorites(t.Context(), fileProfile, 10, 0); err != nil || len(listed) != 1 || listed[0].MediaItemID != work {
+		t.Fatalf("favorites = %v, %v; want the book %s", listed, err, work)
+	}
+	if removed, err := v.RemoveFavorite(t.Context(), fileProfile, edition); err != nil || !removed {
+		t.Fatalf("removed = %v, %v", removed, err)
+	}
+}
+
 // A write is about to use an edition's ID when another server links the edition
-// and moves the file's lists. The write starts over on the book.
+// and moves the file's lists. The write goes to the book.
 func TestFileStateWriteStartsOverDB(t *testing.T) {
 	// Not in parallel: moves of other tests would make the first comparison
 	// fail, and the one in the write's own transaction would go untested.

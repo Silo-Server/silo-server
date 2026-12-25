@@ -27,6 +27,7 @@
 # With userdb.backend=sqlite, a server that stops between a link and the
 # account's file loses favorites, applies a move twice, or gives one book's
 # favorites to another.
+./internal/bookworks TestFileStateKeepsUpWithMovingBooksDB
 ./internal/bookworks TestFileStateFollowsTheBookDB
 ./internal/bookworks TestFileStateKnowsWhichBookHadAnIDDB
 ./internal/bookworks TestFileStateRacesLinksOnTwoServersDB

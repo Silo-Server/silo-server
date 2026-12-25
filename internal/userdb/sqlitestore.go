@@ -441,7 +441,7 @@ func (s *SQLiteUserStore) UnmarkNotInterested(ctx context.Context, profileID, me
 }
 
 func (s *SQLiteUserStore) GetNotInterested(ctx context.Context, profileID, mediaItemID string) (*userstore.NotInterestedEntry, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +453,7 @@ func (s *SQLiteUserStore) GetNotInterested(ctx context.Context, profileID, media
 }
 
 func (s *SQLiteUserStore) ListNotInterestedPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.NotInterestedEntry, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListNotInterestedPage(s.db, profileID, after, limit)
@@ -486,14 +486,14 @@ func (s *SQLiteUserStore) RemoveFavorite(ctx context.Context, profileID, mediaIt
 }
 
 func (s *SQLiteUserStore) ListFavorites(ctx context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListFavorites(s.db, profileID, limit, offset)
 }
 
 func (s *SQLiteUserStore) ListFavoritesPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.Favorite, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListFavoritesPage(s.db, profileID, after, limit)
@@ -506,7 +506,7 @@ func (s *SQLiteUserStore) ListFavoritesByMediaItems(ctx context.Context, profile
 }
 
 func (s *SQLiteUserStore) IsFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return false, err
 	}
@@ -514,7 +514,7 @@ func (s *SQLiteUserStore) IsFavorite(ctx context.Context, profileID, mediaItemID
 }
 
 func (s *SQLiteUserStore) GetFavorite(ctx context.Context, profileID, mediaItemID string) (*userstore.Favorite, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +526,7 @@ func (s *SQLiteUserStore) GetFavorite(ctx context.Context, profileID, mediaItemI
 }
 
 func (s *SQLiteUserStore) GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -577,14 +577,14 @@ func (s *SQLiteUserStore) ReplaceWatchlistOrder(_ context.Context, profileID str
 }
 
 func (s *SQLiteUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListWatchlist(s.db, profileID, limit, offset)
 }
 
 func (s *SQLiteUserStore) ListWatchlistPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.WatchlistEntry, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListWatchlistPage(s.db, profileID, after, limit)
@@ -597,7 +597,7 @@ func (s *SQLiteUserStore) ListWatchlistByMediaItems(ctx context.Context, profile
 }
 
 func (s *SQLiteUserStore) InWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return false, err
 	}
@@ -657,7 +657,7 @@ func (s *SQLiteUserStore) RemoveCollectionItem(ctx context.Context, collectionID
 }
 
 func (s *SQLiteUserStore) ListCollectionItems(ctx context.Context, collectionID string) ([]userstore.CollectionItem, error) {
-	if _, _, err := s.syncBooks(ctx); err != nil {
+	if _, err := s.syncBooks(ctx); err != nil {
 		return nil, err
 	}
 	return ListCollectionItems(s.db, collectionID)

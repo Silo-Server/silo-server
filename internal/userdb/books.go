@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,9 +19,10 @@ type BookMoves interface {
 	// StateItems returns the item that keeps the state of each of ids that is
 	// not its own, and the number of the last move before that answer.
 	StateItems(ctx context.Context, ids []string) (map[string]string, int64, error)
-	// StateMoves returns where the state on each of ids went with the moves
-	// after the given one, and the number of the last move.
-	StateMoves(ctx context.Context, ids []string, after int64) (map[string]string, int64, error)
+	// StateMoves returns where the state on each of held went with the moves
+	// after the given one. With it come what StateItems returns for ids, and the
+	// number of the last move for which both hold.
+	StateMoves(ctx context.Context, held []string, after int64, ids []string) (moved, state map[string]string, last int64, err error)
 }
 
 // When a book is linked, renamed or merged, PostgreSQL moves the state it holds
@@ -34,15 +34,11 @@ type BookMoves interface {
 // cursor advanced, and a failure is tried again with the next use.
 //
 // A write names its item by an ID that PostgreSQL resolved a moment ago. It
-// checks the cursor in its own transaction: when it still matches that answer,
+// compares the cursor in its own transaction: when it still matches that answer,
 // a move made since is not applied yet and will take the write along.
-// Otherwise the write starts over.
-
-// errBooksMoved means the file applied moves after the IDs were resolved.
-var errBooksMoved = errors.New("books moved during a write")
-
-// bookSyncAttempts bounds how often a call starts over because books moved.
-const bookSyncAttempts = 10
+// Otherwise the write applies the moves first, and asks again with them. The file
+// is locked meanwhile, so neither another server nor books that keep moving make
+// a call start over.
 
 // WithBooks makes the stores keep lists on books, as moves tells them. Without
 // it they store the IDs they are given.
@@ -52,52 +48,49 @@ func (p *SQLiteProvider) WithBooks(moves BookMoves) *SQLiteProvider {
 }
 
 // syncBooks applies the moves this file has not seen, and returns the item that
-// keeps the state of each of ids, with the cursor for which that holds.
-func (s *SQLiteUserStore) syncBooks(ctx context.Context, ids ...string) (userstore.BookState, int64, error) {
+// keeps the state of each of ids.
+func (s *SQLiteUserStore) syncBooks(ctx context.Context, ids ...string) (userstore.BookState, error) {
 	if s.books == nil {
-		return nil, 0, nil
+		return nil, nil
 	}
-	for range bookSyncAttempts {
-		state, last, err := s.books.StateItems(ctx, ids)
-		if err != nil {
-			return nil, 0, err
-		}
-		cursor, err := bookStateCursor(ctx, s.db)
-		if err != nil {
-			return nil, 0, err
-		}
-		if cursor == last {
-			return state, cursor, nil
-		}
-		if err := s.applyBookMoves(ctx, cursor); err != nil && !errors.Is(err, errBooksMoved) {
-			return nil, 0, err
-		}
+	state, last, err := s.books.StateItems(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	return nil, 0, errBooksMoved
+	if cursor, err := bookStateCursor(ctx, s.db); err != nil || cursor == last {
+		return state, err
+	}
+	err = s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+		var err error
+		state, err = s.applyBookMoves(ctx, tx, ids)
+		return err
+	})
+	return state, err
 }
 
 // writeOnBooks runs a write to the lists in one transaction, with the item that
-// keeps the state of each of ids. It runs write again when books moved
-// meanwhile, so write must set its results anew each time.
+// keeps the state of each of ids.
 func (s *SQLiteUserStore) writeOnBooks(ctx context.Context, ids []string, write func(preferenceSettingsExecutor, userstore.BookState) error) error {
-	var err error
-	for range bookSyncAttempts {
-		var state userstore.BookState
-		var cursor int64
-		if state, cursor, err = s.syncBooks(ctx, ids...); err != nil {
-			return err
-		}
-		err = s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
-			if err := s.checkBookStateCursor(ctx, tx, cursor); err != nil {
-				return err
-			}
-			return write(tx, state)
-		})
-		if !errors.Is(err, errBooksMoved) {
+	var state userstore.BookState
+	var last int64
+	if s.books != nil {
+		var err error
+		if state, last, err = s.books.StateItems(ctx, ids); err != nil {
 			return err
 		}
 	}
-	return err
+	return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+		if s.books != nil {
+			cursor, err := bookStateCursor(ctx, tx)
+			if err == nil && cursor != last {
+				state, err = s.applyBookMoves(ctx, tx, ids)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return write(tx, state)
+	})
 }
 
 // changeOnBook is writeOnBooks for one item and a write that reports whether it
@@ -114,7 +107,7 @@ func (s *SQLiteUserStore) changeOnBook(ctx context.Context, id string, write fun
 // listedOnBooks answers for ids which of them a list has, where read answers
 // that for the items that keep their state.
 func (s *SQLiteUserStore) listedOnBooks(ctx context.Context, ids []string, read func(stateIDs []string) (map[string]bool, error)) (map[string]bool, error) {
-	state, _, err := s.syncBooks(ctx, ids...)
+	state, err := s.syncBooks(ctx, ids...)
 	if err != nil {
 		return nil, err
 	}
@@ -181,17 +174,6 @@ func bookStateCursor(ctx context.Context, q interface {
 	return cursor, nil
 }
 
-func (s *SQLiteUserStore) checkBookStateCursor(ctx context.Context, tx preferenceSettingsExecutor, want int64) error {
-	if s.books == nil {
-		return nil
-	}
-	cursor, err := bookStateCursor(ctx, tx)
-	if err == nil && cursor != want {
-		return errBooksMoved
-	}
-	return err
-}
-
 // bookStateTable is a table with one row for each item in a list. least are the
 // columns of which one row keeps the smaller value when two become one: the
 // earliest date and the first place, as in PostgreSQL.
@@ -242,48 +224,34 @@ func (t bookStateTable) move(ctx context.Context, tx preferenceSettingsExecutor,
 	return nil
 }
 
-// applyBookMoves applies the moves after cursor to every list in the file and
-// advances the cursor, in one transaction. It returns errBooksMoved when
-// another call did so first.
-func (s *SQLiteUserStore) applyBookMoves(ctx context.Context, cursor int64) error {
-	ids, err := listedItems(ctx, s.db)
+// applyBookMoves applies the moves that this file has not seen to every list in
+// it and advances the cursor, in tx, which holds the file's write lock. It returns
+// the item that keeps the state of each of ids after them.
+func (s *SQLiteUserStore) applyBookMoves(ctx context.Context, tx preferenceSettingsExecutor, ids []string) (userstore.BookState, error) {
+	cursor, err := bookStateCursor(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	moved, last, err := s.books.StateMoves(ctx, ids, cursor)
+	held, err := listedItems(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
-		if err := s.checkBookStateCursor(ctx, tx, cursor); err != nil {
-			return err
-		}
-		// An item listed since then may have moved too, and moved does not say.
-		now, err := listedItems(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, id := range now {
-			if _, known := slices.BinarySearch(ids, id); !known {
-				return errBooksMoved
+	moved, state, last, err := s.books.StateMoves(ctx, held, cursor, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(moved) > 0 {
+		asJSON, _ := json.Marshal(moved)
+		for _, table := range bookStateTables {
+			if err := table.move(ctx, tx, string(asJSON)); err != nil {
+				return nil, err
 			}
 		}
-		if len(moved) > 0 {
-			asJSON, err := json.Marshal(moved)
-			if err != nil {
-				return fmt.Errorf("encoding book moves: %w", err)
-			}
-			for _, table := range bookStateTables {
-				if err := table.move(ctx, tx, string(asJSON)); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE book_state_cursor SET last_move = ? WHERE singleton = 1`, last); err != nil {
-			return fmt.Errorf("noting the last applied book move: %w", err)
-		}
-		return nil
-	})
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE book_state_cursor SET last_move = ? WHERE singleton = 1`, last); err != nil {
+		return nil, fmt.Errorf("noting the last applied book move: %w", err)
+	}
+	return state, nil
 }
 
 // listedItems returns every item in a list of this file, in ID order.

@@ -12,7 +12,7 @@ var _ userstore.CollectionMembershipReader = (*SQLiteUserStore)(nil)
 // ManualCollectionsHolding reads, in one query, which of the profile's own
 // manual collections hold the title.
 func (s *SQLiteUserStore) ManualCollectionsHolding(ctx context.Context, creatorProfileID, mediaItemID string) ([]string, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func (s *SQLiteUserStore) ManualCollectionsHolding(ctx context.Context, creatorP
 // CollectionsHolding reads, in one query, which of the account's collections
 // store the title.
 func (s *SQLiteUserStore) CollectionsHolding(ctx context.Context, mediaItemID string) ([]string, error) {
-	state, _, err := s.syncBooks(ctx, mediaItemID)
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return nil, err
 	}

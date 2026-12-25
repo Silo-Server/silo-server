@@ -503,8 +503,10 @@ only under this backend.
 Before any read or write of a list, the SQLite store applies all unseen moves
 and advances `book_state_cursor` in a single SQLite transaction. After a crash,
 the file stays unchanged and the next access retries; another server sees the
-advanced cursor. A write checks the cursor inside its own transaction and starts
-over if the file moved on after its ID was resolved.
+advanced cursor. A write checks the cursor inside its own transaction. If it no
+longer matches the moment its ID was resolved, the write applies the unseen moves
+and resolves the ID again with the file locked, so it succeeds even while books
+keep moving.
 
 Moves apply in strict order so reusing an ID on a different book never mixes
 their state. Because a transaction can commit after one with a higher sequence
