@@ -123,7 +123,7 @@ services:
       - "${JF_PORT:-8096}:8096"
       - "${ABS_PORT:-13378}:13378"
     volumes:
-      - ..:/app
+      - ..:/app:z
       - silo-dev-air-tmp:/app/tmp
       - silo-dev-go-build:/root/.cache/go-build
       - silo-dev-go-mod:/go/pkg/mod
@@ -168,7 +168,7 @@ services:
     ports:
       - "${PORT:-8090}:5173"
     volumes:
-      - ..:/app
+      - ..:/app:z
       - silo-dev-web-node-modules:/app/web/node_modules
       - silo-dev-pnpm-store:/pnpm/store
     depends_on:

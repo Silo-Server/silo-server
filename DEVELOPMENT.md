@@ -89,6 +89,12 @@ make dev-frontend
 whole file even when you only start PostgreSQL and Redis. Change it before
 testing libraries against real media.
 
+On a host that enforces SELinux, the media folder needs a label containers can
+read, type `container_file_t`. Keep it outside the checkout: Compose relabels
+the checkout, and any media inside it would be relabeled too. The checkout keeps
+the new labels after the stack stops. To put the system's default labels back,
+run `restorecon -RF .` in the checkout.
+
 ### Working on the plugin SDK at the same time
 
 If a change spans Silo and `silo-plugin-sdk`, use an untracked local `go.work`
