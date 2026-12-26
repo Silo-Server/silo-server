@@ -315,6 +315,9 @@ export function useAudiobookPlayback({
   // target before the next render.
   const [sleepChapterEndSeconds, setSleepChapterEndSeconds] = useState<number | null>(null);
   const sleepChapterEndRef = useRef<number | null>(null);
+  // Counts loaded sources. Replacing a playing source sends no pause event, so
+  // `playing` doesn't change and can't tell the timer its clock is back.
+  const [sourceLoads, setSourceLoads] = useState(0);
   const chaptersRef = useRef(chapters);
   useEffect(() => {
     chaptersRef.current = chapters;
@@ -338,9 +341,12 @@ export function useAudiobookPlayback({
     [setSleepAt],
   );
 
+  // Where playback is, up to the very end. Only seeks stay a second short of it:
+  // a chapter can end inside that second, and it has to read as over.
   const setAbsoluteTime = useCallback(
     (seconds: number) => {
-      const next = clampedBookTime(seconds, duration);
+      const position = safeNumber(seconds);
+      const next = duration > 0 ? Math.min(position, duration) : position;
       currentTimeRef.current = next;
       setCurrentTime(next);
     },
@@ -771,6 +777,7 @@ export function useAudiobookPlayback({
         audio.currentTime = Math.min(local, max);
       }
       pendingLocalSeekRef.current = null;
+      setSourceLoads((loads) => loads + 1);
       const shouldPlay = autoPlayPendingRef.current || playAfterSourceSwitchRef.current;
       autoPlayPendingRef.current = false;
       playAfterSourceSwitchRef.current = false;
@@ -1167,7 +1174,7 @@ export function useAudiobookPlayback({
 
   // Time updates come about four times a second, which at 3x is most of a
   // second of audio. A timer aimed at the boundary pauses on it instead; each
-  // time update, seek and speed change aims it again.
+  // time update, seek, speed change and newly loaded source aims it again.
   useEffect(() => {
     if (sleepChapterEndSeconds == null || !playing) return;
     let timer: number | undefined;
@@ -1195,7 +1202,15 @@ export function useAudiobookPlayback({
     };
     check();
     return () => window.clearTimeout(timer);
-  }, [currentTime, playing, rate, setAbsoluteTime, setSleepAt, sleepChapterEndSeconds]);
+  }, [
+    currentTime,
+    playing,
+    rate,
+    setAbsoluteTime,
+    setSleepAt,
+    sleepChapterEndSeconds,
+    sourceLoads,
+  ]);
 
   const setSleep = useCallback(
     (next: SleepSetting) => setSleepAt(next, currentTimeRef.current),

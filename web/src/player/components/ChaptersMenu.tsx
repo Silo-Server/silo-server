@@ -6,6 +6,7 @@ import { formatTime } from "../utils/formatTime";
 import { PreviewImage } from "./PreviewImage";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
 import { numberText, useT } from "@/i18n";
+import { formatHoursMinutes } from "@/lib/audiobooks/duration";
 
 interface ChaptersMenuProps {
   chapters: PlayerChapter[];
@@ -120,6 +121,12 @@ export function ChaptersMenu({
                         : formatTime(chapter.start_seconds)}
                     </span>
                   </span>
+                  {/* The check, for screen readers. */}
+                  {finished && (
+                    <span className="sr-only">
+                      {t("web.audiobooks.chapters.leftInChapter", { time: formatHoursMinutes(0) })}
+                    </span>
+                  )}
                   {showsListening && (
                     <span dir="ltr" className="hud-item-secondary tabular-nums">
                       {formatTime(chapter.end_seconds - chapter.start_seconds)}

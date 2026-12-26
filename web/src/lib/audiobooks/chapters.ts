@@ -57,7 +57,8 @@ export function totalAudiobookDuration(files: AudiobookFile[]): number {
  * A chapter ends no later than the next one starts, or than its file does: a
  * file's precise length can run past the whole seconds the book is laid out
  * on, which would overlap the next file's first chapter. A chapter without an
- * end runs to that same limit.
+ * end runs to that same limit, so a marker at the very end of a file has no
+ * length.
  */
 export function buildPlayerChapters(files: AudiobookFile[]): PlayerChapter[] {
   const out: PlayerChapter[] = [];
@@ -65,18 +66,19 @@ export function buildPlayerChapters(files: AudiobookFile[]): PlayerChapter[] {
   let nextIndex = 0;
   for (const file of files) {
     const fileChapters = file.chapters ?? [];
+    const fileEnd = file.duration_seconds > 0 ? file.duration_seconds : Infinity;
     for (const chapter of fileChapters) {
-      const start = offset + chapter.start_seconds;
-      const nextStart = fileChapters.find((other) => other.start_seconds > chapter.start_seconds);
-      const limit = nextStart?.start_seconds ?? file.duration_seconds ?? 0;
-      const ownEnd = chapter.end_seconds > chapter.start_seconds ? chapter.end_seconds : limit;
-      const end = offset + (limit > chapter.start_seconds ? Math.min(ownEnd, limit) : ownEnd);
+      const start = Math.min(chapter.start_seconds, fileEnd);
+      const next = fileChapters.find((other) => other.start_seconds > chapter.start_seconds);
+      const ownEnd = chapter.end_seconds > chapter.start_seconds ? chapter.end_seconds : Infinity;
+      const end = Math.min(ownEnd, next?.start_seconds ?? Infinity, fileEnd);
       out.push({
         index: nextIndex++,
         title:
           chapter.title || t("web.audiobooks.chapter.fallbackTitle", { number: chapter.index + 1 }),
-        start_seconds: start,
-        end_seconds: end > start ? end : start + 1,
+        start_seconds: offset + start,
+        // Nothing says how long the last chapter of a file of unknown length is.
+        end_seconds: offset + (Number.isFinite(end) ? end : start + 1),
         source: chapter.source || "embedded",
       });
     }

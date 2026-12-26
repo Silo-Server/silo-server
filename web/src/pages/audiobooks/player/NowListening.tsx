@@ -82,13 +82,16 @@ export function NowListening({
           });
 
   const cycleTimeMode = () => {
-    setTimeMode((mode) => {
-      if (mode === "remaining-at-speed") return "total";
-      // At 1x both remaining readings match, so skip the raw one: a later
-      // speed change then keeps showing the time it takes to hear.
-      if (mode === "total" && playback.rate !== 1) return "remaining";
-      return "remaining-at-speed";
-    });
+    // At 1x both remaining readings match, so there are only two to cycle, and
+    // time left is kept as "at speed": a later speed change then still shows
+    // the time it takes to hear.
+    if (timeMode === "total") {
+      setTimeMode(playback.rate === 1 ? "remaining-at-speed" : "remaining");
+    } else if (timeMode === "remaining" && playback.rate !== 1) {
+      setTimeMode("remaining-at-speed");
+    } else {
+      setTimeMode("total");
+    }
   };
 
   const hasChapters = playback.chapters.length > 0;
@@ -148,7 +151,7 @@ export function NowListening({
                 })}
                 {playback.chapterTimeLeft >= 1 && (
                   <>
-                    {CHAPTER_SEPARATOR}
+                    <span aria-hidden="true">{CHAPTER_SEPARATOR}</span>
                     {t("web.audiobooks.chapters.leftInChapter", {
                       time: formatHoursMinutes(playback.chapterTimeLeft),
                     })}

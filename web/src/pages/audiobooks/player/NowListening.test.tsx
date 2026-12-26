@@ -37,16 +37,17 @@ it("shows the time left at the playback speed and the chapters already heard", (
     sleep: { setting: { kind: "off" }, remainingMs: null, endOfChapterAvailable: true },
   } as unknown as AudiobookPlayback;
   const prefs = { skipBack: 15, skipForward: 30, choices: { back: [], forward: [] } };
-  render(
+  const view = (rate: number) => (
     <NowListening
       contentId="c"
       title="Book"
       posterUrl=""
-      playback={playback}
+      playback={{ ...playback, rate }}
       prefs={prefs as unknown as AudiobookPrefs}
       onCollapse={vi.fn()}
-    />,
+    />
   );
+  const { rerender } = render(view(1.5));
 
   // 45 minutes of audio take 30 at 1.5x.
   const rightTime = screen.getByTestId("now-listening-right-time");
@@ -56,11 +57,15 @@ it("shows the time left at the playback speed and the chapters already heard", (
   expect(rightTime).toHaveTextContent("2:00:00");
   fireEvent.click(rightTime);
   expect(rightTime).toHaveTextContent("-45:00");
+  // Back at 1x the next click has to show something else.
+  rerender(view(1));
+  fireEvent.click(rightTime);
+  expect(rightTime).toHaveTextContent("2:00:00");
 
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
   const rows = within(screen.getByRole("menu")).getAllByRole("menuitem");
   expect(rows.map((row) => row.getAttribute("aria-current"))).toEqual([null, "true", null]);
-  // A finished chapter trades its number for a check.
-  expect(rows.map((row) => /^\d/.test(row.textContent ?? ""))).toEqual([false, true, true]);
+  // A finished chapter says so to screen readers too.
+  expect(rows.map((row) => /0 min left/.test(row.textContent ?? ""))).toEqual([true, false, false]);
   expect(rows[1]).toHaveTextContent("36:40");
 });

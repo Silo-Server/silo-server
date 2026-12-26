@@ -464,6 +464,45 @@ describe("useAudiobookPlayback", () => {
       expect(player().sleep.setting).toEqual({ kind: "end-of-chapter" });
     });
 
+    it("aims again when a seek has to load another source while playing", async () => {
+      // A converted stream starts over at the seek target, with its clock at zero.
+      stubPlaybackFetch((body, count) =>
+        audioOnlyDecision(`anchored-${count}`, body.start_position, {
+          timeline_offset_seconds: body.start_position,
+          player_start_seconds: 0,
+          can_seek_anywhere: false,
+        }),
+      );
+      const { audio, player, listen, pause } = await playFrom(100);
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+
+      act(() => player().seekTo(295));
+      await flushAsyncWork();
+      expect(startCalls()).toHaveLength(2);
+      await act(async () => {
+        audio.currentTime = 0;
+        fireEvent.loadedMetadata(audio);
+      });
+      listen(6);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(audio.currentTime).toBeLessThan(5);
+    });
+
+    it("is over once it paused in the last second of the book", async () => {
+      const book: AudiobookFile = {
+        id: 1,
+        duration_seconds: 600,
+        chapters: [
+          { index: 0, title: "One", source: "embedded", start_seconds: 0, end_seconds: 599.5 },
+        ],
+      };
+      const { player, listen, pause } = await playFrom(597, { files: [book] });
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      listen(3);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(player().sleep.endOfChapterAvailable).toBe(false);
+    });
+
     it("stops before the next file when the chapter ends with its file", async () => {
       // The scanner ends a file's only chapter at the precise length, past the
       // whole seconds the next file starts on.

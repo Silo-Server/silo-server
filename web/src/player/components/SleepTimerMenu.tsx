@@ -1,7 +1,8 @@
 import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Moon } from "lucide-react";
-import { numberText, useT } from "@/i18n";
+import { useT } from "@/i18n";
+import { formatTime } from "../utils/formatTime";
 
 export type SleepSetting =
   | { kind: "off" }
@@ -17,13 +18,6 @@ interface SleepTimerMenuProps {
 }
 
 const PRESET_SECONDS = [300, 900, 1800, 2700, 3600];
-
-function formatCountdown(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return numberText(`${m}:${String(s).padStart(2, "0")}`);
-}
 
 export function SleepTimerMenu({
   setting,
@@ -55,7 +49,7 @@ export function SleepTimerMenu({
 
   const label =
     armed && remainingMs != null
-      ? t("web.player.sleepTimer.countdown", { time: formatCountdown(remainingMs) })
+      ? t("web.player.sleepTimer.countdown", { time: formatTime(Math.ceil(remainingMs / 1000)) })
       : t("web.player.sleepTimer.short");
 
   return (
