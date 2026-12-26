@@ -164,9 +164,8 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 		return AdminSectionPreviewResult{}, err
 	}
 	filter := AccessFilterForScope(viewer, q.UserID, q.ProfileID, "")
-	// The fetcher scopes a collection rail to library_ids in place of the
-	// viewer's libraries, so the list keeps only libraries the profile may
-	// open; an empty result stays non-nil and denies every library.
+	// The list keeps only libraries the profile may open; an empty result stays
+	// non-nil and denies every library.
 	if req.LibraryIDs != nil {
 		req.LibraryIDs = slices.DeleteFunc(slices.Clone(req.LibraryIDs), func(id int) bool { return !filterCanAccessLibrary(filter, id) })
 	}
