@@ -45,6 +45,10 @@ var interruptedWork = []struct{ table, sql string }{
 	// server has, if any (InterruptWork).
 	{"storage_transition_checkpoints", `DELETE FROM storage_transition_checkpoints WHERE $1 <> ''`},
 	{"storage_transition_cursors", `DELETE FROM storage_transition_cursors WHERE $1 <> ''`},
+	// An older backup writer can dump an upgraded schema but omit the
+	// fingerprints, leaving the source server's packing totals behind.
+	{tableMarkerPackingCursor, `DELETE FROM marker_packing_cursor
+		WHERE $1 <> '' AND NOT EXISTS (SELECT FROM media_intro_fingerprints)`},
 	// Stores kept outside Postgres whose bookkeeping is in it. The search
 	// engine's index holds the live catalog, not the restored one, and its
 	// change events are not in the dump: without its state the indexer

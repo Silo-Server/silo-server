@@ -279,6 +279,9 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Parallel()
 		ctx := t.Context()
 		src := openTestSource(t, folder)
+		if !slices.Contains(src.Manifest.ExcludedTableData, tableMarkerPackingCursor) {
+			t.Fatal("default backup includes progress for omitted fingerprints")
+		}
 		into := createDatabase(t, pool, dsn)
 		blobsInto := t.TempDir()
 		if _, err := RestoreSeparate(ctx, src, loader, SeparateOptions{
@@ -318,10 +321,6 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		}
 		defer restoredPool.Close()
 		checkRestoredFiles(t, seed, blobsInto, restoredPool)
-		var pending bool
-		if err := restoredPool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
-			t.Fatalf("restored marker packing progress without fingerprints: pending=%v err=%v", pending, err)
-		}
 		var keys int
 		if err := restoredPool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auth_person_keys) + (SELECT count(*) FROM auth_device_keys)`).Scan(&keys); err != nil || keys != 0 {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
@@ -818,6 +817,11 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 		VALUES ('meilisearch', 'silo_catalog_then', 1, now()) ON CONFLICT (provider) DO UPDATE SET active_index_uid = EXCLUDED.active_index_uid`); err != nil {
 		t.Fatal(err)
 	}
+	// During a rolling upgrade an older writer can save the current
+	// schema and its checkpoint, but leave out the fingerprint data.
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved)
+		VALUES (100, 64, 50, 4096)`)
 	changed, err := loader.InterruptWork(ctx, into, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -828,6 +832,10 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 			t.Fatal(err)
 		}
 		return s
+	}
+	var pending bool
+	if err := restored.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
+		t.Fatalf("kept an older writer's orphaned packing checkpoint: pending=%v err=%v", pending, err)
 	}
 	var staged, indexes int
 	if err := restored.QueryRow(ctx, `SELECT count(*) FROM server_settings WHERE key = $1`, config.StorageTransitionTargetKey).Scan(&staged); err != nil {
