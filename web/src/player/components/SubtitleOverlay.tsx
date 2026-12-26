@@ -7,17 +7,22 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/i18n";
+import { computeSubtitlePositionStyle } from "@/lib/subtitleAppearance";
 import {
+  DEFAULT_SUBTITLE_PLACE,
   isDefaultSubtitlePlace,
-  legacySubtitleStyle,
-  movedSubtitleStyle,
+  subtitleBlockStyle,
   subtitleHeightFromTop,
   subtitleLineWidth,
   subtitleShiftFromCentre,
   SUBTITLE_PANE_STYLE,
 } from "@/lib/subtitlePosition";
 import type { SubtitleMove } from "../hooks/useSubtitleMove";
+import { SUBTITLE_BLOCK, SubtitleLines } from "./SubtitleLines";
 import { SubtitleMoveBar } from "./SubtitleMoveBar";
+
+/** Where the outline of the normal place goes, whatever the player's size. */
+const NORMAL_PLACE_STYLE = computeSubtitlePositionStyle("bottom", 0, 0, 0);
 
 /** A press that travels less than this is not a drag. */
 const DRAG_START_PX = 3;
@@ -96,11 +101,6 @@ export function SubtitleOverlay({
   }
   if (lines.length === 0) return null;
 
-  // Only the bottom-anchored legacy places can meet the control bar.
-  const bottom = typeof positionStyle.bottom === "string" ? positionStyle.bottom : "";
-  const bottomPx = bottom.endsWith("px") ? parseFloat(bottom) || 0 : 0;
-  const legacyLiftPx = bottom === "auto" ? 0 : Math.max(0, hudInsetPx - bottomPx);
-
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -146,17 +146,6 @@ export function SubtitleOverlay({
     setDragging(false);
   };
 
-  const block = "flex flex-col items-center gap-1";
-  const renderLine = (line: string, i: number) => (
-    <span
-      key={i}
-      className="inline-block max-w-full rounded px-3 py-1 text-center leading-snug break-words"
-      style={{ ...cueStyle, whiteSpace: "pre-line" }}
-    >
-      {line}
-    </span>
-  );
-
   return (
     <>
       {moving && (
@@ -180,24 +169,24 @@ export function SubtitleOverlay({
         {moving && !isDefaultSubtitlePlace(place) && (
           <div
             aria-hidden="true"
-            className={`absolute rounded border border-dashed border-white/70 ${block}`}
-            style={legacySubtitleStyle({ bottom: "7%" }, 0, 0, true)}
+            className={`absolute rounded border border-dashed border-white/70 ${SUBTITLE_BLOCK}`}
+            style={subtitleBlockStyle(DEFAULT_SUBTITLE_PLACE, NORMAL_PLACE_STYLE, { hug: true })}
           >
-            <div className={`invisible ${block}`}>{lines.map(renderLine)}</div>
+            <div className={`invisible ${SUBTITLE_BLOCK}`}>
+              <SubtitleLines lines={lines} cueStyle={cueStyle} />
+            </div>
           </div>
         )}
         <div
           ref={stackRef}
           data-testid="subtitle-stack"
-          className={`absolute ${block} ${
+          className={`absolute ${SUBTITLE_BLOCK} ${
             moving
               ? "pointer-events-auto cursor-grab touch-none rounded outline-2 outline-white select-none active:cursor-grabbing"
               : ""
           }`}
           style={{
-            ...(y === undefined
-              ? legacySubtitleStyle(positionStyle, x, legacyLiftPx, moving)
-              : movedSubtitleStyle(x, y, hudInsetPx)),
+            ...subtitleBlockStyle(place, positionStyle, { insetPx: hudInsetPx, hug: moving }),
             filter,
             transition: moving ? undefined : "transform 200ms ease",
           }}
@@ -208,7 +197,7 @@ export function SubtitleOverlay({
             onPointerCancel: endDrag,
           })}
         >
-          {lines.map(renderLine)}
+          <SubtitleLines lines={lines} cueStyle={cueStyle} />
         </div>
       </div>
       {moving && (

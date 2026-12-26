@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SUBTITLE_APPEARANCE, parseSubtitleAppearance } from "./subtitleAppearance";
 import {
   DEFAULT_SUBTITLE_PLACE,
-  legacySubtitleStyle,
-  movedSubtitleStyle,
   moveSubtitlePlace,
   nudgeSubtitlePlace,
   subtitleAppearanceForWrite,
+  subtitleBlockStyle,
   subtitleHeightFromTop,
   subtitleLineWidth,
   subtitleShiftFromCentre,
@@ -60,8 +59,9 @@ describe("subtitle place", () => {
       expect(50 + x - half).toBeGreaterThanOrEqual(3);
       expect(50 + x + half).toBeLessThanOrEqual(97);
     }
-    expect(movedSubtitleStyle(20, 0).maxWidth).toBe("54cqw");
-    expect(legacySubtitleStyle({ bottom: "50px" }, 20, 0).maxWidth).toBe("54cqw");
+    const shifted = { ...BOTTOM, positionX: 20 };
+    expect(subtitleBlockStyle({ ...shifted, positionY: 0 }, {}).maxWidth).toBe("54cqw");
+    expect(subtitleBlockStyle(shifted, { bottom: "50px" }).maxWidth).toBe("54cqw");
   });
 
   it("reads both fields, and drops the ones out of range", () => {

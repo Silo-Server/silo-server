@@ -3,7 +3,7 @@ import type { MessageKey, useT } from "@/i18n";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 
 /** Settings manifest revision from which positionX and positionY are accepted. */
-export const SUBTITLE_MOVE_REVISION = 40;
+const SUBTITLE_MOVE_REVISION = 40;
 
 export const SUBTITLE_MAX_X = 20;
 /** Room kept free at each side of a moved line, in percent of the player's width. */
@@ -141,10 +141,8 @@ function shiftedLineStyle(x: number, maxWidth: number): CSSProperties {
 /**
  * Style of the whole text block at a chosen height. The block moves over the
  * height left free by its own, so 0 and 100 both keep every line on screen.
- * `insetPx` is how far up from the player's bottom the controls reach: a block
- * they would cover is lifted clear of them, never past the top.
  */
-export function movedSubtitleStyle(x: number, y: number, insetPx = 0): CSSProperties {
+function movedStyle(x: number, y: number, insetPx: number): CSSProperties {
   const rest = 100 - y;
   const lift =
     insetPx > 0
@@ -161,13 +159,16 @@ export function movedSubtitleStyle(x: number, y: number, insetPx = 0): CSSProper
 }
 
 /** Style of the text block at a legacy place, shifted sideways when asked. */
-export function legacySubtitleStyle(
+function legacyStyle(
   positionStyle: CSSProperties,
   x: number,
-  liftPx: number,
-  /** Hug the text even without a shift, for an outline or a drag. */
-  hug = false,
+  insetPx: number,
+  hug: boolean,
 ): CSSProperties {
+  // Only the bottom-anchored places can meet the control bar.
+  const bottom = String(positionStyle.bottom ?? "");
+  const bottomPx = bottom.endsWith("px") ? parseFloat(bottom) || 0 : 0;
+  const liftPx = bottom === "auto" ? 0 : Math.max(0, insetPx - bottomPx);
   if (x === 0 && !hug) {
     return { left: 0, right: 0, ...positionStyle, transform: `translateY(-${liftPx}px)` };
   }
@@ -176,6 +177,30 @@ export function legacySubtitleStyle(
     ...positionStyle,
     transform: `translate(-50%, -${liftPx}px)`,
   };
+}
+
+/** Style of the block that holds every line on screen. */
+export function subtitleBlockStyle(
+  place: SubtitlePlace,
+  /** The preset place, for text without a chosen height. */
+  positionStyle: CSSProperties,
+  {
+    insetPx = 0,
+    hug = false,
+  }: {
+    /**
+     * How far up from the player's bottom the controls reach: text they would
+     * cover is lifted clear of them.
+     */
+    insetPx?: number;
+    /** Hug the text even without a shift, for an outline or a drag. */
+    hug?: boolean;
+  } = {},
+): CSSProperties {
+  const x = place.positionX ?? 0;
+  return place.positionY === undefined
+    ? legacyStyle(positionStyle, x, insetPx, hug)
+    : movedStyle(x, place.positionY, insetPx);
 }
 
 /** Drops the free position, for a server that would refuse it. */

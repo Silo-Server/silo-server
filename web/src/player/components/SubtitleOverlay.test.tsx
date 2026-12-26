@@ -6,7 +6,7 @@ import type { SubtitlePlace } from "@/lib/subtitlePosition";
 import { useSubtitleMove } from "../hooks/useSubtitleMove";
 import { SubtitleOverlay } from "./SubtitleOverlay";
 
-const save = vi.fn((_change: Partial<SubtitlePlace>) => new Promise<void>(() => undefined));
+const save = vi.fn(async (_change: Partial<SubtitlePlace>) => undefined);
 
 interface HarnessProps {
   cues?: string[];
