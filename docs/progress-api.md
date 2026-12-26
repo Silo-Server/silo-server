@@ -48,13 +48,17 @@ A terminal page has `complete=true`, `page.has_more=false`, no next cursor, and 
 acknowledgement, continuation cursor, or incremental checkpoint. An empty terminal
 snapshot is a valid instruction to clear the matching server-derived cache.
 
-Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and
-64 MiB of retained normalized JSON payload. There are at most two active snapshots
-per account. Snapshots expire after 15 minutes. Expired payloads are removed by
-bounded startup/minute cleanup; metadata remains for 24 more hours to distinguish
-expired retries from new requests. Retry safety is finite: after that metadata
-horizon the server may admit a reused request ID anew. Clients must start a fresh
-intent and staging cache after expiry rather than relying on indefinite replay.
+Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and 64
+MiB of retained normalized JSON payload. There are at most two active snapshots
+per account. Snapshots expire after 15 minutes. Authorized page rechecks also
+expire a snapshot early when a captured item loses visibility, including removed
+titles. Captured payloads stay immutable, and racing readers both receive a
+reset. Early expiry releases the active slot, allowing replacement with a fresh
+request ID. Expired payloads are removed by bounded startup/minute cleanup;
+metadata remains for 24 more hours to distinguish expired retries from new
+requests. Retry safety is finite: after that metadata horizon the server may
+admit a reused request ID anew. Clients must start a fresh intent and staging
+cache after expiry rather than relying on indefinite replay.
 
 ## Failures and client obligations
 
