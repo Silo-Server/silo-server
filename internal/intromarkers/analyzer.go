@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -43,8 +42,7 @@ type Analyzer struct {
 	// moviePageSize is how many movies a scheduled run lists at a time;
 	// zero means movieCandidatePageSize.
 	moviePageSize int
-	// node names this server in recorded silence refinement failures, which
-	// only defer retries on the server that recorded them.
+	// node scopes credits and silence refinement retries to this server.
 	node string
 	// build names the running build in recorded season checks
 	// (buildIdentity). Empty records none and checks every season.
@@ -122,10 +120,6 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 	if logger == nil {
 		logger = slog.Default()
 	}
-	node, _ := os.Hostname()
-	if node == "" {
-		node = "silo"
-	}
 	extractor := NewChromaprintExtractor(config)
 	extractor.logger = logger
 	return &Analyzer{
@@ -137,7 +131,7 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 		refiner:      NewSilenceBoundaryRefiner(config),
 		config:       config,
 		logger:       logger,
-		node:         node,
+		node:         mediaartifact.Recorder(),
 		build:        buildIdentity(buildinfo.Current()),
 		workers:      config.MaxParallelFFmpeg,
 		ffmpegSlots:  mediasample.NewLimiter(config.MaxParallelFFmpeg),
