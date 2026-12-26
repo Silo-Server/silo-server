@@ -1,6 +1,8 @@
 # One failed database write leaves a server sending a play's progress to a
 # session another server already replaced.
 ./internal/jellycompat TestFailedGrantRefreshKeepsFollowingThePlayDB
+# A failed replay delays a queued playback change even after PostgreSQL recovers.
+./internal/jellycompat TestGrantRefreshRetriesFailedReplayDB
 # Seek previews and skip buttons answer for the wrong file or the wrong part of
 # a split movie, or serve an audiobook the Jellyfin API refuses.
 ./internal/jellycompat TestItemVersionsMatchTheDetailDB

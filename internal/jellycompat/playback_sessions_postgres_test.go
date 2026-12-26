@@ -492,6 +492,55 @@ func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
 	}
 }
 
+// Reject the queued change but allow a timestamp-only write. A failed replay
+// must leave the next progress report eligible to try again immediately.
+func TestGrantRefreshRetriesFailedReplayDB(t *testing.T) {
+	cfg := newCompatTestPool(t).Config()
+	cfg.MaxConns = 1 // Keep the temporary table on one connection.
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(t.Context(), `
+		CREATE TEMP TABLE jellycompat_playback_sessions (
+			LIKE public.jellycompat_playback_sessions INCLUDING ALL,
+			CONSTRAINT refuse_replay CHECK (data->>'ClientName' <> 'owed')
+		)`); err != nil {
+		t.Fatal(err)
+	}
+
+	id := t.Name()
+	clock := time.Now().Add(-staticStreamGrantTouchInterval - time.Minute)
+	store := NewDurableCompatPlaybackStore(pool, 24*time.Hour, func() time.Time { return clock })
+	store.Put(PlaybackSession{ID: id, CompatToken: id, ClientIP: "198.51.100.81", UpstreamSessionID: id})
+	if err := store.Update(id, func(s *PlaybackSession) error { s.ClientName = "owed"; return nil }); err == nil {
+		t.Fatal("the write was not refused")
+	}
+	report := func() {
+		t.Helper()
+		play, ok := store.Get(id)
+		if !ok {
+			t.Fatal("the reported play is gone")
+		}
+		touchStaticStreamGrant(store, play, false)
+	}
+
+	clock = time.Now()
+	report()
+	if row, ok, err := store.load(id); err != nil || !ok || !row.UpdatedAt.Before(clock) {
+		t.Errorf("activity advanced despite failed replay: found=%v err=%v", ok, err)
+	}
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE jellycompat_playback_sessions DROP CONSTRAINT refuse_replay`); err != nil {
+		t.Fatal(err)
+	}
+	report()
+	row, ok, err := store.load(id)
+	if err != nil || !ok || row.ClientName != "owed" || row.UpdatedAt.Before(clock) {
+		t.Fatalf("the next report did not persist the queued change and activity: found=%v err=%v", ok, err)
+	}
+}
+
 // Two accounts can play one item from the same address. A request without a
 // credential gets the play that was active last, also on a server whose cache
 // has not seen that activity yet.

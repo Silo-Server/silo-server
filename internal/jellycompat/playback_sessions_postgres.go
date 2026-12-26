@@ -1132,15 +1132,7 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		return rejected.err
 	}
 	if committed != nil {
-		// Refresh the cache from the DB-authoritative committed row so the cache
-		// reflects any concurrent writer's fields that fn merged on top of.
-		// A successful update resolves an uncertain initial Put.
-		d.clearUnpersisted(committed.ID)
-		d.mem.putRow(*committed)
-		d.markIDValidated(committed.ID)
-		if len(pending) > 0 {
-			d.consumePendingUpdates(id, pending[len(pending)-1].sequence)
-		}
+		d.cacheCommittedUpdate(*committed, pending)
 	}
 	if err != nil {
 		d.appendPendingUpdate(id, d.mem.compatTokenForID(id), fn)
@@ -1154,6 +1146,31 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		return fmt.Errorf("durably persist compat playback session %s: %w", playSessionFingerprint(id), err)
 	}
 	return nil
+}
+
+// Publish the merged row and release only the writes included in its commit.
+func (d *DurableCompatPlaybackStore) cacheCommittedUpdate(session PlaybackSession, pending []pendingCompatPlaybackUpdate) {
+	d.clearUnpersisted(session.ID)
+	d.mem.putRow(session)
+	d.markIDValidated(session.ID)
+	if len(pending) > 0 {
+		d.consumePendingUpdates(session.ID, pending[len(pending)-1].sequence)
+	}
+}
+
+func applyPendingUpdates(session PlaybackSession, pending []pendingCompatPlaybackUpdate) PlaybackSession {
+	for _, update := range pending {
+		candidate := session
+		if err := update.apply(&candidate); err != nil {
+			// A write queued after an earlier DB failure no longer applies to the
+			// row, e.g. its compare-and-swap lost to another replica meanwhile.
+			// Drop it; committing consumes it with the rest of the queue.
+			slog.Warn("drop pending compat playback session update", "error", err, "play_session_id", playSessionFingerprint(session.ID))
+			continue
+		}
+		session = candidate
+	}
+	return session
 }
 
 // updateDB replays pending, then applies fn, to the DB-authoritative row inside
@@ -1204,17 +1221,7 @@ func (d *DurableCompatPlaybackStore) updateDB(
 		slog.Warn("unmarshal compat playback session for update failed", "error", err, "play_session_id", playSessionFingerprint(id))
 		return nil, err
 	}
-	for _, update := range pending {
-		candidate := session
-		if err := update.apply(&candidate); err != nil {
-			// A write queued after an earlier DB failure no longer applies to the
-			// row, e.g. its compare-and-swap lost to another replica meanwhile.
-			// Drop it; committing consumes it with the rest of the queue.
-			slog.Warn("drop pending compat playback session update", "error", err, "play_session_id", playSessionFingerprint(id))
-			continue
-		}
-		session = candidate
-	}
+	session = applyPendingUpdates(session, pending)
 	// Like the in-memory store, fn mutates a copy so a rejection leaves session
 	// as the row the caller must adopt.
 	candidate := session

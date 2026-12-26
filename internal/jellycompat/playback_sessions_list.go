@@ -3,8 +3,12 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ListActiveForToken exposes only the caller's unexpired playback mappings.
@@ -72,6 +76,15 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	if d.pool == nil {
 		return d.mem.TouchActiveForToken(ctx, id, token)
 	}
+	// Serialize the queue check with Update. A failed concurrent write must
+	// not slip between checking the queue and advancing the cached timestamp.
+	unlock := d.lockSessionMutation(id)
+	defer unlock()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if d.hasPendingUpdates(id) {
+		return d.touchWithPendingUpdates(ctx, id, token)
+	}
 	now := d.now()
 	stamp, err := json.Marshal(now)
 	if err != nil {
@@ -87,10 +100,60 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	// The cache may be empty on a different API node. Updating an existing entry
 	// preserves its fields; a later Get rehydrates absent entries from Postgres.
 	_ = d.mem.TouchActiveForToken(ctx, id, token)
-	if d.hasPendingUpdates(id) {
-		// The database answers again. Send the writes it missed, which also
-		// ends this server's reliance on its cached copy of the play.
-		_ = d.Update(id, func(*PlaybackSession) error { return nil })
+	return nil
+}
+
+// Commit the refresh and the owed writes together. Advancing either timestamp
+// before replay succeeds would suppress retries for the next ten minutes.
+// The caller holds the session mutation lock.
+func (d *DurableCompatPlaybackStore) touchWithPendingUpdates(ctx context.Context, id, token string) error {
+	d.cacheMutationMu.RLock()
+	defer d.finishCacheMutation(id, token)
+
+	// A failed retirement can leave writes queued for a hidden play. Only
+	// the retirement retry may replay those writes.
+	if play, ok := d.mem.Get(id); !ok || play.CompatToken != token {
+		return ErrSessionNotFound
 	}
+	pending := d.pendingUpdatesSnapshot(id)
+	var session PlaybackSession
+	err := pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
+		var raw []byte
+		err := tx.QueryRow(ctx, `
+			SELECT data FROM jellycompat_playback_sessions
+			WHERE id = $1 AND compat_token = $2 AND expires_at > $3
+				AND COALESCE((data->>'Terminal')::boolean, false) = false
+			FOR UPDATE`, id, token, d.now()).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSessionNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &session); err != nil {
+			return err
+		}
+		session = applyPendingUpdates(session, pending)
+		now := d.now()
+		if session.CompatToken != token || session.Terminal || !session.ExpiresAt.After(now) {
+			return ErrSessionNotFound
+		}
+		if now.After(session.UpdatedAt) {
+			session.UpdatedAt = now
+		}
+		data, err := marshalPlaybackSession(session)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE jellycompat_playback_sessions SET data = $2 WHERE id = $1`, id, data)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrSessionNotFound
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	d.cacheCommittedUpdate(session, pending)
 	return nil
 }
