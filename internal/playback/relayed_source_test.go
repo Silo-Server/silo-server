@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/nodesource/nodesourcetest"
 )
@@ -116,6 +117,22 @@ func TestRelayedSourceMatchesTheFileRealFFmpeg(t *testing.T) {
 		}
 		if _, statErr := os.Lstat(filepath.Join(remote.OutputDir, subtitleFilterAliasName)); !errors.Is(statErr, os.ErrNotExist) {
 			t.Fatalf("an alias was made for a relayed source (%v)", statErr)
+		}
+	})
+
+	t.Run("a slow relayed source is not copied through the core", func(t *testing.T) {
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		readStagedSubtitleTrack = func(_ context.Context, s stagedSubtitleSource) ([]embeddedsub.Packet, error) {
+			if limit := s.slowRead(); limit != 0 {
+				t.Errorf("a relayed read gives way after %v, want never", limit)
+			}
+			return nil, embeddedsub.ErrSlowReads
+		}
+		opts := burnInTestOpts(t, ffmpeg, relayed)
+		if err := prepareSubtitleFilterInput(t.Context(), &opts); !errors.Is(err, ErrRelayedSubtitleBurnIn) || !errors.Is(err, embeddedsub.ErrSlowReads) {
+			t.Fatalf("a slow relayed source: %v, want it refused without a copy", err)
 		}
 	})
 
