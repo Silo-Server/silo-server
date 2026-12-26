@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
+import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 
 import { TV_VERSIONS, type TvVersions } from "./channelRule";
@@ -35,21 +36,23 @@ export function ChannelVersionsField({
       <h3 id={id} className="text-sm font-semibold">
         {t("web.admin.tv.builder.versions.title")}
       </h3>
-      {/* Side by side while three labels fit the panel, else one under the other. */}
+      {/* Side by side where there is room, one under the other on a phone. */}
       <RadioGroupPrimitive.Root
         aria-labelledby={id}
         aria-describedby={`${id}-help ${id}-refusal`}
         value={value}
         onValueChange={(next) => onChange(next as TvVersions)}
-        className="bg-muted/50 grid gap-1 rounded-xl p-1 @md:w-fit @md:grid-cols-3"
+        className="flex flex-col gap-2 @md:flex-row @md:flex-wrap"
       >
         {TV_VERSIONS.map((choice) => (
-          <RadioGroupPrimitive.Item
-            key={choice}
-            value={choice}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 data-[state=checked]:bg-background data-[state=checked]:text-foreground min-h-11 rounded-lg px-3.5 py-1.5 text-[0.84375rem] font-medium outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-45 @md:min-h-9"
-          >
-            {t(TEXT[choice].name)}
+          <RadioGroupPrimitive.Item key={choice} value={choice} asChild>
+            <Button
+              size="sm"
+              variant={value === choice ? "default" : "outline"}
+              className="max-@md:min-h-11"
+            >
+              {t(TEXT[choice].name)}
+            </Button>
           </RadioGroupPrimitive.Item>
         ))}
       </RadioGroupPrimitive.Root>
