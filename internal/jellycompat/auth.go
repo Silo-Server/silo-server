@@ -670,12 +670,16 @@ const staticStreamGrantTouchInterval = 10 * time.Minute
 
 // touchStaticStreamGrant refreshes the activity of a started play that may
 // back a credential-less static or subtitle stream. Best effort: a failed touch
-// only shortens the grant.
+// is retried by the next report. It must not go through Update, which would
+// queue the failed write and keep this server on its cached copy of the play
+// until a later write succeeds.
 func touchStaticStreamGrant(store CompatPlaybackStore, playSession *PlaybackSession, stop bool) {
 	if stop || store == nil || playSession == nil || playSession.ClientIP == "" || time.Since(playSession.UpdatedAt) < staticStreamGrantTouchInterval {
 		return
 	}
-	_ = store.Update(playSession.ID, func(*PlaybackSession) error { return nil })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = store.TouchActiveForToken(ctx, playSession.ID, playSession.CompatToken)
 }
 
 func playbackGrantMatchesRequest(r *http.Request, session *PlaybackSession) bool {

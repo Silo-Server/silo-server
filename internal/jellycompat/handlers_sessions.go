@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -222,14 +221,7 @@ func (h *PlaybackHandler) HandleSessionPlayingPing(w http.ResponseWriter, r *htt
 		return
 	}
 
-	toucher, ok := h.playbackStore.(interface {
-		TouchActiveForToken(context.Context, string, string) error
-	})
-	if !ok {
-		writeCompatUpstreamError(w, fmt.Errorf("durable session keepalive unavailable"))
-		return
-	}
-	if err := toucher.TouchActiveForToken(r.Context(), play.ID, session.Token); err != nil {
+	if err := h.playbackStore.TouchActiveForToken(r.Context(), play.ID, session.Token); err != nil {
 		if errors.Is(err, ErrSessionNotFound) {
 			writeError(w, http.StatusNotFound, "NotFound", "Playback session not found")
 			return

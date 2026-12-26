@@ -87,5 +87,10 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	// The cache may be empty on a different API node. Updating an existing entry
 	// preserves its fields; a later Get rehydrates absent entries from Postgres.
 	_ = d.mem.TouchActiveForToken(ctx, id, token)
+	if d.hasPendingUpdates(id) {
+		// The database answers again. Send the writes it missed, which also
+		// ends this server's reliance on its cached copy of the play.
+		_ = d.Update(id, func(*PlaybackSession) error { return nil })
+	}
 	return nil
 }

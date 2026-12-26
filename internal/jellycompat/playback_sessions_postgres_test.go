@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -396,6 +397,157 @@ func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing
 		if claimed[candidates[i].ID] != c.want {
 			t.Errorf("%s: claimed = %v, want %v", c.name, claimed[candidates[i].ID], c.want)
 		}
+	}
+}
+
+// A play reported on for longer than staticStreamGrantIdle must still grant a
+// seek that carries no credential. The report reads the play back from its row,
+// and has to see how old the row's activity is to refresh it.
+func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.77"
+	// touchStaticStreamGrant reads the real clock, so the report happens now.
+	reported := time.Now()
+	clock := reported.Add(-staticStreamGrantTouchInterval - time.Minute)
+	store := NewDurableCompatPlaybackStore(pool, 24*time.Hour, func() time.Time { return clock })
+	id := t.Name()
+	store.Put(PlaybackSession{
+		ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: id, ClientIP: client, ClientPeer: client,
+		MediaSources: []PlaybackMediaSource{{ID: "source"}},
+	})
+	t.Cleanup(func() { store.Delete(id) })
+
+	clock = reported
+	play, ok := store.Get(id)
+	if !ok {
+		t.Fatal("the reported play is gone")
+	}
+	touchStaticStreamGrant(store, play, false)
+
+	clock = reported.Add(staticStreamGrantIdle - time.Minute)
+	if grants := store.FindStreamGrants(id, "source", client, client, staticStreamGrantIdle); len(grants) != 1 {
+		t.Fatalf("grants = %d, want the play reported on within the last two hours", len(grants))
+	}
+}
+
+// A refresh the database refuses is only a missed refresh. This server must
+// still follow the play when another one moves it to a new native session, or
+// it sends progress to the one that was replaced. A refresh that succeeds must
+// send any write the database refused earlier, for the same reason.
+func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	impatient := pool.Config()
+	impatient.ConnConfig.RuntimeParams["lock_timeout"] = "50ms"
+	herePool, err := pgxpool.NewWithConfig(t.Context(), impatient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(herePool.Close)
+	// touchStaticStreamGrant reads the real clock, so the report happens now.
+	reported := time.Now()
+	clock := reported.Add(-staticStreamGrantTouchInterval - time.Minute)
+	now := func() time.Time { return clock }
+	here, there := NewDurableCompatPlaybackStore(herePool, 24*time.Hour, now), NewDurableCompatPlaybackStore(pool, 24*time.Hour, now)
+	id := t.Name()
+	there.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: "replaced", RouteItemID: id, ClientIP: "198.51.100.80"})
+	t.Cleanup(func() { there.Delete(id) })
+
+	refused := func(write func()) {
+		t.Helper()
+		tx, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM jellycompat_playback_sessions WHERE id = $1 FOR UPDATE`, id); err != nil {
+			t.Fatal(err)
+		}
+		write()
+	}
+
+	clock = reported
+	play, ok := here.Get(id)
+	if !ok {
+		t.Fatal("the reported play is gone")
+	}
+	stale := *play
+	refused(func() { touchStaticStreamGrant(here, &stale, false) })
+	if err := there.Update(id, func(s *PlaybackSession) error { s.UpstreamSessionID = "current"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(compatCacheRevalidationInterval)
+	if play, ok = here.Get(id); !ok || play.UpstreamSessionID != "current" {
+		t.Fatalf("play = %+v, want the session the other server moved it to", play)
+	}
+
+	refused(func() {
+		if err := here.Update(id, func(s *PlaybackSession) error { s.ClientName = "owed"; return nil }); err == nil {
+			t.Fatal("the write was not refused")
+		}
+	})
+	touchStaticStreamGrant(here, &stale, false)
+	clock = clock.Add(compatCacheRevalidationInterval)
+	if play, ok = there.Get(id); !ok || play.ClientName != "owed" {
+		t.Fatalf("play = %+v, want the write refused earlier", play)
+	}
+}
+
+// Two accounts can play one item from the same address. A request without a
+// credential gets the play that was active last, also on a server whose cache
+// has not seen that activity yet.
+func TestStreamGrantsFollowStoredActivityDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.78"
+	clock := time.Now()
+	now := func() time.Time { return clock }
+	here, there := NewDurableCompatPlaybackStore(pool, time.Hour, now), NewDurableCompatPlaybackStore(pool, time.Hour, now)
+	item := t.Name()
+	active, idle := item+"-active", item+"-idle"
+	for _, id := range []string{active, idle} {
+		here.Put(PlaybackSession{
+			ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: item, ClientIP: client, ClientPeer: client,
+			MediaSources: []PlaybackMediaSource{{ID: "source"}},
+		})
+		t.Cleanup(func() { here.Delete(id) })
+		clock = clock.Add(time.Second)
+		if _, ok := there.Get(id); !ok {
+			t.Fatalf("play %s is gone", id)
+		}
+	}
+	if err := here.Update(active, func(*PlaybackSession) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	grants := there.FindStreamGrants(item, "source", client, client, staticStreamGrantIdle)
+	if len(grants) != 2 || grants[0].ID != active {
+		t.Fatalf("grants = %+v, want both plays, %s first", grants, active)
+	}
+}
+
+// Many people can share one address, behind a proxy or carrier NAT. Their newer
+// plays of other titles must not hide a play that still grants its stream, also
+// when the request spells the item's id with dashes and the play without.
+func TestStreamGrantsSurviveBusyAddressDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	const client = "198.51.100.79"
+	clock := time.Now()
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, func() time.Time { return clock })
+	item := uuid.NewString()
+	put := func(id, routeItemID string) {
+		store.Put(PlaybackSession{
+			ID: id, CompatToken: id, UpstreamSessionID: id, RouteItemID: routeItemID, ClientIP: client, ClientPeer: client,
+			MediaSources: []PlaybackMediaSource{{ID: "source"}},
+		})
+		t.Cleanup(func() { store.Delete(id) })
+	}
+	wanted := t.Name()
+	put(wanted, strings.ReplaceAll(item, "-", ""))
+	clock = clock.Add(time.Second)
+	for i := range 32 {
+		put(fmt.Sprintf("%s-%d", wanted, i), uuid.NewString())
+	}
+	grants := store.FindStreamGrants(item, "source", client, client, staticStreamGrantIdle)
+	if len(grants) != 1 || grants[0].ID != wanted {
+		t.Fatalf("grants = %+v, want only the play of the requested item", grants)
 	}
 }
 

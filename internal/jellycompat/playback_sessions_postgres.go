@@ -232,6 +232,19 @@ func (d *DurableCompatPlaybackStore) Put(session PlaybackSession) {
 	}
 }
 
+// putRow caches a session read from its durable row. Unlike Put it keeps the
+// row's UpdatedAt: reading a row is not activity, and a copy stamped on every
+// read would hide from touchStaticStreamGrant that the row needs refreshing.
+func (s *PlaybackSessionStore) putRow(session PlaybackSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	updatedAt := session.UpdatedAt
+	session = s.normalizeSession(session)
+	session.UpdatedAt = updatedAt
+	s.sessions[session.ID] = session
+}
+
 // PutNegotiated persists a new PlaybackInfo session while removing older,
 // unstarted negotiations for the same compat token, client device, and item.
 // The advisory transaction lock makes the replacement atomic across Silo
@@ -446,7 +459,7 @@ func (d *DurableCompatPlaybackStore) lookup(id string, retryEviction bool) (*Pla
 		return nil, false, nil
 	}
 	d.clearUnpersisted(id)
-	d.mem.Put(*s)
+	d.mem.putRow(*s)
 	d.bumpCacheGenerations(id, s.CompatToken)
 	return d.mem.Lookup(id)
 }
@@ -491,7 +504,7 @@ func (d *DurableCompatPlaybackStore) hideOwnedPlayLocked(id, compatToken string)
 		return ErrSessionNotFound
 	}
 	play.Terminal = true
-	d.mem.Put(*play)
+	d.mem.putRow(*play)
 	return nil
 }
 
@@ -786,7 +799,7 @@ func (d *DurableCompatPlaybackStore) StageTerminal(
 		return nil, ErrSessionNotFound
 	}
 	d.mem.Delete(id)
-	d.mem.Put(*committed)
+	d.mem.putRow(*committed)
 	d.markIDValidated(committed.ID)
 	return committed, nil
 }
@@ -918,7 +931,7 @@ func (d *DurableCompatPlaybackStore) ClaimTerminal(id, compatToken string, claim
 		return nil, err
 	}
 	d.mem.Delete(id)
-	d.mem.Put(session)
+	d.mem.putRow(session)
 	d.markIDValidated(session.ID)
 	return &session, nil
 }
@@ -966,7 +979,7 @@ func (d *DurableCompatPlaybackStore) ReleaseTerminalClaim(
 	var session PlaybackSession
 	if err := json.Unmarshal(raw, &session); err == nil {
 		d.mem.Delete(id)
-		d.mem.Put(session)
+		d.mem.putRow(session)
 		d.markIDValidated(session.ID)
 	}
 }
@@ -1067,7 +1080,7 @@ func (d *DurableCompatPlaybackStore) getFinalizable(id, compatToken string, retr
 		return nil, false
 	}
 	d.clearUnpersisted(id)
-	d.mem.Put(*session)
+	d.mem.putRow(*session)
 	d.bumpCacheGenerations(id, session.CompatToken)
 	return d.mem.GetFinalizable(id, compatToken)
 }
@@ -1099,7 +1112,7 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 	}()
 	if _, ok := d.mem.Get(id); !ok {
 		if s, ok, err := d.load(id); err == nil && ok {
-			d.mem.Put(*s)
+			d.mem.putRow(*s)
 			d.markIDValidated(s.ID)
 		}
 	}
@@ -1114,7 +1127,7 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		// longer applies, though it passed against this cache. The row wins:
 		// replace the cache copy fn already mutated and return fn's error, as the
 		// in-memory store would, so compare-and-swap callers learn they lost.
-		d.mem.Put(*rejected.current)
+		d.mem.putRow(*rejected.current)
 		d.markIDValidated(id)
 		return rejected.err
 	}
@@ -1123,7 +1136,7 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		// reflects any concurrent writer's fields that fn merged on top of.
 		// A successful update resolves an uncertain initial Put.
 		d.clearUnpersisted(committed.ID)
-		d.mem.Put(*committed)
+		d.mem.putRow(*committed)
 		d.markIDValidated(committed.ID)
 		if len(pending) > 0 {
 			d.consumePendingUpdates(id, pending[len(pending)-1].sequence)
@@ -1328,9 +1341,10 @@ func (d *DurableCompatPlaybackStore) FindFinalizableByClientPlaySessionID(
 	)
 }
 
-// FindStreamGrants finds candidate rows by client address across replicas,
-// then validates each through Get so cached and pending state stay
-// authoritative.
+// FindStreamGrants finds candidate rows by client address and item across
+// replicas, then validates each through Get so cached and pending state stay
+// authoritative. The item is part of the query so that other plays behind a
+// shared address can't use up the limit.
 func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer string, maxIdle time.Duration) []*PlaybackSession {
 	if d.pool == nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
@@ -1346,11 +1360,12 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 		FROM jellycompat_playback_sessions
 		WHERE expires_at > $1
 			AND data->>'ClientIP' = $2
+			AND data->>'RouteItemID' = ANY($4::text[])
 			AND COALESCE((data->>'Terminal')::boolean, false) = false
 			AND (data->>'UpdatedAt')::timestamptz >= $3
 		ORDER BY (data->>'UpdatedAt')::timestamptz DESC
 		LIMIT 32
-	`, d.now(), clientIP, activeSince)
+	`, d.now(), clientIP, activeSince, compatIDSpellings(routeItemID))
 	if err != nil {
 		return d.mem.FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer, maxIdle)
 	}
@@ -1368,11 +1383,14 @@ func (d *DurableCompatPlaybackStore) FindStreamGrants(routeItemID, mediaSourceID
 	now := d.now()
 	var matches []*PlaybackSession
 	for _, id := range ids {
-		if session, ok := d.Get(id); ok && streamGrantMatches(session, routeItemID, mediaSourceID, clientIP, clientPeer, activeSince, now) {
+		// The rows already passed the activity check. A cached copy can miss
+		// another replica's latest refresh, so it is not checked again.
+		if session, ok := d.Get(id); ok && streamGrantMatches(session, routeItemID, mediaSourceID, clientIP, clientPeer, time.Time{}, now) {
 			matches = append(matches, session)
 		}
 	}
-	return newestStreamGrantsFirst(matches)
+	// Still in the order the query gave: a cached copy's UpdatedAt can lag it.
+	return matches
 }
 
 // FindByUpstreamSessionID serves process-local lifecycle callbacks. A local
@@ -1572,7 +1590,7 @@ func (d *DurableCompatPlaybackStore) repairUnpersisted(session *PlaybackSession)
 	if !ok {
 		return false
 	}
-	d.mem.Put(*durable)
+	d.mem.putRow(*durable)
 	return true
 }
 

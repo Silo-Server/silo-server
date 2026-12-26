@@ -1,3 +1,6 @@
+# One failed database write leaves a server sending a play's progress to a
+# session another server already replaced.
+./internal/jellycompat TestFailedGrantRefreshKeepsFollowingThePlayDB
 # Seek previews and skip buttons answer for the wrong file or the wrong part of
 # a split movie, or serve an audiobook the Jellyfin API refuses.
 ./internal/jellycompat TestItemVersionsMatchTheDetailDB
@@ -7,3 +10,12 @@
 # A restricted profile's watched list repeats or drops titles between pages, or
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
+# With address-only streaming on, a seek more than two hours into a film is
+# refused although the client kept reporting progress.
+./internal/jellycompat TestProgressReportsKeepDurableAddressGrantDB
+# With address-only streaming on and two accounts playing one title from the same
+# address, a request without a credential is served as the wrong account.
+./internal/jellycompat TestStreamGrantsFollowStoredActivityDB
+# With address-only streaming on, a seek is refused once 32 newer plays of other
+# titles share the viewer's address.
+./internal/jellycompat TestStreamGrantsSurviveBusyAddressDB
