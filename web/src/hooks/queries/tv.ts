@@ -51,12 +51,19 @@ import {
   readTVProgram,
   setTVCollectionHidden,
   setTVFavorite,
+  tuneTVChannel,
   type TVCapabilities,
   type TVCollectionList,
   type TVOnNowItem,
   type TVOnNowPage,
 } from "@/api/v2/tv";
-import { isNotFoundProblem, isTransientV2Error, V2ProblemError } from "@/api/v2/request";
+import { fetchPersonalChannel } from "@/api/v2/personalChannels";
+import {
+  isNotFoundProblem,
+  isTransientV2Error,
+  v2RetryDelayMs,
+  V2ProblemError,
+} from "@/api/v2/request";
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import { tellTVSessionEnded } from "@/lib/tv/sessionEnded";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -485,20 +492,56 @@ export function useTVUncollectedCount(options?: { enabled?: boolean }) {
   return useTVCollectionList(uncollectedOf, options);
 }
 
-/** One channel by id, also one the profile hid from its lists (`listed: false`). */
-export function useTVChannel(
-  channelId: string | undefined,
-  options?: { refreshOnMount?: boolean },
+class PersonalChannelPending extends Error {}
+
+// During a rebuild an owned channel disappears from the lineup. Only a
+// successful viewer read can start playback. A pending definition lets the
+// player retry that read without dropping an already playing program.
+async function readForPlayback<T>(
+  client: QueryClient,
+  profileId: ProfileId,
+  read: (id: string, signal?: AbortSignal) => Promise<T>,
+  id: string,
+  signal: AbortSignal,
 ) {
+  try {
+    return await read(id, signal);
+  } catch (error) {
+    if (!isNotFoundProblem(error) || signal.aborted || !id.startsWith("pc_")) throw error;
+    const caps = client.getQueryData<TVCapabilities>(tvKeys.capabilities(profileId));
+    if (!caps?.personal_channels?.can_read) throw error;
+    const detail = await fetchPersonalChannel(id, signal).catch((problem: unknown) => {
+      if (isTransientV2Error(problem)) throw problem;
+      throw error;
+    });
+    if (detail.channel.build_state === "pending") throw new PersonalChannelPending();
+    // Publication may have finished between the two reads.
+    if (detail.channel.build_state === "ready") return read(id, signal);
+    throw error;
+  }
+}
+
+/** One channel by id, also one the profile hid from its lists (`listed: false`). */
+export function useTVChannel(channelId: string | undefined, options?: { resume?: boolean }) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
   return useQuery({
     queryKey: tvKeys.channel(profileId, channelId ?? ""),
     queryFn: ({ signal }) =>
-      tvRead(queryClient, profileId, () => readTVChannel(channelId!, signal)),
+      tvRead(queryClient, profileId, () =>
+        options?.resume
+          ? readForPlayback(queryClient, profileId, readTVChannel, channelId!, signal)
+          : readTVChannel(channelId!, signal),
+      ),
     enabled: !!channelId,
-    staleTime: options?.refreshOnMount ? 0 : 60 * 1000,
-    retry: retryTVRead,
+    staleTime: options?.resume ? 0 : 60 * 1000,
+    // Five retries give a restart about half a minute. If visibility is
+    // still unknown, return to the guide and keep the last channel.
+    retry: options?.resume
+      ? (attempt, error) =>
+          attempt < 5 && (error instanceof PersonalChannelPending || isTransientV2Error(error))
+      : retryTVRead,
+    retryDelay: (attempt, error) => v2RetryDelayMs(error, Math.min(1000 * 2 ** attempt, 30_000)),
   });
 }
 
@@ -1206,6 +1249,7 @@ export function useTVProgram(programId: string | undefined) {
  * changed.
  */
 export function useTVTuneOutcome(): {
+  tune: (channelId: string, signal: AbortSignal) => ReturnType<typeof tuneTVChannel>;
   channelGone: () => void;
   tuneFailed: (error: unknown) => void;
 } {
@@ -1213,6 +1257,7 @@ export function useTVTuneOutcome(): {
   const profileId = useTVProfileId();
   return useMemo(
     () => ({
+      tune: (id, signal) => readForPlayback(queryClient, profileId, tuneTVChannel, id, signal),
       channelGone: () => void reloadLineup(queryClient, profileId),
       tuneFailed: (error: unknown) => noteTVReadFailure(queryClient, profileId, error),
     }),

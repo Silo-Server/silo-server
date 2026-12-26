@@ -249,7 +249,8 @@ func (f *CueFold) NeedsRead(before LineupMark) bool {
 // it.
 func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplained bool) {
 	moved := before.Revision != now.Revision
-	guide := f.everyone || (f.own && before.ScheduleRevision != now.ScheduleRevision) || now.seesAny(f.schedule) || intersects(f.scheduleSources, now.Sources)
+	scheduleMoved := before.ScheduleRevision != now.ScheduleRevision
+	guide := f.everyone || now.seesAny(f.schedule) || intersects(f.scheduleSources, now.Sources)
 	collections := false
 	if moved {
 		guide = guide || f.ownGuide || f.access ||
@@ -259,14 +260,16 @@ func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplaine
 			intersects(f.collections, before.Collections) || intersects(f.collections, now.Collections)
 	}
 	switch {
-	case guide:
+	case guide || (scheduleMoved && (f.own || collections)):
 		// Told of the guide, the client reloads its lists too when the
 		// revision differs, so this covers a collection change folded in.
 		return EventGuideChanged, true, false
 	case collections:
 		return EventCollectionsChanged, true, false
 	}
-	return "", false, moved
+	// An unrelated cue must not acknowledge a missed personal schedule
+	// change. Leave it for the connection's own timer.
+	return "", false, moved || scheduleMoved
 }
 
 func intersects(named, seen map[string]struct{}) bool {

@@ -371,8 +371,8 @@ func (r *Repository) savePersonalBatch(ctx context.Context, scope access.Scope, 
 			return nil, err
 		}
 	}
-	channels, err := queryAll(ctx, r.db, scanPersonalChannel, `SELECT `+personalColumns+` FROM tv_personal_channels
-		WHERE user_id=$1 AND profile_id=$2 AND id=ANY($3) ORDER BY id FOR SHARE`, scope.UserID, scope.ProfileID, ids)
+	channels, err := queryAll(ctx, r.db, scanPersonalChannel, `SELECT `+personalReadColumns+` FROM tv_personal_channels
+		WHERE user_id=$1 AND profile_id=$2 AND id=ANY($3) ORDER BY id FOR SHARE`, scope.UserID, scope.ProfileID, ids, personalPolicy(scope))
 	if err != nil {
 		return nil, err
 	}

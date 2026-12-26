@@ -351,7 +351,7 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	onAir := build()
 	folder := f.addLibrary(t, "alternate")
 	item := f.addItem(t, "other", "movie", "Alternate", "Comedy", folder)
-	f.addFile(t, fileSeed{Item: item, Folder: folder, Minutes: 60})
+	alternate := f.addFile(t, fileSeed{Item: item, Folder: folder, Minutes: 60})
 	edit := libraryDraft(folder)
 	edit.RequestID = ""
 	preview, err := s.Preview(ctx, owner, edit, ch.ID, ch.Revision)
@@ -362,6 +362,10 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	limited.AllowedLibraryIDs = []int{folder}
 	resolve := s.resolve
 	s.resolve = func(context.Context, int, string) (access.Scope, error) { return limited, nil }
+	replay, err := s.Create(ctx, limited, []PersonalDraft{draft}, false)
+	if err != nil || len(replay) != 1 || replay[0].Channel.ID != ch.ID || replay[0].Channel.BuildState != "pending" {
+		t.Errorf("create replay before the policy rebuild = %+v, %v", replay, err)
+	}
 	if stale, err := s.Preview(ctx, owner, edit, ch.ID, ch.Revision); err == nil || len(stale.Slots) != 0 {
 		t.Fatalf("stale policy returned unavailable title: %+v, %v", stale, err)
 	}
@@ -413,5 +417,15 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
 	if build() == onAir {
 		t.Fatal("revoked slot survived rebuild")
+	}
+	// A scan marks a file missing without deleting its on-air program.
+	// The next minute check should switch to the other playable version.
+	backup := f.addFile(t, fileSeed{Item: item, Folder: folder, Minutes: 60})
+	f.exec(t, `UPDATE media_files SET missing_since=now() WHERE id=$1`, alternate)
+	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
+	build()
+	tune, err := f.projector.CanTune(ctx, limited, ch.ID, time.Now())
+	if got, ok := tune.PlayableFile(); err != nil || !ok || got != backup {
+		t.Errorf("tune after missing file check = %d, %v, want file %d", got, err, backup)
 	}
 }

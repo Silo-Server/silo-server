@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
+import * as personal from "@/api/v2/personalChannels";
 import * as api from "@/api/v2/tv";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import {
@@ -437,6 +438,45 @@ describe("a channel opened while the channel list cannot be read", () => {
 });
 
 describe("a channel the server no longer offers", () => {
+  it("keeps the current play through a personal channel rebuild and stops on deletion", async () => {
+    const id = "pc_movies";
+    server.capabilities.personal_channels = { can_read: true };
+    server.channels.unshift({ ...channel(id, "Movies", ""), personal: true });
+    const airing = onAir("a", 4217, Date.now() + 30 * MINUTE);
+    const missing = () => {
+      throw v2Problem(404, "not_found", "TV channel not found.");
+    };
+    server.tunes.set(id, [airing, missing, airing, missing]);
+    const detail = vi
+      .spyOn(personal, "fetchPersonalChannel")
+      .mockResolvedValueOnce({
+        channel: {
+          id,
+          name: "Films",
+          build_state: "pending",
+          schedule_rule: { ordering: "added" },
+        },
+        etag: '"v2"',
+      })
+      .mockImplementation(missing);
+    try {
+      renderPage(`/live/watch/${id}`);
+      const player = await playerFor("a");
+      act(() => void window.dispatchEvent(new Event("online")));
+      await advance(0);
+      expect(player.mounted).toBe(true);
+      await advance(5_000);
+      expect(server.tuneCalls).toEqual([id, id, id]);
+      expect(await playerFor("a")).toBe(player);
+
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(await screen.findByText("This channel isn’t available")).toBeInTheDocument();
+      expect(player.mounted).toBe(false);
+    } finally {
+      detail.mockRestore();
+    }
+  });
+
   it("reads the lineup again when the tune says the channel is not in it", async () => {
     // The lists were read before the channel went.
     let answer!: () => void;
@@ -482,6 +522,30 @@ describe("a channel the server no longer offers", () => {
 });
 
 describe("the remembered channel", () => {
+  it("waits for visibility to recover before resuming the remembered channel", async () => {
+    server.capabilities.channel_visibility = true;
+    server.lastChannel = "ch-3";
+    server.tunes.set("ch-1", [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-3", [onAir("c", 4300, Date.now() + 30 * MINUTE)]);
+    const read = vi
+      .spyOn(api, "readTVChannel")
+      .mockRejectedValue(v2Problem(503, "dependency_unavailable", "Try again."));
+    try {
+      renderPage("/live/watch");
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      // Outlast the normal read retries and the player's last-channel save.
+      await advance(10_000);
+      expect(server.tuneCalls).toEqual([]);
+      expect(server.rememberChannel).not.toHaveBeenCalled();
+      read.mockResolvedValue(channel("ch-3", "Three", "3"));
+      await advance(60_000);
+      await playerFor("c");
+      expect(server.tuneCalls).toEqual(["ch-3"]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it.each([
     [{ hidden: true }, "ch-1"],
     [{ server_hidden: true }, "ch-1"],

@@ -190,17 +190,21 @@ func (s *PersonalService) lockPersonalSources(ctx context.Context, tx *Repositor
 
 // Recheck policy and collection membership more frequently than the full catalog.
 // The checkpoint belongs to this definition and its successful build.
-// A missing on-air slot, a policy change, and an expired schedule all
+// An unplayable on-air slot, a policy change, and an expired schedule all
 // require the full build even when the collection is unchanged.
-func (s *PersonalService) keepPersonalSchedule(ctx context.Context, job personalBuild, policy string, versions []int64) (bool, error) {
+func (s *PersonalService) keepPersonalSchedule(ctx context.Context, job personalBuild, v viewer, policy string, versions []int64) (bool, error) {
+	files, args := playableFileSQL(v.filter, "mf.id=p.file_id", []any{
+		job.userID, job.profileID, job.id, job.revision, job.lease, policy, append([]int64{}, versions...),
+	})
 	tag, err := s.repo.db.Exec(ctx, `
 		UPDATE tv_personal_channels SET refresh_at=now()+interval '1 minute'
 		WHERE `+personalClaim+` AND built_revision=revision AND built_policy=$6 AND failures=0
 			AND built_at>now()-interval '15 minutes'
 			AND COALESCE(progress->'source_revisions','[]'::jsonb)=to_jsonb($7::bigint[])
 			AND (build_state='needs_attention' OR (build_state='ready' AND EXISTS (
-				SELECT FROM tv_personal_programs WHERE channel_id=$3 AND start_at<=now() AND end_at>now()
-			)))`, job.userID, job.profileID, job.id, job.revision, job.lease, policy, append([]int64{}, versions...))
+				SELECT FROM tv_personal_programs p WHERE channel_id=$3 AND start_at<=now() AND end_at>now()
+					AND EXISTS (`+files+`)
+			)))`, args...)
 	if err != nil {
 		return false, storeError(err)
 	}
@@ -236,7 +240,7 @@ func (s *PersonalService) buildPersonal(ctx context.Context, job personalBuild) 
 	}
 	policy := personalPolicy(scope)
 	if channel.Rule.BuiltAt != nil {
-		if kept, err := s.keepPersonalSchedule(ctx, job, policy, before); err != nil || kept {
+		if kept, err := s.keepPersonalSchedule(ctx, job, v, policy, before); err != nil || kept {
 			return err
 		}
 	}

@@ -186,11 +186,12 @@ function LastChannelRedirect({ checkVisibility }: { checkVisibility: boolean }) 
   // A direct link is deliberate. Only automatic return checks visibility, and a
   // collection-only hide still allows returning to the remembered channel.
   const check = checkVisibility && !lastChannel.isPending && !!lastChannel.value;
-  const last = useTVChannel(check ? lastChannel.value! : undefined, { refreshOnMount: true });
+  const last = useTVChannel(check ? lastChannel.value! : undefined, { resume: true });
   const deciding =
     lastChannel.isPending || (check && (last.isPending || last.fetchStatus !== "idle"));
-  const remembered =
-    check && (last.isError || !last.data || explicitlyHidden(last.data)) ? null : lastChannel.value;
+  const skip =
+    check && (isNotFoundProblem(last.error) || (last.isSuccess && explicitlyHidden(last.data)));
+  const remembered = skip ? null : lastChannel.value;
   // A previously cached first channel may itself be the one just hidden.
   const first = useFirstChannel({
     enabled: !deciding && !remembered,
@@ -199,6 +200,7 @@ function LastChannelRedirect({ checkVisibility }: { checkVisibility: boolean }) 
   if (deciding || (!remembered && (first.isPending || first.fetchStatus !== "idle"))) {
     return <ChannelMessage busy title={t("web.tv.player.tuning")} />;
   }
+  if (check && last.isError && !skip) return <Navigate to={LIVE_PATH} replace />;
   const target = remembered || (first.isSuccess ? first.data?.id : undefined);
   if (!target) return <Navigate to={LIVE_PATH} replace />;
   return (

@@ -271,7 +271,13 @@ func TestTVCuesBecomeAnEventOnlyForWhatTheProfileSees(t *testing.T) {
 		{"its own write that changed nothing", nil, cues(own), "", 1},
 		{"200 edits in one wait, one of a channel it sees", func() { lineups.mark = tvMark("r6", "seen", "new") }, cues(burst...), guide + ` {"lineup_revision":"r6"}`, 1},
 		{"a cue that came after that read", func() { lineups.mark = tvMark("r7", "seen", "new") }, cues(tvCue(guide, tv.Cue{Channels: []string{"new"}})), guide + ` {"lineup_revision":"r7"}`, 1},
-		{"TV channels turned off", nil, cues(tvCue(guide, tv.Cue{Everyone: true})), guide + ` {"lineup_revision":"r7"}`, 1},
+		{"unseen edit after a missed personal schedule change", func() { lineups.mark.ScheduleRevision = "s1" }, cues(tvCue(guide, tv.Cue{Channels: []string{"unseen"}})), "", 1},
+		{"the timer still reports the personal schedule change", nil, c.heal, guide + ` {"lineup_revision":"r7"}`, 1},
+		{"the next timer has nothing new", nil, c.heal, "", 1},
+		{"a visible collection edit and a missed personal schedule change", func() {
+			lineups.mark.Revision, lineups.mark.ScheduleRevision = "r8", "s2"
+		}, cues(tvCue(lists, tv.Cue{Collections: []string{"shown"}})), guide + ` {"lineup_revision":"r8"}`, 1},
+		{"TV channels turned off", nil, cues(tvCue(guide, tv.Cue{Everyone: true})), guide + ` {"lineup_revision":"r8"}`, 1},
 	} {
 		if s.before != nil {
 			s.before()
