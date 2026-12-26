@@ -110,7 +110,12 @@ func (r *IndexReader) ReadText(ctx context.Context, path string, ref playback.Em
 	}
 	began := time.Now()
 	res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
-		embeddedsub.ReadOptions{Background: embeddedsub.NewBackgroundPriority(), SlowRead: slowRead, MaxBytes: indexReadMaxBytes})
+		embeddedsub.ReadOptions{
+			Background: embeddedsub.NewBackgroundPriority(), SlowRead: slowRead, MaxBytes: indexReadMaxBytes,
+			// Dialogue can use the indexed lines after a cut. Keep the shared
+			// index strict for playback, which can demux the whole track.
+			AllowIncomplete: track.FrameCountCopied,
+		})
 	if err != nil {
 		if errors.Is(err, embeddedsub.ErrSlowReads) {
 			slog.InfoContext(ctx, "embedded subtitle index read gave way on slow storage", "component", "keptsub",

@@ -34,15 +34,22 @@ in `internal/matroska`.
 
 A Matroska track's cues are trusted only as far as the file can vouch for
 them. `Completeness` is `complete` when the cue count equals the muxer's
-NUMBER_OF_FRAMES statistics tag, `incomplete` when it differs, `unknown`
-without the tag (FFmpeg never writes it; FFmpeg-muxed files cue every
-subtitle packet), and `none` without cues. `ReadPackets` refuses `none`
-(`ErrNoCues`) and, unless asked, `incomplete` (`ErrIncompleteCues`); callers
-fall back to demuxing the whole file. A cue that points at data that isn't
-the track's block, is cut off, or doesn't decompress is reported in a
-`DamagedError` alongside the packets that were read. Laced blocks count as
-one cue but several frames, so a laced track tagged with NUMBER_OF_FRAMES
-rates `incomplete`.
+`NUMBER_OF_FRAMES` statistics tag, `incomplete` when it differs, `unknown`
+without the tag, and `none` without cues. FFmpeg may copy mkvmerge's old
+count when cutting or converting, and the parser preserves the frame count
+and `incomplete` rating for all callers.
+
+`ReadPackets` refuses `none` (`ErrNoCues`) and, unless asked, `incomplete`
+(`ErrIncompleteCues`). Playback callers still fall back to demuxing the whole
+file, and HLS and the kept store never promote mismatched indexes. Dialogue's
+read-only `IndexReader` is the only caller that can read indexed text despite
+a mismatch, and only when `WritingApp` starts with `Lavf` and the same track
+`Tag` has a different non-empty `_STATISTICS_WRITING_APP`. Tracks with no cues
+stay unusable, and unindexed lines can still be missing from a transcript. A
+cue that points at data that isn't the track's block, is cut off, or doesn't
+decompress is reported in a `DamagedError` alongside the packets that were
+read. Laced blocks count as one cue for several frames, so a laced track
+tagged with `NUMBER_OF_FRAMES` rates `incomplete`.
 
 ## Same output as extraction from the source
 
