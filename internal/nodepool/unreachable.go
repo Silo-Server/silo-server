@@ -120,17 +120,24 @@ func (p *Planner) SetUnreachableHandler(fn func(nodeURL string) bool) {
 func (p *TranscodePool) MarkUnreachable(url string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	url = normalizeNodeURL(url)
+	markedAt := time.Now()
 	// Every entry is checked: two rows can name one endpoint, with and
 	// without a trailing slash.
 	marked := false
+	var mark *unreachableMark
 	for i, n := range p.nodes {
 		if n == nil || !sameNodeURL(n.URL, url) {
 			continue
 		}
-		if p.unreachable == nil {
-			p.unreachable = make(map[string]struct{})
+		if mark == nil {
+			if p.unreachable == nil {
+				p.unreachable = make(map[string]*unreachableMark)
+			}
+			mark = &unreachableMark{markedAt: markedAt, members: make(map[unreachableIdentity]bool)}
+			p.unreachable[url] = mark
 		}
-		p.unreachable[n.URL] = struct{}{}
+		mark.members[unreachableIdentity{id: n.ID, url: n.URL}] = true
 		if !n.Healthy {
 			continue
 		}
@@ -140,6 +147,33 @@ func (p *TranscodePool) MarkUnreachable(url string) bool {
 		marked = true
 	}
 	return marked
+}
+
+// pendingUnreachableNodes returns the current identities at an endpoint that
+// still need a check sent after its last unreachable mark.
+func (p *TranscodePool) pendingUnreachableNodes(url string) []*Node {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	mark := p.unreachable[normalizeNodeURL(url)]
+	if mark == nil {
+		return nil
+	}
+	var pending []*Node
+	for _, n := range p.nodes {
+		if n != nil && mark.members[unreachableIdentity{id: n.ID, url: n.URL}] {
+			pending = append(pending, n)
+		}
+	}
+	return pending
+}
+
+// unreachablePending reports whether this identity still needs a fresh check.
+func (p *TranscodePool) unreachablePending(id int, url string) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	url = normalizeNodeURL(url)
+	mark := p.unreachable[url]
+	return mark != nil && mark.members[unreachableIdentity{id: id, url: url}]
 }
 
 // unreachableAnnouncement is the payload of an unreachable-node event. Origin
@@ -214,10 +248,9 @@ func (hc *HealthChecker) markUnreachable(nodeURL string, local bool) bool {
 	return true
 }
 
-// recheckUnreachable probes a node marked unreachable until it answers, up to
-// unreachableRecheckAttempts times. It stops early once something else has
-// published the node healthy again or the node has left the pool; after the
-// last attempt the regular sweep takes over.
+// recheckUnreachable probes an endpoint with pending unreachable identities,
+// up to unreachableRecheckAttempts times. It stops when none remain or the
+// last attempt fails, leaving recovery to the regular sweep.
 func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string) {
 	if _, running := hc.recheckInFlight.LoadOrStore(nodeURL, struct{}{}); running {
 		return
@@ -242,26 +275,41 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 				case <-time.After(hc.recheckInterval):
 				}
 			}
-			n := hc.transcodePool.FindByURL(nodeURL)
-			if n == nil || n.Healthy {
+			pending := hc.transcodePool.pendingUnreachableNodes(nodeURL)
+			if len(pending) == 0 {
 				// A mark that landed after that read found the slot still
 				// held and started nothing, so look once more after letting
 				// the slot go.
 				release()
-				if latest := hc.transcodePool.FindByURL(nodeURL); latest != nil && !latest.Healthy {
+				if len(hc.transcodePool.pendingUnreachableNodes(nodeURL)) > 0 {
 					hc.recheckUnreachable(ctx, nodeURL)
 				}
 				return
 			}
-			if !hc.recheckOne(ctx, n, release) {
+			n := pending[0]
+			answered, restored := hc.recheckOne(ctx, n, release)
+			if !answered {
 				continue
 			}
-			// Every entry for the endpoint was marked, so every one comes back;
-			// two rows can name it with and without a trailing slash.
-			for _, entry := range hc.transcodePool.Nodes() {
-				if entry != nil && entry.ID != n.ID && sameNodeURL(entry.URL, nodeURL) {
-					hc.checkOne(ctx, entry, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
+			if !restored {
+				// A newer unreachable mark rejected this answer while the slot
+				// was held. Start a new recheck now that release freed it.
+				hc.recheckUnreachable(ctx, nodeURL)
+				return
+			}
+			// Two rows can name this endpoint. Check any identity still pending.
+			retry := false
+			for _, entry := range hc.transcodePool.pendingUnreachableNodes(nodeURL) {
+				if entry.ID != n.ID {
+					answered := hc.checkOne(ctx, entry, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
+					if answered && hc.transcodePool.unreachablePending(entry.ID, entry.URL) {
+						retry = true
+					}
 				}
+			}
+			if retry {
+				// A sibling's answer can also be rejected by a newer mark.
+				hc.recheckUnreachable(ctx, nodeURL)
 			}
 			return
 		}
@@ -270,15 +318,21 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 
 // recheckOne checks n under its check lock, as the sweep does, so the result
 // cannot overwrite a newer check of the node. Only an answer is published, and
-// release lets go of the recheck slot first. Reports whether n answered.
-func (hc *HealthChecker) recheckOne(ctx context.Context, n *Node, release func()) bool {
+// release lets go of the recheck slot first. Reports whether n answered and
+// whether that answer restored its current pool identity.
+func (hc *HealthChecker) recheckOne(ctx context.Context, n *Node, release func()) (answered, restored bool) {
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
 	report := CheckNodeReport(ctx, n)
 	if !report.Healthy {
-		return false
+		return false, false
 	}
 	release()
 	hc.publishHealth(ctx, n, report, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
-	return true
+	for _, latest := range hc.transcodePool.Nodes() {
+		if latest != nil && latest.ID == n.ID && sameNodeURL(latest.URL, n.URL) {
+			return true, latest.Healthy
+		}
+	}
+	return true, false
 }

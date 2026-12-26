@@ -628,14 +628,16 @@ func (hc *HealthChecker) lockNodeCheck(id int) func() {
 }
 
 // checkOne checks one pooled node and publishes the result to its pool and the
-// database.
-func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
+// database. Reports whether the check answered healthy.
+func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) bool {
 	// One check per node at a time, from the sweep or a recheck, so the result
 	// written last is also the one asked for last: a sweep answer from before a
 	// node began draining cannot overwrite the recheck its announcement caused.
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
-	hc.publishHealth(ctx, n, hc.checkNode(ctx, n), applyHealth, applyCapabilities)
+	report := hc.checkNode(ctx, n)
+	hc.publishHealth(ctx, n, report, applyHealth, applyCapabilities)
+	return report.Healthy
 }
 
 // checkNode runs one health check and judges it as this server sees the node.
