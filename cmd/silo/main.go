@@ -3762,7 +3762,10 @@ func main() {
 			))
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
-		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		logCleanup := tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM)
+		stopLogIndexes := logCleanup.StartIndexMaintenance(appCtx)
+		defer stopLogIndexes()
+		taskMgr.Register(logCleanup)
 		// Registered on its own, not as a maintenance step, so its hourly
 		// trigger applies: challenges live two minutes.
 		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
