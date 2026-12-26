@@ -87,11 +87,15 @@ unavailable.
   backup can be restored. Silo takes its own database backup before startup migrations when
   backups are on (see [before upgrades](architecture/backups.md#before-upgrades)), but that copy
   stays at the backup destination, by default on the same server, so keep an off-server copy too.
-- [ ] If `userdb.backend=sqlite` is configured, back up the local SQLite user store at
-  `/var/lib/silo/userdb` with the same care and verify it can be restored. Confirm the deployment
-  persists this path; the default Compose file does not (see the deployment guide). Silo 1.0 keeps
-  per-user data only in PostgreSQL, and no release moves a SQLite store into it, so profiles, watch
-  history, lists and settings have to be set up again.
+- [ ] If `userdb.backend=sqlite` is configured, back up the SQLite user store at
+  `/var/lib/silo/userdb` and verify it can be restored. Check if your Compose file mounts `/config`
+  in the `silo` service: the current `docker-compose.yml` does, so the store is on the host at
+  `config/silo/userdb` under `SILO_DATA_ROOT`. Files with separate PostgreSQL and Redis containers
+  (`docker-compose.advanced.yml` or an earlier `docker-compose.yml`) do not, so it is not on the
+  host and updating the image or running `docker compose down` can lose it. Before updating or
+  removing the container, stop Silo and copy out the whole `userdb` directory (SQLite keeps recent
+  writes in side files there). Silo 1.0 keeps per-user data only in PostgreSQL. No release imports
+  a SQLite store, so profiles, watch history, lists, and settings have to be set up again.
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to

@@ -1,0 +1,32 @@
+{
+  "items": [
+    {
+      "id": "ch-000",
+      "number": "1",
+      "name": "Channel 1",
+      "mode": "live",
+      "tags": [],
+      "group": "News",
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-002",
+      "number": "3",
+      "name": "Channel 3",
+      "mode": "live",
+      "tags": [],
+      "group": "News",
+      "favorite": true,
+      "listed": true
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "lineup_revision": "5a1e9c3b7d2f4a6e8b0c1d2e3f405162",
+  "position": {
+    "offset": 0,
+    "total": 2
+  }
+}

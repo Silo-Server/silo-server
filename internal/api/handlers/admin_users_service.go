@@ -166,6 +166,9 @@ func (h *AdminHandler) CreateAdminAccount(ctx context.Context, input auth.Create
 	if input.User.MaxProfiles != nil && *input.User.MaxProfiles < 1 {
 		return 0, fieldError("max_profiles", "Must be at least 1")
 	}
+	if err := validateLiveStreams(input.User.ReservedLiveStreams, input.User.ConditionalLiveStreams, input.User.LiveStreamPriority); err != nil {
+		return 0, err
+	}
 	if err := validateStreamLimits(input.User.MaxStreams, input.User.MaxTranscodes); err != nil {
 		return 0, fieldError("max_streams", err.Error())
 	}
@@ -238,6 +241,9 @@ func (h *AdminHandler) UpdateAdminAccount(ctx context.Context, id int, revision,
 	if input.MaxProfiles.Value != nil && *input.MaxProfiles.Value < 1 {
 		return 0, fieldError("max_profiles", "Must be at least 1")
 	}
+	if err := validateLiveStreams(input.ReservedLiveStreams, input.ConditionalLiveStreams.Value, input.LiveStreamPriority); err != nil {
+		return 0, err
+	}
 	if err := validateStreamLimits(input.MaxStreams.Value, input.MaxTranscodes.Value); err != nil {
 		return 0, fieldError("max_streams", err.Error())
 	}
@@ -306,6 +312,9 @@ func (h *AdminHandler) UpdateAdminAccount(ctx context.Context, id int, revision,
 	}
 	if accountScopeChanged(input) {
 		notifyAccountsScopeChanged(ctx, h.RecWorker, id)
+	}
+	if accountTVAccessChanged(input) && h.TVAccess != nil {
+		h.TVAccess.AccountAccessChanged(ctx, id)
 	}
 	return snapshot.Revision, nil
 }
@@ -519,4 +528,19 @@ func pinOnGroupChange(current *models.User, input *models.UpdateUserInput) {
 		return
 	}
 	input.AccessGroupPinned = new(true)
+}
+
+// validateLiveStreams checks an account's live stream counts and priority; nil
+// is one that is not set.
+func validateLiveStreams(reserved, conditional, priority *int) error {
+	if reserved != nil && *reserved < 0 {
+		return fieldError("reserved_live_streams", "Must be 0 (none) or positive")
+	}
+	if conditional != nil && *conditional < models.UnlimitedLiveStreams {
+		return fieldError("conditional_live_streams", "Must be -1 (unlimited), 0 (none) or positive")
+	}
+	if priority != nil && (*priority < 0 || *priority > models.MaxLiveStreamPriority) {
+		return fieldError("live_stream_priority", "Must be between 0 and 100")
+	}
+	return nil
 }
