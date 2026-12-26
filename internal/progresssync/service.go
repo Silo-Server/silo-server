@@ -110,7 +110,7 @@ func (s *Service) repository(ctx context.Context, actor Actor) (*Repository, str
 		if current != digest {
 			return "", nil, ErrResetRequired
 		}
-		visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+		visible, err := catalog.FilterListedContentIDs(ctx, tx, ids, scope)
 		return current, visible, err
 	})
 	return r, digest, err
@@ -140,7 +140,20 @@ func (s *Service) resolveSnapshot(ctx context.Context, tx pgx.Tx, input access.R
 	}
 	return s.resolver.ResolveFacts(ctx, input, user, profile, access.ApplyGroupPolicy(user, group), preferences)
 }
-func (s *Service) finishActor(ctx context.Context, actor Actor, digest, generation string, items []Entry) error {
+func (s *Service) finishActor(ctx context.Context, actor Actor, digest string, snapshot Snapshot, items []Entry) error {
+	// A concurrent first-page replay can commit its admission revision while
+	// we wait for the generation lock. Recheck authority in a fresh snapshot
+	// within the original request deadline, without repeating admission.
+	for {
+		err := s.finishActorOnce(ctx, actor, digest, snapshot, items)
+		if pgerr, ok := errors.AsType[*pgconn.PgError](err); ok && pgerr.Code == "40001" && ctx.Err() == nil {
+			continue
+		}
+		return err
+	}
+}
+
+func (s *Service) finishActorOnce(ctx context.Context, actor Actor, digest string, snapshot Snapshot, items []Entry) error {
 	scope, err := checkActor(ctx, actor)
 	if err != nil {
 		return err
@@ -157,7 +170,7 @@ func (s *Service) finishActor(ctx context.Context, actor Actor, digest, generati
 	if err = tx.QueryRow(ctx, `SELECT generation::text FROM user_progress_sync_state WHERE user_id=$1 FOR SHARE`, actor.Input.UserID).Scan(&currentGeneration); err != nil {
 		return err
 	}
-	if currentGeneration != generation {
+	if currentGeneration != snapshot.Generation {
 		return ErrResetRequired
 	}
 	current, err := s.resolveSnapshot(ctx, tx, actor.Input)
@@ -171,13 +184,13 @@ func (s *Service) finishActor(ctx context.Context, actor Actor, digest, generati
 	for _, item := range items {
 		ids = append(ids, item.MediaItemID)
 	}
-	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, current.AllowedLibraryIDs, current.DisabledLibraryIDs, current.MaturityLimits)
+	visible, err := catalog.FilterListedContentIDs(ctx, tx, ids, current)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
 		if !visible[id] {
-			return ErrResetRequired
+			return expireSnapshotAndReset(ctx, tx, snapshot.ID)
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -189,6 +202,22 @@ func (s *Service) finishActor(ctx context.Context, actor Actor, digest, generati
 	}
 	if scopeDigest(current) != digest {
 		return ErrResetRequired
+	}
+	// A different page can retire the snapshot during the authority checks.
+	// Read its current state after those checks, outside the repeatable read.
+	// Capability discovery has no snapshot.
+	if snapshot.ID != "" {
+		var active bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM progress_bootstrap_snapshots
+			WHERE id=$1 AND user_id=$2 AND profile_id=$3 AND expires_at>clock_timestamp()
+		)`, snapshot.ID, actor.Input.UserID, actor.Input.ProfileID).Scan(&active)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrResetRequired
+		}
 	}
 	return nil
 }
@@ -203,7 +232,7 @@ func (s *Service) CreateSnapshot(ctx context.Context, actor Actor, requestID str
 	if err != nil {
 		return Page{}, err
 	}
-	if err = s.finishActor(ctx, actor, digest, page.Snapshot.Generation, page.Items); err != nil {
+	if err = s.finishActor(ctx, actor, digest, page.Snapshot, page.Items); err != nil {
 		return Page{}, err
 	}
 	return page, nil
@@ -219,7 +248,7 @@ func (s *Service) ReadSnapshot(ctx context.Context, actor Actor, pos Position) (
 	if err != nil {
 		return Page{}, err
 	}
-	if err = s.finishActor(ctx, actor, digest, page.Snapshot.Generation, page.Items); err != nil {
+	if err = s.finishActor(ctx, actor, digest, page.Snapshot, page.Items); err != nil {
 		return Page{}, err
 	}
 	return page, nil
@@ -265,7 +294,7 @@ func (s *Service) capabilities(ctx context.Context, actor Actor) (Support, error
 	if err = tx.Commit(ctx); err != nil {
 		return Support{}, err
 	}
-	if err = s.finishActor(ctx, actor, digest, generation, nil); err != nil {
+	if err = s.finishActor(ctx, actor, digest, Snapshot{Generation: generation}, nil); err != nil {
 		return Support{}, err
 	}
 	return Support{r.installation, generation}, nil

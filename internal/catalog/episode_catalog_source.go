@@ -138,6 +138,10 @@ const episodeCatalogActiveLibraryExists = `EXISTS (
 
 var episodeCatalogBaseRelation = fmt.Sprintf(episodeCatalogSelectBody, episodeCatalogActiveLibraryExists)
 
+// Only an unrestricted History query joined to the viewer's own watches
+// can name an episode after its last library membership was removed.
+var episodeHistoryBaseRelation = fmt.Sprintf(episodeCatalogSelectBody, "TRUE")
+
 func isEpisodeCatalogScope(scope string) bool {
 	return scope == "episode"
 }

@@ -246,7 +246,7 @@ func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
 	}
 	store := &progressWrites{PostgresUserStore: inner.(*pgstore.PostgresUserStore)}
 	records := checkpointRecords(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC))
-	run := func(name string, wantWrites, wantProgress, wantHistory, wantSkipped int) {
+	run := func(name string, wantWrites, wantProgress, wantHistory, wantSkipped int) Run {
 		t.Helper()
 		queued, err := repo.EnqueueAdminRun(ctx, 1, AdminRunOptions{})
 		if err != nil {
@@ -263,6 +263,18 @@ func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
 			t.Errorf("%s: writes=%d progress=%d history=%d skipped=%d, want %d %d %d %d (%q)", name, store.n,
 				got.ProgressUpdated, got.HistoryCreated, got.Skipped, wantWrites, wantProgress, wantHistory, wantSkipped, got.ErrorMessage)
 		}
+		return got
+	}
+	// A title kept for another profile's history is not a new import target.
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM media_item_libraries`); err != nil {
+		t.Fatal(err)
+	}
+	removed := run("removed movie and series", 0, 0, 0, 0)
+	if removed.Status != RunStatusCompleted || removed.Fetched != 3 || removed.Matched != 0 || removed.Unmatched != 3 {
+		t.Fatalf("removed titles: status=%s fetched=%d matched=%d unmatched=%d", removed.Status, removed.Fetched, removed.Matched, removed.Unmatched)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO media_item_libraries VALUES ('movie'),('series')`); err != nil {
+		t.Fatal(err)
 	}
 	run("first import", 2, 2, 2, 0)
 	run("unchanged", 0, 0, 0, 2)

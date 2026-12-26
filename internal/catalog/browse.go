@@ -81,6 +81,7 @@ type BrowseFilters struct {
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
+	historySource     bool
 	contentSourceSQL  string
 	contentSourceArgs []any
 }
@@ -892,10 +893,13 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		))
 	}
 
-	// With no library named, an item must still belong to one (see
-	// InSomeLibraryWhere), so a filter value never comes only from an item the
-	// listing leaves out. The membership table follows the scope here.
-	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
+	// History facets must cover the same removed videos as the page.
+	// A disabled-only scope still requires positive membership.
+	if len(positiveLibraryConditions) == 0 && !isEpisodeCatalogScope(mediaScope) {
+		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
+	} else if len(positiveLibraryConditions) == 0 && filters.historySource && len(filters.DisabledLibraryIDs) == 0 {
+		baseRelation = episodeHistoryBaseRelation
+	} else if len(positiveLibraryConditions) == 0 && len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
 			membershipTable,

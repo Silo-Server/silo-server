@@ -75,6 +75,7 @@ func applyHistoryCursorSource(executor *QueryExecutor, req CatalogRequest, acces
 	// viewed-at ordering key from that join. DISTINCT ON (display_id) makes the
 	// join a semi-join, so it filters exactly like the previous EXISTS did.
 	base, args := buildHistoryDisplayBaseQuery(access, &snapshot, isEpisodeCatalogScope(req.Query.MediaScope))
+	executor.historySource = true
 	executor.SourceArgs = args
 	executor.SourceWhere = ""
 	executor.SourceCTE = historyCursorCTE + " AS (" + base + ")"

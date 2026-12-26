@@ -576,18 +576,23 @@ func readBackupProfiles(ctx context.Context, tx pgx.Tx, userID int) ([]ProfileEn
 	return out, rows.Err()
 }
 
-// readItemRefs describes each distinct content id: a movie or series, an
-// episode with its series, or, for an id the catalog does not hold, the id
-// alone.
+// readItemRefs describes every item named by an administrative backup.
 func readItemRefs(ctx context.Context, q queryer, ids []string) ([]ItemRef, error) {
 	list := slices.Compact(slices.Sorted(slices.Values(ids)))
+	return describeItemRefs(ctx, q, list, list)
+}
+
+// describeItemRefs returns a reference for every distinct ID in list, but
+// fetches catalog metadata only for lookup. Missing and inaccessible items
+// both carry just their content ID.
+func describeItemRefs(ctx context.Context, q queryer, list, lookup []string) ([]ItemRef, error) {
 	if len(list) == 0 {
 		return []ItemRef{}, nil
 	}
 	found := map[string]ItemRef{}
 	rows, err := q.Query(ctx, `
 		SELECT content_id, type, COALESCE(title, ''), COALESCE(year, 0), COALESCE(imdb_id, ''), COALESCE(tmdb_id, ''), COALESCE(tvdb_id, '')
-		FROM media_items WHERE content_id = ANY($1)`, list)
+		FROM media_items WHERE content_id = ANY($1)`, lookup)
 	if err != nil {
 		return nil, fmt.Errorf("describing items: %w", err)
 	}
@@ -609,7 +614,7 @@ func readItemRefs(ctx context.Context, q queryer, ids []string) ([]ItemRef, erro
 			e.series_id, COALESCE(s.title, ''), COALESCE(s.year, 0),
 			COALESCE(s.imdb_id, ''), COALESCE(s.tmdb_id, ''), COALESCE(s.tvdb_id, '')
 		FROM episodes e LEFT JOIN media_items s ON s.content_id = e.series_id
-		WHERE e.content_id = ANY($1)`, list)
+		WHERE e.content_id = ANY($1)`, lookup)
 	if err != nil {
 		return nil, fmt.Errorf("describing episodes: %w", err)
 	}

@@ -3,7 +3,9 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +137,91 @@ func assertPersonalListPagePlans(t *testing.T, pool *pgxpool.Pool, lists []Perso
 				t.Fatalf("%s (filter %+v): page order not supplied by %s: %s", list, filter, index, plan)
 			}
 		}
+	}
+}
+
+// The History page reads from the catalog. A play is still visible after
+// cleanup, but it cannot confer access to a viewer limited to a library.
+func TestHistoryWithoutLibraryDB(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := t.Context()
+	id := fmt.Sprintf("removed-movie-%d", time.Now().UnixNano())
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, id)
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'movie',$1,'matched','{Drama}')`, id)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, id, user)
+
+	series, episode := id+"-show", id+"-episode"
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, series) })
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'matched','{Comedy}')`, series)
+	batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, episode, user)
+
+	items := NewItemRepository(pool)
+	detail := NewDetailService(items, NewEpisodeRepository(pool), NewSeasonRepository(pool), nil, nil)
+	for _, tc := range []struct {
+		viewer  AccessFilter
+		allowed bool
+	}{
+		{AccessFilter{UserID: user, ProfileID: "p"}, true},
+		{AccessFilter{UserID: user, ProfileID: "other"}, false},
+		{AccessFilter{UserID: user + 1, ProfileID: "p"}, false},
+		{AccessFilter{UserID: user, ProfileID: "p", DisabledLibraryIDs: []int{1}}, false},
+	} {
+		for _, target := range []string{id, series, episode} {
+			_, err := detail.resolveDetailTarget(ctx, target, tc.viewer)
+			if tc.allowed && err != nil || !tc.allowed && !errors.Is(err, ErrItemNotFound) {
+				t.Errorf("detail %s for %d/%s: %v, want access=%t", target, tc.viewer.UserID, tc.viewer.ProfileID, err, tc.allowed)
+			}
+		}
+		visible, err := items.EnsureAccessibleIDs(ctx, []string{id, series}, tc.viewer)
+		if err != nil || visible[id] != tc.allowed || visible[series] != tc.allowed {
+			t.Errorf("batch access=%v, %v, want access=%t", visible, err, tc.allowed)
+		}
+	}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
+	for _, scope := range []struct {
+		kind, title, genre string
+	}{{"movie", id, "Drama"}, {"episode", "Pilot", "Comedy"}} {
+		req := CatalogRequest{Source: CatalogSourceHistory, Query: QueryDefinition{MediaScope: scope.kind}, Limit: 10, UseSourceOrder: true}
+		viewer := AccessFilter{UserID: user, ProfileID: "p"}
+		for _, cursor := range []bool{true, false} {
+			req.CursorPaging = cursor
+			result, err := resolver.Resolve(ctx, req, viewer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Items) != 1 || result.Items[0].Title != scope.title {
+				t.Errorf("%s cursor=%t: want only %s, got %d items", scope.kind, cursor, scope.title, len(result.Items))
+			}
+			for _, limited := range []AccessFilter{{AllowedLibraryIDs: []int{1}}, {DisabledLibraryIDs: []int{1}}} {
+				limited.UserID, limited.ProfileID = user, "p"
+				result, err := resolver.Resolve(ctx, req, limited)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(result.Items) != 0 {
+					t.Errorf("%s cursor=%t: restricted history returned %d items", scope.kind, cursor, len(result.Items))
+				}
+			}
+		}
+		facets, err := resolver.ListFilters(ctx, req, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(facets.Genres, []string{scope.genre}) {
+			t.Errorf("%s history genres = %v, want %s", scope.kind, facets.Genres, scope.genre)
+		}
+	}
+
+	batchEquivExec(t, pool, `INSERT INTO user_history_hidden_items(user_id,profile_id,media_item_id,hidden_before,removed_before) VALUES($1,'p',$2,now(),now())`, user, id)
+	if err := items.EnsureAccessible(ctx, id, AccessFilter{UserID: user, ProfileID: "p"}); !errors.Is(err, ErrItemNotFound) {
+		t.Errorf("detail after removing from History: %v", err)
 	}
 }

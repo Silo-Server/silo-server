@@ -48,13 +48,20 @@ A terminal page has `complete=true`, `page.has_more=false`, no next cursor, and 
 acknowledgement, continuation cursor, or incremental checkpoint. An empty terminal
 snapshot is a valid instruction to clear the matching server-derived cache.
 
-Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and
-64 MiB of retained normalized JSON payload. There are at most two active snapshots
-per account. Snapshots expire after 15 minutes. Expired payloads are removed by
-bounded startup/minute cleanup; metadata remains for 24 more hours to distinguish
-expired retries from new requests. Retry safety is finite: after that metadata
-horizon the server may admit a reused request ID anew. Clients must start a fresh
-intent and staging cache after expiry rather than relying on indefinite replay.
+After the final authority check, the service rechecks that the snapshot is
+still active before returning any page, including terminal pages.
+
+Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and 64
+MiB of retained normalized JSON payload. There are at most two active snapshots
+per account. Snapshots expire after 15 minutes. Authorized page rechecks also
+expire a snapshot early when a captured item loses visibility, including removed
+titles. Captured payloads stay immutable, and racing readers both receive a
+reset. Early expiry releases the active slot, allowing replacement with a fresh
+request ID. Expired payloads are removed by bounded startup/minute cleanup;
+metadata remains for 24 more hours to distinguish expired retries from new
+requests. Retry safety is finite: after that metadata horizon the server may
+admit a reused request ID anew. Clients must start a fresh intent and staging
+cache after expiry rather than relying on indefinite replay.
 
 ## Failures and client obligations
 
@@ -79,7 +86,8 @@ Apple and Android adoption remains coordinated follow-up: persisted staging and
 request ID, atomic replacement, completed-to-incomplete handling, empty replacement,
 interruption/restart recovery, identity-switch cancellation, and offline-queue
 preservation must be verified before backend conversion can be activated.
-Jellyfin-compatible browsing and existing progress uploads retain their behavior.
+See [Playback-origin uploads](#playback-origin-uploads) below for progress
+upload access rules.
 
 Storage and transaction invariants are described in
 [progress bootstrap storage](architecture/progress-bootstrap.md).
@@ -177,6 +185,13 @@ including client-owned audiobook timelines and offline queues. Neither
 `force_overwrite` nor `updated_at` carries playback authority. Genuine manual
 watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
+
+V2 progress uploads, including offline and forced writes, require access to open
+the item. When both library membership and file rows are gone, a profile with
+unrestricted library access can update a movie or show only if its own History
+still shows that title. Episodes follow their show. Another profile's history or
+progress alone does not qualify. Rejected entries return "Catalog item not
+found." and others proceed.
 
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the

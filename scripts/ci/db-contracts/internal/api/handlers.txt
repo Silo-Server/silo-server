@@ -1,6 +1,12 @@
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 
+# A removed title must not come back in progress because History kept it.
+./internal/api/handlers TestProgressListOmitsRemovedTitlesDB
+
+# Hidden and removed titles must not take up places in Recently Added.
+./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
+
 # A scheduled slot follows the catalog's policy for its file (library, rating,
 # unrated content, advisory age, title allowance, quality ceiling, missing
 # file, an episode by its series, never an extra), the guide and a tune agree
