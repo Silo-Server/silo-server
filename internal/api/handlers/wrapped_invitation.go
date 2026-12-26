@@ -113,7 +113,7 @@ func (s *WrappedService) invitationEligible(ctx context.Context, viewer Personal
 			  AND ended_at >= $3 AND started_at >= $3 AND started_at < $4
 			ORDER BY ended_at DESC LIMIT 1
 		), sessions AS NOT MATERIALIZED (
-			SELECT h.session_id, h.media_item_id, h.completed, `+watch+` AS seconds
+			SELECT h.session_id, COALESCE(ep.content_id, h.media_item_id) AS media_item_id, h.completed, `+watch+` AS seconds
 			`+visible+`
 			  AND h.ended_at >= $3 AND h.started_at >= $3 AND h.started_at < $4
 		)

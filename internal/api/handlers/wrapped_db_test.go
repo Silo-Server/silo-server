@@ -230,12 +230,76 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 		t.Errorf("server-local time: %v, want invalid query", err)
 	}
 	t.Run("invitations", func(t *testing.T) { checkWrappedInvitation(t, svc) })
+	t.Run("episode linked after a split", func(t *testing.T) { checkWrappedEpisodeLink(t, svc) })
 	t.Run("multipart and brief episodes", func(t *testing.T) { checkWrappedPeriodRanking(t, svc) })
 	t.Run("highlights", func(t *testing.T) { checkWrappedHighlights(t, svc) })
 	svc.Stores = testUserStoreProvider{store: newProfileTestStore(t)}
 	if _, err := svc.Read(ctx, viewer, 2024, "UTC"); !errors.Is(err, ErrWrappedUnavailable) {
 		t.Errorf("external profile read: %v, want unavailable", err)
 	}
+}
+
+func checkWrappedEpisodeLink(t *testing.T, svc *WrappedService) {
+	t.Helper()
+	ctx := t.Context()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := svc.Pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`
+		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES (6, 'default', 'Viewer', '2022-01-01Z');
+		INSERT INTO media_files (id, content_id, media_folder_id, file_path)
+		VALUES (61, 'show', 1, '/one.mkv'), (62, 'show', 1, '/two.mkv'), (63, 'show', 1, '/other.mkv');
+	`)
+	viewer := PersonalListViewer{UserID: 6, ProfileID: "default"}
+	win, err := wrappedYear(time.Now(), 2024, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(seconds float64, episodes int, invite bool) {
+		t.Helper()
+		report, err := svc.Read(ctx, viewer, 2024, "UTC")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.WatchSeconds != seconds || report.Episodes != episodes || (report.FirstWatchedAt != nil) != (seconds > 0) {
+			t.Errorf("got %v seconds, %d episodes, first %v, want %v seconds, %d episodes", report.WatchSeconds, report.Episodes, report.FirstWatchedAt, seconds, episodes)
+		}
+		if got, err := svc.invitationEligible(ctx, viewer, win, false); err != nil || got != invite {
+			t.Errorf("invitation eligibility = %v, %v, want %v", got, err, invite)
+		}
+	}
+	stop := func(file int) {
+		t.Helper()
+		err := NewPGPlaybackAdminStore(svc.Pool, nil).RecordHistory(ctx, AdminPlaybackHistoryEntry{
+			SessionID: uuid.NewString(), UserID: 6, ProfileID: "default", MediaFileID: file,
+			MediaItemID: "old-episode", PlayMethod: "direct_play", Watch: playback.WatchTime{Measured: true, PlayedSeconds: 20},
+			StartedAt: "2024-01-01T12:00:00Z", EndedAt: "2024-01-01T12:00:20Z",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A split has moved the files but the new series has no episode links yet.
+	stop(61)
+	stop(62)
+	stop(63)
+	check(0, 0, false)
+	exec(`
+		UPDATE media_files SET episode_id = 'ep' WHERE id = 61;
+		UPDATE media_files SET episode_id = 'mixed' WHERE id = 62;
+		UPDATE media_files SET content_id = 'unrelated', episode_id = 'ep' WHERE id = 63;
+	`)
+	check(40, 0, false) // Two short episodes cannot qualify each other.
+	stop(61)            // A directly recorded play combines with the recovered one.
+	check(60, 1, true)
+	viewer.Access.DisabledLibraryIDs = []int{2}
+	check(40, 1, true)
+	exec(`INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
+		VALUES (6, 'default', 'ep', '2024-02-01Z')`)
+	check(0, 0, false)
 }
 
 // The recording crosses the spring clock change. The two full watches

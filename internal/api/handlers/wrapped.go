@@ -168,8 +168,25 @@ func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string 
 	return `
 		FROM admin_playback_history h
 		JOIN user_profiles p ON p.user_id = h.user_id AND p.id = h.profile_id
-		LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
-		JOIN media_items mi ON mi.content_id = COALESCE(ep.series_id, h.media_item_id)
+		LEFT JOIN episodes recorded ON recorded.content_id = h.media_item_id
+		JOIN media_items mi ON mi.content_id = COALESCE(recorded.series_id, h.media_item_id)
+		-- A split can leave the requested file on its new series until a
+		-- metadata refresh links the episode. OFFSET 0 keeps the lookup
+		-- shared by the access checks and the projection. Only series rows
+		-- without a recorded episode need the file and its episode cutoff.
+		CROSS JOIN LATERAL (
+		    SELECT COALESCE(recorded.content_id, CASE WHEN mi.type = 'series' THEN (
+		        SELECT e.content_id FROM media_files f
+		        JOIN episodes e ON e.content_id = f.episode_id AND e.series_id = mi.content_id
+		        WHERE f.id = h.media_file_id AND f.content_id = mi.content_id AND f.extra_id IS NULL
+		          AND NOT EXISTS (
+		            SELECT 1 FROM user_history_hidden_items hi
+		            WHERE hi.user_id = h.user_id AND hi.profile_id = h.profile_id
+		              AND hi.media_item_id = e.content_id
+		              AND h.started_at <= COALESCE(hi.removed_before, hi.hidden_before)
+		          )
+		    ) END) AS content_id OFFSET 0
+		) ep
 		WHERE ` + strings.Join(conditions, " AND ") + `
 		  AND NOT h.history_removed
 		  AND h.started_at BETWEEN p.created_at AND now()
@@ -201,7 +218,8 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 	var picks []wrappedPick
 	err := tx.QueryRow(ctx, `
 		WITH visible AS (
-			SELECT h.started_at, h.ended_at, h.session_id, h.media_item_id, mi.content_id AS title_id, h.measured, h.completed,
+			SELECT h.started_at, h.ended_at, h.session_id, COALESCE(ep.content_id, h.media_item_id) AS media_item_id,
+			    mi.content_id AS title_id, h.measured, h.completed,
 			    COALESCE(h.effective_media_file_id, h.media_file_id) AS file_id,
 			    (ep.content_id IS NULL AND h.measured AND h.completed AND h.end_reason IS DISTINCT FROM 'replaced'
 			        AND h.duration_seconds > 0 AND h.start_position_seconds <= h.duration_seconds * 0.1
