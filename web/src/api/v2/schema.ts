@@ -34122,6 +34122,11 @@ export interface components {
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
+      /**
+       * @description Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVSchedulePreviewSlot: {
       /** @description The movie's or the series' content rating, when the catalog has one */
@@ -34211,6 +34216,11 @@ export interface components {
       /** @description Deprecated: the rule as it was written before sources and filter, for a rule stored that way; empty for any other. sources and filter say the same for every rule */
       selector: components["schemas"]["AdminTVScheduleSelector"];
       sources: components["schemas"]["AdminTVScheduleSourcesRead"];
+      /**
+       * @description Which movies and episodes play by the versions they have; absent, any
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVScheduleRuleBody: {
       /**
@@ -34245,6 +34255,11 @@ export interface components {
       selector?: components["schemas"]["AdminTVScheduleSelector"];
       /** @description Where the titles come from; omitted, the whole catalog */
       sources?: components["schemas"]["AdminTVScheduleSources"];
+      /**
+       * @description Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
     };
     AdminTVScheduleRuleResult: {
       channel: components["schemas"]["AdminTVChannel"];

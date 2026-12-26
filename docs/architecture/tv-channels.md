@@ -219,6 +219,8 @@ anchor time.
   gives one file: the oldest that is not an extra, is not one part of a title
   split over several files, is not marked missing and has a duration. Taking
   the oldest keeps a slot's file when a second version of the title is added.
+  A rule's `versions` (`tv.VersionChoice`) narrows which files count: a movie or
+  episode only in 4K can be left out, or one without a 4K version.
   A rule is cut at 50,000 titles and 50,000 files, the titles the catalog
   has had longest first.
 - **Episodes**: which episodes of the series play (`tv.EpisodeChoice`):

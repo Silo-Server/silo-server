@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 func TestEpisodeChoiceDB(t *testing.T) {
@@ -99,5 +101,64 @@ func TestRotationProgressOutlivesItsSlotsDB(t *testing.T) {
 	}
 	if first := f.channelSlots(t, channelID)[0]; first.EpisodeNumber == nil || *first.EpisodeNumber != 11 {
 		t.Fatalf("the show goes on at %v, want episode 11", first.EpisodeNumber)
+	}
+}
+
+// A channel's versions choice is judged for each movie and each episode, over
+// the versions in the libraries it keeps, and stored with the rule.
+func TestVersionChoiceDB(t *testing.T) {
+	f := newContentFixture(t)
+	elsewhere := f.addLibrary(t, "elsewhere")
+	version := func(item, episode string, folder, minutes int, resolution string, width int) int {
+		id := f.addFile(t, fileSeed{Item: item, Episode: episode, Folder: folder, Minutes: minutes})
+		f.exec(t, `UPDATE media_files SET resolution = $2, video_tracks = jsonb_build_array(jsonb_build_object('width', $3::int)) WHERE id = $1`, id, resolution, width)
+		return id
+	}
+	movie := func(name string, folders ...int) string {
+		return f.addItem(t, name, "movie", name, "Versions-"+f.prefix, append(folders, f.folderID)...)
+	}
+	both, only, cut, wide, split := movie("both"), movie("only"), movie("cut"), movie("wide"), movie("split", elsewhere)
+	both4K, bothHD := version(both, "", f.folderID, 90, "2160p", 3840), version(both, "", f.folderID, 90, "1080p", 1920)
+	only4K := version(only, "", f.folderID, 90, "4K", 3840)
+	// A 4K cut of another length cannot play in the shorter one's slot.
+	cutHD, cut4K := version(cut, "", f.folderID, 90, "1080p", 1920), version(cut, "", f.folderID, 120, "2160p", 3840)
+	// Its tracks say 4K, as playback reads them, though its label does not.
+	wide4K := version(wide, "", f.folderID, 90, "", 3840)
+	splitHD, split4K := version(split, "", f.folderID, 90, "1080p", 1920), version(split, "", elsewhere, 90, "2160p", 3840)
+	show := f.addItem(t, "versions-show", "series", "Versions", "Versions-"+f.prefix, f.folderID)
+	f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted) VALUES
+		($1 || '-e1', $1, 1, 1, 'One', false), ($1 || '-e2', $1, 1, 2, 'Two', false)`, show)
+	episode4K, episodeHD := version(show, show+"-e1", f.folderID, 30, "2160p", 3840), version(show, show+"-e2", f.folderID, 30, "1080p", 1920)
+
+	for _, test := range []struct {
+		name      string
+		choice    VersionChoice
+		libraries []int
+		want      []int
+	}{
+		{"any plays the oldest", VersionsAny, nil, []int{both4K, only4K, cutHD, wide4K, splitHD, episode4K, episodeHD}},
+		{"skip 4K-only", VersionsSkip4KOnly, nil, []int{bothHD, cutHD, splitHD, episodeHD}},
+		{"has 4K", VersionsHas4K, nil, []int{bothHD, only4K, cut4K, wide4K, splitHD, episode4K}},
+		{"has 4K in one library", VersionsHas4K, []int{f.folderID}, []int{bothHD, only4K, cut4K, wide4K, episode4K}},
+		{"skip 4K-only in the other", VersionsSkip4KOnly, []int{elsewhere}, nil},
+		{"any in the other", VersionsAny, []int{elsewhere}, []int{split4K}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filter := filterOf(ScopeBoth, catalog.QueryRule{Field: "genre", Op: "is", Value: "Versions-" + f.prefix})
+			filter.LibraryIDs = test.libraries
+			content, err := NormalizeContent(Content{Filter: filter, Versions: test.choice})
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := ParseRuleContent(MarshalContent(content)) // as a rule stores it
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := f.files(t, read.Content)
+			slices.Sort(test.want)
+			if !slices.Equal(got, test.want) {
+				t.Errorf("files %v, want %v", got, test.want)
+			}
+		})
 	}
 }

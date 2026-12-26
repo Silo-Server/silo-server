@@ -36946,6 +36946,15 @@
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37107,6 +37116,15 @@
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSourcesRead"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have; absent, any",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37168,6 +37186,15 @@
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
