@@ -476,43 +476,6 @@ describe("the grid's rows", () => {
     renderGrid({ ...own, compact: true });
     expect(screen.getAllByRole("row")[1]!.style.height).toBe("44px");
   });
-
-  it("show a programme's picture only in the cell that is selected", () => {
-    const pictured = {
-      ...guide,
-      summaries: Object.fromEntries(
-        guide.rows.flatMap((each) =>
-          each.cells.map((cell) => [
-            cell.cell.program!.id,
-            {
-              title: cell.cell.program!.title,
-              type: "movie",
-              genres: [],
-              backdrop_url: `/art/${cell.cell.program!.id}.jpg`,
-            },
-          ]),
-        ),
-      ),
-      rows: guide.rows.map((each) => ({
-        ...each,
-        cells: each.cells.map((cell) => ({
-          ...cell,
-          cell: {
-            ...cell.cell,
-            program: { ...cell.cell.program!, media_item_id: cell.cell.program!.id },
-          },
-        })),
-      })),
-    } as unknown as typeof guide;
-    const first = pictured.rows[0]!.cells[1]!;
-    renderGrid({ guide: pictured, ...own });
-    expect(screen.getByRole("grid").querySelectorAll('[role="gridcell"] img')).toHaveLength(0);
-    cleanup();
-    renderGrid({ guide: pictured, ...own }, { channelId: "a", cellKey: first.key });
-    const pictures = screen.getByRole("grid").querySelectorAll('[role="gridcell"] img');
-    expect(pictures).toHaveLength(1);
-    expect(pictures[0]!.closest('[role="gridcell"]')).toHaveAttribute("aria-selected", "true");
-  });
 });
 
 describe("a program cell's kind", () => {

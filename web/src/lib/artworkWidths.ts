@@ -122,7 +122,7 @@ export function artworkWidthQuery(
  * - `upNext`: the player's Up Next still.
  * - `onDeck`: the player's On Deck cards below Up Next.
  * - `tvOnNow`: Live TV's On Now cards.
- * - `tvGuide`: Live TV's Full Guide: the hero and the thumbnails in its cells.
+ * - `tvGuide`: Live TV's Full Guide: the panel for the selected program.
  * - `searchThumb`: the small poster thumbnails in search results and compact
  *   lists, about 40px wide.
  */
@@ -279,9 +279,8 @@ export function surfaceWidths(
       return { backdrop: card, poster: (card * 9) / 16 / 1.5, logo: 300 };
     }
     case "tvGuide":
-      // The hero draws its backdrop over half its width behind a scrim, and a
-      // cell draws the same image as a thumbnail, so one modest width serves
-      // both and a row of cells does not download hero-sized images.
+      // One modest width: every program in the window has its addresses read,
+      // and only the selected one's panel or card draws them.
       return { backdrop: 420, poster: 160, logo: vw >= SM ? 360 : 260 };
     case "onDeck": {
       // A 16:9 card that covers itself with the backdrop, else the poster.
