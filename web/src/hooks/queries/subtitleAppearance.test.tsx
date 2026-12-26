@@ -146,4 +146,23 @@ describe("useSubtitleAppearanceSetting", () => {
     await act(async () => result.current.player.flush());
     await waitFor(() => expect(stored).toEqual([]));
   });
+
+  it("sends a move at once when the page closes, even one whose save is still reading", async () => {
+    const { result } = await openPlayer([row("profile", { fontFamily: "Avenir Next" })]);
+    const answer = v2Mock.getMockImplementation()!;
+    // Nothing the closing page asks for comes back.
+    v2Mock.mockImplementation((operation: string, options: unknown) =>
+      operation.startsWith("GET ") ? new Promise(() => undefined) : answer(operation, options),
+    );
+    act(() => result.current.player.move(moveSubtitlePlace(BOTTOM, 0, 60)));
+    act(() => result.current.player.flush());
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    expect(v2Mock).toHaveBeenCalledWith(
+      "PUT /api/v2/settings/values/{key}",
+      expect.objectContaining({
+        keepalive: true,
+        body: { value: { fontFamily: "Avenir Next", positionY: 60 } },
+      }),
+    );
+  });
 });

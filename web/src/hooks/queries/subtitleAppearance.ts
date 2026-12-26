@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { captureProfileRequestContext } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
-import { useEffectiveSettings, useSettingsCapabilities } from "@/hooks/queries/settingValues";
+import { v2 } from "@/api/v2/request";
+import {
+  effectiveSettingsQueryKey,
+  useEffectiveSettings,
+  useSettingsCapabilities,
+  type EffectiveSettingsMap,
+} from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import {
   queueProfileSettingChange,
@@ -72,18 +78,44 @@ export function useSubtitleAppearanceSetting() {
   const { save: saveKey, reset: resetKey } = writer;
   /**
    * Saves the given fields over the appearance in effect when the save goes
-   * out, so an edit made meanwhile to another field survives.
+   * out, so an edit made meanwhile to another field survives. `leaving` is for
+   * a page that is closing: no answer can reach it any more, so the change goes
+   * out in one request, over the appearance already loaded.
    */
   const save = useCallback(
-    (patch: Partial<SubtitleAppearance>, authority = captureProfileRequestContext()) =>
-      queueProfileSettingChange(queryClient, KEY, authority, async (context, assertActive) => {
-        const read = await readEffectiveSetting(KEY, context);
-        assertActive();
-        // Built on the stored object as it is, which may hold a font only an
-        // Apple device can name.
-        const next = { ...(read.value as object), ...patch };
-        await saveKey(KEY, forWrite(next), assertActive, read.source);
-      }),
+    async (
+      patch: Partial<SubtitleAppearance>,
+      authority = captureProfileRequestContext(),
+      leaving = false,
+    ) => {
+      if (leaving) {
+        const loaded = queryClient.getQueryData<EffectiveSettingsMap>(
+          effectiveSettingsQueryKey({ keys: KEYS }),
+        )?.[KEY];
+        if (!authority || !loaded) return;
+        await v2("PUT /api/v2/settings/values/{key}", {
+          path: { key: KEY },
+          query: { scope: "profile" },
+          body: { value: forWrite({ ...(loaded.value as object), ...patch }) },
+          profileContext: authority,
+          keepalive: true,
+        });
+        return;
+      }
+      return queueProfileSettingChange(
+        queryClient,
+        KEY,
+        authority,
+        async (context, assertActive) => {
+          const read = await readEffectiveSetting(KEY, context);
+          assertActive();
+          // Built on the stored object as it is, which may hold a font only an
+          // Apple device can name.
+          const next = { ...(read.value as object), ...patch };
+          await saveKey(KEY, forWrite(next), assertActive, read.source);
+        },
+      );
+    },
     [forWrite, queryClient, saveKey],
   );
   const reset = useCallback(

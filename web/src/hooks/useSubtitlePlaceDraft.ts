@@ -15,6 +15,8 @@ export const SUBTITLE_PLACE_SAVE_DELAY_MS = 400;
 type SavePlace = (
   change: Partial<SubtitlePlace>,
   authority: ProfileRequestContextSnapshot | null,
+  /** The page is going away: nothing can be read first. */
+  leaving?: boolean,
 ) => Promise<unknown>;
 
 /**
@@ -146,12 +148,18 @@ export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
   );
 
   useEffect(() => {
-    window.addEventListener("pagehide", flush);
+    // Also repeats a save in flight, which ends with the page.
+    const leave = () => {
+      if (d.sent || d.unsent) {
+        void d.save({ ...d.sent, ...d.unsent }, d.authority, true).catch(() => undefined);
+      }
+    };
+    window.addEventListener("pagehide", leave);
     return () => {
-      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pagehide", leave);
       flush();
     };
-  }, [flush]);
+  }, [d, flush]);
 
   return { place: place ?? saved, move, flush };
 }
