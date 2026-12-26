@@ -32,7 +32,8 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
   const signalEnd = vi.fn();
   const level = { details, fragmentError: 0 };
   const hls = { levels: [level], bufferedToEnd: false };
-  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd);
+  const removeFrom = vi.fn();
+  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd, removeFrom);
   const tracks = fmp4 ? { audiovideo: {} } : { audio: {}, video: {} };
   end.buffersCreated({ tracks } as BufferCreatedData);
   return {
@@ -42,6 +43,7 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
     video,
     end,
     signalEnd,
+    removeFrom,
     load: (from: number, to: number, media: object = {}) => {
       for (const frag of details.fragments.slice(from, to + 1)) {
         const elementaryStreams = { ...NO_STREAMS, video: {}, audio: {} };
@@ -74,6 +76,8 @@ it("ends at the last segment with media, and again after a seek back", () => {
 
   empty(15);
   expect(lastListed()).toMatchObject({ sn: 14 });
+  // Marked as the last one, hls.js would signal the end during a removal.
+  expect(lastListed()?.endList).toBeUndefined();
   expect(details.endSN).toBe(14);
   end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
@@ -216,6 +220,47 @@ it("has hls.js load a flushed gap at the end again", () => {
   expect(lastListed()).toMatchObject({ sn: 14, gap: false });
 });
 
+it("has hls.js load every flushed gap again as if for the first time", () => {
+  const { details, level, video, signalEnd, load, empty, flush, flushed } = stream({
+    listed: 34,
+    fmp4: true,
+  });
+  video.currentTime = 20;
+  load(10, 12);
+  for (const sn of [13, 14]) {
+    level.fragmentError++;
+    load(sn, sn, { ...ONE_TRACK_OF_FMP4, stats: { retry: 1 } });
+    // After two errors hls.js no longer says that a segment is empty.
+    expect(level.fragmentError).toBe(0);
+  }
+  empty(15);
+  // The last gap stays, the one before it goes. After a second retry hls.js
+  // would not load it any more.
+  for (let round = 1; round <= 3; round++) {
+    flush(null, 0, 27);
+    flushed("audiovideo", 0, 27);
+    expect(details.fragments[13]).toMatchObject({ gap: false, stats: null });
+    expect(details.fragments[14]).toMatchObject({ gap: true });
+    expect(signalEnd).toHaveBeenCalledTimes(round - 1);
+    load(13, 13, { ...ONE_TRACK_OF_FMP4, stats: { retry: 1 } });
+    expect(signalEnd).toHaveBeenCalledTimes(round);
+  }
+});
+
+it("keeps no tail behind a hole ahead of the playhead", () => {
+  const { video, removeFrom, load, empty, flush } = stream({ listed: 34 });
+  video.currentTime = 20;
+  load(0, 14);
+  flush(null, 0, 27);
+  expect(removeFrom).not.toHaveBeenCalled();
+  empty(15);
+  flush("video", 0, 18);
+  flush("video", 25);
+  expect(removeFrom).not.toHaveBeenCalled();
+  flush("video", 0, 27);
+  expect(removeFrom).toHaveBeenCalledExactlyOnceWith(27, "video");
+});
+
 it("loads everything again after the buffer is gone", () => {
   const { end, signalEnd, load, empty, flush } = stream({ listed: 6 });
   load(0, 1);
@@ -239,12 +284,10 @@ it("leaves the segment before an empty one to hls.js when it was not loaded", ()
     empty(sn);
     end.check();
     expect(lastListed()).toMatchObject({ sn: sn - 1 });
-    // After two errors hls.js no longer says that a segment is empty.
     expect(level.fragmentError).toBe(0);
   }
   expect(signalEnd).not.toHaveBeenCalled();
 });
-
 it("does not end at an empty segment that it had to keep", () => {
   const { details, video, end, signalEnd, load, empty } = stream({ listed: 130 });
   load(0, 3);

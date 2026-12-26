@@ -1373,11 +1373,17 @@ describe("VideoPlayer session end", () => {
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
     hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    hlsJS.latest!.emit("bufferFlushing", { type: null, startOffset: 0, endOffset: 3 });
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferFlushing", {
+      startOffset: 3,
+      endOffset: Infinity,
+      type: null,
+    });
 
     unmount();
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     fireEvent.timeUpdate(video);
-    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
   });
 
   // The server ends the session while a minimize is still finishing: the

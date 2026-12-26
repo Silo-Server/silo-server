@@ -34,6 +34,7 @@ export function createHlsMediaEnd(
   hls: Pick<HlsType, "levels" | "bufferedToEnd">,
   video: Pick<HTMLVideoElement, "currentTime">,
   signalEnd: () => void,
+  removeFrom: (startOffset: number, type: BufferFlushingData["type"]) => void,
 ) {
   let listedEnd: number | null = null;
   let shortened: LevelDetails | null = null;
@@ -59,16 +60,16 @@ export function createHlsMediaEnd(
   };
 
   // Even once a gap has left the buffer, hls.js skips it. It does load a copy
-  // that isn't marked. Only the last segments can have one track alone.
+  // that isn't marked, but only if that doesn't come with the retries so far.
   const reloadGaps = () => {
-    const fragments = shortened?.fragments ?? [];
-    for (let i = fragments.length - 1; i >= 0; i--) {
-      const frag = fragments[i]!;
+    shortened?.fragments.forEach((frag, index, fragments) => {
       if (!frag.gap || loaded.has(frag) || empty.has(frag)) return;
-      fragments[i] = Object.assign(Object.create(Object.getPrototypeOf(frag)), frag, {
+      fragments[index] = Object.assign(Object.create(Object.getPrototypeOf(frag)), frag, {
         gap: false,
+        stats: null,
+        elementaryStreams: null,
       });
-    }
+    });
   };
 
   /**
@@ -113,8 +114,6 @@ export function createHlsMediaEnd(
       details.fragments.length = index;
       details.endSN = last.sn;
       shortened = details;
-      // hls.js counts it as an error, and after two it no longer marks the next
-      // empty segment as a gap.
       level.fragmentError = 0;
       reloadGaps();
     },
@@ -122,7 +121,13 @@ export function createHlsMediaEnd(
     /** Call it for every buffered segment: a seek back can reopen the stream. */
     segmentBuffered(frag: Fragment): void {
       // hls.js reports an empty segment as buffered too.
-      if (!frag.gap || !empty.has(frag)) loaded.add(frag);
+      if (!frag.gap || !empty.has(frag)) {
+        loaded.add(frag);
+        // hls.js counts every gap as an error, and after two it doesn't mark an
+        // empty segment as a gap at once. This one has media.
+        const level = hls.levels[frag.level];
+        if (frag.gap && level) level.fragmentError = 0;
+      }
       forget();
       check();
     },
@@ -134,6 +139,11 @@ export function createHlsMediaEnd(
         // One that hls.js refused at once was reported before this event.
         if (!unmatched.some((report) => isDone(removal, report))) removals.push(removal);
       }
+      // After an empty fMP4 segment hls.js can place what it loads again more
+      // than a second early. What stayed behind the removal would then come
+      // after a hole, and Chromium never ends past one.
+      const ahead = endOffset > Math.max(startOffset, video.currentTime);
+      if (shortened && ahead && endOffset < Infinity) removeFrom(endOffset, type);
     },
 
     /**
