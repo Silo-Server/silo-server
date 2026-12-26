@@ -47,7 +47,7 @@ services:
         FROM golang:1.27
 
         ENV CGO_ENABLED=1
-        ENV GOPROXY=direct
+        ENV GOPROXY=https://proxy.golang.org,direct
         ENV GOPRIVATE=github.com/Silo-Server/*
         ENV GONOSUMDB=github.com/Silo-Server/*
 
