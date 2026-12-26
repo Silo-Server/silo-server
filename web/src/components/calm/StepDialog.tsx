@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 import { ChevronLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,8 +8,20 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useTextScaleFactor } from "@/hooks/useTheme";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { StepDialogScrollContext } from "./stepDialogScroll";
+
+/**
+ * Viewport height, in the app's rem, needed to keep the dialog header pinned
+ * above a separately scrolling body. Below it (for example at a large browser
+ * font size with Extra Large Text Size, or a landscape phone), the header
+ * scrolls with the body so the list keeps a usable height. At the default
+ * 16 px font size this is 448 px.
+ */
+const MIN_PINNED_HEADER_HEIGHT_REM = 28;
 
 /** "Step 1 of 2 · note": the progress line for a footer. Phones show only the count. */
 export function StepCount({ step, children }: { step: 1 | 2; children: string }) {
@@ -39,10 +51,11 @@ export function StepCount({ step, children }: { step: 1 | 2; children: string })
 const openers = new WeakMap<Element, HTMLElement | null>();
 
 /**
- * The centered dialog of a two-step flow (pick, then fill in). At 1024px and
- * up it is centered; below, a bottom sheet, and the form step takes the whole
- * screen. `size` sets its shape: "picker" is the tall 1000px step, "form" the
- * 880px one, and "choice" a 1000px step only as tall as its few cards.
+ * The centered dialog of a two-step flow (pick, then fill in). At 64rem (1024px
+ * at default text size) and up it is centered; below, a bottom sheet, and the
+ * form step takes the whole screen. `size` sets its shape: "picker" is the tall
+ * 62.5rem step, "form" the 55rem one, and "choice" a 62.5rem step only as tall
+ * as its few cards.
  *
  * It opens with no Radix trigger, so it keeps the element that had focus when
  * it mounted and gives focus back to it on close. When a link in one step
@@ -82,11 +95,50 @@ export function StepDialog({
   actions?: ReactNode;
 }) {
   const t = useT();
+  const scrollHeader = useMediaQuery(
+    `(height < ${MIN_PINNED_HEADER_HEIGHT_REM * useTextScaleFactor()}rem)`,
+  );
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const [scrollPaddingTop, setScrollPaddingTop] = useState<number | null>(null);
+  const scrollContext = useMemo(
+    () => ({
+      scrollHeader,
+      scroller: scrollHeader ? scrollEl : null,
+      setScrollPaddingTop,
+    }),
+    [scrollHeader, scrollEl],
+  );
+
+  // Keep a sticky sidebar rail bounded to the dialog's visible scrollport while
+  // the header scrolls with the body.
+  useEffect(() => {
+    if (!scrollHeader || !scrollEl) return;
+    const syncHeight = () => {
+      scrollEl.style.setProperty("--step-dialog-scroll-h", `${scrollEl.clientHeight}px`);
+    };
+    syncHeight();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(scrollEl);
+    return () => {
+      observer.disconnect();
+      scrollEl.style.removeProperty("--step-dialog-scroll-h");
+    };
+  }, [scrollHeader, scrollEl]);
+
   const [returnFocus] = useState(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const from = opener?.closest("[data-step-dialog]");
     return { opener, fallback: (from && openers.get(from)) || null };
   });
+
+  const closeButton = (
+    <DialogClose className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 absolute end-[18px] top-[18px] grid size-[44px] place-items-center rounded-[10px] outline-none focus-visible:ring-[3px] lg:size-[34px]">
+      <X aria-hidden className="size-[18px]" />
+      <span className="sr-only">{t("web.ui.close")}</span>
+    </DialogClose>
+  );
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -108,48 +160,61 @@ export function StepDialog({
           "flex flex-col gap-0 overflow-hidden rounded-[20px] p-0 sm:max-w-none",
           "max-lg:start-0 max-lg:top-auto max-lg:bottom-0 max-lg:w-full max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none",
           size === "picker" &&
-            "max-lg:h-[calc(100dvh-2.5rem)] max-lg:max-h-none lg:h-[min(860px,calc(100dvh-4rem))] lg:w-[min(1000px,calc(100vw-3rem))]",
+            "max-lg:h-[calc(100dvh-min(2.5rem,40px))] max-lg:max-h-none lg:h-[min(53.75rem,calc(100dvh-min(4rem,64px)))] lg:w-[min(62.5rem,calc(100vw-min(3rem,48px)))]",
           size === "form" &&
-            "max-lg:h-dvh max-lg:max-h-none max-lg:rounded-none lg:w-[min(880px,calc(100vw-3rem))]",
+            "max-lg:h-dvh max-lg:max-h-none max-lg:rounded-none lg:max-h-[calc(100dvh-min(4rem,64px))] lg:w-[min(55rem,calc(100vw-min(3rem,48px)))]",
           size === "choice" &&
-            "max-lg:max-h-[calc(100dvh-2.5rem)] lg:w-[min(1000px,calc(100vw-3rem))]",
+            "max-lg:max-h-[calc(100dvh-min(2.5rem,40px))] lg:max-h-[calc(100dvh-min(4rem,64px))] lg:w-[min(62.5rem,calc(100vw-min(3rem,48px)))]",
         )}
       >
-        <div
-          aria-hidden
-          className="bg-muted-foreground/40 mx-auto mt-2.5 h-1 w-10 rounded-full lg:hidden"
-        />
-        <div className="grid gap-1.5 px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
-          {back ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground -ms-2.5 h-7 w-fit gap-1.5 px-2"
-              onClick={back.onClick}
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-              {back.label}
-            </Button>
-          ) : null}
-          <DialogTitle
-            ref={titleRef}
-            tabIndex={-1}
-            className="pe-10 text-xl font-semibold tracking-[-0.02em] outline-none"
+        <StepDialogScrollContext value={scrollContext}>
+          <div
+            ref={setScrollEl}
+            style={scrollHeader && scrollPaddingTop ? { scrollPaddingTop } : undefined}
+            className={cn(
+              "relative min-h-0 flex-auto",
+              scrollHeader ? "overflow-y-auto" : "flex flex-col overflow-hidden",
+            )}
           >
-            {title}
-          </DialogTitle>
-          <DialogDescription className="text-sm">{description}</DialogDescription>
-          {header}
-        </div>
+            <div
+              aria-hidden
+              className="bg-muted-foreground/40 mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full lg:hidden"
+            />
+            <div className="grid shrink-0 gap-1.5 px-5 pt-[min(1.25rem,20px)] pb-[min(1rem,16px)] sm:px-7 sm:pt-[min(1.5rem,24px)]">
+              {back ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground -ms-2.5 h-7 w-fit gap-1.5 px-2"
+                  onClick={back.onClick}
+                >
+                  <ChevronLeft aria-hidden className="size-4" />
+                  {back.label}
+                </Button>
+              ) : null}
+              <DialogTitle
+                ref={titleRef}
+                tabIndex={-1}
+                className="pe-[min(2.5rem,48px)] text-xl leading-tight font-semibold tracking-[-0.02em] outline-none"
+              >
+                {title}
+              </DialogTitle>
+              <DialogDescription className="text-sm">{description}</DialogDescription>
+              {header}
+            </div>
 
-        {children}
+            {children}
+
+            {scrollHeader ? closeButton : null}
+          </div>
+        </StepDialogScrollContext>
 
         {notice}
 
-        <div className="border-border bg-surface/55 flex items-center justify-between gap-3 border-t px-5 py-4 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-7">
-          {footerStart}
-          <div className="flex shrink-0 gap-2">
+        <div className="border-border bg-surface/55 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t px-5 py-[min(1rem,16px)] max-lg:pb-[max(min(1rem,16px),env(safe-area-inset-bottom))] sm:px-7">
+          <div className="flex min-w-0 flex-[1_1_7rem] items-center">{footerStart}</div>
+          <div className="ms-auto flex max-w-full min-w-0 flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="outline">
                 {t("common.cancel")}
@@ -159,10 +224,7 @@ export function StepDialog({
           </div>
         </div>
 
-        <DialogClose className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 absolute end-[18px] top-[18px] grid size-11 place-items-center rounded-[10px] outline-none focus-visible:ring-[3px] lg:size-[34px]">
-          <X aria-hidden className="size-[18px]" />
-          <span className="sr-only">{t("web.ui.close")}</span>
-        </DialogClose>
+        {scrollHeader ? null : closeButton}
       </DialogContent>
     </Dialog>
   );

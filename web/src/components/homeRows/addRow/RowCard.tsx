@@ -38,7 +38,7 @@ export function KindCard({
   return (
     <div
       className={cn(
-        "border-border/90 bg-surface/60 hover:bg-accent focus-within:ring-ring/45 focus-within:border-foreground/50 relative grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-3.5 rounded-[14px] border py-3.5 ps-3.5 pe-4 text-start focus-within:ring-[3px]",
+        "border-border/90 bg-surface/60 hover:bg-accent focus-within:ring-ring/45 focus-within:border-foreground/50 relative grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3.5 rounded-[14px] border py-3.5 ps-3.5 pe-4 text-start focus-within:ring-[3px]",
         compact && "pe-10",
       )}
     >
