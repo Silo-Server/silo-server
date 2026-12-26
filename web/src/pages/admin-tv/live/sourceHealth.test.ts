@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Messages } from "@/i18n/catalog";
 import { createAppIntl, formatWith } from "@/i18n/format";
 import type { Translate } from "@/i18n";
-import arabic from "@/locales/ar.json";
+import english from "@/locales/en.json";
 
 import { failureReason } from "./sourceHealth";
 
@@ -13,7 +13,8 @@ const OWN = "\u2068";
 const END = "\u2069";
 
 describe("a missing file in a right-to-left interface", () => {
-  const intl = createAppIntl("ar", arabic as unknown as Messages);
+  // The locale decides the direction. CI checks out only the English texts.
+  const intl = createAppIntl("ar", english as unknown as Messages);
   const t = ((id, values) => formatWith(intl, id, values)) as Translate;
   const reason = (missing_file: string, folder: string) =>
     failureReason(t, { status: "failed", status_code: "file_not_found", missing_file }, folder);
