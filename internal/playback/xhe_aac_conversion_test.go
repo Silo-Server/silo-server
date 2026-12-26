@@ -11,25 +11,55 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // ffmpegMissingAACDecoder is the line FFmpeg logs when a conversion meets a
 // packet its AAC decoder has no support for.
 const ffmpegMissingAACDecoder = "echo '[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome' >&2\n"
 
-// standInConverter is standInFFmpeg with an ffprobe beside it that reports
-// profile for the audio track.
-func standInConverter(t *testing.T, profile, body string) string {
+// standInConverter is standInFFmpeg running body for a conversion, with an
+// ffprobe beside it that reports a file's contents as its audio profile. The
+// samples AudioTrackDecodes takes find nothing wrong, so it refuses a file
+// only once a conversion has.
+func standInConverter(t *testing.T, body string) (string, func() []string) {
 	t.Helper()
-	// The bitstream filter probe runs the same binary and must not wait for body.
-	ffmpeg, _ := standInFFmpeg(t, "case \"$*\" in *-bsfs*) exit 0;; esac\n"+body)
-	probe := "#!/bin/sh\necho '" + profile + "'\n"
+	ffmpeg, calls := standInFFmpeg(t, "case \"$*\" in *-bsfs* | *'-f null'*) exit 0;; esac\n"+body)
+	probe := "#!/bin/sh\nfor input; do :; done\ncat \"$input\"\n"
 	if err := os.WriteFile(filepath.Join(filepath.Dir(ffmpeg), "ffprobe"), []byte(probe), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return ffmpeg
+	return ffmpeg, calls
+}
+
+// startStandInHLS starts the audiobook HLS conversion of files, which last a
+// minute each.
+func startStandInHLS(t *testing.T, ffmpeg string, seekSeconds float64, files ...string) *TranscodeSession {
+	t.Helper()
+	opts := TranscodeOpts{
+		OutputDir: t.TempDir(), FFmpegPath: ffmpeg, TargetCodecAudio: "aac", AudioOnly: true,
+		SegmentDuration: 6, SeekSeconds: seekSeconds, StartSegmentNumber: int(seekSeconds / 6),
+	}
+	for _, file := range files {
+		opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: file, Duration: 60})
+	}
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// awaitExit returns the error of a run that has to end by itself.
+func awaitExit(t *testing.T, s *TranscodeSession) error {
+	t.Helper()
+	select {
+	case <-s.Done():
+		return s.WaitError()
+	case <-time.After(20 * time.Second):
+		t.Fatal("FFmpeg was not stopped")
+		return nil
+	}
 }
 
 // #3479: the decode check samples a track. When the conversion itself reaches
@@ -50,7 +80,8 @@ func TestServeRemuxBreaksWhereXHEAACCannotBeDecoded(t *testing.T) {
 		{name: "copied audio", profile: "xHE-AAC", copies: true, body: "printf good\n" + ffmpegMissingAACDecoder + "printf bad\n", want: "goodbad", decodes: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg, source := standInConverter(t, test.profile, test.body), writeProbeFile(t, "audio")
+			ffmpeg, _ := standInConverter(t, test.body)
+			source := writeProbeFile(t, test.profile)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_ = ServeRemuxWithOptions(w, r, source, "mp4", 0, !test.copies, 0, 0, RemuxServeOptions{FFmpegPath: ffmpeg, AudioOnly: true})
 			}))
@@ -76,8 +107,8 @@ func TestServeRemuxBreaksWhereXHEAACCannotBeDecoded(t *testing.T) {
 				t.Fatalf("response = %q, %v; want %q (empty: broken)", body, err, test.want)
 			}
 			// The next plan and a player's retries learn it from this.
-			if undecodable := audioTrackKnownUndecodable(ffmpeg, source, 0); undecodable == test.decodes {
-				t.Fatalf("recorded as undecodable = %v, want %v", undecodable, !test.decodes)
+			if decodes := AudioTrackDecodes(t.Context(), ffmpeg, source, 0, 60, 0); decodes != test.decodes {
+				t.Fatalf("the next plan takes the track for decodable = %v, want %v", decodes, test.decodes)
 			}
 			if test.decodes {
 				return
@@ -105,17 +136,9 @@ func TestTranscodeSessionFailsSegmentsAfterUndecodableXHEAAC(t *testing.T) {
 		{name: "ordinary AAC", profile: "LC"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg := standInConverter(t, test.profile, "echo good >seg_00000.ts\nsleep 0.1\n"+ffmpegMissingAACDecoder+"echo bad >seg_00001.ts\n")
-			dir := t.TempDir()
-			opts := TranscodeOpts{InputPath: writeProbeFile(t, "audio"), OutputDir: dir, FFmpegPath: ffmpeg, TargetCodecAudio: "aac"}
-			s := &TranscodeSession{outputDir: dir, opts: opts, running: true, done: make(chan struct{})}
-			cmd := fspath.CommandContext(t.Context(), ffmpeg, "-i", opts.InputPath)
-			cmd.Dir = dir
-			cmd.Stderr = s.newStderrWriter(t.Context(), cmd)
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			s.monitorFFmpeg(t.Context(), cmd, s.done, func() {}, opts, nil, time.Now())
+			ffmpeg, _ := standInConverter(t, "echo good >seg_00000.ts\nsleep 0.1\n"+ffmpegMissingAACDecoder+"echo bad >seg_00001.ts\n")
+			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, test.profile))
+			_ = awaitExit(t, s)
 
 			if _, err := s.WaitForSegment("seg_00000.ts", time.Second); err != nil {
 				t.Fatalf("segment before the undecodable part: %v", err)
@@ -127,26 +150,58 @@ func TestTranscodeSessionFailsSegmentsAfterUndecodableXHEAAC(t *testing.T) {
 	}
 }
 
-// FFmpeg does not say which file of a joined run it failed on, so the failure
-// must not make a book's first file count as undecodable on its own.
-func TestAudioConversionGuardBlamesNoFileOfAJoinedRun(t *testing.T) {
-	ffmpeg := standInConverter(t, "xHE-AAC", "")
-	cmd := fspath.CommandContext(t.Context(), ffmpeg)
-	if err := cmd.Run(); err != nil {
+// A book's files are one FFmpeg input, and FFmpeg does not say which of them
+// it failed on. The profile that counts is that of a file the run has read,
+// and no file may end up refused on its own.
+func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		first, second string
+		seekSeconds   float64
+		want          error
+	}{
+		{name: "xHE-AAC after the seek", first: "LC", second: "xHE-AAC", seekSeconds: 72, want: errAudioUndecodable},
+		{name: "xHE-AAC before the seek", first: "xHE-AAC", second: "LC", seekSeconds: 72},
+		{name: "xHE-AAC first", first: "xHE-AAC", second: "LC", want: errAudioUndecodable},
+		{name: "xHE-AAC not reached", first: "LC", second: "xHE-AAC"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, ffmpegMissingAACDecoder)
+			first, second := writeProbeFile(t, test.first), writeProbeFile(t, test.second)
+
+			if err := awaitExit(t, startStandInHLS(t, ffmpeg, test.seekSeconds, first, second)); !errors.Is(err, test.want) {
+				t.Errorf("the run ended with %v, want %v", err, test.want)
+			}
+
+			for _, file := range []string{first, second} {
+				if !AudioTrackDecodes(t.Context(), ffmpeg, file, 0, 60, 0) {
+					t.Error("a file of the book is refused on its own")
+				}
+			}
+		})
+	}
+}
+
+// FFmpeg keeps reading the file it opened when another one takes its place, so
+// what it reports says nothing about the new file.
+func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder+"exec sleep 60\n")
+	source := writeProbeFile(t, "xHE-AAC")
+	s := startStandInHLS(t, ffmpeg, 0, source)
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(source, later, later); err != nil {
 		t.Fatal(err)
 	}
-	first := writeProbeFile(t, "first")
-	guard := newAudioConversionGuard(t.Context(), cmd, TranscodeOpts{
-		TargetCodecAudio: "aac", FFmpegPath: ffmpeg,
-		AudiobookFiles: []AudiobookFile{{Path: first, Duration: 20}, {Path: writeProbeFile(t, "second"), Duration: 20}},
-	})
-	_, _ = guard.Write([]byte("[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome\n"))
-
-	if _, failed := guard.failed(); !failed {
-		t.Error("the joined run did not fail")
+	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if audioTrackKnownUndecodable(ffmpeg, first, 0) {
-		t.Error("the first file was recorded as undecodable")
+
+	if err := awaitExit(t, s); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("the run ended with %v, want %v", err, errAudioUndecodable)
+	}
+
+	if !AudioTrackDecodes(t.Context(), ffmpeg, source, 0, 60, 0) {
+		t.Error("the replacement is refused for what FFmpeg found in the old file")
 	}
 }
 

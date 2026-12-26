@@ -109,11 +109,11 @@ var sharedAudioDecodeProbe sourceProbeCache
 // any sample, rules out the track.
 func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioIndex int, durationSeconds, startSeconds float64) bool {
 	bin := ResolveFFmpegPath(ffmpegPath)
-	track, ok := audioTrackProbeKey(bin, inputPath, audioIndex)
-	if !ok {
+	track := audioTrackProbeKey(ctx, bin, inputPath, audioIndex)
+	if track == "" {
 		return true
 	}
-	if audioTrackKnownUndecodable(bin, inputPath, audioIndex) {
+	if knownUndecodable(track) {
 		return false
 	}
 	samples := audioDecodeSamples(durationSeconds, startSeconds)
@@ -129,21 +129,22 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 	})
 }
 
-// audioTrackProbeKey names one audio track of a file in sharedAudioDecodeProbe.
-// The cache holds an answer under it only for a track FFmpeg cannot decode.
-func audioTrackProbeKey(bin, inputPath string, audioIndex int) (string, bool) {
-	key, ok := sourceProbeKey(bin, inputPath)
-	return key + "|" + strconv.Itoa(audioIndex), ok
+// audioTrackProbeKey names one audio track of a file, as the file is now, in
+// sharedAudioDecodeProbe. The cache holds an answer under it only for a track
+// FFmpeg cannot decode. It is empty for a file that cannot be stat'd.
+func audioTrackProbeKey(ctx context.Context, bin, inputPath string, audioIndex int) string {
+	info, err := fspath.StatContext(ctx, inputPath)
+	if err != nil {
+		return ""
+	}
+	return sourceProbeKeyOf(bin, inputPath, info) + "|" + strconv.Itoa(audioIndex)
 }
 
-// audioTrackKnownUndecodable reports whether a sample or a conversion already
-// found that FFmpeg cannot decode the track.
-func audioTrackKnownUndecodable(bin, inputPath string, audioIndex int) bool {
-	track, ok := audioTrackProbeKey(bin, inputPath, audioIndex)
-	if !ok {
-		return false
-	}
-	_, undecodable := sharedAudioDecodeProbe.known(track)
+// knownUndecodable reports whether a sample or a conversion already found that
+// FFmpeg cannot decode what key names: an audioTrackProbeKey or a
+// conversionSource's key.
+func knownUndecodable(key string) bool {
+	_, undecodable := sharedAudioDecodeProbe.known(key)
 	return undecodable
 }
 

@@ -632,9 +632,13 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	// A player whose stream broke off at undecodable audio asks for it again,
 	// Chromium 30 times. Each would convert the file from the start to break
 	// off at the same place.
-	if transcodeAudio && audioTrackKnownUndecodable(bin, filePath, max(audioTrackIndex, 0)) {
-		cancel()
-		return nil, errAudioUndecodable
+	var source *conversionSource
+	if transcodeAudio {
+		source = newConversionSource(ctx, bin, filePath, audioTrackIndex)
+		if knownUndecodable(source.key) {
+			cancel()
+			return nil, errAudioUndecodable
+		}
 	}
 	effectiveProfile := dvProfile
 	tagSampleEntry := false
@@ -705,8 +709,8 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	stderr := &remuxStderr{}
 	cmd.Stderr = stderr
 	var audioGuard *audioConversionGuard
-	if transcodeAudio {
-		audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, bin: bin, inputPath: filePath, audioIndex: max(audioTrackIndex, 0)}
+	if source != nil {
+		audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source}
 		cmd.Stderr = io.MultiWriter(stderr, audioGuard)
 	}
 

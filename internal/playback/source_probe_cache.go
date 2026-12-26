@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -114,10 +115,14 @@ func sourceProbeKey(bin, inputPath string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	return sourceProbeKeyOf(bin, inputPath, info), true
+}
+
+func sourceProbeKeyOf(bin, inputPath string, info os.FileInfo) string {
 	return strings.Join([]string{
 		bin,
 		inputPath,
 		strconv.FormatInt(info.Size(), 10),
 		strconv.FormatInt(info.ModTime().UnixNano(), 10),
-	}, "|"), true
+	}, "|")
 }

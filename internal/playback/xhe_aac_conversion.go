@@ -8,8 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -26,8 +24,6 @@ const (
 	// ffmpegAACDecoderLog marks the lines FFmpeg logs about packets its AAC
 	// decoder rejected. Other lines can echo an input path.
 	ffmpegAACDecoderLog = "[dec:aac @"
-	// audioProfileProbeTimeout covers a cold disk or mount.
-	audioProfileProbeTimeout = 5 * time.Second
 	// segmentClockLag is how far a file's modification time can trail
 	// time.Now: the kernel stamps files from a clock it updates once a tick.
 	segmentClockLag = 10 * time.Millisecond
@@ -37,18 +33,10 @@ const (
 // audio, and stops the run when its decoder lacks what part of an xHE-AAC
 // track needs. AudioTrackDecodes samples a track, so a long one can still hold
 // such a part. FFmpeg would replace it with damaged sound and exit 0.
-//
-// A damaged packet of ordinary AAC can draw the same message, and playback
-// should carry on past that, so the first message makes the guard look up the
-// track's profile.
 type audioConversionGuard struct {
-	ctx            context.Context //nolint:containedctx // the FFmpeg run's own lifetime; Write takes no context
-	cmd            *exec.Cmd
-	bin, inputPath string
-	audioIndex     int
-	// joined marks a run over several files. inputPath is then only one of
-	// them, and may decode on its own.
-	joined bool
+	ctx    context.Context //nolint:containedctx // the FFmpeg run's own lifetime; Write takes no context
+	cmd    *exec.Cmd
+	source *conversionSource
 
 	// mu is held during the lookup, so failed waits for its answer.
 	mu       sync.Mutex
@@ -75,13 +63,14 @@ func (g *audioConversionGuard) Write(p []byte) (int, error) {
 		}
 		g.checked, g.partial = true, nil
 		seenAt := time.Now()
-		if !xheAACUndecodable(g.ctx, g.bin, g.inputPath, g.audioIndex, !g.joined) {
+		if !g.source.confirmUndecodable(g.ctx) {
 			return len(p), nil
 		}
 		g.failedAt = seenAt
 		_ = killUnreapedFFmpeg(g.cmd)
 		slog.WarnContext(g.ctx, "ffmpeg cannot decode part of this xHE-AAC track; stopped the conversion",
-			"component", "playback", "input", fspath.RedactRelayed(g.inputPath), "audio_track", g.audioIndex)
+			"component", "playback", "input", fspath.RedactRelayed(g.source.files[0].path),
+			"files", len(g.source.files), "audio_track", g.source.audioIndex)
 		return len(p), nil
 	}
 }
@@ -95,32 +84,6 @@ func (g *audioConversionGuard) failed() (time.Time, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.failedAt, !g.failedAt.IsZero()
-}
-
-// xheAACUndecodable reports whether the track FFmpeg failed to decode is
-// xHE-AAC. With record it keeps that for AudioTrackDecodes, so the next plan
-// refuses the conversion instead of repeating it.
-func xheAACUndecodable(ctx context.Context, bin, inputPath string, audioIndex int, record bool) bool {
-	bin = ResolveFFmpegPath(bin)
-	if audioTrackKnownUndecodable(bin, inputPath, audioIndex) {
-		return true
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
-	defer cancel()
-	profile, err := fspath.CommandContext(probeCtx, ffprobePathFromFFmpeg(bin),
-		"-v", "error",
-		"-select_streams", "a:"+strconv.Itoa(audioIndex),
-		"-show_entries", "stream=profile",
-		"-of", "default=noprint_wrappers=1:nokey=1",
-		inputPath,
-	).Output()
-	if err != nil || !strings.EqualFold(strings.TrimSpace(string(profile)), audioProfileXHEAAC) {
-		return false
-	}
-	if track, keyed := audioTrackProbeKey(bin, inputPath, audioIndex); keyed && record {
-		sharedAudioDecodeProbe.remember(track, false)
-	}
-	return true
 }
 
 // killUnreapedFFmpeg kills cmd's process group from the copy of its stderr. It
@@ -137,24 +100,6 @@ func killUnreapedFFmpeg(cmd *exec.Cmd) bool {
 	// The whole group: a configured FFmpeg path may be a wrapper script whose
 	// real FFmpeg would otherwise read on, outside the device allocator.
 	return !errors.Is(procgroup.Kill(cmd), os.ErrProcessDone)
-}
-
-// newAudioConversionGuard returns the guard for a run of opts, or nil when it
-// copies the audio.
-func newAudioConversionGuard(ctx context.Context, cmd *exec.Cmd, opts TranscodeOpts) *audioConversionGuard {
-	if !TranscodesAudio(opts.TargetCodecAudio) {
-		return nil
-	}
-	inputPath := opts.InputPath
-	if audiobookHLS(opts) {
-		// FFmpeg does not say which file of the list it was reading. The
-		// files of one book share an encoder, so the first one answers.
-		inputPath = opts.AudiobookFiles[0].Path
-	}
-	return &audioConversionGuard{
-		ctx: ctx, cmd: cmd, bin: opts.FFmpegPath, inputPath: inputPath,
-		audioIndex: max(opts.AudioTrackIndex, 0), joined: len(opts.AudiobookFiles) > 1,
-	}
 }
 
 // currentAudioGuard returns the guard of the FFmpeg run in progress, if any.

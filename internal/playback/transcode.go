@@ -863,7 +863,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd)
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, transcodeConversionSource(ctx, opts))
 	cmd.WaitDelay = 3 * time.Second
 
 	// Stamp the generation before the process can write anything, so every file
@@ -6636,7 +6636,7 @@ func (s *TranscodeSession) restart(
 		return fmt.Errorf("create stdin pipe: %w", err)
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd)
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, transcodeConversionSource(ctx, opts))
 	cmd.WaitDelay = 3 * time.Second
 
 	// As in StartTranscode, stamp the generation before the process can write.
@@ -7421,7 +7421,10 @@ func (w *ffmpegStderrWriter) finish() (string, bool) {
 	return line, w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 }
 
-func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) io.Writer {
+// newStderrWriter returns the stderr of the FFmpeg run cmd. source is the audio
+// that run converts, nil when it copies it. It is the run's own: during a
+// restart s.opts still describe the run being replaced.
+func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, source *conversionSource) io.Writer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.LogSessionID(), transportID: s.opts.logTransportID()}
@@ -7429,7 +7432,8 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) i
 		s.stderr = newBoundedTailBuffer(stderrTailMaxBytes)
 	}
 	s.stderrWriter = lineWriter
-	if lineWriter.audioGuard = newAudioConversionGuard(ctx, cmd, s.opts); lineWriter.audioGuard != nil {
+	if source != nil {
+		lineWriter.audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source}
 		return io.MultiWriter(s.stderr, lineWriter.audioGuard, lineWriter)
 	}
 	return io.MultiWriter(s.stderr, lineWriter)
