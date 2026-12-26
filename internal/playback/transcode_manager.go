@@ -1058,9 +1058,9 @@ func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID s
 	return session
 }
 
-// ReconstructServedTranscode is ReconstructTranscodeWithError for a session that
-// is already registered. It also records the encoder and tone mapping the rebuild
-// chose on that session, which until then names what it ran with before.
+// ReconstructServedTranscode is the second chance to rebuild a runtime while
+// serving a manifest or segment. Only a fresh registration needs its encoder
+// and tone mapping confirmed here.
 func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
 	if m == nil {
 		return nil, nil
@@ -1069,12 +1069,13 @@ func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessi
 	if !ok {
 		return m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	}
-	// Captured first, so a session replaced or replanned meanwhile keeps its own.
-	expected, revision := sessions.CaptureReconstructedExecution(sessionID)
+	// A replan can have published its session state while the old runtime
+	// is still cached. That runtime can confirm only the original execution.
+	expected, _ := sessions.CaptureReconstructedExecution(sessionID)
 	runtime, err := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	if runtime != nil && expected != nil {
 		opts := runtime.Opts()
-		sessions.ConfirmReconstructedExecution(expected, revision, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
+		sessions.ConfirmReconstructedExecution(expected, 0, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
 	}
 	return runtime, err
 }

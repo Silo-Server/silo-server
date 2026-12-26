@@ -317,15 +317,30 @@ func TestLoadOrReconstructTranscode_ConcurrentReplacementKeepsItsEncoder(t *test
 				m.RestoreReconstructedClient = func(context.Context, *RecipeCard) { replace() }
 			}
 
+			checkReplacement := func(request string, got *Session) {
+				t.Helper()
+				if got.PlanID != "new" || got.TranscodeHWAccel != transcodeHWQSV || got.ToneMapMode != tonemap.ModeHardware {
+					t.Errorf("%s: plan %q has encoder %q and tone mapping %q, want new, qsv and hardware", request, got.PlanID, got.TranscodeHWAccel, got.ToneMapMode)
+				}
+			}
 			for _, request := range []string{"rebuild", "queued request reusing the runtime"} {
 				got, runtime, status, err := m.LoadOrReconstructTranscodeWithError(t.Context(), getSession, "s", 5, -1, &card)
 				if err != nil || status != SessionLoaded || got == nil || runtime == nil || runtime.Opts().EffectiveEncoderHWAccel() != HWAccelNone {
 					t.Fatalf("%s: expected software, got status %v, runtime %v, err %v", request, status, runtime, err)
 				}
-				if got.PlanID != "new" || got.TranscodeHWAccel != transcodeHWQSV || got.ToneMapMode != tonemap.ModeHardware {
-					t.Errorf("%s: plan %q has encoder %q and tone mapping %q, want new, qsv and hardware", request, got.PlanID, got.TranscodeHWAccel, got.ToneMapMode)
-				}
+				checkReplacement(request, got)
 			}
+
+			// A manifest or segment request that saw no runtime before the
+			// replacement can still find the old one on its second lookup.
+			if runtime, err := m.ReconstructServedTranscode(t.Context(), "s", -1, card); err != nil || runtime == nil {
+				t.Fatalf("second lookup: runtime %v, err %v", runtime, err)
+			}
+			current, err := sessions.GetSession("s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkReplacement("second lookup", current)
 		})
 	}
 }
