@@ -645,6 +645,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getDownloadCapability transcode_user_allowed":         {governs: downloadOperations},
 	"getCurrentUser download_allowed":                      {governs: downloadOperations},
 	"getWrappedCapabilities allowed":                       {governs: []string{"getWrapped"}},
+	"getWrappedCapabilities invitations":                   {governs: []string{"updateWrappedInvitation"}},
 	"getHistoryImportCapability allowed":                   {governs: []string{"createHistoryImportRun", "createPlexPin", "loginEmbyConnect", "listHistoryImportRuns", "listHistoryImportSources"}},
 	"getNotificationEmailVerificationCapabilities allowed": {governs: []string{"requestNotificationEmailVerification"}},
 	"getOnboardingCapabilities allowed":                    {governs: []string{"getOnboardingFlow", "getOnboardingState", "updateOnboardingProgress"}},

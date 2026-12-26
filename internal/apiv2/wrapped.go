@@ -6,16 +6,19 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 )
 
 type WrappedService interface {
 	Available(context.Context, int) (bool, error)
 	Read(context.Context, handlers.PersonalListViewer, int, string) (handlers.WrappedReport, error)
+	Invitation(ctx context.Context, viewer handlers.PersonalListViewer, year int, tz, action string, server bool) (string, error)
 }
 
 type WrappedCapabilities struct {
 	Capability
+	Invitations bool `json:"invitations,omitempty" doc:"True when this interactive login session can claim or dismiss the invitation for the active profile"`
 }
 
 type WrappedCapabilitiesOutput struct {
@@ -89,6 +92,27 @@ type WrappedOutput struct {
 	Body         WrappedReport
 }
 
+type WrappedInvitationCommand struct {
+	Year   int    `json:"year" minimum:"1" maximum:"9999" doc:"Calendar year of the recap"`
+	TZ     string `json:"tz" minLength:"1" maxLength:"128" doc:"IANA time zone for the invitation window"`
+	Action string `json:"action" enum:"claim,dismiss"`
+}
+
+type WrappedInvitationInput struct {
+	Body WrappedInvitationCommand
+}
+
+type WrappedInvitation struct {
+	State string `json:"state" enum:"prompt,reminder,hidden" doc:"Show the prompt once, keep a reminder, or hide the invitation"`
+}
+
+type WrappedInvitationOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         WrappedInvitation
+}
+
+const opAdminWrappedInvitation = "updateAdminWrappedInvitation"
+
 func registerWrapped(reg *Registry) {
 	const path = Prefix + "/history/wrapped"
 	Register(reg, Operation{
@@ -110,7 +134,11 @@ func registerWrapped(reg *Registry) {
 				state = StateAvailable
 			}
 		}
-		return &WrappedCapabilitiesOutput{Body: WrappedCapabilities{Capability{State: state}}}, nil
+		return &WrappedCapabilitiesOutput{Body: WrappedCapabilities{
+			Capability: Capability{State: state},
+			Invitations: state == StateAvailable && claimsFrom(ctx).IsOwnLoginSession() &&
+				reg.memberPermitted(ctx, "getWrappedCapabilities invitations") && demoAllows(ctx, reg.deps.DemoSettings),
+		}}, nil
 	})
 	// The report includes import milestones, so it follows the stricter
 	// origin policy of history-imports/runs even when a profile has none.
@@ -118,6 +146,54 @@ func registerWrapped(reg *Registry) {
 		Operation: humaOp(http.MethodGet, path, "getWrapped", "history", "Read the active profile's year of streaming and recorded milestones."),
 		Class:     ClassProfileScoped, ServiceBacked: true, Origins: grantedRefusedExternalReads,
 	}, reg.getWrapped)
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodPost, path+"/invitation", "updateWrappedInvitation", "history", "Claim or dismiss this profile's Silo Wrapped invitation."),
+		Class:     ClassProfileScoped, DemoRestricted: true, ServiceBacked: true,
+		Origins: grantedRefusedOtherDevicesShow, RetrySafety: RetrySafetyNonRetryable,
+	}, reg.wrappedInvitation(false))
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodPost, Prefix+"/admin/insights/wrapped/invitation", opAdminWrappedInvitation, "admin-observability", "Claim or dismiss the acting administrator's Server Wrapped invitation."),
+		Class:     ClassActingAdmin, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable,
+	}, reg.wrappedInvitation(true))
+}
+
+// The route chooses the edition. A claim may consume the one-time prompt
+// even when its response is lost, so neither command is retried automatically.
+func (reg *Registry) wrappedInvitation(server bool) func(context.Context, *WrappedInvitationInput) (*WrappedInvitationOutput, error) {
+	return func(ctx context.Context, in *WrappedInvitationInput) (*WrappedInvitationOutput, error) {
+		claims := claimsFrom(ctx)
+		if !claims.IsOwnLoginSession() || claims.IsGrantedApp() {
+			return nil, NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
+		}
+		// ClassActingAdmin verifies a named profile but usually permits an
+		// absent one. The invitation belongs to a specific profile.
+		if profileFrom(ctx) == "" {
+			return nil, badRequestProblem(apimw.ReasonProfileHeaderRequired)
+		}
+		viewer, p := personalListViewer(ctx, imagesize.Request{})
+		if p != nil {
+			return nil, p
+		}
+		if reg.deps.Wrapped == nil || (server && reg.deps.AdminInsights == nil) {
+			return nil, unavailable("Silo Wrapped")
+		}
+		state, err := reg.deps.Wrapped.Invitation(ctx, viewer, in.Body.Year, in.Body.TZ, in.Body.Action, server)
+		if err != nil {
+			return nil, wrappedProblem(err)
+		}
+		return &WrappedInvitationOutput{CacheControl: "no-store", Body: WrappedInvitation{State: state}}, nil
+	}
+}
+
+func wrappedProblem(err error) error {
+	switch {
+	case errors.Is(err, handlers.ErrInvalidInsightsQuery):
+		return NewProblem(TypeValidationFailed, "Use a current or past year and a valid IANA time zone.")
+	case errors.Is(err, handlers.ErrWrappedUnavailable):
+		return NewProblem(TypeCapabilityUnsupported, "The selected user storage does not support Silo Wrapped.")
+	default:
+		return serviceProblem(err)
+	}
 }
 
 func (reg *Registry) getWrapped(ctx context.Context, in *WrappedInput) (*WrappedOutput, error) {
@@ -129,13 +205,8 @@ func (reg *Registry) getWrapped(ctx context.Context, in *WrappedInput) (*Wrapped
 		return nil, unavailable("Silo Wrapped")
 	}
 	r, err := reg.deps.Wrapped.Read(ctx, viewer, in.Year, in.TZ)
-	switch {
-	case errors.Is(err, handlers.ErrInvalidInsightsQuery):
-		return nil, NewProblem(TypeValidationFailed, "Use a current or past year and a valid IANA time zone.")
-	case errors.Is(err, handlers.ErrWrappedUnavailable):
-		return nil, NewProblem(TypeCapabilityUnsupported, "The selected user storage does not support Silo Wrapped.")
-	case err != nil:
-		return nil, serviceProblem(err)
+	if err != nil {
+		return nil, wrappedProblem(err)
 	}
 	out := WrappedReport{
 		Year: r.Year, TZ: r.TZ, WatchSeconds: r.WatchSeconds, Estimated: r.Estimated,

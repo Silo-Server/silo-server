@@ -4,6 +4,14 @@
 
 `getWrapped` requires `year` (`1` to `9999`, current or past in `tz`) and accepts an optional IANA `tz` (128 characters max, defaults to `UTC`, rejects `Local`), returning `Cache-Control: no-store`.
 
+## Seasonal invitations
+
+`POST /api/v2/history/wrapped/invitation` (`updateWrappedInvitation`) and `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manage annual one-time prompts for personal Silo Wrapped and Server Wrapped. Existing capability reads (`getWrappedCapabilities` and `getAdminInsightsCapabilities`) include an optional `invitations` boolean, and clients skip calling either `POST` route when `invitations` is omitted or false. Both routes require an interactive own login session with an active profile, refusing API keys, impersonation sessions, and granted-app sessions. `updateAdminWrappedInvitation` requires an acting administrator’s verified primary profile in `X-Profile-Id` and tracks a separate annual server invitation.
+
+Each `POST` accepts JSON with `year` (`1` to `9999`), required IANA `tz` (1 to 128 characters, rejecting `Local`), and `action` (`claim` or `dismiss`). Both operations are non-retryable, return `Cache-Control: no-store`, and answer with `state` (`prompt`, `reminder`, or `hidden`). The first eligible `claim` returns `prompt` once per profile, year, and edition across devices, later eligible `claim` calls return `reminder`, `dismiss` is final and returns `hidden`, and concurrent `claim` losers return `hidden`.
+
+Invitations are active from December 17 through January 16 inclusive in `tz`, matching the current year in December and the preceding year in January, and returning `hidden` outside that window. Personal eligibility requires at least one visible movie or episode in that year with positive watch time and completion or at least 30 seconds accumulated. Server eligibility requires positive recorded server watch time in that year. Opening personal Silo Wrapped or Admin Server Wrapped manually remains available year-round.
+
 ## Totals and milestones
 
 Counts cover finalized movie and episode streams on this server in the profile lifetime that pass library, section, maturity, and episode checks, have `history_removed = false`, and start after any history removal cutoff. Before catalog splits, merges, or provider-ID remaps alter source IDs or cutoffs, `MovePlaybackHistory` marks affected removed plays with `admin_playback_history.history_removed = true` so removed sessions stay hidden in personal Wrapped with server totals unchanged. Sessions already remapped before migration `20261226191807` cannot recover lost cutoffs.

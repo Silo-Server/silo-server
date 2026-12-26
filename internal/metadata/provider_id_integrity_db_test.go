@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,32 +87,66 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 	}
 }
 
-// Canonicalization drops the source cutoff. Only the source play was removed,
-// even though the target has a play by the same profile at the same time.
+// A stop can still arrive for the old ID while a provider merge is in
+// progress. The source's removal must follow that session without hiding
+// an unrelated play on the canonical item.
 func TestCanonicalizePreservesHistoryRemovalPostgres(t *testing.T) {
-	tx, source, canonical := beginMergeTestTx(t)
+	t.Run("choose owner", func(t *testing.T) { testProviderMergeStop(t, true) })
+	t.Run("known owner", func(t *testing.T) { testProviderMergeStop(t, false) })
+}
+
+func testProviderMergeStop(t *testing.T, chooseOwner bool) {
 	ctx := t.Context()
+	stop := chainBuiltinTestPool(t)
+	source, canonical := "source-"+uuid.NewString(), "canonical-"+uuid.NewString()
 	var userID int
-	if err := tx.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, source).Scan(&userID); err != nil {
+	if err := stop.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, source).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `
+	t.Cleanup(func() {
+		_, _ = stop.Exec(context.Background(), `DELETE FROM admin_playback_history WHERE user_id = $1`, userID)
+		_, _ = stop.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = stop.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, source, canonical)
+	})
+	if _, err := stop.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, created_at)
+		VALUES ($1, 'movie', 'Source', 'pending', now()), ($2, 'movie', 'Canonical', 'pending', now() - interval '1 day')`, source, canonical); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stop.Exec(ctx, `
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 		VALUES ($1, 'viewer', $2, now())`, userID, source); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
-		VALUES ($2, $1, 'viewer', $2, 1, 'direct_play', now(), now()),
-		       ($3, $1, 'viewer', $3, 2, 'direct_play', now(), now())`, userID, source, canonical); err != nil {
+	record := func(item string, file int) {
+		t.Helper()
+		if _, err := stop.Exec(ctx, `
+			INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+			VALUES ($2, $1, 'viewer', $2, $3, 'direct_play', now() - interval '1 hour', now())`, userID, item, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(canonical, 2)
+	// Commit on another connection just before the merge deletes the source.
+	merge := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if strings.Contains(sql, "DELETE FROM media_items") {
+			record(source, 1)
+		}
+	}))
+	// The merge needs a fresh snapshot even if the server default pins one.
+	if _, err := merge.Exec(ctx, `SET default_transaction_isolation = 'repeatable read'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := canonicalizeMediaItemReferencesTx(ctx, tx, source, canonical); err != nil {
+	mergeItems := canonicalizeProviderIDDuplicateInto
+	if chooseOwner {
+		mergeItems = canonicalizeProviderIDDuplicate
+	}
+	if _, err := mergeItems(ctx, merge, nil, source, canonical, false, conflictMerge{}); err != nil {
 		t.Fatal(err)
 	}
 	var total int
 	var correct bool
-	if err := tx.QueryRow(ctx, `
+	if err := stop.QueryRow(ctx, `
 		SELECT count(*), bool_and(history_removed = (session_id = $2))
 		FROM admin_playback_history WHERE media_item_id = $1`, canonical, source).Scan(&total, &correct); err != nil {
 		t.Fatal(err)

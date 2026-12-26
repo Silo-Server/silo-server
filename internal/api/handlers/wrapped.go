@@ -87,10 +87,18 @@ func (s *WrappedService) Available(ctx context.Context, userID int) (bool, error
 	return userstore.HasCatalogSQLState(store), nil
 }
 
+func wrappedYear(now time.Time, year int, tz string) (resolvedInsightsWindow, error) {
+	win, err := resolveInsightsWindow(now, InsightsRangeCustom, fmt.Sprintf("%04d-01-01", year), fmt.Sprintf("%04d-12-31", year), tz)
+	if err != nil || year < 1 || win.TZ == "Local" {
+		return resolvedInsightsWindow{}, ErrInvalidInsightsQuery
+	}
+	return win, nil
+}
+
 func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, year int, tz string) (WrappedReport, error) {
 	now := time.Now().UTC()
-	win, err := resolveInsightsWindow(now, InsightsRangeCustom, fmt.Sprintf("%04d-01-01", year), fmt.Sprintf("%04d-12-31", year), tz)
-	if err != nil || year < 1 || win.TZ == "Local" || win.From.After(now) {
+	win, err := wrappedYear(now, year, tz)
+	if err != nil || win.From.After(now) {
 		return WrappedReport{}, ErrInvalidInsightsQuery
 	}
 	available, err := s.Available(ctx, viewer.UserID)
@@ -143,22 +151,44 @@ func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, ye
 	return report, nil
 }
 
-// Keep the lifetime milestone and the year behind the same access checks.
+// wrappedVisibleSessionsSQL keeps yearly totals, lifetime milestones and
+// invitation eligibility behind the same profile, removal and catalog checks.
+// The first two arguments are always the account and profile IDs.
+func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string {
+	idx := len(*args) + 1
+	conditions := []string{"h.user_id = $1", "h.profile_id = $2"}
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", access, &conditions, args, &idx)
+	catalog.ApplySectionAccessFilter("mi", access, &conditions, args, &idx)
+	var episode []string
+	if access.AllowedLibraryIDs == nil {
+		episode = append(episode, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = ep.content_id)")
+	}
+	catalog.ApplyEpisodeLibraryAccessFilter("ep.content_id", access, &episode, args, &idx)
+	conditions = append(conditions, "(ep.content_id IS NULL OR ("+strings.Join(episode, " AND ")+"))")
+	return `
+		FROM admin_playback_history h
+		JOIN user_profiles p ON p.user_id = h.user_id AND p.id = h.profile_id
+		LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
+		JOIN media_items mi ON mi.content_id = COALESCE(ep.series_id, h.media_item_id)
+		WHERE ` + strings.Join(conditions, " AND ") + `
+		  AND NOT h.history_removed
+		  AND h.started_at BETWEEN p.created_at AND now()
+		  AND h.ended_at >= p.created_at
+		  AND (mi.type = 'movie' OR (mi.type = 'series' AND ep.content_id IS NOT NULL))
+		  AND NOT EXISTS (
+		    SELECT 1 FROM user_history_hidden_items hi
+		    WHERE hi.user_id = h.user_id AND hi.profile_id = h.profile_id
+		      AND hi.media_item_id = h.media_item_id
+		      AND h.started_at <= COALESCE(hi.removed_before, hi.hidden_before)
+		  )`
+}
+
 // Removal hides past sessions. Marking unwatched leaves them in History.
 // Time includes every positive session. A brief start alone doesn't count
 // a distinct title, but multiple sittings of the same title can qualify it.
 func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) {
 	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds, models.PersonKindActor}
-	idx := len(args) + 1
-	conditions := []string{"h.user_id = $1", "h.profile_id = $2"}
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", viewer.Access, &conditions, &args, &idx)
-	catalog.ApplySectionAccessFilter("mi", viewer.Access, &conditions, &args, &idx)
-	var episode []string
-	if viewer.Access.AllowedLibraryIDs == nil {
-		episode = append(episode, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = ep.content_id)")
-	}
-	catalog.ApplyEpisodeLibraryAccessFilter("ep.content_id", viewer.Access, &episode, &args, &idx)
-	conditions = append(conditions, "(ep.content_id IS NULL OR ("+strings.Join(episode, " AND ")+"))")
+	visible := wrappedVisibleSessionsSQL(viewer.Access, &args)
 	// The same query can read a handful of sessions or years of activity.
 	// Plan with the actual profile and library lists, as catalog search does.
 	var days []time.Time
@@ -172,21 +202,7 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			        AND h.duration_seconds > 0 AND h.start_position_seconds <= h.duration_seconds * 0.1
 			        AND h.played_seconds >= h.duration_seconds * 0.9 AND h.ended_at > h.started_at) AS full_watch,
 			    ep.content_id IS NOT NULL AS episode, `+adminPlaybackWatchTimeSQL("h")+` AS seconds
-			FROM admin_playback_history h
-			JOIN user_profiles p ON p.user_id = h.user_id AND p.id = h.profile_id
-			LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
-			JOIN media_items mi ON mi.content_id = COALESCE(ep.series_id, h.media_item_id)
-			WHERE `+strings.Join(conditions, " AND ")+`
-			  AND NOT h.history_removed
-			  AND h.started_at BETWEEN p.created_at AND now()
-			  AND h.ended_at >= p.created_at
-			  AND (mi.type = 'movie' OR (mi.type = 'series' AND ep.content_id IS NOT NULL))
-			  AND NOT EXISTS (
-			    SELECT 1 FROM user_history_hidden_items hi
-			    WHERE hi.user_id = h.user_id AND hi.profile_id = h.profile_id
-			      AND hi.media_item_id = h.media_item_id
-			      AND h.started_at <= COALESCE(hi.removed_before, hi.hidden_before)
-			  )
+			`+visible+`
 		), annual AS (
 			SELECT *, (started_at AT TIME ZONE $5)::date AS day,
 			    EXTRACT(MONTH FROM started_at AT TIME ZONE $5)::int AS month,

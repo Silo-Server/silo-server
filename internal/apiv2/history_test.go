@@ -2,8 +2,10 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sort"
+	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -122,4 +124,57 @@ func (fakeWrapped) Read(_ context.Context, viewer handlers.PersonalListViewer, y
 		Actor:          "Mira Vale", ActorTitles: 2, Genre: "Drama", Decade: 1990,
 		LongestStreak: 2, StreakStart: start.Day, UsualHour: new(0),
 	}, nil
+}
+
+func (fakeWrapped) Invitation(_ context.Context, viewer handlers.PersonalListViewer, year int, tz, action string, server bool) (string, error) {
+	if year != 2026 || tz != "UTC" {
+		return "", handlers.ErrInvalidInsightsQuery
+	}
+	if server && viewer.UserID == 2 && viewer.ProfileID == "p-primary" && action == "dismiss" {
+		return "hidden", nil
+	}
+	if !server && viewer.UserID == 1 && viewer.ProfileID == "p-owner" && action == "claim" {
+		return "prompt", nil
+	}
+	return "", handlers.ErrWrappedUnavailable
+}
+
+// Claiming a prompt changes what every device sees. In particular, an admin
+// session with no profile may read Insights but cannot consume an invitation.
+func TestWrappedInvitationAccess(t *testing.T) {
+	const personal = Prefix + "/history/wrapped/invitation"
+	const server = Prefix + "/admin/insights/wrapped/invitation"
+	const body = `{"year":2026,"tz":"UTC","action":"claim"}`
+	deps := parityDeps(false)
+	deps.Wrapped = fakeWrapped{}
+	deps.AdminInsights = &fakeAdminInsights{}
+	h := newTestHandler(t, deps)
+	for _, tc := range []struct {
+		name, path string
+		headers    map[string]string
+		want       ProblemType
+	}{
+		{"personal PIN", personal, with(bearer(memberToken), profileHeader, "p-locked"), TypeProfileVerificationRequired},
+		{"API key skips PIN", personal, with(bearer(apiKeyToken), profileHeader, "p-locked"), TypePermissionDenied},
+		{"impersonation", personal, with(bearer(impersonatedToken), profileHeader, "p-owner"), TypePermissionDenied},
+		{"ordinary profile", server, with(bearer(memberToken), profileHeader, "p-owner"), TypePermissionDenied},
+		{"admin secondary", server, with(bearer(adminToken), profileHeader, "p-owner"), TypePermissionDenied},
+		{"admin PIN", server, with(bearer(adminToken), profileHeader, "p-primary-locked"), TypeProfileVerificationRequired},
+		{"admin without profile", server, bearer(adminToken), TypeValidationFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requireProblem(t, do(t, h, http.MethodPost, tc.path, body, tc.headers), tc.want)
+		})
+	}
+
+	for path, headers := range map[string]map[string]string{
+		Prefix + "/history/wrapped/capabilities": with(bearer(grantedAppToken), profileHeader, "p-owner"),
+		Prefix + "/admin/insights/capabilities":  bearer(adminToken),
+	} {
+		rec := do(t, h, http.MethodGet, path, "", headers)
+		var cap struct{ Invitations bool }
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &cap) != nil || cap.Invitations {
+			t.Errorf("ineligible session on %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
 }

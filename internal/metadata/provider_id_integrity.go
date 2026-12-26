@@ -532,7 +532,7 @@ func canonicalizeProviderIDDuplicate(
 	if leftContentID == "" || rightContentID == "" || leftContentID == rightContentID {
 		return leftContentID, nil
 	}
-	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return "", fmt.Errorf("begin provider-id canonicalization: %w", err)
 	}
@@ -559,9 +559,6 @@ func canonicalizeProviderIDDuplicate(
 	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, source.ContentID); err != nil {
-		return "", fmt.Errorf("delete duplicate media item %s: %w", source.ContentID, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", source.ContentID, canonical.ContentID, err)
@@ -602,7 +599,7 @@ func canonicalizeProviderIDDuplicateInto(
 	if sourceID == canonicalID {
 		return canonicalID, nil
 	}
-	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return "", fmt.Errorf("begin provider-id canonicalization: %w", err)
 	}
@@ -659,9 +656,6 @@ func canonicalizeProviderIDDuplicateInto(
 	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, sourceID); err != nil {
-		return "", fmt.Errorf("delete duplicate media item %s: %w", sourceID, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", sourceID, canonicalID, err)
@@ -958,7 +952,6 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before),
 			    removed_before = COALESCE(user_history_hidden_items.removed_before, user_history_hidden_items.hidden_before),
 			    updated_at = GREATEST(user_history_hidden_items.updated_at, EXCLUDED.updated_at)`},
-	{"delete source hidden history", `DELETE FROM user_history_hidden_items WHERE media_item_id = $1`},
 	{"delete duplicate home item dismissals", `
 			DELETE FROM user_home_item_dismissals src
 			USING user_home_item_dismissals dest
@@ -1179,6 +1172,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"delete source watch provider dropped items", `DELETE FROM watch_provider_dropped_items WHERE series_id = $1`},
 }
 
+// canonicalizeMediaItemReferencesTx requires READ COMMITTED so the final
+// playback update sees stops recorded since the two items were locked.
 func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID, canonicalID string) error {
 	if sourceID == "" || canonicalID == "" || sourceID == canonicalID {
 		return nil
@@ -1186,13 +1181,22 @@ func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID,
 	if err := ensureSeriesCanMove(ctx, tx, sourceID, canonicalID); err != nil {
 		return err
 	}
-	if _, err := reattribute.MovePlaybackHistory(ctx, tx, []string{sourceID}, []string{canonicalID}, nil); err != nil {
-		return err
-	}
 	for _, step := range mediaItemMergeSteps {
 		if _, err := tx.Exec(ctx, step.sql, mergeStepArgs(step.sql, sourceID, canonicalID)...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, sourceID); err != nil {
+		return fmt.Errorf("delete duplicate media item %s: %w", sourceID, err)
+	}
+	// Neither the session log nor the cutoff references the item by foreign
+	// key. A fresh statement after the delete also sees stops committed during
+	// the merge. Keep the source cutoff until those sessions have moved.
+	if _, err := reattribute.MovePlaybackHistory(ctx, tx, []string{sourceID}, []string{canonicalID}, nil); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_history_hidden_items WHERE media_item_id = $1`, sourceID); err != nil {
+		return fmt.Errorf("delete source hidden history: %w", err)
 	}
 	return nil
 }

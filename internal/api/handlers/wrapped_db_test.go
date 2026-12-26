@@ -113,6 +113,7 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 	if _, err := svc.Read(ctx, viewer, 2024, "Local"); !errors.Is(err, ErrInvalidInsightsQuery) {
 		t.Errorf("server-local time: %v, want invalid query", err)
 	}
+	t.Run("invitations", func(t *testing.T) { checkWrappedInvitation(t, svc) })
 	t.Run("multipart and brief episodes", func(t *testing.T) { checkWrappedPeriodRanking(t, svc) })
 	t.Run("highlights", func(t *testing.T) { checkWrappedHighlights(t, svc) })
 	svc.Stores = testUserStoreProvider{store: newProfileTestStore(t)}
@@ -230,5 +231,111 @@ func checkWrappedPeriodRanking(t *testing.T, svc *WrappedService) {
 		len(got.TopSeries) != 1 || got.TopSeries[0].WatchSeconds != 70 || got.TopSeries[0].Episodes != 1 ||
 		got.FirstTitle == nil || got.FirstTitle.Day != "2024-05-02" || got.LatestTitle == nil || got.LatestTitle.Day != "2024-05-04" {
 		t.Errorf("incorrect ranking or brief episode leaked into qualifying dates: %+v", got)
+	}
+}
+
+func checkWrappedInvitation(t *testing.T, svc *WrappedService) {
+	t.Helper()
+	ctx := t.Context()
+	_, err := svc.Pool.Exec(ctx, `
+		CREATE TABLE user_profile_onboarding (LIKE public.user_profile_onboarding INCLUDING ALL);
+		INSERT INTO user_profiles (user_id,id,name,created_at) VALUES (5,'default','New profile','2023-01-01Z');
+		INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before)
+		    VALUES (5,'default','removed','2024-08-01Z');
+		INSERT INTO admin_playback_history
+		    (session_id,user_id,profile_id,media_item_id,started_at,ended_at,measured,played_seconds,history_removed,media_file_id,play_method)
+		    SELECT id,5,'default',item,started,started+interval '1 minute',true,seconds,id='remapped',1,'direct'
+		    FROM (VALUES
+				('prior local year','movie',timestamptz '2024-01-01 07:59Z',60),
+				('removed','removed','2024-02-01Z',60),
+				('remapped','movie','2024-03-01Z',60),
+				('blocked library','mixed','2024-04-01Z',60),
+				('age limit','adult','2024-05-01Z',60),
+				('partial','movie','2024-06-01Z',20),
+				('different item','short','2024-07-01Z',20)
+		    ) s(id,item,started,seconds);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tz = "America/Los_Angeles"
+	start := time.Date(2024, 12, 17, 8, 0, 0, 0, time.UTC)
+	end := time.Date(2025, 1, 17, 8, 0, 0, 0, time.UTC)
+	viewer := PersonalListViewer{UserID: 5, ProfileID: "default", Access: catalog.AccessFilter{DisabledLibraryIDs: []int{2}}}
+	viewer.Access.MaxContentRating = "PG-13"
+	check := func(now time.Time, year int, action string, server bool, want string) {
+		t.Helper()
+		got, err := svc.invitationAt(ctx, viewer, year, tz, action, server, now)
+		if err != nil || got != want {
+			t.Fatalf("at %v, year=%d, %s, server=%t: %q, %v, want %q", now, year, action, server, got, err, want)
+		}
+	}
+	// A short start on each of two items does not qualify. An additional
+	// sitting of the first item brings it to exactly 30 seconds.
+	check(start, 2024, "claim", false, "hidden")
+	if _, err := svc.Pool.Exec(ctx, `INSERT INTO admin_playback_history
+		(session_id,user_id,profile_id,media_item_id,started_at,ended_at,measured,played_seconds,media_file_id,play_method)
+		VALUES ('another sitting',5,'default','movie','2024-09-01Z','2024-09-01 00:01Z',true,10,1,'direct')`); err != nil {
+		t.Fatal(err)
+	}
+	check(start.Add(-time.Second), 2024, "claim", false, "hidden")
+	check(start, 2023, "claim", false, "hidden")
+	check(start, 2024, "claim", false, "prompt")
+	check(end.Add(-time.Second), 2024, "claim", false, "reminder")
+	check(end, 2024, "claim", false, "hidden")
+	viewer.Access.AllowedLibraryIDs = []int{}
+	check(start, 2024, "claim", false, "hidden")
+	viewer.Access.AllowedLibraryIDs = nil
+	check(start, 2024, "dismiss", false, "hidden")
+	check(start, 2024, "claim", false, "hidden")
+	check(start.AddDate(-4, 0, 0), 2020, "claim", true, "hidden")
+	check(start, 2024, "claim", true, "prompt")
+	check(start, 2024, "claim", true, "reminder")
+
+	// Opening the recap manually can dismiss the invitation on another
+	// account with the same profile ID before any automatic prompt.
+	viewer.UserID = 2
+	check(start, 2024, "dismiss", false, "hidden")
+	check(start, 2024, "claim", false, "hidden")
+	viewer.UserID = 1
+	type response struct {
+		state string
+		err   error
+	}
+	results := make(chan response, 4)
+	for range cap(results) {
+		go func() {
+			state, err := svc.invitationAt(ctx, viewer, 2024, tz, "claim", false, start)
+			results <- response{state, err}
+		}()
+	}
+	prompts := 0
+	for range cap(results) {
+		res := <-results
+		if res.err != nil {
+			t.Error(res.err)
+		}
+		if res.state == "prompt" {
+			prompts++
+		}
+	}
+	if prompts != 1 {
+		t.Fatalf("concurrent prompt count = %d, want 1", prompts)
+	}
+	check(start.AddDate(1, 0, 0), 2025, "claim", false, "prompt")
+	viewer.ProfileID = "other"
+	check(start, 2024, "claim", false, "prompt")
+
+	// Insights is also available to administrators with a SQLite user store.
+	svc = &WrappedService{Pool: svc.Pool, Stores: testUserStoreProvider{store: newProfileTestStore(t)}}
+	viewer.ProfileID = "profile-1"
+	check(start, 2024, "claim", false, "hidden")
+	check(start, 2024, "claim", true, "prompt")
+	check(start, 2024, "dismiss", true, "hidden")
+	check(start, 2024, "claim", true, "hidden")
+	for _, bad := range []struct{ zone, action string }{{"Local", "claim"}, {tz, "skip"}} {
+		if _, err := svc.invitationAt(ctx, viewer, 2024, bad.zone, bad.action, true, start); !errors.Is(err, ErrInvalidInsightsQuery) {
+			t.Errorf("invalid invitation request: %v", err)
+		}
 	}
 }

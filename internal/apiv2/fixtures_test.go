@@ -1858,6 +1858,14 @@ func fixtureCases() []fixtureCase {
 			scenario: "A locked profile requires its PIN before sharing its viewing history.",
 			method:   http.MethodGet, path: "/api/v2/history/wrapped?year=2026", headers: with(bearer(memberToken), "X-Profile-Id", "p-locked"),
 			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		fixtureCase{name: "update_wrapped_invitation_ok", operationID: "updateWrappedInvitation",
+			scenario: "A profile claims its personal Wrapped invitation.",
+			method:   http.MethodPost, path: "/api/v2/history/wrapped/invitation", headers: viewer, body: `{"year":2026,"tz":"UTC","action":"claim"}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
+		fixtureCase{name: "update_admin_wrapped_invitation_ok", operationID: opAdminWrappedInvitation,
+			scenario: "An acting administrator dismisses the Server Wrapped invitation.",
+			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
 	return cases
 }

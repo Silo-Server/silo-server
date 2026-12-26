@@ -1,5 +1,6 @@
 {
-  "revision": "d0e6725fdf5910688e1f8e830fad24f3b7ef480433cda5d35e573632de3d6215",
+  "revision": "f7f018124272b55220d90e380511e6e1bfa843fecc5bd03803101ca2ea0f39c2",
   "state": "available",
-  "allowed": true
+  "allowed": true,
+  "invitations": true
 }
