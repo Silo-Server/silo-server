@@ -9,7 +9,7 @@
   width: 100%;
   height: auto;
   border-radius: 0.9rem;
-  box-shadow: 0 1rem 3rem #10052d80;
+  box-shadow: var(--shadow-xl);
 }
 .wr-export {
   display: flex;
@@ -35,25 +35,13 @@
   gap: 0.65rem;
 }
 .wr-finale .wr-export :is(a, button) {
-  border: 1px solid var(--ink);
-  border-radius: 3rem;
+  border-radius: var(--radius);
   font-size: 1rem;
   font-weight: 750;
   text-align: center;
   margin: 0;
   padding: 0.75rem 1.15rem;
   text-decoration: none;
-}
-.wr-finale .wr-export a {
-  color: var(--paper);
-  background: var(--ink);
-}
-.wr-finale .wr-export a:hover {
-  background: var(--hot);
-  border-color: var(--hot);
-}
-.wr-finale .wr-export a:focus-visible {
-  outline-color: var(--ink);
 }
 .wr-finale .wr-export a:dir(rtl) svg {
   transform: none;
@@ -77,6 +65,6 @@
 }
 @media (max-width: 700px) and (max-height: 810px) {
   .wr-finale > img {
-    width: min(100%, max(11rem, 32dvh));
+    width: min(100%, max(11rem, 31dvh));
   }
 }

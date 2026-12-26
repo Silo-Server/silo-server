@@ -1,7 +1,7 @@
 import { monthName } from "./wrappedFormat";
 
-// Only formatted labels and aggregate numbers reach the canvas. No catalog
-// artwork, individual dates, URLs, profile fields or page screenshots.
+// The only image on the ticket is the bundled mark. Keep instance branding,
+// catalog artwork, individual dates and profile fields out of the export.
 interface Stat {
   value: string;
   label: string;
@@ -54,11 +54,21 @@ export async function renderCard(card: CardText, portrait: boolean) {
   const rtl = document.documentElement.dir === "rtl";
   ctx.direction = rtl ? "rtl" : "ltr";
   ctx.textBaseline = "middle";
-  const paper = "#fff3d6";
-  const ink = "#211950";
-  const backing = "#3733af";
-  const coral = "#ff8969";
-  const stock = "#b2b5ff";
+  // Use the fixed Silo website and docs palette, independent of server settings.
+  const paper = "#101820";
+  const ink = "#f1f4f8";
+  const backing = "#05070d";
+  const secondary = "#bfc8d3";
+  const stock = "#7ba4ff";
+  const blue = "#0034fb";
+  const red = "#f50b4f";
+  const orange = "#fa7604";
+  const mark = new Image();
+  mark.src = "/silo-mark.svg";
+  const loaded = await mark.decode().then(
+    () => true,
+    () => false,
+  );
 
   // The detachable stub runs down the outside edge on desktop, across
   // the bottom on a phone. Mirror positions, but never flip the type.
@@ -67,7 +77,7 @@ export async function renderCard(card: CardText, portrait: boolean) {
   const seam = portrait ? 1040 : edge + body;
   const center = edge + body / 2;
   const start = (x: number) => (rtl ? width - x : x);
-  const block = (x: number, y: number, w: number, h: number, color: string) => {
+  const block = (x: number, y: number, w: number, h: number, color: string | CanvasGradient) => {
     ctx.fillStyle = color;
     ctx.fillRect(start(x), y, rtl ? -w : w, h);
   };
@@ -94,22 +104,41 @@ export async function renderCard(card: CardText, portrait: boolean) {
   block(edge, edge, body, height - 2 * edge, paper);
 
   const mast = portrait ? 100 : 138;
-  for (const direction of [-1, 1]) {
-    const mark = center + direction * body * 0.319;
-    dot(mark, mast, 14, coral);
-    block(mark + direction * 34, mast - 4, direction * (body * 0.18 - 88), 8, ink);
+  const markHeight = portrait ? 88 : 102;
+  const markWidth = loaded ? (markHeight * mark.naturalWidth) / mark.naturalHeight : 0;
+  const gap = loaded ? markWidth + 24 : 0;
+  const titleSize = portrait ? 70 : 78;
+  ctx.font = font(titleSize);
+  const titleWidth = Math.min(body * 0.72, ctx.measureText(card.brand).width);
+  const markX = center - (titleWidth + gap) / 2;
+  if (loaded) {
+    // Move the logo for RTL, but keep the play triangle pointing right.
+    ctx.drawImage(
+      mark,
+      start(markX) - (rtl ? markWidth : 0),
+      mast - markHeight / 2,
+      markWidth,
+      markHeight,
+    );
   }
-  write(card.brand, center, mast, body * 0.58, portrait ? 74 : 82);
-  write(card.heading, center, portrait ? 175 : 224, body - 110, 46);
+  write(card.brand, center + gap / 2, mast, titleWidth, titleSize);
+  const stripe = ctx.createLinearGradient(edge, 0, edge + body, 0);
+  stripe.addColorStop(0, paper);
+  stripe.addColorStop(0.25, blue);
+  stripe.addColorStop(0.55, red);
+  stripe.addColorStop(0.8, orange);
+  stripe.addColorStop(1, paper);
+  block(edge, portrait ? 153 : 198, body, 4, stripe);
+  write(card.heading, center, portrait ? 191 : 241, body - 110, 42, secondary);
   write(
     card.runtime,
     center,
-    (portrait ? 286 : 359) + (card.estimate ? 0 : 18),
+    (portrait ? 299 : 369) + (card.estimate ? 0 : 18),
     body - 100,
-    (portrait ? 132 : 184) * (card.estimate ? 0.87 : 1),
-    backing,
+    (portrait ? 132 : 184) * (card.estimate ? 0.78 : 1),
+    ink,
   );
-  if (card.estimate) write(card.estimate, center, portrait ? 383 : 483, body - 132, 32);
+  if (card.estimate) write(card.estimate, center, portrait ? 390 : 489, body - 132, 32, secondary);
 
   const { movies, episodes, activity, record } = card.stats;
   const stats = record ? [movies, episodes, activity, record] : [movies, episodes, activity];
@@ -118,7 +147,7 @@ export async function renderCard(card: CardText, portrait: boolean) {
   stats.forEach(({ value, label }, i) => {
     const row = portrait ? (i < 2 ? 450 : 580) : 559;
     const x = portrait && i === 2 && !record ? center : edge + 32 + col * ((i % columns) + 0.5);
-    if (i % columns) block(x - col / 2, row - 32, 3, portrait ? 96 : 130, "#d4c7ae");
+    if (i % columns) block(x - col / 2, row - 32, 3, portrait ? 96 : 130, "#2a3745");
     const size = portrait ? 34 : 38;
     const y = row + (portrait ? 62 : 86);
     ctx.font = font(size);
@@ -140,21 +169,21 @@ export async function renderCard(card: CardText, portrait: boolean) {
     write(value, x, row - (stacked ? 5 : 0), col - 30, stacked ? valueSize - 12 : valueSize);
     const fitted = Math.min(stacked ? size - 6 : size, (size * (col - 24)) / widest);
     lines.forEach((line, n) =>
-      write(line, x, y + (n - (lines.length - 1) / 2) * (fitted + 3), col - 24, fitted),
+      write(line, x, y + (n - (lines.length - 1) / 2) * (fitted + 3), col - 24, fitted, secondary),
     );
   });
 
   // Perforated film strip. Each frame shows one month's actual watch time.
   const top = portrait ? 681 : 705;
   const bottom = portrait ? seam : height - edge;
-  block(edge, top, body, bottom - top, ink);
+  block(edge, top, body, bottom - top, "#0b0e17");
   const step = body / (portrait ? 24 : 34);
   for (let i = 0; i < Math.round(body / step); i++) {
     const x = edge + step * (i + 0.5) - 10;
-    block(x, top + 14, 20, 13, paper);
-    block(x, bottom - 27, 20, 13, paper);
+    block(x, top + 14, 20, 13, "#394a60");
+    block(x, bottom - 27, 20, 13, "#394a60");
   }
-  if (card.peak) write(card.peak, center, top + 78, body - 110, 42, paper);
+  if (card.peak) write(card.peak, center, top + 78, body - 110, 42, ink);
   const max = Math.max(...card.months);
   const baseline = bottom - 94;
   const chartHeight = portrait ? 152 : 162;
@@ -164,15 +193,20 @@ export async function renderCard(card: CardText, portrait: boolean) {
     const h = max ? Math.max(6, (seconds / max) * chartHeight) : 6;
     ctx.beginPath();
     ctx.roundRect(start(x) - slot * 0.36, baseline - h, slot * 0.72, h, 7);
-    ctx.fillStyle = seconds === 0 ? "#675f88" : seconds === max ? coral : stock;
+    ctx.fillStyle = seconds === 0 ? "#394a60" : seconds === max ? orange : stock;
     ctx.fill();
-    write(monthName(i, "short"), x, baseline + 35, slot - 5, 32, paper);
+    write(monthName(i, "short"), x, baseline + 35, slot - 5, 32, secondary);
   });
 
   const stub = portrait ? height - edge - seam : width - edge - seam;
   const length = portrait ? body : height - edge * 2;
-  if (portrait) block(edge, seam, body, stub, coral);
-  else block(seam, edge, stub, length, coral);
+  const field = portrait
+    ? ctx.createLinearGradient(start(edge), seam, start(width - edge), height - edge)
+    : ctx.createLinearGradient(start(seam), edge, start(width - edge), height - edge);
+  field.addColorStop(0, blue);
+  field.addColorStop(1, "#070b82");
+  if (portrait) block(edge, seam, body, stub, field);
+  else block(seam, edge, stub, length, field);
   const mid = seam + stub / 2;
   ctx.fillStyle = ink;
   if (portrait) {

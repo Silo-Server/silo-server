@@ -2,6 +2,7 @@ import { Play, X } from "lucide-react";
 import { DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { Reel } from "./WrappedReel";
+import "./wrappedBrand.css";
 import "./invitation.css";
 
 interface InvitationProps {

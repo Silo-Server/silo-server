@@ -1,13 +1,5 @@
 import { useRef, useEffect, useState, type ReactNode, type KeyboardEvent } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  Clapperboard,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, RotateCcw, X } from "lucide-react";
 
 import type { V2Result } from "@/api/v2/request";
 import { numberText, useT, type Translate } from "@/i18n";
@@ -18,6 +10,7 @@ import { WrappedFinale } from "./WrappedFinale";
 import type { CardStats } from "./wrappedCard";
 import { TitleList, HighlightPair, TitleFeature, Streak, Rhythm } from "./WrappedHighlights";
 import { Reel } from "./WrappedReel";
+import "./wrappedBrand.css";
 import "./wrapped.css";
 
 type Personal = V2Result<"GET /api/v2/history/wrapped"> & { kind: "personal" };
@@ -325,7 +318,7 @@ export default function WrappedStory({
     >
       <header>
         <strong>
-          <Clapperboard aria-hidden="true" />
+          <img src="/silo-mark-flat.svg" width="10" height="32" alt="" />
           {server?.title ?? t("web.wrapped.title")}
         </strong>
         <label>

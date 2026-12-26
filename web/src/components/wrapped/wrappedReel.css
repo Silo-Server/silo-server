@@ -3,7 +3,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .wr-spool {
-    animation: wr-turn 2.2s cubic-bezier(0.18, 0.78, 0.18, 1) both;
+    animation: wr-turn var(--duration-drift) var(--ease-out) both;
   }
 }
 @keyframes wr-turn {

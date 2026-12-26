@@ -1,17 +1,20 @@
 .wr-invite {
-  --paper: #23219a;
-  --ink: #fff7e5;
-  --hot: #ff805f;
-  --line: color-mix(in srgb, var(--ink) 32%, transparent);
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body);
-  overflow-wrap: anywhere;
-  isolation: isolate;
+  --glow: var(--wr-blue);
+  --glow-x: 90%;
+  background:
+    radial-gradient(
+      ellipse at var(--glow-x) 42%,
+      color-mix(in srgb, var(--glow) 29%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(125deg, var(--wr-navy), var(--wr-night) 72%);
+  border: 1px solid var(--wr-line);
 }
 .wr-invite[data-server="true"] {
-  --paper: #fff7e5;
-  --ink: #23219a;
+  --glow: var(--wr-red);
+}
+.wr-invite:dir(rtl) {
+  --glow-x: 10%;
 }
 .wr-invite-card {
   --edge: clamp(1.35rem, 5vw, 3.25rem);
@@ -21,10 +24,9 @@
   align-items: center;
   gap: 0;
   padding: 0;
-  border: 0;
-  border-radius: 1.5rem;
+  border-radius: calc(var(--radius) * 1.8);
   overflow-x: hidden;
-  box-shadow: 0 1.5rem 6rem #0d09296b;
+  box-shadow: var(--shadow-xl);
 }
 .wr-invite-copy {
   grid-area: 1 / 1;
@@ -33,8 +35,9 @@
 }
 .wr-invite-copy h2 {
   font-size: clamp(2rem, 6.25vw, 3.8rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
   word-spacing: 0.025em;
   line-height: 1.07;
   text-wrap: balance;
@@ -42,7 +45,7 @@
 .wr-invite-copy p {
   max-width: 35ch;
   margin-block: 1.2rem 2rem;
-  color: inherit;
+  color: var(--secondary-foreground);
   font-size: 1.05rem;
   line-height: 1.55;
   text-wrap: balance;
@@ -60,21 +63,6 @@
   width: 100%;
   overflow: visible;
   transform: rotate(-4deg);
-}
-.wr-invite-art::before,
-.wr-invite-art::after {
-  content: "";
-  position: absolute;
-  background: var(--ink);
-  width: 11%;
-  aspect-ratio: 1;
-  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
-  inset: 5% auto auto 11%;
-}
-.wr-invite-art::after {
-  inset: auto auto 4% 15%;
-  width: 7%;
-  background: var(--hot);
 }
 .wr-invite-actions {
   display: flex;
@@ -95,8 +83,8 @@
   font-weight: 750;
   font-size: 0.95rem;
   line-height: 1.35;
-  border: 1px solid var(--line);
-  border-radius: 100vmax;
+  border: 1px solid var(--wr-line);
+  border-radius: var(--radius);
 }
 .wr-invite button svg {
   width: 1.12em;
@@ -104,20 +92,10 @@
   flex: none;
 }
 .wr-invite button:hover {
-  background: var(--line);
-}
-.wr-invite button:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
-}
-.wr-invite .wr-invite-watch {
-  background: var(--ink);
-  color: var(--paper);
-}
-.wr-invite .wr-invite-watch:hover {
-  background: color-mix(in srgb, var(--ink) 87%, var(--paper));
+  background: var(--wr-line);
 }
 .wr-invite .wr-invite-close {
+  border-radius: 50%;
   min-width: 2.875rem;
   padding: 0;
 }
@@ -125,10 +103,10 @@
   position: absolute;
   inset-block-start: 0.85rem;
   inset-inline-end: 0.85rem;
-  background-color: var(--paper);
+  background-color: var(--surface);
 }
 .wr-invite-card .wr-invite-close:hover {
-  background: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  background: var(--surface-hover);
 }
 .wr-reminder {
   display: grid;
@@ -137,7 +115,7 @@
   align-items: center;
   gap: 0.85rem;
   padding: 0.8rem;
-  border-radius: 1rem;
+  border-radius: var(--radius);
   overflow: clip;
 }
 .wr-reminder .wr-reel {
@@ -167,7 +145,8 @@
   }
 }
 @media (max-width: 43rem) and (height > 27rem), (width < 34rem) {
-  .wr-invite-card {
+  .wr-invite.wr-invite-card {
+    --glow-x: 50%;
     max-width: min(29rem, 100% - 1.5rem);
     grid-template-columns: minmax(0, 1fr);
     padding: 1rem var(--edge) var(--edge);

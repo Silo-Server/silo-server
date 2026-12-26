@@ -1,42 +1,42 @@
 .wr-story {
-  --paper: #23219a;
-  --ink: #fff7e5;
-  --hot: #ff805f;
-  --line: color-mix(in srgb, var(--ink) 28%, transparent);
+  --wr-light: var(--wr-blue);
+  --wr-side: 88%;
   --edge: clamp(1.15rem, 5.5vw, 6rem);
   position: relative;
-  isolation: isolate;
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-height: 100%;
   overflow: clip;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body);
+  background:
+    radial-gradient(
+      ellipse at var(--wr-side) 52%,
+      color-mix(in srgb, var(--wr-light) 18%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(145deg, var(--wr-navy), var(--wr-night) 70%);
   line-height: 1.35;
-  overflow-wrap: anywhere;
   padding: max(1rem, env(safe-area-inset-top)) var(--edge) max(1.5rem, env(safe-area-inset-bottom));
 }
-.wr-story[data-scene="origins"] {
-  --paper: #ffbb88;
-  --ink: #391438;
-  --hot: #ec492c;
+.wr-story:dir(rtl),
+.wr-story[data-scene="firstTitle"] {
+  --wr-side: 12%;
 }
-.wr-story[data-scene="rhythm"] {
-  --paper: #073a39;
-  --ink: #fff5da;
-  --hot: #c7f970;
+.wr-story[data-scene="firstTitle"]:dir(rtl) {
+  --wr-side: 88%;
 }
-.wr-story[data-scene="mix"],
-.wr-story[data-scene="audience"] {
-  --paper: #e9ddff;
-  --ink: #30194c;
-  --hot: #6d4af0;
+.wr-story:is([data-scene="origins"], [data-scene="actor"], [data-scene="busiest"]) {
+  --wr-light: var(--wr-orange);
 }
-.wr-story[data-scene="finale"] {
-  --paper: #22173c;
-  --ink: #fff7da;
-  --hot: #ff8b69;
+.wr-story:is([data-scene="rewatch"], [data-scene="audience"], [data-scene="streak"]) {
+  --wr-light: var(--wr-red);
+}
+.wr-story:is(
+  [data-scene="episodeRun"],
+  [data-scene="latestTitle"],
+  [data-scene="topMovies"],
+  [data-scene="finale"]
+) {
+  --wr-side: 50%;
 }
 .wr-story header,
 .wr-story footer,
@@ -54,13 +54,18 @@
 }
 .wr-story header {
   padding-block: clamp(0.25rem, 1.8vh, 1.5rem);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .wr-story header strong {
   margin-inline-end: auto;
   font-size: clamp(1rem, 1.6vw, 1.45rem);
   font-weight: 800;
   letter-spacing: -0.04em;
+}
+.wr-story header strong img {
+  height: 2rem;
+  width: auto;
+  flex: none;
 }
 .wr-story svg:not(.wr-reel) {
   width: 1.35em;
@@ -79,7 +84,7 @@
 }
 .wr-story select,
 .wr-story button {
-  border: 1px solid var(--line);
+  border: 1px solid var(--wr-line);
   min-block-size: 2.9rem;
   min-inline-size: 2.9rem;
   justify-content: center;
@@ -94,24 +99,21 @@
   appearance: none;
 }
 .wr-story option {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--wr-night);
+  color: var(--foreground);
 }
 .wr-story button:disabled {
   opacity: 0.35;
   cursor: default;
 }
-.wr-story :is(select, button:not(:disabled)):hover {
-  background: var(--line);
-}
-.wr-story :focus-visible {
-  outline: 3px solid currentColor;
-  outline-offset: 4px;
+.wr-story :is(select, button:where(:not(:disabled, .wr-next))):hover {
+  background: var(--surface-hover);
 }
 .wr-story footer {
   padding-block-start: 1rem;
 }
 .wr-story footer bdi {
+  color: var(--muted-foreground);
   font-size: 0.8rem;
   font-weight: 600;
   margin-inline-end: auto;
@@ -125,16 +127,6 @@
 .wr-story a:dir(rtl) svg {
   transform: scaleX(-1);
 }
-.wr-story button.wr-next {
-  background: var(--ink);
-  color: var(--paper);
-}
-.wr-story button.wr-next:hover {
-  background: color-mix(in srgb, var(--ink) 85%, var(--paper));
-}
-.wr-story button.wr-next:focus-visible {
-  outline-color: var(--ink);
-}
 .wr-progress {
   display: flex;
   gap: 0.35rem;
@@ -142,13 +134,13 @@
   margin-inline: 1rem;
 }
 .wr-progress i {
-  background: var(--line);
+  background: var(--wr-line);
   height: 0.3rem;
   flex: 1;
   border-radius: 1rem;
 }
 .wr-progress i[data-active="true"] {
-  background: var(--ink);
+  background: var(--foreground);
 }
 .wr-stage {
   display: grid;
@@ -164,17 +156,20 @@
 .wr-frame h2 {
   font-size: clamp(1.85rem, 5vw, 5.5rem);
   max-width: 19em;
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.045em;
+  font-family: var(--font-display);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 .wr-frame p {
-  font-weight: 650;
+  font-weight: 550;
+  color: var(--secondary-foreground);
   font-size: clamp(1.04rem, 1.75vw, 1.8rem);
   letter-spacing: -0.025em;
 }
 .wr-frame small {
+  color: var(--muted-foreground);
   display: block;
   font-size: clamp(0.9rem, 1vw, 1.15rem);
   max-width: 44ch;
@@ -196,6 +191,8 @@
   font-size: clamp(1.6rem, 3.3vw, 3.6rem);
 }
 .wr-runtime {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   display: block;
   font-size: clamp(3.5rem, 9.8vw, 11rem);
   font-weight: 800;
@@ -224,16 +221,17 @@
   width: min(50vw, 72dvh);
   aspect-ratio: 1;
   border-radius: 50%;
-  background:
-    linear-gradient(var(--hot) 38%, transparent 38%),
-    repeating-linear-gradient(var(--hot) 0 2.3vw, transparent 2.3vw 3vw);
+  background: linear-gradient(155deg, var(--wr-orange), var(--wr-red) 54%, var(--wr-blue));
+  mask-image:
+    linear-gradient(black 38%, transparent 38%),
+    repeating-linear-gradient(black 0 2.3vw, transparent 2.3vw 3vw);
 }
 .wr-story[data-scene="origins"] h2 {
   max-width: 54%;
 }
 .wr-events {
   margin: 2rem 0 0 1px;
-  border-inline-start: 2px solid;
+  border-inline-start: 2px solid var(--wr-line);
   max-width: 50%;
 }
 .wr-events li {
@@ -250,7 +248,7 @@
   position: absolute;
   inset-inline-start: calc(-0.48rem - 1px);
   border-radius: 50%;
-  background: currentColor;
+  background: var(--wr-orange);
   top: 0.23rem;
   width: 0.96rem;
   height: 0.96rem;
@@ -281,18 +279,18 @@
 .wr-chart i {
   width: 100%;
   min-height: 3px;
-  background: #569a88;
+  background: color-mix(in srgb, var(--wr-blue-text) 72%, var(--wr-navy));
   border-radius: 0.3rem 0.3rem 0 0;
   transform-origin: bottom;
 }
 .wr-chart li[data-peak="true"] {
-  color: var(--hot);
+  color: var(--foreground);
 }
 .wr-chart li[data-peak="true"] i {
   background: currentColor;
 }
 .wr-chart + p {
-  color: var(--hot);
+  color: var(--wr-blue-text);
 }
 .wr-chart + p + p {
   margin-top: 0.4rem;
@@ -304,20 +302,22 @@
   margin-block: clamp(1.6rem, 5vh, 4rem);
 }
 .wr-pair strong {
-  background: var(--hot);
-  color: white;
+  background: var(--wr-blue);
+  color: var(--contrast-boost);
   display: block;
-  padding: 0.8em;
+  padding: 0.75em 0.9em;
+  mask-image:
+    radial-gradient(circle at 0 50%, transparent 0.23em, black 0.24em),
+    radial-gradient(circle at 100% 50%, transparent 0.23em, black 0.24em);
+  mask-composite: intersect;
   font-weight: 800;
   font-size: clamp(1.85rem, 4.3vw, 5rem);
   letter-spacing: -0.05em;
-  transform: rotate(-3deg);
-  border-radius: 0.22em;
+  border-radius: var(--radius);
 }
 .wr-pair strong + strong {
-  background: var(--ink);
-  color: var(--paper);
-  transform: rotate(3deg);
+  background: var(--foreground);
+  color: var(--wr-night);
 }
 .wr-people {
   margin-block: 1.8rem;
@@ -327,7 +327,7 @@
   grid-template-columns: 1fr 1fr auto;
   gap: 1rem;
   align-items: center;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--wr-line);
   font-size: clamp(1rem, 1.65vw, 1.8rem);
   padding: 0.6em 0;
 }
@@ -335,6 +335,7 @@
   font-weight: 750;
 }
 .wr-people li bdi:nth-child(2) {
+  color: var(--muted-foreground);
   font-size: 0.82em;
 }
 .wr-people strong {
@@ -356,9 +357,13 @@
   }
   .wr-story header {
     gap: 0.5rem;
+    padding-block: 0.3rem 0.75rem;
   }
-  .wr-story header strong svg {
-    display: none;
+  .wr-story header strong {
+    gap: 0.45rem;
+  }
+  .wr-story header strong img {
+    height: 1.5rem;
   }
   .wr-story footer bdi {
     font-size: 0.72rem;
@@ -382,7 +387,7 @@
     position: relative;
     inset: auto;
     display: block;
-    width: min(64vw, 30dvh);
+    width: min(62vw, 26dvh);
     margin: -1rem auto 1.5rem;
     transform: rotate(-18deg);
   }
@@ -421,10 +426,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .wr-frame {
-    animation: wr-enter 0.35s ease-out both;
+    animation: wr-enter var(--duration-slow) var(--ease-out) both;
   }
   .wr-chart i {
-    animation: wr-rise 0.6s ease-out both;
+    animation: wr-rise var(--duration-glacial) var(--ease-out) both;
   }
 }
 @keyframes wr-enter {
@@ -439,62 +444,15 @@
   }
 }
 
-.wr-story[data-scene="firstTitle"],
-.wr-story[data-scene="busiest"] {
-  --paper: #fbdd59;
-  --ink: #231534;
-  --hot: #3036bd;
-}
-.wr-story[data-scene="topShows"] {
-  --paper: #192f46;
-  --ink: #fbf2da;
-  --hot: #ffc68a;
-}
-.wr-story[data-scene="topMovies"],
-.wr-story[data-scene="peak"] {
-  --paper: #fcdfd3;
-  --ink: #40162d;
-  --hot: #a82b14;
-}
-.wr-story[data-scene="episodeRun"] {
-  --paper: #461397;
-  --ink: #fff0dc;
-  --hot: #edff78;
-}
-.wr-story[data-scene="rewatch"] {
-  --paper: #acdefe;
-  --ink: #0a2245;
-  --hot: #3435a5;
-}
-.wr-story[data-scene="actor"] {
-  --paper: #470c32;
-  --ink: #fff3d8;
-  --hot: #ffb082;
-}
-.wr-story[data-scene="taste"] {
-  --paper: #ceebbe;
-  --ink: #103832;
-  --hot: #1e5e54;
-}
-.wr-story[data-scene="streak"] {
-  --paper: #aa2819;
-  --ink: #fff1e5;
-  --hot: #ffdb70;
-}
-.wr-story[data-scene="latestTitle"] {
-  --paper: #20205a;
-  --ink: #fff0e8;
-  --hot: #ffb2bc;
-}
-
 .wr-stat {
+  font-family: var(--font-display);
   display: block;
   font-weight: 800;
   font-size: clamp(2.35rem, 7vw, 8rem);
   letter-spacing: -0.055em;
   line-height: 1.04;
   text-wrap: balance;
-  color: var(--hot);
+  color: var(--foreground);
   margin-block: 0.25em;
 }
 .wr-feature {
@@ -531,11 +489,23 @@
 .wr-story[data-scene="firstTitle"] .wr-artwork::before {
   inset-block: 10%;
   inset-inline: -50vw 12%;
-  background: repeating-linear-gradient(var(--hot) 0 9%, transparent 9% 13%);
+  background: linear-gradient(
+    180deg,
+    var(--wr-blue) 0 31%,
+    transparent 31% 34%,
+    var(--wr-red) 34% 65%,
+    transparent 65% 68%,
+    var(--wr-orange) 68%
+  );
+  transform: skewY(-8deg);
+  mask-image: linear-gradient(to left, black, transparent 44%);
+}
+.wr-story[data-scene="firstTitle"]:dir(rtl) .wr-artwork::before {
+  mask-image: linear-gradient(to right, black, transparent 44%);
 }
 .wr-story[data-scene="firstTitle"] .wr-poster {
   transform: rotate(calc(-7deg * var(--dir-sign)));
-  outline: 0.5rem solid var(--ink);
+  outline: 1px solid var(--wr-line);
 }
 .wr-story[data-scene="rewatch"] .wr-feature {
   grid-template-columns: minmax(0, 1fr) 38%;
@@ -550,20 +520,19 @@
   inset: 0;
   transform-origin: 50% 90%;
   transform: rotate(calc(-25deg * var(--dir-sign)));
-  background: var(--hot);
+  background: var(--wr-blue);
   border-radius: 0.5rem;
 }
 .wr-story[data-scene="rewatch"] .wr-artwork::after {
-  background: var(--ink);
+  background: var(--wr-red);
   transform: rotate(calc(-13deg * var(--dir-sign)));
 }
 .wr-story[data-scene="rewatch"] .wr-feature p {
   justify-self: start;
   padding: 0.5em 0.95em;
-  color: var(--paper);
-  background: var(--ink);
+  color: var(--foreground);
+  background: var(--wr-line);
   border-radius: 100vmax;
-  transform: rotate(-3deg);
 }
 .wr-story:is([data-scene="episodeRun"], [data-scene="latestTitle"]) .wr-feature {
   display: flex;
@@ -583,15 +552,15 @@
   inset-inline-start: calc(50% - 50vw);
   width: 100vw;
   transform: skewY(-3deg);
-  border-block: clamp(3px, 1dvh, 10px) dashed var(--hot);
+  border-block: clamp(3px, 1dvh, 10px) dashed var(--wr-line);
   padding-block: 1dvh;
-  background: repeating-linear-gradient(90deg, var(--line) 0 13dvh, transparent 13dvh 14.5dvh)
+  background: repeating-linear-gradient(90deg, var(--wr-line) 0 13dvh, transparent 13dvh 14.5dvh)
     content-box;
 }
 .wr-story[data-scene="episodeRun"] .wr-feature p:first-of-type {
   order: 1;
   font-size: clamp(2.4rem, min(10vw, 10dvh), 9rem);
-  color: var(--hot);
+  color: var(--wr-blue-text);
   font-weight: 800;
   letter-spacing: -0.05em;
   line-height: 1.05;
@@ -601,7 +570,7 @@
   order: 2;
   margin: 0;
   font-size: clamp(1.35rem, 2.75vw, 3rem);
-  color: var(--ink);
+  color: var(--foreground);
 }
 .wr-story[data-scene="episodeRun"] .wr-feature p + p {
   order: 3;
@@ -617,7 +586,7 @@
   background: repeating-radial-gradient(
     ellipse closest-side,
     transparent 0 7%,
-    var(--line) 7.3% 8%
+    var(--wr-line) 7.3% 8%
   );
   transform: rotate(-20deg);
 }
@@ -632,8 +601,8 @@
   position: relative;
   width: min(100%, 39dvh);
   aspect-ratio: 2/3;
-  background: var(--line);
-  box-shadow: 0 1.4rem 2.2rem #14092333;
+  background: var(--wr-line);
+  box-shadow: var(--shadow-xl);
   overflow: hidden;
   border-radius: 0.5rem;
   display: grid;
@@ -650,17 +619,21 @@
   width: 40%;
   height: auto;
   stroke-width: 1.25;
-  color: var(--paper);
+  color: var(--wr-night);
 }
 .wr-poster:has(svg) {
   background:
-    radial-gradient(circle at 50% 50%, var(--hot) 0 31%, transparent 31.2%),
-    repeating-radial-gradient(circle at 50% 50%, var(--hot) 0 3%, var(--paper) 3.3% 6.3%);
+    radial-gradient(circle at 50% 50%, var(--wr-blue-text) 0 31%, transparent 31.2%),
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      var(--wr-blue-text) 0 3%,
+      var(--wr-night) 3.3% 6.3%
+    );
 }
 .wr-release {
   display: inline-block;
   margin-inline-start: 0.4em;
-  color: var(--ink);
+  color: var(--muted-foreground);
   font-size: max(0.4em, 1rem);
   letter-spacing: -0.02em;
   font-weight: 600;
@@ -686,7 +659,7 @@
 }
 .wr-place {
   flex: none;
-  color: var(--hot);
+  color: var(--foreground);
   font-size: clamp(2.5rem, 6vw, 7rem);
   line-height: 1;
   font-weight: 800;
@@ -699,7 +672,7 @@
   width: min(14vw, 9.5dvh);
   flex: none;
   border-radius: 0.32rem;
-  box-shadow: 0 0.5rem 1rem #14092333;
+  box-shadow: var(--shadow-md);
 }
 .wr-ranked-title {
   flex: 1;
@@ -719,7 +692,7 @@
   font-size: max(0.55em, 0.88rem);
 }
 .wr-ranked-title p {
-  color: var(--hot);
+  color: var(--wr-blue-text);
   font-size: clamp(0.95rem, 1.5vw, 1.6rem);
 }
 .wr-ranked-title i {
@@ -728,7 +701,7 @@
   height: clamp(0.35rem, 1.5dvh, 1rem);
   margin-block-start: 0.25rem;
   border-radius: 100vmax;
-  background: var(--hot);
+  background: linear-gradient(90deg, var(--wr-blue), var(--wr-blue-text));
 }
 .wr-story[data-scene="topMovies"] .wr-ranking {
   text-align: center;
@@ -755,7 +728,7 @@
 }
 .wr-story[data-scene="topMovies"] .wr-place .wr-poster {
   width: 100%;
-  box-shadow: 0 0.8rem 1.4rem #40162d38;
+  box-shadow: var(--shadow-lg);
 }
 .wr-story[data-scene="topMovies"] .wr-place:has(img) span {
   position: absolute;
@@ -763,7 +736,7 @@
   inset-block-end: -0.1em;
   font-size: min(9vw, 12dvh);
   paint-order: stroke fill;
-  -webkit-text-stroke: 0.08em var(--paper);
+  -webkit-text-stroke: 0.08em var(--wr-night);
 }
 .wr-story[data-scene="topMovies"] .wr-ranked-title {
   display: block;
@@ -789,13 +762,13 @@
     conic-gradient(
       from 143deg at 61% 17%,
       transparent 3deg,
-      #ffb46322 3.1deg 37deg,
+      color-mix(in srgb, var(--wr-orange) 10%, transparent) 3.1deg 37deg,
       transparent 37.1deg
     ),
     conic-gradient(
       from 182deg at 86% 17%,
       transparent 3deg,
-      #ffbb6a24 3.1deg 30deg,
+      color-mix(in srgb, var(--wr-orange) 9%, transparent) 3.1deg 30deg,
       transparent 30.1deg
     );
   z-index: -1;
@@ -811,12 +784,12 @@
   flex: 1;
   max-width: 8rem;
   aspect-ratio: 1.4;
-  border-block: clamp(3px, 0.65vw, 10px) dashed var(--hot);
-  background: var(--ink) content-box;
+  border-block: clamp(3px, 0.65vw, 10px) dashed var(--wr-blue-text);
+  background: var(--wr-line) content-box;
   padding-block: clamp(3px, 0.65vw, 10px);
 }
 .wr-strip i:nth-child(even) {
-  background-color: var(--hot);
+  background-color: var(--wr-blue);
 }
 .wr-month {
   display: flex;
@@ -829,7 +802,7 @@
   width: clamp(5rem, 14.65dvh, 10.65rem);
   flex: none;
   transform: rotate(-4deg);
-  box-shadow: 0 0.3rem 1rem #0003;
+  box-shadow: var(--shadow-lg);
 }
 .wr-month .wr-stat {
   font-size: clamp(2rem, 4.5vw, 5.4rem);
@@ -930,10 +903,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .wr-poster {
-    animation: wr-print 0.58s cubic-bezier(0.2, 0.65, 0.26, 1) both;
+    animation: wr-print var(--duration-slow) var(--ease-out) both;
   }
   .wr-strip {
-    animation: wr-strip 0.7s ease-out both;
+    animation: wr-strip var(--duration-glacial) var(--ease-out) both;
   }
 }
 @keyframes wr-print {
