@@ -1,6 +1,7 @@
+import { useEffect, useRef } from "react";
 import { useT } from "@/i18n";
-import { adminAuthorityScope } from "@/api/v2/adminAuthority";
-import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
+import { acceptsFreePosition, subtitleAppearanceForWrite } from "@/lib/subtitlePosition";
+import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
 import type { AdminDeviceSetting } from "@/hooks/queries/admin/users";
@@ -39,6 +40,8 @@ interface AdminSubtitleAppearanceDialogProps {
    * it; without it they build on the app default.
    */
   inherited?: string;
+  /** The server's settings contract revision, which decides whether text can be moved. */
+  revision?: number;
 }
 
 /**
@@ -57,24 +60,24 @@ export function AdminSubtitleAppearanceDialog({
   onSave,
   onReset,
   inherited,
+  revision,
 }: AdminSubtitleAppearanceDialogProps) {
   const t = useT();
-  // Keyed by the signed-in session and the setting's target, so reopening
-  // during a save continues from it, but a later sign-in or another server
-  // never joins a save the earlier one started.
-  const draft = useAutosavedDraft(
-    parseSubtitleAppearance(setting.value),
-    JSON.stringify([
-      adminAuthorityScope(),
-      setting.user_id,
-      setting.profile_id,
-      setting.device_id,
-      setting.key,
-    ]),
-  );
+  const draft = useSubtitleAppearanceDraft(setting.value, [
+    setting.user_id,
+    setting.profile_id,
+    setting.device_id,
+    setting.key,
+  ]);
+  const revisionRef = useRef(revision);
+  useEffect(() => {
+    revisionRef.current = revision;
+  }, [revision]);
 
   const handleChange = (patch: Partial<SubtitleAppearance>) =>
-    draft.edit(patch, (next) => onSave(setting, JSON.stringify(next)));
+    draft.edit(patch, (next) =>
+      onSave(setting, JSON.stringify(subtitleAppearanceForWrite(next, revisionRef.current))),
+    );
 
   // Reset wins over every save made before it and loses to every edit made
   // after it: the clear goes out once a save already sent has settled (or it
@@ -104,6 +107,7 @@ export function AdminSubtitleAppearanceDialog({
       open
       value={draft.value}
       onChange={handleChange}
+      canMove={acceptsFreePosition(revision)}
       onClose={onClose}
       canReset={isOverride}
       onReset={handleReset}

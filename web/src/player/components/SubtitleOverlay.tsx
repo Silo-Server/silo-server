@@ -1,0 +1,225 @@
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { useT } from "@/i18n";
+import {
+  isDefaultSubtitlePlace,
+  legacySubtitleStyle,
+  movedSubtitleStyle,
+  subtitleHeightFromTop,
+  subtitleLineWidth,
+  subtitleShiftFromCentre,
+  SUBTITLE_PANE_STYLE,
+} from "@/lib/subtitlePosition";
+import type { SubtitleMove } from "../hooks/useSubtitleMove";
+import { SubtitleMoveBar } from "./SubtitleMoveBar";
+
+/** A press that travels less than this is not a drag. */
+const DRAG_START_PX = 3;
+
+interface SubtitleOverlayProps {
+  cues: readonly string[];
+  move: SubtitleMove;
+  /** The preset place, for text without a chosen height. */
+  positionStyle: CSSProperties;
+  cueStyle: CSSProperties;
+  filter: string | undefined;
+  /** How far up from the player's bottom the controls reach while they show. */
+  hudInsetPx: number;
+  /** An element outside the player that takes the captions as plain text. */
+  target: HTMLElement | null;
+}
+
+/** The safe area inside the pane, in px, and the pane's own box. */
+function measurePane(pane: HTMLElement) {
+  const style = getComputedStyle(pane);
+  const px = (value: string) => parseFloat(value) || 0;
+  const top = px(style.paddingTop);
+  const left = px(style.paddingLeft);
+  return {
+    top,
+    left,
+    width: pane.clientWidth - left - px(style.paddingRight),
+    height: pane.clientHeight - top - px(style.paddingBottom),
+  };
+}
+
+/**
+ * Text subtitles over the picture, and the mode for moving them.
+ *
+ * The lines on screen are one block, so rolling lines and a second language
+ * keep their order and spacing wherever the block goes. While the control bar
+ * is up a block it would cover rises just above it and settles back when it
+ * hides; the chosen place is never changed by that.
+ */
+export function SubtitleOverlay({
+  cues,
+  move,
+  positionStyle,
+  cueStyle,
+  filter,
+  hudInsetPx,
+  target,
+}: SubtitleOverlayProps) {
+  const t = useT();
+  const { place, moving } = move;
+  const paneRef = useRef<HTMLDivElement>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const grabRef = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean }>(null);
+  const [dragging, setDragging] = useState(false);
+  const [measured, setMeasured] = useState<number>();
+
+  const x = place.positionX ?? 0;
+  const y = place.positionY;
+  const lines = moving && cues.length === 0 ? [t("web.subtitles.move.sample")] : cues;
+  const text = lines.join("\n");
+
+  // The starting height of text that was never moved is wherever it is drawn.
+  // Offsets, not client rects: a lift still settling must not count.
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const stack = stackRef.current;
+    if (!moving || y !== undefined || !pane || !stack) return;
+    const safe = measurePane(pane);
+    if (safe.height <= 0) return;
+    setMeasured(subtitleHeightFromTop(stack.offsetTop - safe.top, stack.offsetHeight, safe.height));
+  }, [moving, text, y, x, positionStyle, cueStyle]);
+
+  if (target) {
+    if (cues.length === 0) return null;
+    return createPortal(<span dir="auto">{cues.join("\n")}</span>, target);
+  }
+  if (lines.length === 0) return null;
+
+  // Only the bottom-anchored legacy places can meet the control bar.
+  const bottom = typeof positionStyle.bottom === "string" ? positionStyle.bottom : "";
+  const bottomPx = bottom.endsWith("px") ? parseFloat(bottom) || 0 : 0;
+  const legacyLiftPx = bottom === "auto" ? 0 : Math.max(0, hudInsetPx - bottomPx);
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    grabRef.current = {
+      dx: event.clientX - (rect.left + rect.width / 2),
+      dy: event.clientY - rect.top,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+    };
+  };
+  const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const grab = grabRef.current;
+    const pane = paneRef.current;
+    if (!grab || !pane) return;
+    if (!grab.moved) {
+      if (Math.hypot(event.clientX - grab.x, event.clientY - grab.y) < DRAG_START_PX) return;
+      grab.moved = true;
+      setDragging(true);
+    }
+    const stack = event.currentTarget;
+    const box = pane.getBoundingClientRect();
+    const safe = measurePane(pane);
+    const nextX = subtitleShiftFromCentre(
+      event.clientX - grab.dx - box.left - safe.left,
+      safe.width,
+    );
+    // Lines wrap for the new shift before the height is worked out from them.
+    stack.style.maxWidth = `${subtitleLineWidth(nextX)}cqw`;
+    move.moveTo(
+      nextX,
+      subtitleHeightFromTop(
+        event.clientY - grab.dy - box.top - safe.top,
+        stack.offsetHeight,
+        safe.height,
+      ),
+    );
+  };
+  const endDrag = () => {
+    grabRef.current = null;
+    setDragging(false);
+  };
+
+  const block = "flex flex-col items-center gap-1";
+  const renderLine = (line: string, i: number) => (
+    <span
+      key={i}
+      className="inline-block max-w-full rounded px-3 py-1 text-center leading-snug break-words"
+      style={{ ...cueStyle, whiteSpace: "pre-line" }}
+    >
+      {line}
+    </span>
+  );
+
+  return (
+    <>
+      {moving && (
+        // Takes every press on the picture, so none plays, pauses or seeks.
+        <div
+          data-testid="subtitle-move-shield"
+          className="absolute inset-0 z-[54] cursor-default touch-none"
+          onClick={(event) => event.stopPropagation()}
+        />
+      )}
+      {/* Under the controls (z-10), so text they still touch tucks behind them;
+          above everything but the bar while it is being moved. */}
+      <div
+        ref={paneRef}
+        className={`pointer-events-none absolute inset-0 ${moving ? "z-[55]" : "z-[5]"}`}
+        style={SUBTITLE_PANE_STYLE}
+      >
+        {moving && dragging && x === 0 && (
+          <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px bg-white/60" />
+        )}
+        {moving && !isDefaultSubtitlePlace(place) && (
+          <div
+            aria-hidden="true"
+            className={`absolute rounded border border-dashed border-white/70 ${block}`}
+            style={legacySubtitleStyle({ bottom: "7%" }, 0, 0, true)}
+          >
+            <div className={`invisible ${block}`}>{lines.map(renderLine)}</div>
+          </div>
+        )}
+        <div
+          ref={stackRef}
+          data-testid="subtitle-stack"
+          className={`absolute ${block} ${
+            moving
+              ? "pointer-events-auto cursor-grab touch-none rounded outline-2 outline-white select-none active:cursor-grabbing"
+              : ""
+          }`}
+          style={{
+            ...(y === undefined
+              ? legacySubtitleStyle(positionStyle, x, legacyLiftPx, moving)
+              : movedSubtitleStyle(x, y, hudInsetPx)),
+            filter,
+            transition: moving ? undefined : "transform 200ms ease",
+          }}
+          {...(moving && {
+            onPointerDown: startDrag,
+            onPointerMove: drag,
+            onPointerUp: endDrag,
+            onPointerCancel: endDrag,
+          })}
+        >
+          {lines.map(renderLine)}
+        </div>
+      </div>
+      {moving && (
+        <SubtitleMoveBar
+          place={place}
+          measured={measured}
+          onNudge={(direction) => move.nudge(direction, measured)}
+          onReset={move.resetPlace}
+          onDone={move.done}
+        />
+      )}
+    </>
+  );
+}

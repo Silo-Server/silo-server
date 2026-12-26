@@ -1,0 +1,137 @@
+import { useRef, useState } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SUBTITLE_APPEARANCE, type SubtitleAppearance } from "@/lib/subtitleAppearance";
+import type { SubtitlePlace } from "@/lib/subtitlePosition";
+import { useSubtitleMove } from "../hooks/useSubtitleMove";
+import { SubtitleOverlay } from "./SubtitleOverlay";
+
+const save = vi.fn((_change: Partial<SubtitlePlace>) => new Promise<void>(() => undefined));
+
+interface HarnessProps {
+  cues?: string[];
+  appearance?: Partial<SubtitleAppearance>;
+  fixedTrack?: boolean;
+  subtitlesOn?: boolean;
+  startMoving?: boolean;
+}
+
+/** The player's part of moving: the button that starts it, and its key handler. */
+function Harness({
+  cues = [],
+  appearance,
+  fixedTrack = false,
+  subtitlesOn = true,
+  startMoving = true,
+}: HarnessProps) {
+  const [moving, setMoving] = useState(startMoving);
+  const [settings] = useState({ ...DEFAULT_SUBTITLE_APPEARANCE, ...appearance });
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const move = useSubtitleMove({
+    appearance: settings,
+    canMove: true,
+    save,
+    videoRef,
+    subtitlesOn,
+    fixedTrack,
+    captionsElsewhere: false,
+    foreground: true,
+    moving,
+    setMoving,
+    onDone: () => undefined,
+  });
+  return (
+    <div>
+      <video ref={videoRef} />
+      <button onClick={(event) => move.row?.begin(event.currentTarget)}>open</button>
+      <span data-testid="blocked">{String(move.row?.blocked)}</span>
+      <SubtitleOverlay
+        cues={cues}
+        move={move}
+        positionStyle={{ bottom: "50px" }}
+        cueStyle={{}}
+        filter={undefined}
+        hudInsetPx={0}
+        target={null}
+      />
+    </div>
+  );
+}
+
+describe("SubtitleOverlay", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("moves every line on screen as one block, in order", () => {
+    render(
+      <Harness startMoving={false} appearance={{ positionY: 80 }} cues={["first", "second"]} />,
+    );
+    const stack = screen.getByTestId("subtitle-stack");
+    expect([...stack.children].map((line) => line.textContent)).toEqual(["first", "second"]);
+  });
+
+  it("gives every key to the move mode, then hands focus back", () => {
+    const playerKeys = vi.fn();
+    document.addEventListener("keydown", playerKeys);
+    render(<Harness startMoving={false} appearance={{ positionY: 40 }} cues={["hello"]} />);
+    const opener = screen.getByText("open");
+    fireEvent.click(opener);
+
+    const bar = screen.getByRole("dialog");
+    expect(bar).toHaveFocus();
+    for (const key of ["ArrowUp", "ArrowUp", "ArrowLeft", " ", "k", "m"]) {
+      fireEvent.keyDown(document.activeElement!, { key });
+    }
+    expect(screen.getByRole("status")).toHaveTextContent("Height 42, left 1");
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(playerKeys).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
+    expect(save.mock.calls[0]![0]).toEqual({
+      positionX: -1,
+      positionY: 42,
+    });
+
+    fireEvent.keyDown(opener, { key: "ArrowLeft" });
+    expect(playerKeys).toHaveBeenCalledTimes(1);
+    document.removeEventListener("keydown", playerKeys);
+  });
+
+  it("stores nothing when nothing was moved, and shows a sample without a cue", () => {
+    render(<Harness />);
+    expect(screen.getByTestId("subtitle-stack")).toHaveTextContent("Subtitles will appear here");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("subtitle-stack")).toBeNull();
+  });
+
+  it("ends when the viewer's track turns into one that can't move", () => {
+    const { rerender } = render(<Harness cues={["hello"]} />);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    act(() => rerender(<Harness fixedTrack />));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("blocked")).toHaveTextContent("track");
+  });
+
+  it("offers no moving while subtitles are off", () => {
+    render(<Harness startMoving={false} subtitlesOn={false} />);
+    expect(screen.getByTestId("blocked")).toHaveTextContent("undefined");
+  });
+
+  it("limits how fast a held arrow moves the text, and leaves media keys alone", () => {
+    const playerKeys = vi.fn();
+    document.addEventListener("keydown", playerKeys);
+    render(<Harness appearance={{ positionY: 40 }} cues={["hello"]} />);
+    const press = (key: string, repeat: boolean) =>
+      fireEvent.keyDown(document.activeElement!, { key, repeat });
+    press("ArrowUp", false);
+    for (let i = 0; i < 5; i++) press("ArrowUp", true);
+    expect(screen.getByRole("status")).toHaveTextContent("Height 41");
+    press("MediaPlayPause", false);
+    expect(playerKeys).toHaveBeenCalledTimes(1);
+    document.removeEventListener("keydown", playerKeys);
+  });
+});

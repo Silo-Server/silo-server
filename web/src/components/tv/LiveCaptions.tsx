@@ -40,7 +40,7 @@ interface CaptionsProps {
 }
 
 function CaptionRows({ screen, containerRef, videoRef, lifted }: CaptionsProps) {
-  const { settings, containerStyle, cueStyle } = useSubtitleAppearance();
+  const { settings, cueStyle } = useSubtitleAppearance();
   // Captions the broadcaster put at the top of the picture stay there.
   const position = screen.anchor === "top" ? "top" : settings.position;
   const { positionStyle, fontScale } = useSubtitleLayout(containerRef, videoRef, position);
@@ -59,7 +59,6 @@ function CaptionRows({ screen, containerRef, videoRef, lifted }: CaptionsProps) 
       data-anchor={position}
       className="pointer-events-none absolute inset-x-0 z-[5] flex justify-center px-[5%]"
       style={{
-        ...containerStyle,
         ...positionStyle,
         // The player measures its bottom controls (LivePlayer).
         ...(lifted && position !== "top"

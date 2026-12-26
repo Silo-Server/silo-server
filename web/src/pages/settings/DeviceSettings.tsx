@@ -8,7 +8,6 @@ import {
   isCapturedProfileAuthorityActive,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
-import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { v2ErrorText } from "@/api/v2/request";
 import type { UserDevice } from "@/api/types";
 import { useT } from "@/i18n";
@@ -45,12 +44,13 @@ import {
   useSetSettingValue,
   useStoredSettingValues,
 } from "@/hooks/queries/settingValues";
-import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
+import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { cn } from "@/lib/utils";
 
@@ -293,6 +293,7 @@ function DeviceDetail({
   const targetProfileId = forSomeoneElse ? device.profile_id : undefined;
 
   const capabilities = useSettingsCapabilities();
+  const position = useSubtitlePositionGate();
   const hasLiveChannels = useLiveBufferDefault() !== undefined;
   const { available: hasLiveTV } = useLiveTVAvailable();
   const supportedKeys = useMemo(
@@ -378,10 +379,10 @@ function DeviceDetail({
   const brightnessSetting = settings?.[brightnessKey];
   const appearanceSetting = settings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE];
   // Keyed like the admin editor's draft, so a remounted view joins a reset in flight.
-  const appearance = useAutosavedDraft(
-    parseSubtitleAppearance(appearanceSetting?.value),
-    JSON.stringify([adminAuthorityScope(), device.profile_id, device.device_id, "appearance"]),
-  );
+  const appearance = useSubtitleAppearanceDraft(appearanceSetting?.value, [
+    device.profile_id,
+    device.device_id,
+  ]);
   const appearanceAuthority = useRef<ProfileRequestContextSnapshot | null>(null);
   const appearanceChangedHere = appearanceSetting?.scope === "profile_device";
 
@@ -660,6 +661,7 @@ function DeviceDetail({
       <SubtitleAppearancePanelView
         open={appearanceOpen}
         value={appearance.value}
+        canMove={position.canMove}
         onChange={(patch) => {
           // A queued save goes out once the one in flight settles, and the
           // request carries whichever profile is active then. Drop it if the
@@ -678,7 +680,7 @@ function DeviceDetail({
             try {
               await setValue.mutateAsync({
                 key: SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
-                value: next,
+                value: position.forWrite(next),
                 identity,
                 // The panel shows its own draft, so the next queued save
                 // needn't wait for the settings reads to refetch.

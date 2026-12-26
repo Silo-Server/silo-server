@@ -80,7 +80,10 @@ const viewOf = <T>(m: Machine<T>) => ({
  *
  * Unmounting drops edits that haven't been sent, so nothing goes out after
  * the editor is gone (where a reset or a reopened editor couldn't stop it);
- * a save already in flight still completes. Reset the stored value through
+ * a save already in flight still completes. With `sendQueuedOnUnmount` they go
+ * out behind that save instead, for an editor with controls pressed faster than
+ * saves settle; it needs a `key`, so a reopened editor still joins them. Reset
+ * the stored value through
  * `clear`, which orders the reset after that save.
  *
  * With a `key` naming the stored value, an editor opened while an earlier
@@ -88,7 +91,11 @@ const viewOf = <T>(m: Machine<T>) => ({
  * `initial`, and queues behind it. The caller's save should settle only once
  * the copy `initial` is read from shows the saved value.
  */
-export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
+export function useAutosavedDraft<T extends object>(
+  initial: T,
+  key?: string,
+  { sendQueuedOnUnmount = false }: { sendQueuedOnUnmount?: boolean } = {},
+) {
   const [joined] = useState<Machine<T>>(
     () =>
       (key !== undefined ? (inFlight.get(key) as Machine<T> | undefined) : undefined) ?? {
@@ -115,10 +122,11 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
     return () => {
       if (m.publish !== publish) return;
       m.publish = null;
+      if (sendQueuedOnUnmount && m.key !== undefined) return;
       m.queued = null;
       m.queuedSave = null;
     };
-  }, [publish]);
+  }, [publish, sendQueuedOnUnmount]);
 
   /** Save only the edited fields and confirm the value the caller resolved. */
   const editPatch = useCallback(

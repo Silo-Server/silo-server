@@ -1,6 +1,6 @@
 {
   "fixture_version": 1,
-  "manifest_revision": 39,
+  "manifest_revision": 40,
   "description": "Cross-platform conformance cases for settings resolution. Every case runs against the shipped manifest in this directory: definitions are referenced by key, never restated, so an expectation can only be satisfied by resolving the real contract. Each platform's resolver (Go in internal/settingsresolve, Kotlin and Swift in the client repos) runs every case through a hand-written runner; a runner must fail on any fixture field it does not know, because schema drift in the fixture itself is drift. A case's constraint_bindings attach a constraint to a copy of a real definition so constraint semantics stay testable even while no shipped definition carries that constraint kind. In expected entries, constrained:true requires stored_value and constraint_kind to be present, and stored_value may be null to mean the authored value was JSON null.",
   "cases": [
     {
@@ -833,6 +833,55 @@
       ]
     },
     {
+      "name": "subtitle_free_position_is_returned_sparse",
+      "description": "From revision 40 a stored free position answers exactly as stored. The server adds neither the default positionX nor a positionY to a sparse object.",
+      "keys": ["playback.subtitle_appearance"],
+      "context": { "profile_id": "p1", "device_id": "d1" },
+      "stored": [
+        {
+          "key": "playback.subtitle_appearance",
+          "scope": "profile",
+          "profile_id": "p1",
+          "value": { "position": "bottom", "positionY": 27 }
+        }
+      ],
+      "expected": [
+        {
+          "key": "playback.subtitle_appearance",
+          "value": { "position": "bottom", "positionY": 27 },
+          "source": "profile"
+        }
+      ]
+    },
+    {
+      "name": "subtitle_free_position_device_override_replaces_profile",
+      "description": "A device row replaces the profile's object, so a device style without a free position keeps its own legacy place instead of inheriting the profile's coordinates.",
+      "keys": ["playback.subtitle_appearance"],
+      "context": { "profile_id": "p1", "device_id": "d1" },
+      "stored": [
+        {
+          "key": "playback.subtitle_appearance",
+          "scope": "profile",
+          "profile_id": "p1",
+          "value": { "position": "top", "positionX": -12, "positionY": 80 }
+        },
+        {
+          "key": "playback.subtitle_appearance",
+          "scope": "profile_device",
+          "profile_id": "p1",
+          "device_id": "d1",
+          "value": { "fontSize": "xxlarge", "position": "bottom" }
+        }
+      ],
+      "expected": [
+        {
+          "key": "playback.subtitle_appearance",
+          "value": { "fontSize": "xxlarge", "position": "bottom" },
+          "source": "profile_device"
+        }
+      ]
+    },
+    {
       "name": "intro_skip_mode_defaults_to_ask",
       "description": "A profile that has never chosen an intro behaviour gets the contract default, which is the same prompt the old auto_skip_intro=false produced.",
       "keys": ["playback.intro_skip_mode"],
@@ -893,7 +942,8 @@
             "backgroundOpacity": 75,
             "textOutline": false,
             "textOutlineColor": "#000000",
-            "position": "bottom"
+            "position": "bottom",
+            "positionX": 0
           },
           "source": "default"
         }

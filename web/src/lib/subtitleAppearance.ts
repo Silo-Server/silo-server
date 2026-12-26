@@ -15,7 +15,12 @@ export interface SubtitleAppearance {
   backgroundOpacity: number;
   textOutline: boolean;
   textOutlineColor: string;
+  /** Decides the height while positionY is unset. Older clients always draw it. */
   position: "bottom" | "lower-third" | "top";
+  /** Shift of the text's centre in percent of the player's width, -20 to 20. Unset means 0. */
+  positionX?: number;
+  /** Height from 0 (lowest) to 100 (highest). Unset means `position` decides. */
+  positionY?: number;
 }
 
 // ─── Defaults ───────────────────────────────────────────────────────────────
@@ -112,27 +117,6 @@ export const BACKGROUND_STYLE_OPTIONS = [
     value: "none" as const,
     get label() {
       return t("web.settings.subtitleOptions.backgroundStyle.none");
-    },
-  },
-];
-
-export const POSITION_OPTIONS = [
-  {
-    value: "bottom" as const,
-    get label() {
-      return t("web.settings.subtitleOptions.position.bottom");
-    },
-  },
-  {
-    value: "lower-third" as const,
-    get label() {
-      return t("web.settings.subtitleOptions.position.lowerThird");
-    },
-  },
-  {
-    value: "top" as const,
-    get label() {
-      return t("web.settings.subtitleOptions.position.top");
     },
   },
 ];
@@ -239,7 +223,13 @@ export const BG_COLOR_PALETTE: ColorSwatch[] = [
 const VALID_FONT_SIZES: Set<string> = new Set(FONT_SIZE_OPTIONS.map((o) => o.value));
 const VALID_FONT_FAMILIES: Set<string> = new Set(FONT_FAMILY_OPTIONS.map((o) => o.value));
 const VALID_BG_STYLES: Set<string> = new Set(BACKGROUND_STYLE_OPTIONS.map((o) => o.value));
-const VALID_POSITIONS: Set<string> = new Set(POSITION_OPTIONS.map((o) => o.value));
+const VALID_POSITIONS: Set<string> = new Set(["bottom", "lower-third", "top"]);
+
+function integerIn(value: unknown, min: number, max: number): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : undefined;
+}
 
 /**
  * Coerces a stored subtitle appearance into a complete, valid one.
@@ -260,6 +250,8 @@ export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
     if (typeof p !== "object" || p === null || Array.isArray(p)) {
       return { ...DEFAULT_SUBTITLE_APPEARANCE };
     }
+    const positionX = integerIn(p.positionX, -20, 20);
+    const positionY = integerIn(p.positionY, 0, 100);
     return {
       fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
         ? (p.fontSize as SubtitleAppearance["fontSize"])
@@ -302,6 +294,10 @@ export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
       position: VALID_POSITIONS.has(p.position as string)
         ? (p.position as SubtitleAppearance["position"])
         : DEFAULT_SUBTITLE_APPEARANCE.position,
+      // Left out rather than set to a default: no height is itself a choice
+      // (`position` decides), and no shift is the same as 0.
+      ...(positionX ? { positionX } : {}),
+      ...(positionY !== undefined ? { positionY } : {}),
     };
   } catch {
     return { ...DEFAULT_SUBTITLE_APPEARANCE };
@@ -377,7 +373,6 @@ function buildTextShadow(settings: SubtitleAppearance): string | undefined {
 }
 
 export interface SubtitleStyles {
-  containerStyle: CSSProperties;
   cueStyle: CSSProperties;
 }
 
@@ -393,7 +388,6 @@ const FONT_FAMILY_STACKS: Record<SubtitleAppearance["fontFamily"], string> = {
 };
 
 export function computeSubtitleStyles(settings: SubtitleAppearance, fontScale = 1): SubtitleStyles {
-  const containerStyle: CSSProperties = computePositionStyle(settings.position);
   const cueStyle: CSSProperties = {};
 
   // Font
@@ -416,7 +410,7 @@ export function computeSubtitleStyles(settings: SubtitleAppearance, fontScale = 
     cueStyle.textShadow = textShadow;
   }
 
-  return { containerStyle, cueStyle };
+  return { cueStyle };
 }
 
 // ─── Position (aspect-aware) ────────────────────────────────────────────────
@@ -431,7 +425,7 @@ const POSITION_OFFSETS: Record<SubtitleAppearance["position"], number> = {
 
 /**
  * Percentage-of-container fallback used before the video's intrinsic aspect
- * ratio is known (or in the preview pane where there's no real video).
+ * ratio is known.
  */
 function computePositionStyle(position: SubtitleAppearance["position"]): CSSProperties {
   if (position === "top") return { top: "8%", bottom: "auto" };

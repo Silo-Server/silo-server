@@ -18,13 +18,18 @@ import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
 import {
   BACKGROUND_STYLE_OPTIONS,
   BG_COLOR_PALETTE,
-  computeSubtitleStyles,
   FONT_COLOR_PALETTE,
   FONT_FAMILY_OPTIONS,
   FONT_SIZE_OPTIONS,
-  POSITION_OPTIONS,
 } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { subtitlePlaceOf, subtitlePlaceText, type SubtitlePlace } from "@/lib/subtitlePosition";
+import {
+  SubtitlePlaceReset,
+  SubtitlePlaceStepper,
+} from "@/components/settings/SubtitlePositionControls";
+import { SubtitlePreviewText } from "@/components/settings/SubtitlePreviewText";
+import { buttonVariants } from "@/components/ui/button";
 
 interface ColorPaletteProps {
   colors: { hex: string; label: string }[];
@@ -218,32 +223,19 @@ export function SubtitlePreview({
   filter?: string;
 }) {
   const t = useT();
-  const { containerStyle, cueStyle } = computeSubtitleStyles(settings);
   return (
     <div
       className="surface-panel-subtle relative overflow-hidden rounded-[1.3rem]"
       style={{ aspectRatio: "16 / 9", background: "linear-gradient(135deg, #0f0f1a, #1a1a3e)" }}
     >
-      <div
-        className="absolute inset-x-0 z-10 flex flex-col items-center gap-1"
-        style={{
-          ...containerStyle,
-          filter,
-        }}
-      >
-        <span
-          className="inline-block rounded px-3 py-1 text-center leading-snug"
-          style={{ ...cueStyle, whiteSpace: "pre-line" }}
-        >
-          {t("web.settings.subtitleAppearance.preview.sampleLine1")}
-        </span>
-        <span
-          className="inline-block rounded px-3 py-1 text-center leading-snug"
-          style={{ ...cueStyle, whiteSpace: "pre-line" }}
-        >
-          {t("web.settings.subtitleAppearance.preview.sampleLine2")}
-        </span>
-      </div>
+      <SubtitlePreviewText
+        settings={settings}
+        filter={filter}
+        lines={[
+          t("web.settings.subtitleAppearance.preview.sampleLine1"),
+          t("web.settings.subtitleAppearance.preview.sampleLine2"),
+        ]}
+      />
     </div>
   );
 }
@@ -413,23 +405,56 @@ export function SubtitleBackgroundFields({ settings, update }: StyleProps) {
           />
         )}
       </SettingRow>
-      <SettingRow label={t("web.settings.subtitleAppearance.background.position")}>
-        {({ id, descriptionId }) => (
-          <Select
-            value={settings.position}
-            onValueChange={(value) => update("position", value as SubtitleAppearance["position"])}
-          >
-            <SelectTrigger id={id} aria-describedby={descriptionId} className="w-full sm:w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {POSITION_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    </>
+  );
+}
+
+const STEP_BUTTON = buttonVariants({ variant: "outline", size: "icon" });
+
+/** Where subtitles sit: a step at a time up and down, left and right, and back. */
+export function SubtitlePositionFields({
+  settings,
+  onChange,
+}: {
+  settings: SubtitleAppearance;
+  onChange: (place: SubtitlePlace) => void;
+}) {
+  const t = useT();
+  const place = subtitlePlaceOf(settings);
+  return (
+    <>
+      <SettingRow label={t("web.subtitles.move.height")} labelForControl={false}>
+        {({ labelId }) => (
+          <SubtitlePlaceStepper
+            axis="height"
+            place={place}
+            onChange={onChange}
+            labelId={labelId}
+            buttonClassName={STEP_BUTTON}
+          />
+        )}
+      </SettingRow>
+      <SettingRow label={t("web.subtitles.move.horizontal")} labelForControl={false}>
+        {({ labelId }) => (
+          <SubtitlePlaceStepper
+            axis="horizontal"
+            place={place}
+            onChange={onChange}
+            labelId={labelId}
+            buttonClassName={STEP_BUTTON}
+          />
+        )}
+      </SettingRow>
+      <SettingRow label={t("web.subtitles.move.row")} labelForControl={false}>
+        {() => (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-muted-foreground text-sm">{subtitlePlaceText(t, place)}</span>
+            <SubtitlePlaceReset
+              place={place}
+              onChange={onChange}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            />
+          </div>
         )}
       </SettingRow>
     </>

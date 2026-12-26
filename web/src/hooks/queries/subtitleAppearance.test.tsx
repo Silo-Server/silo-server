@@ -1,5 +1,7 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import { setAccessToken, setProfileId } from "@/api/client";
+import { DEFAULT_SUBTITLE_PLACE, moveSubtitlePlace } from "@/lib/subtitlePosition";
 import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { useSubtitleAppearanceSetting } from "./subtitleAppearance";
@@ -17,13 +19,22 @@ vi.mock("@/api/v2/request", async () => {
 
 const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
 
-const fakeSettingsServer = (initial?: StoredSettingRow[]) => fakeServer(v2Mock, KEY, initial);
+const fakeSettingsServer = (initial?: StoredSettingRow[], revision?: number) =>
+  fakeServer(v2Mock, KEY, initial, revision);
 
+const BOTTOM = { position: "bottom" } as const;
 const XLARGE = { ...DEFAULT_SUBTITLE_APPEARANCE, fontSize: "xlarge" as const };
 
 describe("useSubtitleAppearanceSetting", () => {
   beforeEach(() => {
     v2Mock.mockReset();
+    setAccessToken("account-token");
+    setProfileId("profile-1");
+  });
+
+  afterEach(() => {
+    setAccessToken(null);
+    setProfileId(null);
   });
 
   it("clears this browser's row so a save from an older per-device build stops winning", async () => {
@@ -44,5 +55,50 @@ describe("useSubtitleAppearanceSetting", () => {
 
     expect(rows).toEqual([expect.objectContaining({ scope: "profile", value: XLARGE })]);
     await waitFor(() => expect(result.current.appearance.fontSize).toBe("xlarge"));
+  });
+
+  const row = (scope: "profile" | "profile_device", value: unknown): StoredSettingRow => ({
+    key: KEY,
+    scope,
+    profileId: "profile-1",
+    ...(scope === "profile_device" ? { deviceId: "device-1" } : {}),
+    value,
+  });
+
+  async function openEditor(rows: StoredSettingRow[], revision: number) {
+    const stored = fakeSettingsServer(rows, revision);
+    const { wrapper } = createHarness();
+    const { result } = renderHook(() => useSubtitleAppearanceSetting(), { wrapper });
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+    await waitFor(() => expect(result.current.canMove).toBe(revision >= 40));
+    return { stored, result };
+  }
+
+  it("moves the text without touching the rest of the stored style", async () => {
+    // A font only an Apple device can name, which this app can't show.
+    const style = { fontFamily: "Avenir Next", fontSize: "small" };
+    const { stored, result } = await openEditor([row("profile", style)], 40);
+
+    await result.current.save(moveSubtitlePlace(BOTTOM, -6, 30));
+    expect(stored).toEqual([
+      row("profile", { ...style, position: "bottom", positionX: -6, positionY: 30 }),
+    ]);
+
+    await result.current.save(DEFAULT_SUBTITLE_PLACE);
+    expect(JSON.parse(JSON.stringify(stored[0]!.value))).toEqual({ ...style, position: "bottom" });
+  });
+
+  it("keeps a place saved elsewhere when another field changes", async () => {
+    const { stored, result } = await openEditor([row("profile", { fontSize: "small" })], 40);
+    stored[0] = row("profile", { fontSize: "small", position: "top", positionY: 80 });
+    await result.current.save({ fontSize: "xlarge" });
+    expect(stored[0]!.value).toMatchObject({ fontSize: "xlarge", position: "top", positionY: 80 });
+  });
+
+  it("never sends a free position to an older server", async () => {
+    const { stored, result } = await openEditor([row("profile", { fontSize: "small" })], 39);
+    await result.current.save({ fontSize: "large", ...moveSubtitlePlace(BOTTOM, 5, 40) });
+    expect(stored[0]!.value).not.toHaveProperty("positionX");
+    expect(stored[0]!.value).not.toHaveProperty("positionY");
   });
 });

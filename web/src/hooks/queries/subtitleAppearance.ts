@@ -1,8 +1,15 @@
-import { useCallback, useMemo } from "react";
-import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { captureProfileRequestContext } from "@/api/client";
+import { useEffectiveSettings, useSettingsCapabilities } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
-import { SETTING_KEYS } from "@/lib/settingsContract";
+import {
+  queueProfileSettingChange,
+  readEffectiveSetting,
+} from "@/hooks/queries/profileSettingQueue";
+import { SETTING_KEYS, SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { acceptsFreePosition, subtitleAppearanceForWrite } from "@/lib/subtitlePosition";
 
 /**
  * The one place subtitle appearance is read and written.
@@ -21,9 +28,31 @@ import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitle
 const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
 const KEYS = [KEY];
 
+/**
+ * Whether this server stores a free subtitle position, and the appearance as it
+ * accepts it. `forWrite` answers for the moment it is called, so a queued save
+ * can use it after the render that queued it.
+ */
+export function useSubtitlePositionGate() {
+  const { data } = useSettingsCapabilities();
+  const revision = data?.api_version === SETTINGS_API_VERSION ? data.manifest_revision : undefined;
+  const revisionRef = useRef(revision);
+  useEffect(() => {
+    revisionRef.current = revision;
+  }, [revision]);
+  const forWrite = useCallback(
+    <T extends Partial<SubtitleAppearance>>(appearance: T) =>
+      subtitleAppearanceForWrite(appearance, revisionRef.current),
+    [],
+  );
+  return { canMove: acceptsFreePosition(revision), forWrite };
+}
+
 export function useSubtitleAppearanceSetting() {
   const query = useEffectiveSettings({ keys: KEYS });
   const writer = useProfileDefaultWriter(query.data);
+  const queryClient = useQueryClient();
+  const { canMove, forWrite } = useSubtitlePositionGate();
 
   const entry = query.data?.[KEY];
   // The manifest default is the same object DEFAULT_SUBTITLE_APPEARANCE spells,
@@ -35,14 +64,37 @@ export function useSubtitleAppearanceSetting() {
   const isCustomized = entry !== undefined && entry.source !== "default";
 
   const { save: saveKey, reset: resetKey } = writer;
-  const save = useCallback((next: SubtitleAppearance) => saveKey(KEY, next), [saveKey]);
-  const reset = useCallback(() => resetKey(KEY), [resetKey]);
+  /**
+   * Saves the given fields over the appearance in effect when the save goes
+   * out, so an edit made meanwhile to another field survives.
+   */
+  const save = useCallback(
+    (patch: Partial<SubtitleAppearance>, authority = captureProfileRequestContext()) =>
+      queueProfileSettingChange(queryClient, KEY, authority, async (context, assertActive) => {
+        const read = await readEffectiveSetting(KEY, context);
+        assertActive();
+        // Built on the stored object as it is, which may hold a font only an
+        // Apple device can name.
+        const next = { ...(read.value as object), ...patch };
+        await saveKey(KEY, forWrite(next), assertActive);
+      }),
+    [forWrite, queryClient, saveKey],
+  );
+  const reset = useCallback(
+    (authority = captureProfileRequestContext()) =>
+      queueProfileSettingChange(queryClient, KEY, authority, (_context, assertActive) =>
+        resetKey(KEY, assertActive),
+      ),
+    [queryClient, resetKey],
+  );
 
   return {
     appearance,
     isCustomized,
     isReady: entry !== undefined,
     loadFailure: entry === undefined && query.isError ? query : null,
+    /** Whether the server stores a free position. False until it is known. */
+    canMove: canMove && entry !== undefined,
     save,
     reset,
     isSaving: writer.isSaving,

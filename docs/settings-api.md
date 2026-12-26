@@ -847,6 +847,30 @@ offers the same Automatic and Direct only choice as iOS, macOS, Android and Andr
 values, scope and default are unchanged. `platforms` only tells a client whether to show a
 control. Enrollment never read it and accepts either connection path from any device.
 
+Manifest revision 40 adds two optional integers to `playback.subtitle_appearance`, which move text
+subtitles freely over the picture:
+
+| Field       | Range     | Absent means                          |
+| ----------- | --------- | ------------------------------------- |
+| `positionX` | -20 to 20 | `0`, centred                          |
+| `positionY` | 0 to 100  | `position` decides the height, as before |
+
+`positionX` shifts the centre of the text in percent of the player's width. Positive is right, in
+right-to-left interfaces too. `positionY` is the height inside the safe player area: `0` is the
+lowest place the whole text fits and `100` the highest. A value outside the range, a fraction, a
+string or `null` is refused with `422` like any other invalid value.
+
+The default value holds `positionX` 0 and leaves `positionY` out, the one property without a
+default. No stored value is migrated. The resolver still picks one whole object, so a
+`profile_device` row without these fields does not inherit the profile's position.
+
+Moving subtitles writes only these two fields. `position` keeps its value, so older clients go on
+drawing the text where it was before the move. A sideways move leaves `positionY` out. Resetting the
+place writes `position` `bottom` and leaves out both fields.
+
+Servers below revision 40 refuse either field, so a client offers the controls and writes the fields
+only once it has read a `manifest_revision` of at least 40. An older client that rewrites the object may drop them.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

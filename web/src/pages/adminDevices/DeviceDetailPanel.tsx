@@ -276,6 +276,7 @@ export function DeviceDetailPanel({
             onSave={savePanelSetting}
             onReset={resetPanelSetting}
             inherited={inheritedDeviceSettingValue(jsonEditor.setting, storedSettings)}
+            revision={manifestRevision}
           />
         )}
 

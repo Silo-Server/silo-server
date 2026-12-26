@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { ProfileRequestContextSnapshot } from "@/api/client";
+import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
+import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import {
+  DEFAULT_SUBTITLE_PLACE,
+  moveSubtitlePlace,
+  nudgeSubtitlePlace,
+  subtitlePlaceOf,
+  type SubtitleMoveDirection,
+  type SubtitlePlace,
+} from "@/lib/subtitlePosition";
+
+/** Why the text on screen can't be moved right now. */
+export type SubtitleMoveBlock = "track" | "output" | null;
+
+/** What the subtitle menu's Position row needs. */
+export interface SubtitleMoveRow {
+  place: SubtitlePlace;
+  blocked: SubtitleMoveBlock;
+  /** Starts moving; focus returns to the element when it ends. */
+  begin: (returnFocus: HTMLElement | null) => void;
+}
+
+type WirelessVideo = HTMLVideoElement & { webkitCurrentPlaybackTargetIsWireless?: boolean };
+
+/** Whether the picture has left the page, so the page's text is not on it. */
+function useOutputElsewhere(videoRef: RefObject<HTMLVideoElement | null>): boolean {
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current as WirelessVideo | null;
+    if (!video) return;
+    const update = () =>
+      setElsewhere(
+        (document.pictureInPictureElement ?? null) === video ||
+          video.webkitCurrentPlaybackTargetIsWireless === true,
+      );
+    const events = [
+      "enterpictureinpicture",
+      "leavepictureinpicture",
+      "webkitcurrentplaybacktargetiswirelesschanged",
+    ];
+    update();
+    for (const event of events) video.addEventListener(event, update);
+    return () => {
+      for (const event of events) video.removeEventListener(event, update);
+    };
+  }, [videoRef]);
+  return elsewhere;
+}
+
+/**
+ * Moving the text subtitles over the picture. The player owns `moving`, which
+ * also hides its controls; this ends the mode when the text can no longer be
+ * moved, and keeps the place until it is saved.
+ */
+export function useSubtitleMove({
+  appearance,
+  canMove,
+  save,
+  videoRef,
+  subtitlesOn,
+  fixedTrack,
+  captionsElsewhere,
+  foreground,
+  moving,
+  setMoving,
+  onDone,
+}: {
+  appearance: SubtitleAppearance;
+  /** Whether the server stores a free position. */
+  canMove: boolean;
+  save: (
+    change: Partial<SubtitlePlace>,
+    authority: ProfileRequestContextSnapshot | null,
+  ) => Promise<unknown>;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  subtitlesOn: boolean;
+  /** A bitmap, styled or burned-in track. */
+  fixedTrack: boolean;
+  /** Captions are drawn outside the player. */
+  captionsElsewhere: boolean;
+  foreground: boolean;
+  moving: boolean;
+  setMoving: (moving: boolean) => void;
+  /** Brings the controls back, so focus has somewhere to return to. */
+  onDone: () => void;
+}) {
+  const saved = useMemo(() => subtitlePlaceOf(appearance), [appearance]);
+  const { place, move, flush } = useSubtitlePlaceDraft(saved, save);
+  const outputElsewhere = useOutputElsewhere(videoRef);
+
+  const blocked: SubtitleMoveBlock =
+    captionsElsewhere || outputElsewhere ? "output" : fixedTrack ? "track" : null;
+  const offered = foreground && canMove && subtitlesOn;
+  const lost = !offered || blocked !== null;
+
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const begin = useCallback(
+    (returnFocus: HTMLElement | null) => {
+      returnFocusRef.current = returnFocus;
+      setMoving(true);
+    },
+    [setMoving],
+  );
+  const done = useCallback(() => {
+    flush();
+    onDone();
+    setMoving(false);
+  }, [flush, onDone, setMoving]);
+
+  useEffect(() => {
+    if (moving && lost) done();
+  }, [done, lost, moving]);
+
+  // After the commit that brings the controls back.
+  const wasMovingRef = useRef(false);
+  useEffect(() => {
+    if (wasMovingRef.current && !moving) returnFocusRef.current?.focus({ preventScroll: true });
+    wasMovingRef.current = moving;
+  }, [moving]);
+
+  return {
+    place,
+    moving: moving && !lost,
+    done,
+    /** `measured` is the height the text is drawn at while none is chosen. */
+    nudge: (direction: SubtitleMoveDirection, measured?: number) =>
+      move(nudgeSubtitlePlace(place, direction, measured)),
+    moveTo: (x: number, y: number) => move(moveSubtitlePlace(place, x, y)),
+    resetPlace: () => move(DEFAULT_SUBTITLE_PLACE),
+    row: offered ? ({ place, blocked, begin } satisfies SubtitleMoveRow) : undefined,
+  };
+}
+
+export type SubtitleMove = ReturnType<typeof useSubtitleMove>;

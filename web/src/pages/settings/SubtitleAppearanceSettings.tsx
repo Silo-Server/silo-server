@@ -21,6 +21,7 @@ import {
   SubtitlePreview,
   SubtitleTextFields,
   SubtitleBackgroundFields,
+  SubtitlePositionFields,
 } from "@/components/settings/SubtitleFields";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
@@ -66,6 +67,7 @@ function ProfileSubtitleAppearanceSettings() {
     isCustomized,
     isReady: appearanceReady,
     loadFailure: appearanceLoadFailure,
+    canMove,
     save: saveAppearance,
     reset: resetAppearance,
     isSaving,
@@ -134,14 +136,15 @@ function ProfileSubtitleAppearanceSettings() {
   const baselineKey = JSON.stringify(effectiveSettings);
   const settings = draftState.key === baselineKey ? draftState.settings : effectiveSettings;
 
-  function update<K extends keyof SubtitleAppearance>(key: K, value: SubtitleAppearance[K]) {
+  function updateAll(patch: Partial<SubtitleAppearance>) {
     setDraftState((prev) => ({
       key: baselineKey,
-      settings: {
-        ...(prev.key === baselineKey ? prev.settings : effectiveSettings),
-        [key]: value,
-      },
+      settings: { ...(prev.key === baselineKey ? prev.settings : effectiveSettings), ...patch },
     }));
+  }
+
+  function update<K extends keyof SubtitleAppearance>(key: K, value: SubtitleAppearance[K]) {
+    updateAll({ [key]: value });
   }
 
   function discardLocalChanges() {
@@ -393,6 +396,7 @@ function ProfileSubtitleAppearanceSettings() {
         description={t("web.settings.subtitleAppearance.background.description")}
       >
         <SubtitleBackgroundFields settings={settings} update={update} />
+        {canMove && <SubtitlePositionFields settings={settings} onChange={updateAll} />}
       </SettingsGroup>
 
       <SettingsGroup

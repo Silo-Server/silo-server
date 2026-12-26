@@ -6,10 +6,13 @@ import {
   Check,
   Languages,
   Minus,
+  Move,
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
 import { useT, type MessageKey } from "@/i18n";
+import { subtitlePlaceText } from "@/lib/subtitlePosition";
+import type { SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { SubtitleSearchModal } from "./SubtitleSearchModal";
@@ -40,6 +43,8 @@ interface SubtitleMenuProps {
   onSelect: (index: number | null) => void;
   delayMs: number;
   onDelayChange: (ms: number) => void;
+  /** Moving the text; absent on a server that can't store a place. */
+  move?: SubtitleMoveRow;
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
   playerConfig?: PlayerConfig;
@@ -75,6 +80,7 @@ export function SubtitleMenu({
   onSelect,
   delayMs,
   onDelayChange,
+  move,
   preferredSubtitleLanguage,
   mediaFileId,
   playerConfig,
@@ -403,6 +409,33 @@ export function SubtitleMenu({
                 {canTranslateTrack
                   ? t("web.subtitles.menu.translateWithAi")
                   : t("web.subtitles.menu.generateWithAi")}
+              </button>
+            )}
+            {move && (
+              <button
+                role="menuitem"
+                type="button"
+                className="hud-item aria-disabled:cursor-default aria-disabled:opacity-60"
+                aria-disabled={move.blocked !== null}
+                onClick={() => {
+                  if (move.blocked) return;
+                  setOpen(false);
+                  move.begin(triggerRef.current);
+                }}
+              >
+                <span aria-hidden="true" className="hud-item-icon">
+                  <Move />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+                  <span>{t("web.subtitles.move.row")}</span>
+                  <span className="hud-item-secondary">
+                    {move.blocked === "track"
+                      ? t("web.subtitles.move.unavailableTrack")
+                      : move.blocked === "output"
+                        ? t("web.subtitles.move.unavailableOutput")
+                        : subtitlePlaceText(t, move.place)}
+                  </span>
+                </span>
               </button>
             )}
             <button

@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 39;
+export const SETTINGS_REVISION = 40;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -970,6 +970,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
       textOutline: false,
       textOutlineColor: "#000000",
       position: "bottom",
+      positionX: 0,
     },
     label: "Subtitle appearance",
     description: "How subtitles are drawn during playback.",

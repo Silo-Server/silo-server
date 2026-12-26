@@ -197894,6 +197894,160 @@
       "value": "~~~~~⟧"
     }
   ],
+  "web.subtitles.move.defaultPlace": [
+    {
+      "type": 0,
+      "value": "⟦Ñöŕɱåļ þļåçé~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.down": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé đöŵñ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.height": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ~~~⟧"
+    }
+  ],
+  "web.subtitles.move.hint": [
+    {
+      "type": 0,
+      "value": "⟦Đŕåĝ ţĥé šûƀţîţļéš öŕ ûšé ţĥé åŕŕöŵš~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.horizontal": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ åñđ ŕîĝĥţ~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.left": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ļéƒţ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.reset": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ þöšîţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.right": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ŕîĝĥţ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.row": [
+    {
+      "type": 0,
+      "value": "⟦Þöšîţîöñ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.sample": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš ŵîļļ åþþéåŕ ĥéŕé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ šåṽé ţĥé šûƀţîţļé þöšîţîöñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.title": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé šûƀţîţļéš~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.tvHint": [
+    {
+      "type": 0,
+      "value": "⟦Åŕŕöŵš ɱöṽé, Šéļéçţ ŵĥéñ đöñé~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableOutput": [
+    {
+      "type": 0,
+      "value": "⟦Çåñ'ţ ɱöṽé šûƀţîţļéš öñ ţĥîš šçŕééñ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableTrack": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé šûƀţîţļéš ĥåṽé å ƒîẋéđ þļåçé~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.up": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ûþ~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueHeight": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": ", ļéƒţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueRight": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": ", ŕîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
   "web.subtitles.quotaWindow.day": [
     {
       "type": 6,
