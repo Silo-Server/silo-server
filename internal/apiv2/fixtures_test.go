@@ -1845,6 +1845,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, remotePlaybackFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
+	cases = append(cases, adminPersonConflictFixtureCases()...)
 	return cases
 }
 

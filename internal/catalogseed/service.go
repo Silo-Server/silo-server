@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1372,6 +1373,43 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 		return nil
 	}
 
+	// Another writer can give a loaded person a conflicting ID before the
+	// import writes to them, which leaves that row out of the update, or take a
+	// TMDB or IMDb ID the import is about to store, which the unique index
+	// refuses. Either way, roll the people back to a savepoint and resolve the
+	// credits against what is stored.
+	const attempts = 3
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+			return writeImportPeople(ctx, sp, filtered, tmdbIDs, imdbIDs, nameKeys)
+		})
+		if err == nil {
+			break
+		}
+		if attempt == attempts || !errors.Is(err, errImportPersonChanged) && !isPersonIDTaken(err) {
+			return err
+		}
+	}
+
+	result.CreditsReplaced += len(contentIDs)
+	return nil
+}
+
+// errImportPersonChanged reports that a person the import resolved a credit to
+// was changed or removed before the import could update them.
+var errImportPersonChanged = errors.New("a person changed while being imported")
+
+// isPersonIDTaken reports that a write to people broke the unique index on
+// TMDB or IMDb IDs.
+func isPersonIDTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505" &&
+		(pgErr.ConstraintName == "idx_people_tmdb_id" || pgErr.ConstraintName == "idx_people_imdb_id")
+}
+
+// writeImportPeople resolves each credit to a stored or new person and writes
+// the people and their credits.
+func writeImportPeople(ctx context.Context, tx pgx.Tx, credits []PersonRecord, tmdbIDs, imdbIDs, nameKeys []string) error {
 	byTMDB, byIMDb, byName, err := loadExistingImportPeople(ctx, tx, tmdbIDs, imdbIDs, nameKeys)
 	if err != nil {
 		return err
@@ -1386,9 +1424,9 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 		kind      int
 		character string
 	}
-	seenItemPeople := make(map[itemPersonKey]struct{}, len(filtered))
-	itemPeopleRows := make([][]any, 0, len(filtered))
-	for _, rec := range filtered {
+	seenItemPeople := make(map[itemPersonKey]struct{}, len(credits))
+	itemPeopleRows := make([][]any, 0, len(credits))
+	for _, rec := range credits {
 		person, resolveErr := resolveImportPerson(rec, byTMDB, byIMDb, byName, &newPeople, updatedPeople)
 		if resolveErr != nil {
 			return fmt.Errorf("resolving person %q for %s: %w", rec.Name, rec.ContentID, resolveErr)
@@ -1423,12 +1461,7 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 	if err := bulkUpdatePeople(ctx, tx, updatedPeople); err != nil {
 		return err
 	}
-	if err := bulkInsertItemPeople(ctx, tx, itemPeopleRows); err != nil {
-		return err
-	}
-
-	result.CreditsReplaced += len(contentIDs)
-	return nil
+	return bulkInsertItemPeople(ctx, tx, itemPeopleRows)
 }
 
 // acceptedEmbeddings returns the bundle embeddings from this installation's
@@ -1710,12 +1743,13 @@ func buildValuesClause(base, columns int, casts map[int]string) string {
 	return "(" + strings.Join(parts, ", ") + ")"
 }
 
-func loadExistingImportPeople(ctx context.Context, tx pgx.Tx, tmdbIDs, imdbIDs, nameKeys []string) (map[string]*importPersonState, map[string]*importPersonState, map[string]*importPersonState, error) {
+func loadExistingImportPeople(ctx context.Context, tx pgx.Tx, tmdbIDs, imdbIDs, nameKeys []string) (map[string]*importPersonState, map[string]*importPersonState, map[string][]*importPersonState, error) {
 	byTMDB := make(map[string]*importPersonState)
 	byIMDb := make(map[string]*importPersonState)
-	byName := make(map[string]*importPersonState)
+	byName := make(map[string][]*importPersonState)
 	statesByID := make(map[int64]*importPersonState)
 
+	// byName lists every namesake, oldest first: the name query runs first.
 	register := func(state importPersonState) {
 		canonical := statesByID[state.ID]
 		if canonical == nil {
@@ -1751,6 +1785,15 @@ func loadExistingImportPeople(ctx context.Context, tx pgx.Tx, tmdbIDs, imdbIDs, 
 	if err := queryImportPeople(ctx, tx, `
 		SELECT id, name, LOWER(name), tmdb_id, imdb_id, tvdb_id, plex_guid, photo_path, photo_thumbhash
 		FROM people
+		WHERE LOWER(name) = ANY($1)
+		ORDER BY LOWER(name), id`,
+		dedupeStrings(nameKeys), register,
+	); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := queryImportPeople(ctx, tx, `
+		SELECT id, name, LOWER(name), tmdb_id, imdb_id, tvdb_id, plex_guid, photo_path, photo_thumbhash
+		FROM people
 		WHERE tmdb_id = ANY($1)`,
 		dedupeStrings(tmdbIDs), register,
 	); err != nil {
@@ -1761,16 +1804,6 @@ func loadExistingImportPeople(ctx context.Context, tx pgx.Tx, tmdbIDs, imdbIDs, 
 		FROM people
 		WHERE imdb_id = ANY($1)`,
 		dedupeStrings(imdbIDs), register,
-	); err != nil {
-		return nil, nil, nil, err
-	}
-	if err := queryImportPeople(ctx, tx, `
-		SELECT DISTINCT ON (LOWER(name))
-			id, name, LOWER(name), tmdb_id, imdb_id, tvdb_id, plex_guid, photo_path, photo_thumbhash
-		FROM people
-		WHERE LOWER(name) = ANY($1)
-		ORDER BY LOWER(name), id`,
-		dedupeStrings(nameKeys), register,
 	); err != nil {
 		return nil, nil, nil, err
 	}
@@ -1812,7 +1845,7 @@ func queryImportPeople(ctx context.Context, tx pgx.Tx, query string, keys []stri
 	return nil
 }
 
-func resolveImportPerson(rec PersonRecord, byTMDB, byIMDb, byName map[string]*importPersonState, newPeople *[]*importPersonState, updatedPeople map[int64]*importPersonState) (*importPersonState, error) {
+func resolveImportPerson(rec PersonRecord, byTMDB, byIMDb map[string]*importPersonState, byName map[string][]*importPersonState, newPeople *[]*importPersonState, updatedPeople map[int64]*importPersonState) (*importPersonState, error) {
 	nameKey := strings.ToLower(rec.Name)
 	person := findImportPerson(rec, nameKey, byTMDB, byIMDb, byName)
 	if person == nil {
@@ -1832,12 +1865,19 @@ func resolveImportPerson(rec PersonRecord, byTMDB, byIMDb, byName map[string]*im
 			PhotoThumbhash: rec.PhotoThumbhash,
 			IsNew:          true,
 		}
+		// An id that names another person stays with them.
+		if byTMDB[person.TmdbID] != nil {
+			person.TmdbID = ""
+		}
+		if byIMDb[person.ImdbID] != nil {
+			person.ImdbID = ""
+		}
 		*newPeople = append(*newPeople, person)
 		registerImportPerson(person, byTMDB, byIMDb, byName)
 		return person, nil
 	}
 
-	enrichImportPerson(person, rec)
+	enrichImportPerson(person, rec, byTMDB, byIMDb)
 	registerImportPerson(person, byTMDB, byIMDb, byName)
 	if person.NeedsUpdate {
 		updatedPeople[person.ID] = person
@@ -1845,31 +1885,42 @@ func resolveImportPerson(rec PersonRecord, byTMDB, byIMDb, byName map[string]*im
 	return person, nil
 }
 
-func findImportPerson(rec PersonRecord, nameKey string, byTMDB, byIMDb, byName map[string]*importPersonState) *importPersonState {
+func findImportPerson(rec PersonRecord, nameKey string, byTMDB, byIMDb map[string]*importPersonState, byName map[string][]*importPersonState) *importPersonState {
 	if rec.TmdbID != "" {
 		if person := byTMDB[rec.TmdbID]; person != nil {
 			return person
 		}
 	}
+	credit := models.Person{Name: rec.Name, TmdbID: rec.TmdbID, ImdbID: rec.ImdbID, TvdbID: rec.TvdbID, PlexGUID: rec.PlexGUID}
 	if rec.ImdbID != "" {
-		if person := byIMDb[rec.ImdbID]; person != nil {
+		if person := byIMDb[rec.ImdbID]; person != nil && !catalog.ExternalIDsConflict(credit, person.identity()) {
 			return person
 		}
 	}
-	if nameKey != "" {
-		if person := byName[nameKey]; person != nil {
+	for _, person := range byName[nameKey] {
+		if catalog.CanResolvePersonByName(credit, person.identity()) {
 			return person
 		}
 	}
 	return nil
 }
 
-func enrichImportPerson(person *importPersonState, rec PersonRecord) {
-	if person.TmdbID == "" && rec.TmdbID != "" {
+func (p *importPersonState) identity() models.Person {
+	return models.Person{Name: p.Name, TmdbID: p.TmdbID, ImdbID: p.ImdbID, TvdbID: p.TvdbID, PlexGUID: p.PlexGUID}
+}
+
+// isHeldByOther reports whether id names a person other than self.
+func isHeldByOther(holders map[string]*importPersonState, id string, self *importPersonState) bool {
+	other := holders[id]
+	return other != nil && other != self
+}
+
+func enrichImportPerson(person *importPersonState, rec PersonRecord, byTMDB, byIMDb map[string]*importPersonState) {
+	if person.TmdbID == "" && rec.TmdbID != "" && !isHeldByOther(byTMDB, rec.TmdbID, person) {
 		person.TmdbID = rec.TmdbID
 		person.NeedsUpdate = person.NeedsUpdate || !person.IsNew
 	}
-	if person.ImdbID == "" && rec.ImdbID != "" {
+	if person.ImdbID == "" && rec.ImdbID != "" && !isHeldByOther(byIMDb, rec.ImdbID, person) {
 		person.ImdbID = rec.ImdbID
 		person.NeedsUpdate = person.NeedsUpdate || !person.IsNew
 	}
@@ -1891,15 +1942,16 @@ func enrichImportPerson(person *importPersonState, rec PersonRecord) {
 	}
 }
 
-func registerImportPerson(person *importPersonState, byTMDB, byIMDb, byName map[string]*importPersonState) {
-	if person.TmdbID != "" {
+// registerImportPerson indexes person without displacing an id's holder.
+func registerImportPerson(person *importPersonState, byTMDB, byIMDb map[string]*importPersonState, byName map[string][]*importPersonState) {
+	if person.TmdbID != "" && byTMDB[person.TmdbID] == nil {
 		byTMDB[person.TmdbID] = person
 	}
-	if person.ImdbID != "" {
+	if person.ImdbID != "" && byIMDb[person.ImdbID] == nil {
 		byIMDb[person.ImdbID] = person
 	}
-	if person.LowerName != "" {
-		byName[person.LowerName] = person
+	if person.LowerName != "" && !slices.Contains(byName[person.LowerName], person) {
+		byName[person.LowerName] = append(byName[person.LowerName], person)
 	}
 }
 
@@ -1975,14 +2027,16 @@ func bulkUpdatePeople(ctx context.Context, tx pgx.Tx, people map[int64]*importPe
 		})
 	}
 
-	if err := executeInsertBatches(ctx, tx, `
+	// v holds each person as resolved. A row that now conflicts with that is
+	// left alone, which shows as a short count, as does a row merged away.
+	updated, err := executeInsertBatchesCounted(ctx, tx, `
 		UPDATE people AS p
-		SET tmdb_id = v.tmdb_id,
-			imdb_id = v.imdb_id,
-			tvdb_id = v.tvdb_id,
-			plex_guid = v.plex_guid,
-			photo_path = v.photo_path,
-			photo_thumbhash = v.photo_thumbhash,
+		SET tmdb_id = COALESCE(NULLIF(p.tmdb_id, ''), v.tmdb_id),
+			imdb_id = COALESCE(NULLIF(p.imdb_id, ''), v.imdb_id),
+			tvdb_id = COALESCE(NULLIF(p.tvdb_id, ''), v.tvdb_id),
+			plex_guid = COALESCE(NULLIF(p.plex_guid, ''), v.plex_guid),
+			photo_path = COALESCE(NULLIF(p.photo_path, ''), v.photo_path),
+			photo_thumbhash = COALESCE(NULLIF(p.photo_thumbhash, ''), v.photo_thumbhash),
 			updated_at = NOW()
 		FROM (VALUES `,
 		rows,
@@ -1992,10 +2046,15 @@ func bulkUpdatePeople(ctx context.Context, tx pgx.Tx, people map[int64]*importPe
 		// the join predicate becomes bigint = text (SQLSTATE 42883).
 		map[int]string{0: "::bigint"},
 		`) AS v(id, tmdb_id, imdb_id, tvdb_id, plex_guid, photo_path, photo_thumbhash)
-		WHERE p.id = v.id`,
+		WHERE p.id = v.id
+		  AND NOT `+catalog.PersonIDsConflictSQL("p", "v.tmdb_id", "v.imdb_id", "v.tvdb_id", "v.plex_guid"),
 		nil,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("updating imported people: %w", err)
+	}
+	if updated != int64(len(rows)) {
+		return errImportPersonChanged
 	}
 	return nil
 }

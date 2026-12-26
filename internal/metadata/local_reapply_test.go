@@ -40,6 +40,30 @@ func TestEnrichLocalPeopleKeepsStoredCreditDetails(t *testing.T) {
 	}
 }
 
+func TestEnrichLocalPeopleMatchesByDistinctPerson(t *testing.T) {
+	credit := func(name, tmdbID, photo string) models.ItemPerson {
+		return models.ItemPerson{Person: models.Person{Name: name, TmdbID: tmdbID, PhotoPath: photo}, Kind: models.PersonKindActor}
+	}
+	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{
+		credit("Jane Doe", "42", "jane"),
+		credit("Chris Evans", "16828", "first"),
+		credit("Chris Evans", "123456", "second"),
+	}}
+	s := &MetadataService{itemRepo: repo}
+
+	people := []models.ItemPerson{credit("J. Doe", "42", ""), credit("Chris Evans", "", "")}
+	if err := s.enrichLocalPeople(context.Background(), "movie-1", people); err != nil {
+		t.Fatalf("enrichLocalPeople: %v", err)
+	}
+
+	if people[0].PhotoPath != "jane" {
+		t.Errorf("credit matched by ID = %+v, want the stored photo", people[0])
+	}
+	if people[1].TmdbID != "" || people[1].PhotoPath != "" {
+		t.Errorf("name-only credit of two stored namesakes = %+v, want it unchanged", people[1])
+	}
+}
+
 func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), err: errors.New("database unavailable")}
 	s := &MetadataService{itemRepo: repo}

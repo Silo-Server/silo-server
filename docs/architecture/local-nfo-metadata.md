@@ -71,11 +71,16 @@ metadata (NFO text and sidecar artwork), then remote providers (TMDB, TVDB,
   countries, keywords, cast and crew (cast and crew count separately, like
   their locks) are not extended by remote results; remote providers fill only
   the lists the NFO left empty. Remote cast and crew enrich the NFO's credits
-  that match by provider ID or by name and kind (IDs, photos, roles) and never
-  add people (`internal/metadata/local_precedence.go`). Credits match only
+  of the same person (IDs, photos, roles) and never add people
+  (`internal/metadata/local_precedence.go`). A credit is the same person when it
+  shares a provider ID, or when each side names exactly one person of that name
+  and role, and in both cases only if their IDs do not conflict. A pair of TMDB
+  IDs decides that first, then a pair of IMDb IDs; with neither pair, the TVDB
+  IDs and the Plex GUIDs must not differ (`internal/metadata/merge.go`).
+  Re-applying an NFO takes the stored credits' details by the same rule. Credits match only
   within their role, so a remote director credit fills an empty crew rather
   than folding into the same person's NFO actor credit. Lists from two remote
-  providers still accumulate. In fill-empty writes (scheduled refresh,
+  providers still accumulate, joined by the same rule. In fill-empty writes (scheduled refresh,
   initial match of a stored item) an NFO list, credits included, fills an
   empty stored list but is not added to or swapped for a stored one; a manual
   refresh replaces it. The bulk

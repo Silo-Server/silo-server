@@ -1,0 +1,3 @@
+# A catalog import joins two different people who share a name, or fails on an
+# ID that another person holds.
+./internal/catalogseed TestImportKeepsNamesakesAndHeldIDsApartDB

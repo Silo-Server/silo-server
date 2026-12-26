@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import itemFixture from "../../../../contracts/api/v2/fixtures/get_catalog_item_ok.json";
 import { catalogItemDetailFromV2 } from "@/api/v2/catalog";
+import { createAppIntl, setAppIntl } from "@/i18n/format";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import { catalogKeys, personKeys } from "./keys";
-import { useRefreshPerson } from "./people";
+import { useRefreshPerson, useUpdatePersonMetadata } from "./people";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -30,6 +32,7 @@ describe("person refresh and cached item credits", () => {
     for (const client of clients.splice(0)) client.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    setAppIntl(createAppIntl("en", {}));
   });
 
   function setup() {
@@ -81,4 +84,27 @@ describe("person refresh and cached item credits", () => {
       if (stopReason === "cache reset") expect(client.getQueryCache().getAll()).toHaveLength(0);
     },
   );
+
+  it("shows an edit conflict's own sentence in a translated interface", async () => {
+    const sentence = "TMDB ID is already assigned to Chris Evans (ID 42).";
+    setAppIntl(createAppIntl("es", { "error.conflict": [{ type: 0, value: "Conflicto" }] }));
+    const { fetchMock, wrapper } = setup();
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(
+        {
+          type: "https://siloserver.org/docs/api/v2/problems/conflict",
+          title: "Conflict",
+          status: 409,
+          detail: sentence,
+        },
+        409,
+      ),
+    );
+    const { result } = renderHook(() => useUpdatePersonMetadata(personId), { wrapper });
+    await act(async () => {
+      // Any other conflict text is translated, which would drop the holder's name.
+      await expect(result.current.mutateAsync({ tmdb_id: "16828" })).rejects.toThrow("Conflicto");
+    });
+    expect(toast.error).toHaveBeenCalledWith(sentence);
+  });
 });

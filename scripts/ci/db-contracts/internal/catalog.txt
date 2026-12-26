@@ -15,9 +15,15 @@
 ./internal/catalog TestPageBookmarksReadTheListDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
+# Two scans saving new people at once deadlock, or store one person twice.
+./internal/catalog TestPersonBatchConcurrentNameLockedPostgres
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# Two different people who share a name are joined into one, or an admin's
+# typed ID is silently merged or dropped.
+./internal/catalog TestPersonSaveKeepsConflictingPeopleApartPostgres
+./internal/catalog TestPersonUpdateRefusesHeldExternalIDsPostgres
 # New titles stay out of Meilisearch searches for hours after a large import,
 # because a sync run stops after its first batch, or a failed later batch loses
 # or repeats what the run already synced.

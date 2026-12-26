@@ -1,10 +1,13 @@
 package metadata
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -509,86 +512,153 @@ func mergePeople(target *[]models.ItemPerson, source []models.ItemPerson, mode M
 		*target = source
 		return
 	}
-	indexes := personMatchIndexes(*target)
+	*target = append(*target, enrichPeople(*target, source)...)
+}
+
+// enrichPeople fills IDs, photos and roles on the target's credits from the
+// source credits of the same person in the same role group, and returns the
+// source credits that match nobody. It never extends target. Matching stays
+// within a role group, so a director credit is not folded into the same
+// person's actor credit; an actor one provider lists as a guest star is still
+// one cast credit.
+func enrichPeople(target, source []models.ItemPerson) (unmatched []models.ItemPerson) {
+	targets, sources := indexPersonCredits(target), indexPersonCredits(source)
 	for _, sp := range source {
-		if idx, ok := findPersonMatch(sp, indexes...); ok {
-			mergePersonFields(&(*target)[idx], sp)
-		} else {
-			*target = append(*target, sp)
+		person := targets.match(sp, sources)
+		if person == nil {
+			unmatched = append(unmatched, sp)
+			continue
+		}
+		for _, slot := range person.slots {
+			mergePersonFields(&target[slot], sp)
+		}
+		// Another credit of this source person now matches by ID.
+		fillPersonIDs(&person.person, sp.Person)
+		targets.addIDs(person, creditGroup(sp.Kind))
+	}
+	return unmatched
+}
+
+// creditedPerson is one distinct person among a list's credits in a role
+// group. Providers emit a credit per job or character, so one person can hold
+// several.
+type creditedPerson struct {
+	person models.Person // name, and the IDs their credits carry
+	slots  []int         // their credits
+}
+
+// personCreditIndex finds the distinct people of a credit list by name and by
+// external ID, each within a role group.
+type personCreditIndex struct {
+	byName map[string][]*creditedPerson
+	byID   map[string][]*creditedPerson
+}
+
+func indexPersonCredits(credits []models.ItemPerson) *personCreditIndex {
+	idx := &personCreditIndex{byName: map[string][]*creditedPerson{}, byID: map[string][]*creditedPerson{}}
+	var people []*creditedPerson
+	for slot, credit := range credits {
+		if person := idx.addCredit(slot, credit); person != nil {
+			people = append(people, person)
+		}
+	}
+	// IDs are indexed last, once credits that bridge two people have joined them.
+	for _, person := range people {
+		if len(person.slots) > 0 {
+			idx.addIDs(person, creditGroup(credits[person.slots[0]].Kind))
+		}
+	}
+	return idx
+}
+
+// addCredit files a credit under the person of its name it resolves to
+// (catalog.CanResolvePersonByName), and returns the new person when there is
+// none. A credit that resolves to two of them joins the two unless their IDs
+// conflict.
+func (idx *personCreditIndex) addCredit(slot int, credit models.ItemPerson) *creditedPerson {
+	key := personNameKey(credit)
+	var found *creditedPerson
+	var kept []*creditedPerson
+	for _, person := range idx.byName[key] {
+		if catalog.CanResolvePersonByName(credit.Person, person.person) {
+			if found == nil {
+				found = person
+				found.slots = append(found.slots, slot)
+				fillPersonIDs(&found.person, credit.Person)
+			} else if !catalog.ExternalIDsConflict(found.person, person.person) {
+				found.slots = append(found.slots, person.slots...)
+				fillPersonIDs(&found.person, person.person)
+				person.slots = nil
+				continue
+			}
+		}
+		kept = append(kept, person)
+	}
+	if found != nil {
+		idx.byName[key] = kept
+		return nil
+	}
+	person := &creditedPerson{person: credit.Person, slots: []int{slot}}
+	// An unnamed credit is reachable by ID only.
+	if key != "" {
+		idx.byName[key] = append(kept, person)
+	}
+	return person
+}
+
+func (idx *personCreditIndex) addIDs(person *creditedPerson, group models.PersonKind) {
+	for _, key := range personIDKeys(person.person, group) {
+		if !slices.Contains(idx.byID[key], person) {
+			idx.byID[key] = append(idx.byID[key], person)
 		}
 	}
 }
 
-// enrichPeople fills IDs, photos and roles on the target's cast (cast true)
-// or crew from the source credits that match them by provider ID or by name
-// in the same role group (findPersonMatch). Matching stays within cast or
-// crew, so one person credited as both actor and director is enriched once
-// per credit. Unlike mergePeople it never adds a credit: the target list is
-// authoritative.
-func enrichPeople(target []models.ItemPerson, source []models.ItemPerson, cast bool) {
-	if len(target) == 0 || len(source) == 0 {
-		return
-	}
-	var positions []int
-	var group []models.ItemPerson
-	for i, p := range target {
-		if isCastKind(p.Kind) == cast {
-			positions = append(positions, i)
-			group = append(group, p)
-		}
-	}
-	indexes := personMatchIndexes(group)
-	for _, sp := range source {
-		if idx, ok := findPersonMatch(sp, indexes...); ok {
-			mergePersonFields(&target[positions[idx]], sp)
-		}
-	}
-}
-
-// personMatchIndexes indexes credits by each key findPersonMatch tries, in
-// its order: TMDB, TVDB and IMDb IDs, Plex GUID, then name, each within the
-// credit's role group.
-func personMatchIndexes(people []models.ItemPerson) []map[string]int {
-	return []map[string]int{
-		indexPeopleBy(people, func(p models.ItemPerson) string { return creditKey(p.TmdbID, creditGroup(p.Kind)) }),
-		indexPeopleBy(people, func(p models.ItemPerson) string { return creditKey(p.TvdbID, creditGroup(p.Kind)) }),
-		indexPeopleBy(people, func(p models.ItemPerson) string { return creditKey(p.ImdbID, creditGroup(p.Kind)) }),
-		indexPeopleBy(people, func(p models.ItemPerson) string { return creditKey(p.PlexGUID, creditGroup(p.Kind)) }),
-		indexPeopleBy(people, func(p models.ItemPerson) string {
-			return creditKey(strings.ToLower(p.Name), creditGroup(p.Kind))
-		}),
-	}
-}
-
-func indexPeopleBy(people []models.ItemPerson, keyFn func(models.ItemPerson) string) map[string]int {
-	m := make(map[string]int, len(people))
-	for i, p := range people {
-		if key := keyFn(p); key != "" {
-			m[key] = i
-		}
-	}
-	return m
-}
-
-// findPersonMatch finds sp's credit among the indexed target credits: the same
-// person by provider ID, else by name, in the same role group. One person
-// credited as both actor and director has two credits, so a match must not
-// fold a director credit into the actor's; an actor one provider lists as a
-// guest star is still one cast credit.
-func findPersonMatch(sp models.ItemPerson, maps ...map[string]int) (int, bool) {
-	group := creditGroup(sp.Kind)
-	keys := []string{
-		creditKey(sp.TmdbID, group), creditKey(sp.TvdbID, group), creditKey(sp.ImdbID, group),
-		creditKey(sp.PlexGUID, group), creditKey(strings.ToLower(sp.Name), group),
-	}
-	for i, m := range maps {
-		if i < len(keys) {
-			if idx, ok := m[keys[i]]; ok && keys[i] != "" {
-				return idx, true
+// match returns the indexed person sp credits: one sharing an ID with it, else
+// the only one of its name, provided sp's own list also has only one and their
+// IDs do not conflict. A sole namesake on each side of one title is taken to be
+// one person, even when each provider gives only its own ID.
+func (idx *personCreditIndex) match(sp models.ItemPerson, source *personCreditIndex) *creditedPerson {
+	for _, key := range personIDKeys(sp.Person, creditGroup(sp.Kind)) {
+		for _, person := range idx.byID[key] {
+			if !catalog.ExternalIDsConflict(person.person, sp.Person) {
+				return person
 			}
 		}
 	}
-	return 0, false
+	key := personNameKey(sp)
+	targets, sources := idx.byName[key], source.byName[key]
+	if len(targets) != 1 || len(sources) != 1 || catalog.ExternalIDsConflict(targets[0].person, sources[0].person) {
+		return nil
+	}
+	return targets[0]
+}
+
+// personNameKey keys a credit by name and role group, or "" without a name.
+func personNameKey(p models.ItemPerson) string {
+	return creditKey(strings.ToLower(strings.TrimSpace(p.Name)), creditGroup(p.Kind))
+}
+
+// personIDKeys keys a person's external IDs within a role group, in the order a
+// match tries them.
+func personIDKeys(p models.Person, group models.PersonKind) []string {
+	var keys []string
+	for _, id := range [...]struct{ provider, value string }{
+		{contentid.ProviderTMDB, p.TmdbID}, {contentid.ProviderIMDB, p.ImdbID},
+		{contentid.ProviderTVDB, p.TvdbID}, {"plex", p.PlexGUID},
+	} {
+		if id.value != "" {
+			keys = append(keys, creditKey(id.provider+":"+id.value, group))
+		}
+	}
+	return keys
+}
+
+func fillPersonIDs(dst *models.Person, src models.Person) {
+	dst.TmdbID = cmp.Or(dst.TmdbID, src.TmdbID)
+	dst.ImdbID = cmp.Or(dst.ImdbID, src.ImdbID)
+	dst.TvdbID = cmp.Or(dst.TvdbID, src.TvdbID)
+	dst.PlexGUID = cmp.Or(dst.PlexGUID, src.PlexGUID)
 }
 
 // creditGroup is the role group a credit match stays within: the cast

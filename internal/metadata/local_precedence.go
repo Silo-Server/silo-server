@@ -75,10 +75,10 @@ func (l localListFields) restrict(accumulator, result *MetadataResult) *Metadata
 		accumulator.People = slices.Clone(accumulator.People)
 		remoteCast, remoteCrew := splitPeopleByRole(result.People)
 		if l.cast {
-			enrichPeople(accumulator.People, remoteCast, true)
+			enrichPeople(accumulator.People, remoteCast)
 		}
 		if l.crew {
-			enrichPeople(accumulator.People, remoteCrew, false)
+			enrichPeople(accumulator.People, remoteCrew)
 		}
 		// Merging across roles would match a remote director to the same
 		// person's local actor credit by provider ID and drop the director.
