@@ -22,6 +22,9 @@ export interface SubtitleMoveRow {
   begin: (returnFocus: HTMLElement | null) => void;
 }
 
+/** How long presses stay off the player after Done, for the second click of a double. */
+const SETTLE_MS = 500;
+
 type WirelessVideo = HTMLVideoElement & { webkitCurrentPlaybackTargetIsWireless?: boolean };
 
 /** Whether the picture has left the page, so the page's text is not on it. */
@@ -103,9 +106,16 @@ export function useSubtitleMove({
     },
     [setMoving],
   );
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settling]);
   const done = useCallback(() => {
     flush();
     onDone();
+    setSettling(true);
     setMoving(false);
   }, [flush, onDone, setMoving]);
 
@@ -123,6 +133,8 @@ export function useSubtitleMove({
   return {
     place,
     moving: moving && !lost,
+    /** Just done: a press that was meant for the bar may still come. */
+    settling,
     done,
     /** `measured` is the height the text is drawn at while none is chosen. */
     nudge: (direction: SubtitleMoveDirection, measured?: number) =>

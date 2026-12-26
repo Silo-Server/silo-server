@@ -72,7 +72,7 @@ export function SubtitleOverlay({
   target,
 }: SubtitleOverlayProps) {
   const t = useT();
-  const { place, moving } = move;
+  const { place, moving, settling } = move;
   const paneRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const grabRef = useRef<{
@@ -108,7 +108,15 @@ export function SubtitleOverlay({
     if (cues.length === 0) return null;
     return createPortal(<span dir="auto">{cues.join("\n")}</span>, target);
   }
-  if (lines.length === 0) return null;
+  // Takes every press on the picture, so none plays, pauses or seeks.
+  const shield = (moving || settling) && (
+    <div
+      data-testid="subtitle-move-shield"
+      className="absolute inset-0 z-[54] cursor-default touch-none"
+      onClick={(event) => event.stopPropagation()}
+    />
+  );
+  if (lines.length === 0) return shield || null;
 
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -172,14 +180,7 @@ export function SubtitleOverlay({
 
   return (
     <>
-      {moving && (
-        // Takes every press on the picture, so none plays, pauses or seeks.
-        <div
-          data-testid="subtitle-move-shield"
-          className="absolute inset-0 z-[54] cursor-default touch-none"
-          onClick={(event) => event.stopPropagation()}
-        />
-      )}
+      {shield}
       {/* Under the controls (z-10), so text they still touch tucks behind them;
           above everything but the bar while it is being moved. */}
       <div

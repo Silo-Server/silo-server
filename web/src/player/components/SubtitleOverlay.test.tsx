@@ -127,6 +127,16 @@ describe("SubtitleOverlay", () => {
     expect(screen.queryByTestId("subtitle-stack")).toBeNull();
   });
 
+  it("keeps the second click of a double-clicked Done off the player", () => {
+    vi.useFakeTimers();
+    render(<Harness cues={["hello"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByTestId("subtitle-move-shield")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByTestId("subtitle-move-shield")).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("ends when the viewer's track turns into one that can't move", () => {
     const { rerender } = render(<Harness cues={["hello"]} />);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
