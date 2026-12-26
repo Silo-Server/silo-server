@@ -335,6 +335,57 @@ func TestAudiobookFailureHoldsForTheLengthsPlayed(t *testing.T) {
 	}
 }
 
+// A listener who resumes past the file that failed hears audio FFmpeg can
+// decode, in the same session or in another one.
+func TestAudiobookResumesPastTheFileThatFailed(t *testing.T) {
+	for _, test := range []struct {
+		// decoded is the last segment, of ten a file, finished before the
+		// message. FFmpeg can finish another as it logs it.
+		name, decoded, next string
+		// fails and plays are the segments runs start at after the failure.
+		fails, plays []int
+	}{
+		{name: "first file failed", decoded: "seg_00007.ts", next: "seg_00008.ts", fails: []int{0, 9}, plays: []int{10, 15}},
+		{name: "second file failed", decoded: "seg_00009.ts", next: "seg_00010.ts", fails: []int{0, 10, 19}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, calls := standInConverter(t, "case \"$*\" in\n*'-start_number 10 '*) echo good >seg_00010.ts; exit 0;;\n*'-start_number 15 '*) echo good >seg_00015.ts; exit 0;;\nesac\n"+
+				"echo good >"+test.decoded+"\nsleep 0.2\necho late >"+test.next+"\n"+ffmpegMissingAACDecoder)
+			paths := []string{writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")}
+			// The run that fails finds segment 15 there from before the seek.
+			failed := startStandInHLS(t, ffmpeg, 90, paths...)
+			if err := awaitExit(t, failed); err != nil {
+				t.Fatal(err)
+			}
+			if err := failed.Restart(t.Context(), 0, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := awaitExit(t, failed); !errors.Is(err, errAudioUndecodable) {
+				t.Fatalf("the run from the start ended with %v, want %v", err, errAudioUndecodable)
+			}
+
+			for _, segment := range test.fails {
+				if _, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, float64(6*segment), paths...)); !errors.Is(err, errAudioUndecodable) {
+					t.Errorf("start at segment %d: %v, want %v", segment, err, errAudioUndecodable)
+				}
+			}
+			if got := hlsConversions(calls); got != 2 {
+				t.Errorf("%d conversions ran before the resume, want 2", got)
+			}
+			for _, segment := range test.plays {
+				if err := awaitExit(t, startStandInHLS(t, ffmpeg, float64(6*segment), paths...)); err != nil {
+					t.Errorf("start at segment %d: %v", segment, err)
+				}
+			}
+			if test.plays != nil {
+				if err := openWithRecovery(t, failed, "seg_00010.ts"); err != nil {
+					t.Errorf("seek past the file in the failed session: %v", err)
+				}
+			}
+		})
+	}
+}
+
 // FFmpeg keeps reading the file it opened when another one takes its place, so
 // what it reports says nothing about the new file, even one that a copy tool
 // gave the old one's size and modification time.

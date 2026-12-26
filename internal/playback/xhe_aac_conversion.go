@@ -101,7 +101,7 @@ func (g *audioConversionGuard) watch(p []byte) {
 func (g *audioConversionGuard) confirm() {
 	// A seek or a stop can end the run first. The verdict still decides which
 	// segments stay and whether another run may start.
-	undecodable := g.source.confirmUndecodable(context.WithoutCancel(g.ctx))
+	undecodable := g.source.confirmUndecodable(context.WithoutCancel(g.ctx), g.since) // set before this goroutine
 	g.mu.Lock()
 	g.undecodable = undecodable
 	if !undecodable {

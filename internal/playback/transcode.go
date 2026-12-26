@@ -7461,6 +7461,7 @@ func (w *ffmpegStderrWriter) finish() (string, bool) {
 // that run converts, nil when it copies it. It is the run's own: during a
 // restart s.opts still describe the run being replaced.
 func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, source *conversionSource) io.Writer {
+	source.noteInherited()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.LogSessionID(), transportID: s.opts.logTransportID()}

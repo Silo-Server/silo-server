@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -32,18 +33,56 @@ type conversionSource struct {
 	bin        string
 	audioIndex int
 	files      []conversionFile
-	// key names the whole source in sharedAudioDecodeProbe. For a whole file it
-	// is the file's own audioTrackProbeKey, which AudioTrackDecodes asks for.
-	// For an audiobook it names the list with the length played of each file:
-	// FFmpeg decodes every file with the first one's setup, so a file can fail
-	// there and still decode on its own, and a shorter length can leave out
-	// the part that failed. It is empty when a file could not be stat'd.
+	// key names the whole source. For a whole file it is the file's own
+	// audioTrackProbeKey, which AudioTrackDecodes asks sharedAudioDecodeProbe
+	// for. For an audiobook, in sharedAudiobookFailures, it names the list with
+	// the length played of each file: FFmpeg decodes every file with the first
+	// one's setup, so a file can fail there and still decode on its own, and a
+	// shorter length can leave out the part that failed. It is empty when a
+	// file could not be stat'd.
 	key string
 
 	// Where a joined run started and writes, to tell which files it has read.
 	seekSeconds, segmentSeconds float64
 	startSegment                int
 	outputDir                   string
+	// inherited are the segments of the run it replaced, as they were just
+	// before FFmpeg started.
+	inherited map[int]time.Time
+}
+
+// audiobookFailures remembers how far a failed conversion rules out others of
+// the same audiobook. The key is a conversionSource's, and the value the last
+// position on the book's timeline from which a run is refused: one that starts
+// past the file that failed never reads it.
+type audiobookFailures struct {
+	mu    sync.Mutex
+	until map[string]float64
+}
+
+var sharedAudiobookFailures audiobookFailures
+
+func (f *audiobookFailures) cover(key string, startSeconds float64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	until, failed := f.until[key]
+	return failed && startSeconds <= until
+}
+
+func (f *audiobookFailures) remember(key string, until float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.until == nil {
+		f.until = make(map[string]float64)
+	}
+	if _, exists := f.until[key]; !exists && len(f.until) >= maxSourceProbeEntries {
+		// Any of them. Forgetting one costs one more failed conversion.
+		for other := range f.until {
+			delete(f.until, other)
+			break
+		}
+	}
+	f.until[key] = max(f.until[key], until)
 }
 
 // conversionFile is one file of a conversionSource. start and duration place it
@@ -53,6 +92,8 @@ type conversionFile struct {
 	path, key       string
 	start, duration float64
 }
+
+func (f conversionFile) end() float64 { return f.start + f.duration }
 
 // newConversionSource describes a run over a single file.
 func newConversionSource(ctx context.Context, bin, inputPath string, audioIndex int) *conversionSource {
@@ -99,30 +140,41 @@ func (c *conversionSource) identify(ctx context.Context) {
 	}
 	switch {
 	case !complete:
-	case c.files[0].duration == 0:
+	case !c.audiobook():
 		c.key = c.files[0].key
 	default:
 		c.key = "list|" + hex.EncodeToString(list.Sum(nil))
 	}
 }
 
-// knownUndecodable reports whether FFmpeg already failed on this source. A nil
-// source, whose audio is copied, never did.
+// audiobook reports whether the run reads a list of files with their lengths.
+func (c *conversionSource) audiobook() bool { return c.files[0].duration > 0 }
+
+// knownUndecodable reports whether FFmpeg already failed on audio this run
+// would read. A nil source, whose audio is copied, never did.
 func (c *conversionSource) knownUndecodable() bool {
-	return c != nil && knownUndecodable(c.key)
+	switch {
+	case c == nil:
+		return false
+	case c.audiobook():
+		return sharedAudiobookFailures.cover(c.key, c.seekSeconds)
+	default:
+		return knownUndecodable(c.key)
+	}
 }
 
-// confirmUndecodable reports whether a message about a missing AAC decoder
-// means this source cannot be converted, and records that so the next plan or
-// run refuses it. A damaged packet of ordinary AAC can draw the same message,
-// and playback should carry on past that, so only xHE-AAC counts.
-func (c *conversionSource) confirmUndecodable(ctx context.Context) bool {
+// confirmUndecodable reports whether a message about a missing AAC decoder,
+// read at since, means this source cannot be converted, and records that so the
+// next plan or run refuses it. A damaged packet of ordinary AAC can draw the
+// same message, and playback should carry on past that, so only xHE-AAC counts.
+func (c *conversionSource) confirmUndecodable(ctx context.Context, since time.Time) bool {
 	if c.knownUndecodable() {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)
 	defer cancel()
-	for _, file := range c.filesRead() {
+	files, decoded := c.filesRead(since)
+	for _, file := range files {
 		profile, err := audioTrackProfile(ctx, c.bin, file.path, c.audioIndex)
 		// Checked after the probe, so an unchanged key vouches for what the
 		// probe read.
@@ -136,12 +188,15 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context) bool {
 			return true
 		}
 		if err == nil && strings.EqualFold(profile, audioProfileXHEAAC) {
-			if c.key != "" {
-				sharedAudioDecodeProbe.remember(c.key, false)
-				if len(c.files) == 1 {
-					// Decoded with its own setup, so the whole file fails too.
-					sharedAudioDecodeProbe.remember(file.key, false)
-				}
+			if c.key == "" {
+				return true
+			}
+			if c.audiobook() {
+				sharedAudiobookFailures.remember(c.key, c.failsUntil(file, decoded))
+			}
+			if len(c.files) == 1 {
+				// Decoded with its own setup, so the whole file fails too.
+				sharedAudioDecodeProbe.remember(file.key, false)
 			}
 			return true
 		}
@@ -149,29 +204,78 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context) bool {
 	return false
 }
 
-// filesRead returns the files the run can have read so far, the latest first.
-// FFmpeg does not say which file of a joined book a message is about, and the
-// files before the seek are never read.
-func (c *conversionSource) filesRead() []conversionFile {
-	if len(c.files) == 1 {
-		return c.files
-	}
-	head := c.startSegment - 1
+// segments returns when each segment in outputDir was written, by number.
+func (c *conversionSource) segments() map[int]time.Time {
+	written := make(map[int]time.Time)
 	entries, _ := os.ReadDir(c.outputDir)
 	for _, entry := range entries {
 		if number, err := ParseSegmentNumber(entry.Name()); err == nil {
-			head = max(head, number)
+			if info, err := entry.Info(); err == nil {
+				written[number] = info.ModTime()
+			}
 		}
 	}
+	return written
+}
+
+// noteInherited must run between the end of the replaced run and the start of
+// this one.
+func (c *conversionSource) noteInherited() {
+	if c != nil && len(c.files) > 1 {
+		c.inherited = c.segments()
+	}
+}
+
+// filesRead returns the files the run can have read when FFmpeg logged a
+// message at since, and the position it had decoded without one. FFmpeg does
+// not say which file of a joined book the message is about. The files that
+// reach past that position come first, in order, then the ones before it,
+// which can still have given FFmpeg its decoder setup. Files before the seek
+// are never read.
+func (c *conversionSource) filesRead(since time.Time) (read []conversionFile, decoded float64) {
+	if len(c.files) == 1 {
+		return c.files, c.seekSeconds
+	}
+	head, before := c.startSegment-1, c.startSegment-1
+	for number, written := range c.segments() {
+		if written.Equal(c.inherited[number]) {
+			continue
+		}
+		head = max(head, number)
+		if written.Before(since.Add(-decoderMessageLag)) {
+			before = max(before, number)
+		}
+	}
+	decoded = max(c.seekSeconds, float64(before+1)*c.segmentSeconds)
 	reached := max(c.seekSeconds, float64(head+1)*c.segmentSeconds) + joinedReadAheadSegments*c.segmentSeconds
-	var read []conversionFile
+	var earlier []conversionFile
 	for _, file := range c.files {
-		if file.start+file.duration > c.seekSeconds && file.start < reached {
+		switch {
+		case file.end() <= c.seekSeconds || file.start >= reached:
+		case file.end() <= decoded:
+			earlier = append(earlier, file)
+		default:
 			read = append(read, file)
 		}
 	}
-	slices.Reverse(read)
-	return read
+	slices.Reverse(earlier)
+	return append(read, earlier...), decoded
+}
+
+// failsUntil returns the last position from which another run would read the
+// audio this one failed on. file is the xHE-AAC file it was traced to, and
+// decoded is how far the run got before. As for a file on its own, one
+// unsupported part rules out all of that file.
+func (c *conversionSource) failsUntil(file conversionFile, decoded float64) float64 {
+	from := max(decoded, file.start)
+	for _, failed := range c.files[:len(c.files)-1] {
+		if failed.end() > from {
+			// Runs start with a segment, and the file's last one can hold the
+			// start of the next file.
+			return max(decoded, failed.end()-c.segmentSeconds)
+		}
+	}
+	return max(decoded, c.files[len(c.files)-1].end())
 }
 
 // audioTrackProfile returns the profile ffprobe reports for one audio track.
