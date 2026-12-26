@@ -1195,10 +1195,11 @@ the activity log. It starts striping on
 `parallel_range_url` only once that answer is a `206` for byte 1 with a body of
 exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
 comes, it reads every range from `stream.url` and starts playback without
-waiting for the answer. It holds back speculative read-ahead until that answer
-settles (it comes, fails or times out) or the first bytes of `stream.url` end,
-whichever is first, then reads ahead, striping when the answer qualifies. Reads
-playback is already waiting for may use `stream.url` meanwhile. Later responses
+waiting for the answer. It holds read-ahead back until playback can start,
+the viewer seeks, or more than 8 reads in one stretch of the file each need a
+range, which ends the hold for that stretch. After the opening range, it sends
+only ranges a waiting read needs. Once the hold ends, it reads ahead, striping
+when the answer qualifies. Later responses
 are not checked, and a browser that
 does not say leaves it striping. When both fields name the same URL there is
 nothing to stripe on, so it sends no such request and reads every range from

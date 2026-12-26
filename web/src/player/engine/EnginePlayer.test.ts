@@ -196,6 +196,8 @@ describe("EnginePlayer", () => {
       "canplay",
     ]);
     expect(player.readyState).toBe(4);
+    // The worker reads ahead only from here on.
+    expect(worker.posted).toContainEqual({ type: "playable" });
     player.destroy();
   });
 

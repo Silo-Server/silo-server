@@ -1125,6 +1125,7 @@ export class EnginePlayer {
     if (!audioReady) return;
     this.ready = 4;
     this.clearReadinessDeadline();
+    this.post({ type: "playable" });
     // canplay can synchronously call play(). Only resume here when the
     // viewer was already playing and no play() is waiting on audio.
     const resume = !this.pausedValue && !this.resuming;

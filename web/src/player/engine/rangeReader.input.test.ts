@@ -184,8 +184,8 @@ describe("the reader under an Input at a seek", () => {
       expect(await sink.getPacket(spans[0]!.time + 0.5)).not.toBeNull();
       await vi.waitFor(() => expect(server.inFlight).toBe(0), { timeout: SETUP_MS });
 
-      // The fixture's predicate: each held read lies beyond every byte the open's head, its
-      // read-ahead and the cue stretch fetched, and outside the other's stretch.
+      // The fixture's predicate: each held read lies beyond every byte the open and the cue
+      // stretch fetched, and outside the other's stretch.
       const fetched = media(server).map((r) => [r.start, Math.min(r.last, file.length - 1)]);
       const untouched = (span: ClusterSpan) =>
         fetched.every(([first, last]) => span.end <= first! || last! < span.start);
@@ -194,7 +194,7 @@ describe("the reader under an Input at a seek", () => {
       for (const [first, last] of [...fetched].sort((x, y) => x[0]! - y[0]!)) {
         if (first! <= openEnd) openEnd = Math.max(openEnd, last! + 1);
       }
-      // A held read's stretch reaches its read's end plus the floor.
+      // No stretch reaches further past its read than the floor.
       const reach = 16 + 32 * MIB + 128 * 2 ** 10;
       const next = spans.find((s) => s.start > openEnd + JOIN_WINDOW && untouched(s))!;
       const a = spans.find((s) => s.start > next.end + MIB && untouched(s))!;

@@ -267,7 +267,7 @@ export async function readRange(
 
 /**
  * Asks the stripe URL for byte 1, the second byte: the activity log starts a play for a range
- * from byte 0, and the warm head already sends one. Resolves true when the answer is the matching
+ * from byte 0, and the open already sends one. Resolves true when the answer is the matching
  * `206` of 1 byte and the browser does not report HTTP/2 or HTTP/3 for it: a browser that reports
  * no protocol leaves the stripes on. Anything else resolves false, so every range goes to the
  * plan's URL: another answer, a body other than 1 byte, a transport failure, an abort of
