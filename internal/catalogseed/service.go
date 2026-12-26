@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -25,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
 
@@ -52,6 +54,9 @@ type Service struct {
 	pool       *pgxpool.Pool
 	personRepo *catalog.PersonRepository
 	recsRepo   *recommendations.Repo
+	// realtimeHub announces libraries an import turned on or off. Nil sends
+	// nothing.
+	realtimeHub *notifications.Hub
 	// embeddingModel is the configured embedding model. Imports keep only
 	// bundle embeddings from the locked model, or from this one when no lock
 	// exists yet.
@@ -85,6 +90,13 @@ func (s *Service) WithEmbeddingModel(model string) *Service {
 	return s
 }
 
+// WithRealtimeHub sets the hub that announces libraries an import turned on or
+// off, and returns the service.
+func (s *Service) WithRealtimeHub(hub *notifications.Hub) *Service {
+	s.realtimeHub = hub
+	return s
+}
+
 // WithLibraryCreated sets the setup that each library an import creates gets
 // once the import commits, and returns the service.
 func (s *Service) WithLibraryCreated(fn LibraryCreatedFunc) *Service {
@@ -112,6 +124,19 @@ func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLi
 	for _, library := range created {
 		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType); err != nil {
 			slog.WarnContext(ctx, "set up library created by catalog import", "component", "catalogseed", "library_id", library.id, "error", err)
+		}
+	}
+}
+
+// publishEnabledChanges announces the libraries a committed import turned on or
+// off, even if the caller has gone away. Imports run it in the background, so
+// it adds no wait of its own when Redis is slow or unreachable.
+func (s *Service) publishEnabledChanges(ctx context.Context, enabledByID map[int]bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	for libraryID, enabled := range enabledByID {
+		if err := s.realtimeHub.PublishLibraryEnabledChanged(ctx, libraryID, enabled); err != nil {
+			slog.WarnContext(ctx, "publish imported library enabled change", "component", "catalogseed", "library_id", libraryID, "error", err)
 		}
 	}
 }
@@ -214,8 +239,9 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	currentWork += result.EmbeddingsSkipped
 	folderIDMap := make(map[int]int, len(libraries))
 	var createdLibraries []createdLibrary
+	enabledChanges := make(map[int]bool)
 	for _, library := range libraries {
-		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
+		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite, enabledChanges)
 		if importErr != nil {
 			return nil, importErr
 		}
@@ -408,6 +434,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 			return nil, fmt.Errorf("committing catalog seed import: %w", err)
 		}
 		s.setUpCreatedLibraries(ctx, createdLibraries)
+		go s.publishEnabledChanges(ctx, enabledChanges)
 
 		reportProgress("Catalog import completed", totalWork, totalWork)
 		return result, nil
@@ -628,6 +655,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		return nil, fmt.Errorf("committing catalog seed import: %w", err)
 	}
 	s.setUpCreatedLibraries(ctx, createdLibraries)
+	go s.publishEnabledChanges(ctx, enabledChanges)
 
 	reportProgress("Catalog import completed", totalWork, totalWork)
 	return result, nil
@@ -1213,7 +1241,10 @@ func underAnyRoot(path string, roots []string) bool {
 	return false
 }
 
-func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwrite bool) (localID int, created bool, matched bool, err error) {
+// importLibrary creates library or matches it to the local one holding its
+// paths. An overwrite that turns the local library on or off records its new
+// state in enabledChanges.
+func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwrite bool, enabledChanges map[int]bool) (localID int, created bool, matched bool, err error) {
 	existingIDs, err := lookupFolderIDsByPaths(ctx, tx, library.Paths)
 	if err != nil {
 		return 0, false, false, err
@@ -1250,6 +1281,16 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 	case 1:
 		localID = existingIDs[0]
 		if overwrite {
+			// Lock the row so a concurrent change to the setting cannot commit
+			// between this comparison and the update.
+			var enabledChanged bool
+			if err := tx.QueryRow(ctx, `SELECT enabled IS DISTINCT FROM $1 FROM media_folders WHERE id = $2 FOR NO KEY UPDATE`,
+				library.Enabled, localID).Scan(&enabledChanged); err != nil {
+				return 0, false, false, fmt.Errorf("locking imported library %d: %w", localID, err)
+			}
+			if enabledChanged {
+				enabledChanges[localID] = library.Enabled
+			}
 			if _, err := tx.Exec(ctx, `
 				UPDATE media_folders
 				SET type = $1,
