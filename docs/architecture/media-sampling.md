@@ -835,22 +835,24 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   existing timestamps stay intact.
 
   `marker_packing_cursor` persists `rows_scanned`, `rows_packed`, and
-  `payload_bytes_saved` (changed rows only) across restarts. The worker writes
-  them to operational logs after the first committed batch, every minute of
-  work, and on pause, resume, and completion, issuing no `VACUUM`.
+  `payload_bytes_saved` across restarts. Operational logs record those totals
+  after the first committed batch, every minute of work, and on pause, resume,
+  and completion. The worker runs no automatic `VACUUM` and yields 100 ms
+  between batches. If a fingerprint row is busy, the batch rolls back
+  immediately and retries so packing avoids deadlocks with scanner cleanup.
 
-  Before each 64-row batch, Silo automatically checks `/config/postgres` for
-  bundled PostgreSQL. `SILO_POSTGRES_STORAGE_PATH` overrides it with a visible
-  path on the database volume (including nested mounts) and enables proactive
-  checks for external PostgreSQL. Work pauses and retries after a minute if
-  free space drops below the smaller of 2 GiB and 10% of the volume, a
-  configured check fails, or PostgreSQL reports a full disk. Once a monitored
-  worker records a check, nodes without a probe stand down for the remainder,
-  so keep a monitored API or integrated server available.
-  A recorded pause for low or unreadable space is shared across primary nodes,
-  and resuming requires a fresh reading taken after a one-minute retry time
-  measured on PostgreSQL's clock. A node without a volume probe logs a warning
-  when it cannot resume a guarded cursor.
+  Before each batch, Silo checks `/config/postgres` on bundled PostgreSQL.
+  `SILO_POSTGRES_STORAGE_PATH` overrides that path or enables proactive checks
+  for external PostgreSQL. When a nested mount sits inside private PGDATA,
+  mount the same filesystem at a separate path Silo can read and point
+  `SILO_POSTGRES_STORAGE_PATH` there. A reading below the smaller of 2 GiB and
+  10% of the volume records a shared pause across primaries with a one-minute
+  deadline on PostgreSQL's clock, and workers reject readings taken before
+  that deadline even after another server resumes. An unreadable path pauses
+  only that worker for a minute, and a PostgreSQL disk-full error rolls back
+  the batch and pauses only that worker for a minute. Once a successful
+  measurement is recorded, the remaining pass requires a monitored API or
+  integrated server.
 
 Status rules, applied by `Artifact.State`:
 

@@ -837,6 +837,23 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	if err := restored.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
 		t.Fatalf("kept an older writer's orphaned packing checkpoint: pending=%v err=%v", pending, err)
 	}
+	// A restored pass with data keeps its place, but the source
+	// server's disk measurement cannot describe the destination.
+	dbExec(t, restored, `INSERT INTO media_intro_fingerprints
+		(media_file_id, algorithm_version, config_hash, file_hash, duration_seconds,
+		 window_end_seconds, sample_duration_seconds, point_count, fingerprint_format, points)
+		SELECT id, 1, 'packing', 'hash', 60, 60, 60, 1, 'chromaprint:raw:uint32le', decode('abcdef01','hex')
+		FROM media_files LIMIT 1`)
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_packed, requires_space_check, space_retry_at)
+		VALUES (100, 50, true, now() + interval '1 minute')`)
+	if _, err := loader.InterruptWork(ctx, into, dsn); err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.QueryRow(ctx, `SELECT rows_packed = 50 AND NOT requires_space_check AND space_retry_at IS NULL
+		FROM marker_packing_cursor`).Scan(&pending); err != nil || !pending {
+		t.Fatalf("restored packing checkpoint must retain progress and discard source disk state: %v", err)
+	}
 	var staged, indexes int
 	if err := restored.QueryRow(ctx, `SELECT count(*) FROM server_settings WHERE key = $1`, config.StorageTransitionTargetKey).Scan(&staged); err != nil {
 		t.Fatal(err)

@@ -78,7 +78,7 @@ func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool, storagePath s
 		case errors.Is(err, pgx.ErrNoRows), ctx.Err() != nil:
 			return
 		case errors.Is(err, errPackingProbeRequired):
-			log.WarnContext(ctx, "guarded marker analysis packing cannot run on this node without a database volume probe. Start an API or integrated server with SILO_POSTGRES_STORAGE_PATH set to an accessible path on the PostgreSQL volume or use bundled PostgreSQL")
+			log.WarnContext(ctx, "guarded marker analysis packing cannot run on this node without a database volume probe. Set SILO_POSTGRES_STORAGE_PATH to a readable path on the PostgreSQL volume, use bundled PostgreSQL, or let another monitored API or integrated server finish")
 			return
 		case errors.Is(err, errPackingStaleProbe):
 			if !paused {
@@ -86,6 +86,10 @@ func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool, storagePath s
 			}
 			paused = true
 			delay = time.Minute
+		case errors.As(err, &pgErr) && pgErr.Code == "55P03":
+			// A scanner or detector owns a row. Leave it alone and retry
+			// from the same checkpoint after yielding the connection.
+			delay = time.Second
 		case errors.As(err, &pgErr) && pgErr.Code == "53100":
 			if !paused {
 				log.WarnContext(ctx, "marker analysis packing paused because PostgreSQL reported a full disk, will retry automatically")
@@ -124,7 +128,7 @@ func (p packingProgress) report(ctx context.Context, log *slog.Logger, space pac
 	log = log.With("rows_scanned", p.scanned, "rows_packed", p.packed, "payload_bytes_saved", p.saved)
 	switch {
 	case space.err != nil:
-		log.WarnContext(ctx, "marker analysis packing paused because free space on the configured database disk could not be measured, will retry automatically", "error", space.err)
+		log.WarnContext(ctx, "marker analysis packing paused only this worker because the configured database volume path could not be read, will retry automatically", "error", space.err)
 	case space.paused():
 		log.WarnContext(ctx, "marker analysis packing paused due to low database disk space, will retry automatically", "available_bytes", space.available, "reserve_bytes", space.reserve)
 	case p.done:
@@ -137,15 +141,9 @@ func (p packingProgress) report(ctx context.Context, log *slog.Logger, space pac
 }
 
 func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space packingSpace) error {
-	// A low reading invalidates probes already in flight on other nodes.
-	// Do not slide the deadline forward when those nodes also see low space.
-	if space.paused() {
-		if _, err := tx.Exec(ctx, `
-			UPDATE marker_packing_cursor
-			SET requires_space_check = true, space_retry_at = clock_timestamp() + interval '1 minute'
-			WHERE space_retry_at IS NULL OR space_retry_at <= clock_timestamp()`); err != nil {
-			return err
-		}
+	// An unreadable path only describes this node. Do not publish it
+	// as a measurement of the shared database volume.
+	if space.err != nil {
 		return tx.QueryRow(ctx, `
 			SELECT rows_scanned, rows_packed, payload_bytes_saved FROM marker_packing_cursor`).
 			Scan(&p.scanned, &p.packed, &p.saved)
@@ -157,19 +155,34 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 	var config string
 	var requiresCheck bool
 	var retryAt *time.Time
+	var now time.Time
 	err := tx.QueryRow(ctx, `
 		SELECT last_file_id, last_version, last_config_hash, through_file_id,
-		       rows_scanned, rows_packed, payload_bytes_saved, requires_space_check, space_retry_at
+		       rows_scanned, rows_packed, payload_bytes_saved, requires_space_check, space_retry_at, clock_timestamp()
 		FROM marker_packing_cursor FOR UPDATE`).
-		Scan(&fileID, &version, &config, &through, &p.scanned, &p.packed, &p.saved, &requiresCheck, &retryAt)
+		Scan(&fileID, &version, &config, &through, &p.scanned, &p.packed, &p.saved, &requiresCheck, &retryAt, &now)
 	if err != nil {
 		return err
 	}
 	if requiresCheck && space.reserve == 0 {
 		return errPackingProbeRequired
 	}
-	if retryAt != nil && space.checkedAt.Before(*retryAt) {
+	// A retry cannot be more than a minute in the future unless the
+	// database clock moved back. Discard readings from before that
+	// correction, then let a fresh probe establish the new disk state.
+	if retryAt != nil && retryAt.After(now.Add(time.Minute)) {
+		retryAt = nil
+	}
+	if space.checkedAt.After(now) || (retryAt != nil && space.checkedAt.Before(*retryAt)) {
 		return errPackingStaleProbe
+	}
+
+	// Apply the same freshness rule to low and healthy readings.
+	// A late low result must not re-pause a recovered cluster.
+	if space.paused() {
+		_, err = tx.Exec(ctx, `UPDATE marker_packing_cursor
+			SET requires_space_check = true, space_retry_at = clock_timestamp() + interval '1 minute'`)
+		return err
 	}
 
 	// Page by the whole primary key, even through stretches of already
@@ -206,12 +219,18 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 			continue
 		}
 		// A detector may have replaced the analysis while we packed it.
-		// Update only the bytes we read, preserving all freshness metadata.
+		// Lock just the unchanged tuple for this statement. NOWAIT gives
+		// way to cascade deletes that visit these rows in another order.
+		// Never keep a physical tuple ID across statements.
 		saved := len(payload) - len(packed)
 		batch.Queue(`
 			UPDATE media_intro_fingerprints SET fingerprint_format = $1, points = $2
-			WHERE media_file_id = $3 AND algorithm_version = $4 AND config_hash = $5
-			  AND kind = $6 AND status = 'complete' AND fingerprint_format = $7 AND points = $8`,
+			WHERE ctid = (
+				SELECT ctid FROM media_intro_fingerprints
+				WHERE media_file_id = $3 AND algorithm_version = $4 AND config_hash = $5
+				  AND kind = $6 AND status = 'complete' AND fingerprint_format = $7 AND points = $8
+				FOR NO KEY UPDATE NOWAIT
+			)`,
 			packedFormat, packed, fileID, version, config, kind, format, payload).Exec(func(tag pgconn.CommandTag) error {
 			if tag.RowsAffected() == 1 {
 				p.packed++
@@ -237,8 +256,8 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 			UPDATE marker_packing_cursor
 			SET last_file_id = $1, last_version = $2, last_config_hash = $3,
 			    rows_scanned = $4, rows_packed = $5, payload_bytes_saved = $6,
-			    requires_space_check = $7`,
-			fileID, version, config, p.scanned, p.packed, p.saved, space.reserve > 0)
+			    requires_space_check = $7, space_retry_at = $8`,
+			fileID, version, config, p.scanned, p.packed, p.saved, space.reserve > 0, retryAt)
 	}
 	return err
 }

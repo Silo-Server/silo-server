@@ -49,6 +49,11 @@ var interruptedWork = []struct{ table, sql string }{
 	// fingerprints, leaving the source server's packing totals behind.
 	{tableMarkerPackingCursor, `DELETE FROM marker_packing_cursor
 		WHERE $1 <> '' AND NOT EXISTS (SELECT FROM media_intro_fingerprints)`},
+	// A retained checkpoint moves with its fingerprints. Its source
+	// filesystem and disk readings do not move with it.
+	{tableMarkerPackingCursor, `UPDATE marker_packing_cursor
+		SET requires_space_check = false, space_retry_at = NULL
+		WHERE $1 <> '' AND (requires_space_check OR space_retry_at IS NOT NULL)`},
 	// Stores kept outside Postgres whose bookkeeping is in it. The search
 	// engine's index holds the live catalog, not the restored one, and its
 	// change events are not in the dump: without its state the indexer

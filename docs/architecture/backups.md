@@ -212,6 +212,8 @@ path (every Silo that writes manifests signs them):
    row versions of this database), and, unless
    `backup.include_intro_fingerprints`, `media_intro_fingerprints` and
    `marker_packing_cursor`. The schema is always dumped.
+   Restoring an opt-in backup keeps `marker_packing_cursor` progress counters
+   while clearing the source volume's disk guard and shared pause state.
    Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
    every client, Jellyfin-protocol ones included, signs in again. Long-lived
