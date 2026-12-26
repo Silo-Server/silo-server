@@ -79,11 +79,13 @@ func (r *segmentReader) read(at, n int) ([]byte, error) {
 	return buf[:n], nil
 }
 
+// boxes returns the complete boxes before a malformed header. A read
+// failure always discards the prefix.
 func (r *segmentReader) boxes(start, end int) ([]box, error) {
 	var out []box
 	for i := start; i < end; {
 		if end-i < 8 {
-			return nil, errors.New("dovirpu: truncated MP4 box")
+			return out, errors.New("dovirpu: truncated MP4 box")
 		}
 		b, err := r.read(i, min(16, end-i))
 		if err != nil {
@@ -92,16 +94,16 @@ func (r *segmentReader) boxes(start, end int) ([]box, error) {
 		size, hdr := int(binary.BigEndian.Uint32(b)), 8
 		if size == 1 {
 			if end-i < 16 {
-				return nil, errors.New("dovirpu: truncated MP4 box")
+				return out, errors.New("dovirpu: truncated MP4 box")
 			}
 			wide := binary.BigEndian.Uint64(b[8:])
 			if wide > math.MaxInt {
-				return nil, errors.New("dovirpu: bad MP4 box size")
+				return out, errors.New("dovirpu: bad MP4 box size")
 			}
 			size, hdr = int(wide), 16
 		}
 		if size < hdr || size > end-i {
-			return nil, errors.New("dovirpu: bad MP4 box size")
+			return out, errors.New("dovirpu: bad MP4 box size")
 		}
 		out = append(out, box{typ: string(b[4:8]), start: i, body: i + hdr, end: i + size})
 		i += size
@@ -279,10 +281,7 @@ func (r *segmentReader) videoSamples(moof box, trackID uint32) ([][2]int, error)
 		if traf.typ != "traf" {
 			continue
 		}
-		runs, err := r.boxes(traf.body, traf.end)
-		if err != nil {
-			return nil, err
-		}
+		runs, boxErr := r.boxes(traf.body, traf.end)
 		var tfhd box
 		for _, run := range runs {
 			if run.typ == "tfhd" {
@@ -291,6 +290,9 @@ func (r *segmentReader) videoSamples(moof box, trackID uint32) ([][2]int, error)
 			}
 		}
 		if tfhd.end-tfhd.body < 8 {
+			if boxErr != nil {
+				return nil, boxErr
+			}
 			continue
 		}
 		// The largest tfhd contains 8 fixed bytes, an 8-byte base and
@@ -299,7 +301,13 @@ func (r *segmentReader) videoSamples(moof box, trackID uint32) ([][2]int, error)
 		if err != nil {
 			return nil, err
 		}
-		if binary.BigEndian.Uint32(b[4:]) != trackID {
+		// Ignore a malformed tail only when a complete tfhd identifies
+		// another track, e.g. padding after the audio run.
+		id := binary.BigEndian.Uint32(b[4:])
+		if boxErr != nil && (id == 0 || id == trackID) {
+			return nil, boxErr
+		}
+		if id != trackID {
 			continue
 		}
 		base, defaultSize, err := tfhdDefaults(b, moof.start)

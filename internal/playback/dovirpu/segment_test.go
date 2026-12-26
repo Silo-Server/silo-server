@@ -67,6 +67,41 @@ func TestConvertInitAndSegment(t *testing.T) {
 	}
 }
 
+// A stray byte in an audio traf must not prevent conversion of the video
+// track. The same padding is an error if we cannot rule out the video track.
+func TestConvertSegmentSkipsOnlyUnrelatedTrack(t *testing.T) {
+	tfhd := func(id byte) []byte {
+		return mp4Box("tfhd", []byte{0, 2, 0, 0, 0, 0, 0, id})
+	}
+	sample := nal(append([]byte{0x7c, 1}, fixture(t, "mel_orig.bin")...))
+	trun := mp4Box("trun", []byte{0, 0, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0}, binary.BigEndian.AppendUint32(nil, uint32(len(sample))))
+	video := mp4Box("traf", tfhd(1), trun)
+	// Track ID zero is reserved, so it cannot identify another track.
+	for _, tc := range []struct {
+		name   string
+		header []byte
+		skip   bool
+	}{
+		{"missing header", nil, false},
+		{"reserved ID", tfhd(0), false},
+		{"video", tfhd(1), false},
+		{"audio", tfhd(2), true},
+	} {
+		padded := mp4Box("traf", tc.header, []byte{0})
+		moof := mp4Box("moof", padded, video)
+		binary.BigEndian.PutUint32(moof[len(moof)-8:], uint32(len(moof)+8))
+		seg := append(moof, mp4Box("mdat", sample)...)
+		stats, _, err := ConvertSegment(seg, Track{ID: 1, NALLength: 4})
+		if tc.skip {
+			if err != nil || stats != (SegmentStats{Converted: 1}) {
+				t.Errorf("padded audio: %+v, %v", stats, err)
+			}
+		} else if err == nil {
+			t.Errorf("accepted malformed fragment with %s", tc.name)
+		}
+	}
+}
+
 type segmentFile struct {
 	*os.File
 	read   int
@@ -102,6 +137,11 @@ func TestConvertSegmentFileSkipsVideo(t *testing.T) {
 	binary.BigEndian.PutUint32(moof[len(moof)-8:], uint32(len(moof)+8))
 	fragment := append(moof, mp4Box("mdat", sample)...)
 	original := append(fragment, fragment...)
+	lastRPU := len(original) - 1
+	// Force a separate read after the unrelated track has been identified.
+	audio := mp4Box("traf", mp4Box("tfhd", []byte{0, 2, 0, 0, 0, 0, 0, 2}),
+		mp4Box("free", make([]byte, 1024)), mp4Box("free"))
+	original = append(original, mp4Box("moof", audio)...)
 	fd, err := os.CreateTemp(t.TempDir(), "*.m4s")
 	if err != nil {
 		t.Fatal(err)
@@ -110,13 +150,16 @@ func TestConvertSegmentFileSkipsVideo(t *testing.T) {
 	if _, err = fd.Write(original); err != nil {
 		t.Fatal(err)
 	}
-	f := &segmentFile{File: fd, failAt: int64(len(original) - 1), size: int64(len(original))}
-	if stats, err := ConvertSegmentFile(f, track); !errors.Is(err, io.ErrUnexpectedEOF) || stats != (SegmentStats{}) {
-		t.Fatalf("late read: %+v, %v", stats, err)
-	}
+	f := &segmentFile{File: fd, size: int64(len(original))}
 	got := make([]byte, len(original))
-	if _, err = fd.ReadAt(got, 0); err != nil || !bytes.Equal(got, original) {
-		t.Fatalf("file changed before retry: %v", err)
+	for _, at := range []int{lastRPU, len(original) - 1} {
+		f.failAt = int64(at)
+		if stats, err := ConvertSegmentFile(f, track); !errors.Is(err, io.ErrUnexpectedEOF) || stats != (SegmentStats{}) {
+			t.Fatalf("late read at %d: %+v, %v", at, stats, err)
+		}
+		if _, err = fd.ReadAt(got, 0); err != nil || !bytes.Equal(got, original) {
+			t.Fatalf("file changed before retry: %v", err)
+		}
 	}
 
 	f.failAt, f.read = 0, 0
