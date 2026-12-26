@@ -267,13 +267,19 @@ ends too early and can look like a displaced chapter that in fact fits
 the openings of the group's older fingerprints again, stores them with their
 silences and repeats the comparison. It reads the whole group because a theme
 split off its logo is shorter than its partners' unsplit matches and would
-not score 0.90 beside them. If an opening cannot be read, the group is
-partial and is tried again later. Groups with no chapter in question are not
-read.
+score 0.65 beside them, not 0.90. A group that already mixes the two kinds,
+as when new episodes join it, is therefore read again from 0.65 up. Groups
+with no chapter in question are not read.
+
+If an opening cannot be read, the first comparison stands and the intro in
+question stays as it is. The group is partial, and its retry reads only the
+openings still missing.
 
 A correction already stored is checked the same way the next time its group
-is analyzed. When the match then starts within 5 seconds of the file's
-chapter, the chapter fits, and the scanner restores it.
+is analyzed. When the match then starts within 5 seconds of the chapter the
+correction rejected, the chapter fits, and the scanner restores it, whether
+or not the match is also as long as the chapter. Another chapter that became
+the file's intro since, as when a peer's `Opening` leaves, is not restored.
 
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the

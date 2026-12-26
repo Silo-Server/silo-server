@@ -1808,14 +1808,17 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		read, err := a.readMissingSilences(ctx, inputs)
 		summary.FingerprintsComputed += read.computed
 		summary.FingerprintExtractionErrors += read.failed
-		// A file that could not be read still takes part with its cached
-		// points, so the comparison stays complete. The group is partial and
-		// tries again later.
 		counts.failed += read.failed
 		if err != nil {
 			return fail(err)
 		}
-		segments, _ = group.seasonIntros(inputs, manualInputs, a.config, complete)
+		// When an opening could not be read, the first comparison stands and
+		// the group is partial. Beside unsplit matches, split ones would lower
+		// the confidence of intros that are not in question. The openings that
+		// were read are stored, so the retry reads only the rest.
+		if read.failed == 0 && read.computed > 0 {
+			segments, _ = group.seasonIntros(inputs, manualInputs, a.config, complete)
+		}
 	}
 	var corrected map[int]bool
 	writeFailures := 0

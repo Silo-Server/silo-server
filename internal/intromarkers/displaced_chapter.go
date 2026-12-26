@@ -141,14 +141,16 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 // confirmedChapter returns the chapter intro of a file that holds a correction,
 // when shared starts where that chapter does. The correction is then wrong, as
 // when it was made on a fingerprint cached without silences: a studio logo
-// joined to the theme moves the match early at both ends.
+// joined to the theme moves the match early at both ends. A chapter that is not
+// the one the correction rejected proves nothing about it.
 func (input fingerprintInput) confirmedChapter(shared Segment, openingNamed bool) (Segment, bool) {
 	c := input.Candidate
-	if !input.SilencesRead || !c.holdsDisplacedCorrection() {
+	if !input.SilencesRead || !c.holdsDisplacedCorrection() || !c.marker(kindIntro).present() {
 		return Segment{}, false
 	}
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
-	return chapter, ok && comparisonMayContradictChapter(input, chapter, shared) &&
+	rejected, _ := c.correctionChapter(openingNamed)
+	return chapter, ok && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
 		math.Abs(shared.Start-chapter.Start) <= anchorDisplacedSeconds
 }
 

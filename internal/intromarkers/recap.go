@@ -111,6 +111,7 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 		inputs[i].Candidate.Chapters = chapters
 	}
 	silencesMissing := slices.ContainsFunc(inputs, func(input fingerprintInput) bool { return !input.SilencesRead })
+	mixed := silencesMissing && slices.ContainsFunc(inputs, func(input fingerprintInput) bool { return input.SilencesRead })
 	for _, input := range inputs {
 		id, recap := input.Candidate.FileID, input.Candidate.recap
 		if recap.prefix != 0 {
@@ -126,18 +127,25 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 		direct := segments[id]
 		corrects := complete && input.canCorrectChapter(direct, g.OpeningNamed)
 		restored, restores := input.confirmedChapter(direct, g.OpeningNamed)
-		if complete && (corrects && !input.SilencesRead || silencesMissing && input.Candidate.holdsDisplacedCorrection()) {
+		possible := direct
+		if mixed && possible.Confidence >= chromaprintInconsistentConfidence {
+			// Split and unsplit matches differ in length, which alone can
+			// keep a theme the whole season shares from full confidence.
+			possible.Confidence = chromaprintConsistentConfidence
+		}
+		if settled := input.SilencesRead && (corrects || restores); complete && silencesMissing && !settled &&
+			(input.Candidate.holdsDisplacedCorrection() || input.canCorrectChapter(possible, g.OpeningNamed)) {
 			needSilences = append(needSilences, id)
 		}
 		switch {
+		case complete && restores:
+			segments[id] = restored
 		case corrects && input.SilencesRead:
 			direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
 			if input.Candidate.correctsCopy() {
 				direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
 			}
 			segments[id] = direct
-		case complete && restores:
-			segments[id] = restored
 		default:
 			if anchor, ok := placed[id]; ok {
 				segments[id] = anchor
