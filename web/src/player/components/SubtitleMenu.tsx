@@ -434,7 +434,7 @@ export function SubtitleMenu({
                       ? t("web.subtitles.move.unavailableTrack")
                       : move.blocked === "output"
                         ? t("web.subtitles.move.unavailableOutput")
-                        : subtitlePlaceText(t, move.place)}
+                        : subtitlePlaceText(t, move.place, move.measured)}
                   </span>
                 </span>
               </button>
@@ -479,6 +479,7 @@ export function SubtitleMenu({
       <SubtitleAppearancePanel
         open={appearanceOpen}
         activeDynamicRange={activeDynamicRange}
+        drawnHeight={move?.measured}
         onClose={() => setAppearanceOpen(false)}
       />
 

@@ -76,6 +76,7 @@ function ProfileSubtitleAppearanceSettings() {
   const canReset = appearanceReady && brightnessSetting.canReset;
   const loadFailure = appearanceLoadFailure ?? brightnessSetting.loadFailure;
   const previewRangeName = useId();
+  const [previewHeight, setPreviewHeight] = useState<number>();
   const [previewRange, setPreviewRange] = useState<SubtitleDynamicRange>("sdr");
   const [brightnessPatch, setBrightnessPatch] = useState<Partial<SubtitleBrightness>>({});
   const hasBrightnessChanges =
@@ -317,6 +318,7 @@ function ProfileSubtitleAppearanceSettings() {
         {loadFailure && <SubtitleSettingsLoadError failure={loadFailure} />}
         <SubtitlePreview
           settings={settings}
+          onMeasure={setPreviewHeight}
           filter={
             brightnessSetting.isSupported
               ? subtitleBrightnessFilter(brightness[previewRange])
@@ -403,7 +405,13 @@ function ProfileSubtitleAppearanceSettings() {
         description={t("web.settings.subtitleAppearance.background.description")}
       >
         <SubtitleBackgroundFields settings={settings} update={update} />
-        {canMove && <SubtitlePositionFields settings={settings} onChange={updateAll} />}
+        {canMove && (
+          <SubtitlePositionFields
+            settings={settings}
+            measured={previewHeight}
+            onChange={updateAll}
+          />
+        )}
       </SettingsGroup>
 
       <SettingsGroup

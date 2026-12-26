@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { usePercentDraft } from "@/hooks/usePercentDraft";
@@ -41,6 +41,11 @@ export interface SubtitleAppearancePanelViewProps {
   onChange: (patch: Partial<SubtitleAppearance>) => void;
   /** Whether the server stores a free position; the controls hide without it. */
   canMove?: boolean;
+  /**
+   * Where the player draws its text while no height is chosen. Elsewhere the
+   * steps start from where the preview draws its own.
+   */
+  drawnHeight?: number;
   brightnessSupported?: boolean;
   brightness?: SubtitleBrightness;
   brightnessDisabled?: boolean;
@@ -76,6 +81,7 @@ export function SubtitleAppearancePanelView({
   value,
   onChange,
   canMove = false,
+  drawnHeight,
   brightnessSupported,
   brightness = DEFAULT_SUBTITLE_BRIGHTNESS,
   brightnessDisabled,
@@ -100,6 +106,8 @@ export function SubtitleAppearancePanelView({
     dolbyVision: t("web.settings.subtitlePanel.brightnessDolbyVision"),
   };
   const place = subtitlePlaceOf(value);
+  const [previewHeight, setPreviewHeight] = useState<number>();
+  const measured = drawnHeight ?? previewHeight;
   const heightLabelId = useId();
   const horizontalLabelId = useId();
 
@@ -172,7 +180,8 @@ export function SubtitleAppearancePanelView({
                 }}
               />
               <SubtitlePreviewText
-                settings={value}
+                settings={{ ...value, positionY: value.positionY ?? drawnHeight }}
+                onMeasure={setPreviewHeight}
                 filter={
                   brightnessSupported
                     ? subtitleBrightnessFilter(brightness[activeDynamicRange ?? "sdr"])
@@ -295,6 +304,7 @@ export function SubtitleAppearancePanelView({
                       <SubtitlePlaceStepper
                         axis="height"
                         place={place}
+                        measured={measured}
                         onChange={onChange}
                         labelId={heightLabelId}
                         buttonClassName={STEP_BUTTON}
@@ -309,7 +319,7 @@ export function SubtitleAppearancePanelView({
                         buttonClassName={STEP_BUTTON}
                       />
                     </Row>
-                    <Row label={subtitlePlaceText(t, place)}>
+                    <Row label={subtitlePlaceText(t, place, measured)}>
                       <SubtitlePlaceReset
                         place={place}
                         onChange={onChange}

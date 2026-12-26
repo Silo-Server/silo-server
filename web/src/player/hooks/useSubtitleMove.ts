@@ -17,6 +17,8 @@ export type SubtitleMoveBlock = "track" | "output" | null;
 /** What the subtitle menu's Position row needs. */
 export interface SubtitleMoveRow {
   place: SubtitlePlace;
+  /** Where the text is drawn while no height is chosen. */
+  measured: number | undefined;
   blocked: SubtitleMoveBlock;
   /** Starts moving; focus returns to the element when it ends. */
   begin: (returnFocus: HTMLElement | null) => void;
@@ -93,6 +95,7 @@ export function useSubtitleMove({
   const saved = useMemo(() => subtitlePlaceOf(appearance), [appearance]);
   const { place, move, flush } = useSubtitlePlaceDraft(saved, save);
   const outputElsewhere = useOutputElsewhere(videoRef);
+  const [measured, setMeasured] = useState<number>();
 
   const blocked: SubtitleMoveBlock =
     captionsElsewhere || outputElsewhere ? "output" : fixedTrack ? "track" : null;
@@ -113,16 +116,15 @@ export function useSubtitleMove({
     const timer = setTimeout(() => setSettling(false), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [settling]);
-  const done = useCallback(() => {
+  const end = useCallback(() => {
     flush();
     onDone();
-    setSettling(true);
     setMoving(false);
   }, [flush, onDone, setMoving]);
 
   useEffect(() => {
-    if (moving && lost) done();
-  }, [done, lost, moving]);
+    if (moving && lost) end();
+  }, [end, lost, moving]);
 
   // After the commit that brings the controls back.
   const wasMovingRef = useRef(false);
@@ -138,15 +140,20 @@ export function useSubtitleMove({
     moving: moving && !lost,
     /** Just done: a press that was meant for the bar may still come. */
     settling,
-    done,
-    /** `measured` is the height the text is drawn at while none is chosen. */
-    nudge: (direction: SubtitleMoveDirection, measured?: number) =>
+    done: () => {
+      setSettling(true);
+      end();
+    },
+    measured,
+    /** Reports the height the text is drawn at while none is chosen. */
+    setMeasured,
+    nudge: (direction: SubtitleMoveDirection) =>
       move(nudgeSubtitlePlace(place, direction, measured)),
     /** Without `y` the height stays as it is, chosen or not. */
     moveTo: (x: number, y?: number) => move(moveSubtitlePlace(place, x, y)),
     resetPlace,
     row: offered
-      ? ({ place, blocked, begin, reset: resetPlace } satisfies SubtitleMoveRow)
+      ? ({ place, measured, blocked, begin, reset: resetPlace } satisfies SubtitleMoveRow)
       : undefined,
   };
 }

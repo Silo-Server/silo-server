@@ -72,7 +72,7 @@ export function SubtitleOverlay({
   target,
 }: SubtitleOverlayProps) {
   const t = useT();
-  const { place, moving, settling } = move;
+  const { place, moving, settling, measured, setMeasured } = move;
   const paneRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const grabRef = useRef<{
@@ -86,23 +86,26 @@ export function SubtitleOverlay({
     vertical: boolean;
   }>(null);
   const [dragging, setDragging] = useState(false);
-  const [measured, setMeasured] = useState<number>();
 
   const x = place.positionX ?? 0;
   const y = place.positionY;
-  const lines = moving && cues.length === 0 ? [t("web.subtitles.move.sample")] : cues;
+  // Between lines a sample stands in: seen while moving, else only measured.
+  const measuring = y === undefined && move.row?.blocked === null;
+  const showSample = cues.length === 0 && (moving || measuring);
+  const lines = showSample ? [t("web.subtitles.move.sample")] : cues;
   const text = lines.join("\n");
 
-  // The starting height of text that was never moved is wherever it is drawn.
+  // The height of text that was never moved is wherever it is drawn. The menu
+  // and the style panel show it and step from it too.
   // Offsets, not client rects: a lift still settling must not count.
   useLayoutEffect(() => {
     const pane = paneRef.current;
     const stack = stackRef.current;
-    if (!moving || y !== undefined || !pane || !stack) return;
+    if (!measuring || !pane || !stack) return;
     const safe = measurePane(pane);
     if (safe.height <= 0) return;
     setMeasured(subtitleHeightFromTop(stack.offsetTop - safe.top, stack.offsetHeight, safe.height));
-  }, [moving, text, y, x, positionStyle, cueStyle]);
+  }, [measuring, moving, text, x, positionStyle, cueStyle, setMeasured]);
 
   if (target) {
     if (cues.length === 0) return null;
@@ -205,10 +208,13 @@ export function SubtitleOverlay({
         <div
           ref={stackRef}
           data-testid="subtitle-stack"
+          aria-hidden={showSample && !moving}
           className={`absolute ${SUBTITLE_BLOCK} ${
             moving
               ? "pointer-events-auto cursor-grab touch-none rounded outline-2 outline-white select-none active:cursor-grabbing"
-              : ""
+              : showSample
+                ? "invisible"
+                : ""
           }`}
           style={{
             ...subtitleBlockStyle(place, positionStyle, { insetPx: hudInsetPx, hug: moving }),
@@ -229,7 +235,7 @@ export function SubtitleOverlay({
         <SubtitleMoveBar
           place={place}
           measured={measured}
-          onNudge={(direction) => move.nudge(direction, measured)}
+          onNudge={move.nudge}
           onReset={move.resetPlace}
           onDone={move.done}
         />

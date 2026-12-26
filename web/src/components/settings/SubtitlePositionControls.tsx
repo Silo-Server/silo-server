@@ -14,6 +14,8 @@ import {
 
 interface PlaceControlProps {
   place: SubtitlePlace;
+  /** Where the text is drawn while no height is chosen. */
+  measured?: number;
   onChange: (place: SubtitlePlace) => void;
   /** Look of the buttons, so the control fits the surface it is on. */
   buttonClassName: string;
@@ -86,6 +88,7 @@ const AXES = { height: ["down", "up"], horizontal: ["left", "right"] } as const;
 export function SubtitlePlaceStepper({
   axis,
   place,
+  measured,
   onChange,
   buttonClassName,
   labelId,
@@ -93,14 +96,15 @@ export function SubtitlePlaceStepper({
   const x = place.positionX ?? 0;
   const value =
     axis === "height"
-      ? numberText(subtitleHeight(place))
+      ? numberText(subtitleHeight(place, measured))
       : `${x > 0 ? "+" : x < 0 ? "−" : ""}${numberText(Math.abs(x))}`;
   const [back, forward] = AXES[axis].map((direction) => (
     <SubtitleNudgeButton
       key={direction}
       direction={direction}
       place={place}
-      onNudge={() => onChange(nudgeSubtitlePlace(place, direction))}
+      measured={measured}
+      onNudge={() => onChange(nudgeSubtitlePlace(place, direction, measured))}
       className={buttonClassName}
     />
   ));

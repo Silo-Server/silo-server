@@ -123,6 +123,19 @@ describe("moving the text", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
+  it("starts from where a preset is drawn, not from a guess", async () => {
+    // Lines 60 high, 30 below the top of a preview 200 high: 79 of 100.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(30);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(60);
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderDialog(onSave, undefined, undefined, JSON.stringify({ position: "top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move down" }));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(JSON.stringify(onSave.mock.calls)).toMatch(/positionY\W+78\b/);
+    vi.restoreAllMocks();
+  });
+
   it("saves once, when the text rests, over the stored style", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     renderDialog(onSave, undefined, undefined, JSON.stringify(stored));

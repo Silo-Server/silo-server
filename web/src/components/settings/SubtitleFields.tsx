@@ -218,9 +218,11 @@ export function SubtitleBehaviorFields({
 export function SubtitlePreview({
   settings,
   filter,
+  onMeasure,
 }: {
   settings: SubtitleAppearance;
   filter?: string;
+  onMeasure?: (height: number) => void;
 }) {
   const t = useT();
   return (
@@ -231,6 +233,7 @@ export function SubtitlePreview({
       <SubtitlePreviewText
         settings={settings}
         filter={filter}
+        onMeasure={onMeasure}
         lines={[
           t("web.settings.subtitleAppearance.preview.sampleLine1"),
           t("web.settings.subtitleAppearance.preview.sampleLine2"),
@@ -414,9 +417,12 @@ const STEP_BUTTON = buttonVariants({ variant: "outline", size: "icon" });
 /** Where subtitles sit: a step at a time up and down, left and right, and back. */
 export function SubtitlePositionFields({
   settings,
+  measured,
   onChange,
 }: {
   settings: SubtitleAppearance;
+  /** Where the preview draws the text while no height is chosen. */
+  measured?: number;
   onChange: (place: SubtitlePlace) => void;
 }) {
   const t = useT();
@@ -428,6 +434,7 @@ export function SubtitlePositionFields({
           <SubtitlePlaceStepper
             axis="height"
             place={place}
+            measured={measured}
             onChange={onChange}
             labelId={labelId}
             buttonClassName={STEP_BUTTON}
@@ -448,7 +455,9 @@ export function SubtitlePositionFields({
       <SettingRow label={t("web.subtitles.move.row")} labelForControl={false}>
         {() => (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-muted-foreground text-sm">{subtitlePlaceText(t, place)}</span>
+            <span className="text-muted-foreground text-sm">
+              {subtitlePlaceText(t, place, measured)}
+            </span>
             <SubtitlePlaceReset
               place={place}
               onChange={onChange}

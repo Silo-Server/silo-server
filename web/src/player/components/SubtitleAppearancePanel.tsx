@@ -17,6 +17,7 @@ import { SubtitleSettingsLoadError } from "@/components/settings/SubtitleSetting
 interface SubtitleAppearancePanelProps {
   open: boolean;
   activeDynamicRange?: SubtitleDynamicRange;
+  drawnHeight?: number;
   onClose: () => void;
 }
 
@@ -29,6 +30,7 @@ export function SubtitleAppearancePanel(props: SubtitleAppearancePanelProps) {
 function ProfileAppearancePanel({
   open,
   activeDynamicRange,
+  drawnHeight,
   onClose,
 }: SubtitleAppearancePanelProps) {
   const t = useT();
@@ -115,6 +117,7 @@ function ProfileAppearancePanel({
       brightness={brightnessDraft.value}
       brightnessDisabled={!brightnessSetting.isReady}
       activeDynamicRange={activeDynamicRange}
+      drawnHeight={drawnHeight}
       onBrightnessChange={updateBrightness}
       onClose={() => {
         flush();

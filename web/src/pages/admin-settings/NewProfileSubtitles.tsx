@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import {
@@ -44,6 +45,7 @@ function readDefaults(raw: string): Defaults {
 export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSettingsForm> }) {
   const t = useT();
   const { canMove, forWrite } = useSubtitlePositionGate();
+  const [previewHeight, setPreviewHeight] = useState<number>();
   const raw = form.getValue(KEY);
   // Older servers omit this key from the effective settings snapshot.
   if (!raw) return null;
@@ -84,10 +86,16 @@ export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSetti
       />
       <AdvancedSection id={KEY} title={settingLabel(SETTING_DEFINITIONS[styleKey])}>
         <div className="space-y-4">
-          <SubtitlePreview settings={settings} />
+          <SubtitlePreview settings={settings} onMeasure={setPreviewHeight} />
           <SubtitleTextFields settings={settings} update={update} />
           <SubtitleBackgroundFields settings={settings} update={update} />
-          {canMove && <SubtitlePositionFields settings={settings} onChange={updateAll} />}
+          {canMove && (
+            <SubtitlePositionFields
+              settings={settings}
+              measured={previewHeight}
+              onChange={updateAll}
+            />
+          )}
         </div>
       </AdvancedSection>
     </SettingsGroup>

@@ -124,7 +124,8 @@ describe("SubtitleOverlay", () => {
     expect(screen.getByTestId("subtitle-stack")).toHaveTextContent("Subtitles will appear here");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(save).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("subtitle-stack")).toBeNull();
+    // Still laid out, so the menu knows where text would be, but not shown.
+    expect(screen.getByTestId("subtitle-stack")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("keeps the second click of a double-clicked Done off the player", () => {
