@@ -1,5 +1,5 @@
 import type { SubtitleDynamicRange } from "@/lib/subtitleBrightness";
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   AudioLines,
   ListVideo,
@@ -64,6 +64,8 @@ interface PlayerControlsProps {
   // Seek bar markers
   chapters?: PlayerChapter[];
   regions?: MarkerRegionView[];
+  /** Where a tuned channel is, in seconds; marked on the seek bar. */
+  liveEdge?: number;
   // Seek bar previews
   trickplay?: PlayerTrickplay | null;
   trickplayUpdatedAt?: number;
@@ -134,6 +136,16 @@ interface PlayerControlsProps {
   // Title strip
   title?: string;
   subtitleLabel?: string;
+  /**
+   * A tuned channel's own header: drawn at the head of the bottom controls,
+   * in place of the title wherever a layout would draw one.
+   */
+  liveHeader?: ReactNode;
+  liveAction?: ReactNode;
+  /** The IANA zone clock times are shown in; the device's when not given. */
+  clockTimeZone?: string;
+  /** That zone in a few letters, written after a clock time. */
+  clockTimeZoneLabel?: string;
   // Callbacks
   onPlayPause: () => void;
   onSeek: (seconds: number) => void;
@@ -142,6 +154,8 @@ interface PlayerControlsProps {
   /** Absent when fullscreen cannot work, such as engine playback on iPhone. */
   onFullscreenToggle?: () => void;
   onSurfaceTap?: (event: MouseEvent<HTMLElement>) => void;
+  /** The Watch Companion button; absent when the companion is not available. */
+  companionButton?: ReactNode;
 }
 
 /**
@@ -150,6 +164,13 @@ interface PlayerControlsProps {
  * transport moves over the picture.
  */
 const FULL_LAYOUT_MIN_REM = 64;
+
+/**
+ * Below this width (in rem) a bottom row holding the Companion button has no
+ * room for the transport, which then moves over the picture. Without the button
+ * player-hud.css makes that move below 48rem.
+ */
+const COMPANION_ROW_MIN_REM = 56;
 
 /** .hud-transport-btn's width. */
 const TRANSPORT_BUTTON_REM = 3;
@@ -170,6 +191,7 @@ export function PlayerControls({
   buffered,
   chapters,
   regions,
+  liveEdge,
   trickplay,
   trickplayUpdatedAt,
   onTrickplayError,
@@ -224,12 +246,17 @@ export function PlayerControls({
   onNextEpisode,
   title,
   subtitleLabel,
+  liveHeader,
+  liveAction,
+  clockTimeZone,
+  clockTimeZoneLabel,
   onPlayPause,
   onSeek,
   onVolumeChange,
   onMutedChange,
   onFullscreenToggle,
   onSurfaceTap,
+  companionButton,
 }: PlayerControlsProps) {
   const t = useT();
   const isCoarsePointer = useCoarsePointer();
@@ -239,9 +266,18 @@ export function PlayerControls({
   const [size, setSize] = useState({ width: 0, height: 0, rem: 16, dock: 0 });
   const narrowPlayer = size.width > 0 && size.width < FULL_LAYOUT_MIN_REM * size.rem;
   const compactControls = isCoarsePointer || narrowPlayer;
+  const companionCrowded =
+    Boolean(companionButton) && size.width > 0 && size.width < COMPANION_ROW_MIN_REM * size.rem;
   // The finish time follows the bar while it is dragged.
   const [scrubTime, setScrubTime] = useState<number | null>(null);
-  const endsAt = usePlayerEndTime(scrubTime ?? currentTime, duration, playbackSpeed ?? 1, visible);
+  const endsAt = usePlayerEndTime(
+    scrubTime ?? currentTime,
+    duration,
+    playbackSpeed ?? 1,
+    visible,
+    clockTimeZone,
+    clockTimeZoneLabel,
+  );
 
   useLayoutEffect(() => {
     const element = controlsRef.current;
@@ -297,7 +333,8 @@ export function PlayerControls({
     chapters && chapters.length > 1 && activeChapterIndex >= 0
       ? chapters[activeChapterIndex]?.title
       : undefined;
-  const titleProps = { title, subtitleLabel, chapterTitle, endsAt };
+  // A channel's header says what is playing; the title block keeps the times.
+  const titleProps = liveHeader ? { endsAt } : { title, subtitleLabel, chapterTitle, endsAt };
   const remaining = Math.max(0, duration - currentTime);
 
   // A phone held upright letterboxes the picture into a band mid-screen. The
@@ -435,6 +472,7 @@ export function PlayerControls({
       ref={controlsRef}
       data-compact={compactControls}
       data-touch={isCoarsePointer}
+      data-companion-crowded={companionCrowded}
       className={`player-controls hud absolute inset-0 z-10 transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
@@ -490,7 +528,7 @@ export function PlayerControls({
         </div>
       )}
 
-      {portraitTitleBottom !== null ? (
+      {portraitTitleBottom !== null && !liveHeader ? (
         <div
           className="hud-portrait-title pointer-events-none absolute inset-x-0 z-10 flex px-[max(1.25rem,env(safe-area-inset-left))]"
           style={{ bottom: portraitTitleBottom }}
@@ -506,8 +544,9 @@ export function PlayerControls({
         className="player-hud absolute inset-x-0 bottom-0 z-10 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pb-[max(2rem,env(safe-area-inset-bottom))] sm:pl-[max(2rem,env(safe-area-inset-left))]"
         onClick={(e) => e.stopPropagation()}
       >
+        {liveHeader ? <div className="mb-2 min-w-0 px-1">{liveHeader}</div> : null}
         {/* On touch the title gets its own line; the row below is all controls. */}
-        {isCoarsePointer && dockTop === null && !landscapeTouch ? (
+        {isCoarsePointer && dockTop === null && !landscapeTouch && !liveHeader ? (
           <div className="hud-touch-title mb-1 flex px-1">
             <TitleBlock {...titleProps} />
           </div>
@@ -526,6 +565,7 @@ export function PlayerControls({
               buffered={buffered}
               chapters={chapters}
               regions={regions}
+              liveEdge={liveEdge}
               trickplay={trickplay}
               trickplayUpdatedAt={trickplayUpdatedAt}
               onTrickplayError={onTrickplayError}
@@ -537,7 +577,7 @@ export function PlayerControls({
               onScrubTimeChange={setScrubTime}
             />
           </div>
-          {compactControls ? (
+          {compactControls && !liveAction ? (
             <span className="hud-time">
               <span className="sr-only">
                 {t("web.player.controls.remainingTimeLabel", { time: formatTime(remaining) })}
@@ -547,6 +587,7 @@ export function PlayerControls({
               </span>
             </span>
           ) : null}
+          {liveAction}
         </div>
 
         {dockTop !== null ? (
@@ -577,6 +618,7 @@ export function PlayerControls({
               <TitleBlock {...titleProps} />
             )}
             {subtitleMenu}
+            {companionButton}
             {qualityMenu}
             <button
               type="button"
@@ -626,6 +668,7 @@ export function PlayerControls({
               )}
               {subtitleMenu}
               <ChaptersMenu chapters={chapters ?? []} currentTime={currentTime} onSeek={onSeek} />
+              {companionButton}
               <span aria-hidden="true" className="mx-1.5 h-6 w-px bg-white/15" />
               {qualityMenu}
               <MoreMenu

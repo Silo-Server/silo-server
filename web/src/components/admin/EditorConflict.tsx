@@ -5,15 +5,23 @@ import { useT } from "@/i18n";
 
 /**
  * Shown when a save answered 412: someone else changed the record since this
- * editor read it. The admin's edits stay on screen; only an explicit reload
- * replaces them with the latest version and its validator.
+ * editor read it. The admin's edits stay on screen until an explicit reload
+ * takes the latest version and its validator. `message` says what that reload
+ * does to the edits when the editor keeps some of them; without it the alert
+ * says they are replaced.
  */
-export function EditorConflict({ onReload }: { onReload: () => Promise<void> }) {
+export function EditorConflict({
+  onReload,
+  message,
+}: {
+  onReload: () => Promise<void>;
+  message?: string;
+}) {
   const t = useT();
   const [loading, setLoading] = useState(false);
   return (
     <div role="alert" className="space-y-2 text-sm">
-      <p>{t("web.admin.common.editorConflict.message")}</p>
+      <p>{message ?? t("web.admin.common.editorConflict.message")}</p>
       <Button
         type="button"
         variant="outline"

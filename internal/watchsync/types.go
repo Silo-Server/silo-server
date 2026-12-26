@@ -735,6 +735,10 @@ type ScrobbleSession struct {
 	StopSentAt          *time.Time
 	HistoryReconciledAt *time.Time
 	LastError           string
+	// EndedAt is when the play ended, and ListedAt when listEndedScrobbles read
+	// it. Only that sets them.
+	EndedAt  time.Time
+	ListedAt time.Time
 }
 
 type ExportResult struct {

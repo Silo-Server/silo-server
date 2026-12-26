@@ -134,7 +134,7 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	baseName := path.Base(cleanPath)
 	baseNoExt := strings.TrimSuffix(baseName, path.Ext(baseName))
 
-	seriesLibrary := normalizeInferLibraryType(libraryType) == seriesContentType
+	seriesLibrary := normalizeLibraryType(libraryType) == seriesContentType
 	libraryRoot := deepestContainingLibraryRoot(cleanPath, libraryRoots)
 	directories := directorySegmentsWithinRoot(cleanPath, libraryRoot)
 

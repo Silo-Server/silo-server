@@ -27,6 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
+import { resetCompanionCapabilityAfter } from "@/player/companion/useWatchCompanion";
 import {
   adminKeys,
   appKeyCapabilityKey,
@@ -346,6 +347,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
       }
+      invalidations.push(...resetCompanionCapabilityAfter(queryClient, keys));
       invalidations.push(...invalidateAdminDefaults(queryClient, keys));
       await Promise.all(invalidations);
       if (isCapturedProfileAuthorityActive(profileContext)) retained.reset();

@@ -45,6 +45,15 @@ var interruptedWork = []struct{ table, sql string }{
 	// server has, if any (InterruptWork).
 	{"storage_transition_checkpoints", `DELETE FROM storage_transition_checkpoints WHERE $1 <> ''`},
 	{"storage_transition_cursors", `DELETE FROM storage_transition_cursors WHERE $1 <> ''`},
+	// An older backup writer can dump an upgraded schema but omit the
+	// fingerprints, leaving the source server's packing totals behind.
+	{tableMarkerPackingCursor, `DELETE FROM marker_packing_cursor
+		WHERE $1 <> '' AND NOT EXISTS (SELECT FROM media_intro_fingerprints)`},
+	// A retained checkpoint moves with its fingerprints. Its source
+	// filesystem and disk readings do not move with it.
+	{tableMarkerPackingCursor, `UPDATE marker_packing_cursor
+		SET requires_space_check = false, space_retry_at = NULL
+		WHERE $1 <> '' AND (requires_space_check OR space_retry_at IS NOT NULL)`},
 	// Stores kept outside Postgres whose bookkeeping is in it. The search
 	// engine's index holds the live catalog, not the restored one, and its
 	// change events are not in the dump: without its state the indexer
@@ -53,6 +62,23 @@ var interruptedWork = []struct{ table, sql string }{
 	// Recommendations are rebuilt from the restored history and ratings,
 	// with the live server's embedding settings.
 	{"user_taste_profiles", `UPDATE user_taste_profiles SET stale_at = now() WHERE stale_at IS NULL AND $1 <> ''`},
+	// Guide sources: the programs and channel lists they published are not in
+	// the dump, so each is as if it was never read, and due. Its published
+	// generation stays: it marks one that was read before, which is read
+	// again even when it refreshes only by hand (handlers.TVGuideRefreshTask).
+	{"tv_epg_sources", `UPDATE tv_epg_sources SET status = 'never_refreshed', status_code = '', last_refresh_at = NULL, last_success_at = NULL,
+			failing_since = NULL, consecutive_failures = 0, early_refresh_at = NULL, listings_until = NULL, early_idle_at = NULL,
+			held_channels = 0, held_programs = 0, held_since = NULL, channel_count = 0, program_count = 0
+		WHERE published_generation > 0 AND $1 <> ''`},
+	// Live sources' removal counts: time between the backup and the restore
+	// was never refreshed, so each source's clock stops, and the first
+	// refresh after the restore starts it again and removes nothing; each
+	// channel the source no longer listed starts its count again from there,
+	// as if it had just gone.
+	{"tv_sources", `UPDATE tv_sources SET removal_clock_at = NULL WHERE removal_clock_at IS NOT NULL AND $1 <> ''`},
+	{"tv_channels", `UPDATE tv_channels c SET absent_clock = s.removal_clock, absent_from_refresh = s.counted_refreshes + 1
+		FROM tv_sources s WHERE s.id = c.source_id AND NOT c.present AND $1 <> ''
+		AND (c.absent_clock IS DISTINCT FROM s.removal_clock OR c.absent_from_refresh IS DISTINCT FROM s.counted_refreshes + 1)`},
 	// The live server may have sent the tracker status changes newer than the
 	// backup's: each filed issue reads the tracker's generation before its
 	// next push (issues.TrackerWorker).
@@ -138,8 +164,9 @@ func interruptWork(ctx context.Context, loader DatabaseLoader, dbURL, liveURL st
 		return fmt.Errorf("ending the backup's unfinished work: %w", err)
 	}
 	if len(changed) > 0 {
-		_, _ = fmt.Fprintf(out, "Ended the work that was queued or running when the backup was taken, and marked what is rebuilt from the restored data (%s): "+
-			"none of it runs by itself after the restore, and the search index and recommendations are rebuilt when Silo starts.\n",
+		_, _ = fmt.Fprintf(out, "Ended jobs that were queued or running when the backup was taken and marked data to rebuild (%s). "+
+			"Those jobs stay stopped after restore. "+
+			"When Silo starts, it rebuilds search and recommendations, and any pending marker packing can resume if marker analysis was included.\n",
 			strings.Join(changed, ", "))
 	}
 	return nil

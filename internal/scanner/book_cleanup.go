@@ -22,6 +22,7 @@ import (
 func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFolder, scope *catalog.BookCleanupScope) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
 	var trashErr error
+	s.dropMissingBookInfo(ctx, folder.ID, scope)
 	if s.emptyTrashAfterScan {
 		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 	}
@@ -210,15 +211,20 @@ func retireUnreadableAudiobookFilesTx(ctx context.Context, tx pgx.Tx, folderID i
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// One physical recording has one playable set of parts. Retire the old alias
-// in the same transaction as its replacement and return those paths to cleanup.
-func retireAudiobookPresentationPaths(ctx context.Context, tx pgx.Tx, folderID int, contentID, root, physical string, rejected []string, inventoryAt time.Time) ([]string, error) {
+// One physical recording has one playable set of parts. Retire the old alias, and
+// the rows left where the book was moved from, in the same transaction as their
+// replacement and return those paths to cleanup.
+func retireAudiobookPresentationPaths(ctx context.Context, tx pgx.Tx, folderID int, contentID string, left []*models.MediaFile, root, physical string, rejected []string, inventoryAt time.Time) ([]string, error) {
+	leftIDs := make([]int, len(left))
+	for i, row := range left {
+		leftIDs[i] = row.ID
+	}
 	rows, err := tx.Query(ctx, `
 		UPDATE media_files SET missing_since = COALESCE(missing_since, NOW())
 		WHERE media_folder_id = $1 AND content_id = $2
-		  AND canonical_root_path = $3 AND observed_root_path <> $4
+		  AND (canonical_root_path = $3 AND observed_root_path <> $4 OR id = ANY($5))
 		RETURNING file_path
-	`, folderID, contentID, physical, root)
+	`, folderID, contentID, physical, root, leftIDs)
 	if err != nil {
 		return nil, fmt.Errorf("retire alternate audiobook paths: %w", err)
 	}
@@ -271,13 +277,9 @@ func (s *Scanner) reconcilePublishedAudiobookRelinks(ctx context.Context, folder
 // previousAudiobookFileLinks records the items the paths are leaving before
 // the upsert rewrites those rows. Their old items may have no remaining rows
 // for the missing-file sweep to discover.
-func previousAudiobookFileLinks(ctx context.Context, tx pgx.Tx, folderID int, contentID string, files []parsedAudiobookFile) ([]string, error) {
+func previousAudiobookFileLinks(ctx context.Context, tx pgx.Tx, folderID int, contentID string, paths []string) ([]string, error) {
 	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped {
 		return nil, nil // a full scan's cleanup covers the whole library
-	}
-	paths := make([]string, 0, len(files))
-	for _, file := range files {
-		paths = append(paths, file.Path)
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT content_id

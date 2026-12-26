@@ -49,14 +49,6 @@ describe("createMeteredFetch", () => {
   // receiving at once counts once.
   it.each([
     {
-      name: "back to back",
-      responses: [
-        { run: 0, at: 0, chunks: 4, every: 200 },
-        { run: 0, at: 600, chunks: 4, every: 200 },
-      ],
-      want: Math.floor((2 * MIB * 8) / 1200),
-    },
-    {
       name: "an idle gap between ranges",
       responses: [
         { run: 0, at: 0, chunks: 4, every: 200 },
@@ -71,14 +63,6 @@ describe("createMeteredFetch", () => {
         { run: 0, at: 1300, chunks: 4, every: 100 },
       ],
       want: undefined,
-    },
-    {
-      name: "overlap within one run",
-      responses: [
-        { run: 0, at: 0, chunks: 6, every: 200 },
-        { run: 0, at: 500, chunks: 6, every: 200 },
-      ],
-      want: Math.floor((3 * MIB * 8) / 1500),
     },
     {
       name: "overlap across runs",

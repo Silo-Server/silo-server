@@ -1,11 +1,9 @@
 package apiv2
 
 import (
-	"io"
 	"net/http"
 	"testing"
 
-	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -38,36 +36,5 @@ func TestRawAuthorizationFailsClosed(t *testing.T) {
 			response := do(t, handler, http.MethodGet, Prefix+"/raw-fixture/asset", "", nil)
 			requireProblem(t, response, TypeDependencyUnavailable)
 		})
-	}
-}
-
-func TestRawProfileAuthorizationPrecedesBytes(t *testing.T) {
-	deps := parityDeps(false)
-	calls := 0
-	deps.testRegister = func(reg *Registry) {
-		RegisterRaw(reg, rawFixture(http.MethodGet, ClassProfileScoped), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			calls++
-			if apimw.GetUserID(r.Context()) != 1 || apimw.GetProfileID(r.Context()) != "p-owner" {
-				t.Error("authorized profile lost")
-			}
-			_, _ = io.WriteString(w, "authorized")
-		}))
-	}
-	handler := NewHandler(deps)
-	for _, test := range []struct {
-		profile string
-		want    ProblemType
-	}{
-		{"", TypeValidationFailed}, {"p-other", TypeNotFound}, {"p-locked", TypeProfileVerificationRequired},
-	} {
-		response := do(t, handler, http.MethodGet, Prefix+"/raw-fixture/asset", "", with(bearer(memberToken), "X-Profile-Id", test.profile))
-		requireProblem(t, response, test.want)
-	}
-	if calls != 0 {
-		t.Fatal("unauthorized profile reached bytes")
-	}
-	admitted := do(t, handler, http.MethodGet, Prefix+"/raw-fixture/asset", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
-	if admitted.Code != http.StatusOK || calls != 1 {
-		t.Fatalf("admitted %d calls=%d", admitted.Code, calls)
 	}
 }

@@ -267,6 +267,49 @@ mismatch — the token's `uid`
 is never trusted alone (a leaked URL is useless without the owner's auth session
 on the native path).
 
+<a id="control-requests-after-a-restart"></a>
+**Control requests after a restart.** A control ticket or handshake carries no
+stream token, and it can be the only request that reaches the API when a proxy
+serves the media or the player already holds the whole file. To recover those
+sessions, the API stores a session recipe in Redis for every native session when
+its plan commits (`playback_session_recipe.go`) and restores a **control-only
+copy** (`Session.ControlOnly`) of the owner's session from it. The deny marker must
+be absent, and a live attempt of the same account and profile must still name the
+recipe's plan. The copy takes its position and pause state from the attempt's last
+accepted sample.
+
+A control-only copy serves the control connection and the player's progress
+reports. The server keeps it apart from the sessions it plays
+(`internal/playback/control_copy.go`):
+
+- Media requests, replans, start replays and stream-limit checks do not see it: they
+  behave as they would without the copy, so a media request still needs a stream
+  token, or a header-authenticated session, to rebuild the session. That rebuild
+  replaces the copy and keeps its control connection, position and pause state. If
+  the rebuild fails, the copy returns.
+- It holds no stream slot, runs no transcode and is not synced as a live session.
+  Idle cleanup drops the copy without ending the play unless the player's control
+  connection is open and the player has said hello. If the session is removed
+  another way while the connection is open (for example, when a rebuilt session is
+  dropped as stale), the control connection's 15-second check restores a copy as
+  long as the attempt is live. The [lifecycle sweep](playback-lifecycle.md) ends an
+  idle or stalled play as it does for any play that no server holds.
+- A stop on another server does not remove the copy immediately, so every control
+  ticket and handshake admitted through a control-only copy checks the durable
+  attempt last, and the sweep drops the copy once the attempt has stopped.
+- The administrator session lists look up its control connection in Redis, where the
+  server holding that connection records whether the player has said hello. Pause,
+  resume and message stay available, and an open administrator page is told to
+  refresh once a player starts or stops taking commands. The record also decides for a session that has a
+  live row, because a newer connection on another server can have replaced the one
+  the row knows. Without a record, the row decides.
+- A play that ends on a server holding only a copy is recorded in play history from
+  its durable attempt, never from the copy, which may have missed a replan or
+  progress handled by another server.
+
+Without Redis, no recipe is stored, and control requests still rely on a media
+request to rebuild the session.
+
 **Revocation (session-deny marker).**
 
 > **Status: implemented** (`internal/playback/streamdeny.go`). The marker, the
@@ -601,7 +644,7 @@ evolution:
     surviving a central restart. Integrated (no-node) sessions show in central's
     in-memory session list.
   - *Durable historical/audit ("who watched what last week")* — NOT provided by
-    this subsystem (there is no longer a durable per-session recipe record, by
+    this subsystem (the stored session recipe expires with the session, by
     design — G9 was the deliberate trade for token-carried reconstruction). That
     history lives in the separate watch-progress / scrobble system.
 - **Multiple viewers on one stream token.** The token is per playback session, so
@@ -1129,9 +1172,10 @@ A native attempt that negotiated `header_authenticated_media_v1` has no token on
 any URL, so its carriers are all server-side: the API's session recipe
 (`noderecipe.NewSessionRecipeStore`, keyed by playback session id), the proxy
 grant, and the node recipe. The session recipe is written when a transport
-served from the API origin commits, and re-recorded when a sidecar-only replan
-keeps the transport; a proxy-served transport has none, since its grant already
-covers it. A user's stop and an abort drop it on the replica that ends the
+commits, and re-recorded when a sidecar-only replan keeps the transport. Media
+requests use it only for a transport served from the API origin, while every
+native session stores one for [control requests](#control-requests-after-a-restart).
+A user's stop and an abort drop it on the replica that ends the
 session; a system teardown that leaves the attempt live keeps it for a
 transcode the API runs itself, so the next request rebuilds as a token would.
 A local FFmpeg error exit is not a teardown: unless the exit monitor restarts
@@ -1231,8 +1275,8 @@ API egress) and cannot reach the session's node, it moves the transcode itself:
   when it names the session's current transport, otherwise the
   `internal/noderecipe` card stored under the transport id for tokenless
   (header-authenticated) sessions. The API's own session recipe never stands
-  in for a token here; a move of a header-authenticated session points the
-  session recipe at the new executor at once. Every move to another node,
+  in for a token here; a move points the session recipe at the new executor at
+  once. Every move to another node,
   whether or not the session's URLs carry a token, writes the node recipe
   naming the new node as soon as the move commits, before the old node is
   released (see **Commit and accounting**): the client keeps presenting the token minted for the node it

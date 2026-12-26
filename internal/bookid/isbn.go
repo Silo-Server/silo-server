@@ -22,7 +22,7 @@ func CanonicalISBN(raw string) (string, bool) {
 // ISBNInText returns the ISBN-13 found in a metadata field of a file, which
 // can hold an ISBN inside other text ("9780306406157 (ebook)"). It applies
 // CanonicalISBN's rules except that it ignores every character other than a
-// digit or X instead of rejecting the value. Only the ebook scanner reads
+// digit or X instead of rejecting the value. Only the book scanners read
 // fields that loosely; a value stored or sent under the isbn key goes through
 // CanonicalISBN.
 func ISBNInText(raw string) (string, bool) {

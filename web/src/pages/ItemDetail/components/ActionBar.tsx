@@ -19,32 +19,33 @@ import { DialogPortalsSuspended } from "@/components/ui/portal-container-context
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  type LucideIcon,
-  Heart,
-  Plus,
   Check,
   ChevronRight,
   Download,
   ExternalLink,
+  Eye,
   Flag,
   FolderPlus,
   GalleryHorizontal,
+  Hand,
+  Heart,
   Inbox,
   Info,
+  ListOrdered,
   Loader2,
+  type LucideIcon,
   MoreVertical,
   Play,
+  Plus,
   RefreshCw,
-  ListOrdered,
-  Scissors,
   RotateCcw,
-  Shuffle,
+  Scissors,
   ShieldCheck,
+  Shuffle,
+  Sparkles,
   Tags,
-  Eye,
   ThumbsDown,
   UsersRound,
-  Hand,
   Wrench,
   Zap,
 } from "lucide-react";
@@ -76,6 +77,7 @@ import type {
   PrePlaySubtitleSelection,
   SubtitleMode,
 } from "@/player/types";
+import { buildPrePlayStartInput as buildPrePlayInput, type PrePlayBase } from "./prePlayStart";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
 import { MarkerEditor } from "@/components/markers/MarkerEditor";
 import RedetectMarkersDialog from "@/components/markers/RedetectMarkersDialog";
@@ -230,6 +232,10 @@ export interface ActionBarProps {
   /** Replaces the Play action. */
   primaryAction?: ActionBarPrimaryAction;
   secondaryActions?: ActionBarSecondaryAction[];
+  /** Opens the recap dialog, from the More menu and from the catch-up line. */
+  onCatchUp?: () => void;
+  /** The text of the quiet line under the buttons and track pickers that offers the recap; no line without it. */
+  catchUpLine?: string;
   links?: ActionBarLink[];
   playHref?: string;
   playLabel?: string;
@@ -350,6 +356,8 @@ export default function ActionBar({
   watchTogether,
   primaryAction,
   secondaryActions,
+  onCatchUp,
+  catchUpLine,
   links,
   playHref,
   playLabel: playLabelProp,
@@ -501,25 +509,17 @@ export default function ActionBar({
     [location.pathname, location.search],
   );
   const buildPrePlayStartInput = useCallback(
-    (base: {
-      contentId: string;
-      fileId?: number;
-      libraryId?: number;
-      restart?: boolean;
-      returnHref?: string;
-    }) => ({
-      ...base,
-      audioTrackIndex:
-        audioSelectionMode === "explicit" &&
-        explicitAudioTrackIndex != null &&
-        explicitAudioTrackIndex >= 0
-          ? explicitAudioTrackIndex
-          : undefined,
-      prePlaySubtitleMode,
-      prePlaySubtitleSelection:
-        prePlaySubtitleMode === "explicit" ? explicitSubtitleSelection : null,
-      versionPicked,
-    }),
+    (base: PrePlayBase) =>
+      buildPrePlayInput(
+        {
+          audioSelectionMode,
+          explicitAudioTrackIndex,
+          prePlaySubtitleMode,
+          explicitSubtitleSelection,
+          versionPicked,
+        },
+        base,
+      ),
     [
       audioSelectionMode,
       explicitAudioTrackIndex,
@@ -856,6 +856,12 @@ export default function ActionBar({
       >
         <RotateCcw className="size-4" />
         {t("web.detail.actions.playFromBeginning")}
+      </DetailOverflowMenuItem>
+    ),
+    onCatchUp && (
+      <DetailOverflowMenuItem key="catch-up" closeMenu={closeOverflowMenu} onAction={onCatchUp}>
+        <Sparkles className="size-4" />
+        {t("web.detail.actions.catchMeUp")}
       </DetailOverflowMenuItem>
     ),
     onMarkUnwatched && (
@@ -1538,6 +1544,18 @@ export default function ActionBar({
             />
           )}
         </div>
+      )}
+
+      {onCatchUp && catchUpLine && (
+        <button
+          type="button"
+          onClick={onCatchUp}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-1 text-start text-sm font-medium transition-colors outline-none focus-visible:ring-2 max-sm:min-h-11"
+        >
+          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0">{catchUpLine}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:rotate-180" />
+        </button>
       )}
     </div>
   );

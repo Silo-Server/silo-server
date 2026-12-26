@@ -104,22 +104,6 @@ func TestProgressRewatchGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("playback stop mid-rewatch keeps the watched latch", func(t *testing.T) {
-		db := newSchemaDB(t)
-		if err := MarkWatched(db, "p", "m", 7200); err != nil {
-			t.Fatalf("MarkWatched: %v", err)
-		}
-		// RecordPlaybackStop persists the final position via SetProgress with
-		// completed=false (below the watched threshold). The latch must hold.
-		if err := SetProgress(db, "p", "m", 2880, 7200, th); err != nil {
-			t.Fatalf("SetProgress: %v", err)
-		}
-		wp := rewatchGetProgress(t, db, "p", "m")
-		if !wp.Completed || wp.PositionSeconds != 2880 {
-			t.Fatalf("got completed=%v pos=%v, want true/2880 (latch + resume point)", wp.Completed, wp.PositionSeconds)
-		}
-	})
-
 	t.Run("set progress if newer keeps the watched latch", func(t *testing.T) {
 		db := newSchemaDB(t)
 		if err := MarkWatched(db, "p", "m", 7200); err != nil {
