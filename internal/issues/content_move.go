@@ -323,10 +323,7 @@ func RefreshJoinedTitles(ctx context.Context, tx pgx.Tx, target Target) error {
 	if err != nil {
 		return err
 	}
-	providers, err := json.Marshal(snap.ProviderIDs)
-	if err != nil {
-		return err
-	}
+	providers, _ := json.Marshal(snap.ProviderIDs)
 	_, err = tx.Exec(ctx, `UPDATE media_issues i
 		SET title_snapshot = $2, year_snapshot = $3, provider_ids = $4,
 		    revision = revision + 1, updated_at = now()
