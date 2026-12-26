@@ -1303,6 +1303,7 @@ func main() {
 			fatalf("storage node admission: %v", err)
 		}
 		go storageAdmission.Monitor(appCtx, time.Second)
+		go intromarkers.PackExistingAnalysis(appCtx, pool)
 		go func() {
 			// A failed session is replaced while no transition runs; Lost
 			// closes only when this node owned a transition or another node
