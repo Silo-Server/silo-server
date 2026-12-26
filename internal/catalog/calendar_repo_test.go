@@ -48,19 +48,29 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 	type episode struct {
 		season, number int
 		unlisted       bool
+		date           time.Time
 	}
-	airDate := time.Date(2027, time.January, 6, 0, 0, 0, 0, time.UTC)
+	type season struct {
+		number int
+		date   *time.Time
+	}
+	airDate := time.Date(2020, time.January, 6, 0, 0, 0, 0, time.UTC)
+	past := airDate.AddDate(1, 0, 0)
+	future := time.Date(2999, time.January, 6, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name       string
 		showStatus string
 		episodes   []episode
-		seasons    []int // seasons without episodes
+		seasons    []season // seed these season rows before adding episodes
 		want       string
 	}{
 		{"running season with one known episode", showstatus.Returning, []episode{{season: 2, number: 1}}, nil, "S2E1 premiere"},
-		{"special season does not end a season", showstatus.Returning, []episode{{season: 1, number: 2}}, []int{0}, "S1E2"},
-		{"later season has episodes", showstatus.Returning, []episode{{season: 1, number: 1}, {season: 1, number: 2}, {season: 2, number: 1}}, nil, "S1E1 premiere, S1E2 finale, S2E1 premiere"},
-		{"later season has no episodes yet", showstatus.Returning, []episode{{season: 1, number: 2}}, []int{2}, "S1E2 finale"},
+		{"special season does not end a season", showstatus.Returning, []episode{{season: 1, number: 2}}, []season{{0, &past}}, "S1E2"},
+		{"later episode aired outside the window", showstatus.Returning, []episode{{season: 1, number: 1}, {season: 1, number: 2}, {season: 2, number: 1, date: past}}, nil, "S1E1 premiere, S1E2 finale"},
+		{"undated renewal", showstatus.Returning, []episode{{season: 2, number: 1}}, []season{{3, nil}}, "S2E1 premiere"},
+		{"future season premiere", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &future}}, "S1E7"},
+		{"past season premiere without episodes", showstatus.Returning, []episode{{season: 1, number: 2}}, []season{{2, &past}}, "S1E2 finale"},
+		{"only unlisted episodes have aired in the later season", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: past, unlisted: true}, {season: 2, number: 2, date: future}}, []season{{2, &past}}, "S1E7"},
 		{"later season is unlisted", showstatus.Returning, []episode{{season: 1, number: 2}, {season: 2, number: 1, unlisted: true}}, nil, "S1E2"},
 		{"ended series", showstatus.Ended, []episode{{season: 1, number: 1}, {season: 1, number: 2}}, nil, "S1E1 premiere, S1E2 finale"},
 		{"canceled series", showstatus.Canceled, []episode{{season: 1, number: 2}}, nil, "S1E2 finale"},
@@ -77,19 +87,22 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 			})
 			exec(t, `INSERT INTO media_items (content_id, type, title, show_status) VALUES ($1, 'series', $1, $2)`, seriesID, tc.showStatus)
 			exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID)
-			addSeason := func(number int) string {
+			addSeason := func(number int, date *time.Time) string {
 				seasonID := fmt.Sprintf("%s-s%d", seriesID, number)
-				exec(t, `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, seasonID, seriesID, number)
+				exec(t, `INSERT INTO seasons (content_id, series_id, season_number, air_date) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, seasonID, seriesID, number, date)
 				return seasonID
 			}
-			for _, number := range tc.seasons {
-				addSeason(number)
+			for _, s := range tc.seasons {
+				addSeason(s.number, s.date)
 			}
 			for _, ep := range tc.episodes {
-				seasonID := addSeason(ep.season)
+				seasonID := addSeason(ep.season, nil)
+				if ep.date.IsZero() {
+					ep.date = airDate
+				}
 				exec(t, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, air_date, unlisted)
 					VALUES ($1, $2, $3, $4, $5, $1, $6, $7)`,
-					fmt.Sprintf("%se%d", seasonID, ep.number), seriesID, seasonID, ep.season, ep.number, airDate, ep.unlisted)
+					fmt.Sprintf("%se%d", seasonID, ep.number), seriesID, seasonID, ep.season, ep.number, ep.date, ep.unlisted)
 			}
 
 			events, err := NewCalendarRepository(pool).ListEvents(ctx, CalendarFilter{Start: airDate, End: airDate, LibraryID: &folderID})

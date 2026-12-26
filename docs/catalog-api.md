@@ -1828,12 +1828,17 @@ Both routes require acting administrator access.
 
 ## Calendar finale badge
 
-`GET /api/v2/calendar` gives a season's last listed episode the `finale` badge
-only when the series' `show_status` is `ended` or `cancelled`, or a later
-regular season is listed. Otherwise more episodes may still be added, so the
-finale of a season that is still running usually has no badge. The rule reads
-the stored metadata: a later season announced early can still put the badge on
-an episode that is not the last.
+`GET /api/v2/calendar` gives a regular season's highest-numbered listed episode
+the `finale` badge only when the series' stored `show_status` is `ended` or
+`cancelled`, or when a later regular season has begun by stored air dates. A
+later regular season qualifies if it has a calendar-visible episode with an air
+date on or before the database `CURRENT_DATE`. Its season premiere date on or
+before `CURRENT_DATE` qualifies only when that season has no episodes at all. A
+renewal or a future date alone does not qualify.
+
+Premiere badges are unchanged. A real finale can have no badge until stored
+metadata meets one of those conditions, and incomplete or wrong metadata can
+still put the badge on the wrong episode or omit it.
 
 ## Calendar movie dates
 
