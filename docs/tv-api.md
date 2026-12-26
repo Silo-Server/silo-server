@@ -1655,8 +1655,8 @@ After `on_air`, call `POST /api/v2/playback/start`
 Choose the version as for a library play. `file_id` is the file the schedule was
 built from. It fixes how long the slot is, not what every viewer has to play.
 The catalog item `media_item_id` lists the title's versions. Apply the viewer's
-saved quality to those of the same edition whose length is within 5 seconds of
-`file_id`'s, and start that one, or `file_id` when none fits. Leave
+saved quality to the single-file ones of the same edition whose length is within
+5 seconds of `file_id`'s, and start that one, or `file_id` when none fits. Leave
 `allow_alternate_versions` out, so the server can play another version when the
 device can't play the one asked for. With `origin: "tv"` it tries versions
 within 5 seconds of the requested file's length first, then the others. As for a
