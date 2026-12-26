@@ -26,7 +26,7 @@ vi.mock("@/hooks/queries/personalApiKeys", () => ({
 vi.mock("@/hooks/queries/profiles", () => ({
   useProfiles: () => ({
     data: [
-      { id: "parent", name: "Parent", is_primary: true },
+      { id: "parent", name: "Will", is_primary: true },
       { id: "kid", name: "Kid", is_primary: false },
     ],
   }),
@@ -47,6 +47,13 @@ vi.stubGlobal("ResizeObserver", MockResizeObserver);
 const scopes = [
   { name: "watch:read", description: "Read watch history.", audience: "user" },
   { name: "admin:users", description: "Manage users.", audience: "admin" },
+  { name: "tv:channels:read", audience: "user", profile_only: true },
+  {
+    name: "tv:channels:write",
+    audience: "user",
+    profile_only: true,
+    requires_scope: "tv:channels:read",
+  },
 ];
 
 describe("Settings › API Keys", () => {
@@ -62,6 +69,35 @@ describe("Settings › API Keys", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("drops profile-only scopes when switching to an account key and requires read for writes", async () => {
+    mocks.profile.mockReturnValue({ id: "parent", name: "Will", is_primary: true });
+    render(<ApiKeysSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Create Key" }));
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Sync" } });
+    fireEvent.click(screen.getByLabelText("watch:read"));
+    expect(screen.queryByLabelText("tv:channels:read")).toBeNull();
+
+    // Typing W cycles between Whole account and Will in the closed picker.
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "w" });
+    const read = await screen.findByLabelText("tv:channels:read");
+    const write = screen.getByLabelText("tv:channels:write") as HTMLButtonElement;
+    expect(write.disabled).toBe(true);
+    fireEvent.click(read);
+    fireEvent.click(write);
+    expect(write.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(read);
+    expect(write.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(read);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "w" });
+    await waitFor(() => expect(screen.queryByLabelText("tv:channels:read")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(mocks.create).toHaveBeenCalledWith({
+      label: "Sync",
+      scopes: ["watch:read"],
+      profileId: undefined,
+    });
   });
 
   it("gives a profile other than the primary one a key for itself only, with user scopes", async () => {

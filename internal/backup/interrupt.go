@@ -61,6 +61,11 @@ var interruptedWork = []struct{ table, sql string }{
 			failing_since = NULL, consecutive_failures = 0, early_refresh_at = NULL, listings_until = NULL, early_idle_at = NULL,
 			held_channels = 0, held_programs = 0, held_since = NULL, channel_count = 0, program_count = 0
 		WHERE published_generation > 0 AND $1 <> ''`},
+	// Older nodes can dump private programs during a rolling upgrade.
+	// Discard any such slots and rebuild from the owner's current access.
+	{"tv_personal_programs", `DELETE FROM tv_personal_programs WHERE $1 <> ''`},
+	{"tv_personal_channels", `UPDATE tv_personal_channels SET build_state = 'pending', progress = NULL,
+		built_revision = 0, built_policy = '', failures = 0, built_at = NULL, refresh_at = now() WHERE $1 <> ''`},
 	// Live sources' removal counts: time between the backup and the restore
 	// was never refreshed, so each source's clock stops, and the first
 	// refresh after the restore starts it again and removes nothing; each

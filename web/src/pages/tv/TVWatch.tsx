@@ -16,7 +16,7 @@ import "@/styles/player-hud.css";
 import "@/styles/live-tv.css";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem, v2ErrorText } from "@/api/v2/request";
-import type { TVChannel } from "@/api/v2/tv";
+import { explicitlyHidden, type TVChannel } from "@/api/v2/tv";
 import { ChannelBar } from "@/components/tv/ChannelBar";
 import { ChannelHud, type ChannelHudNext } from "@/components/tv/ChannelHud";
 import { LiveButton } from "@/components/tv/LiveButton";
@@ -42,6 +42,7 @@ import {
   useLiveTVAvailable,
   useSetTVFavorite,
   useTVChannel,
+  useTVNumberEntry,
   useTVProfileId,
 } from "@/hooks/queries/tv";
 import { useChannelLineup, useFirstChannel } from "@/hooks/useChannelLineup";
@@ -139,10 +140,15 @@ export default function TVWatch() {
   const t = useT();
   const { channelId } = useParams<{ channelId: string }>();
   const capability = useLiveTVAvailable();
+  const profile = useTVProfileId();
 
   if (capability.isPending) return <ChannelMessage busy title={t("web.tv.player.tuning")} />;
   if (!capability.available) return <Navigate to={LIVE_PATH} replace />;
-  return channelId ? <ChannelEntry channelId={channelId} /> : <LastChannelRedirect />;
+  return channelId ? (
+    <ChannelEntry key={profile} channelId={channelId} />
+  ) : (
+    <LastChannelRedirect key={profile} checkVisibility={capability.channelVisibility} />
+  );
 }
 
 // Mounting ChannelPlayer stops library playback and tunes immediately. Decide
@@ -174,23 +180,32 @@ function ChannelEntry({ channelId }: { channelId: string }) {
   );
 }
 
-function LastChannelRedirect() {
+function LastChannelRedirect({ checkVisibility }: { checkVisibility: boolean }) {
   const t = useT();
   const lastChannel = useSettingValue<string | null>(SETTING_KEYS.TV_LAST_CHANNEL);
-  // With no channel remembered, the lineup's first: one channel is read, not the lineup.
-  const first = useFirstChannel({ enabled: !lastChannel.isPending && !lastChannel.value });
-  // The remembered channel may have left the lineup; tuning it decides, and
-  // the player falls back to the first listed channel on "not found".
-  if (lastChannel.isPending || (!lastChannel.value && first.isPending)) {
+  // A direct link is deliberate. Only automatic return checks visibility, and a
+  // collection-only hide still allows returning to the remembered channel.
+  const check = checkVisibility && !lastChannel.isPending && !!lastChannel.value;
+  const last = useTVChannel(check ? lastChannel.value! : undefined, { refreshOnMount: true });
+  const deciding =
+    lastChannel.isPending || (check && (last.isPending || last.fetchStatus !== "idle"));
+  const remembered =
+    check && (last.isError || !last.data || explicitlyHidden(last.data)) ? null : lastChannel.value;
+  // A previously cached first channel may itself be the one just hidden.
+  const first = useFirstChannel({
+    enabled: !deciding && !remembered,
+    refreshOnMount: checkVisibility,
+  });
+  if (deciding || (!remembered && (first.isPending || first.fetchStatus !== "idle"))) {
     return <ChannelMessage busy title={t("web.tv.player.tuning")} />;
   }
-  const target = lastChannel.value || first.data?.id;
+  const target = remembered || (first.isSuccess ? first.data?.id : undefined);
   if (!target) return <Navigate to={LIVE_PATH} replace />;
   return (
     <Navigate
       to={watchHref({ id: target })}
       replace
-      state={{ restoredChannel: Boolean(lastChannel.value) }}
+      state={{ restoredChannel: Boolean(remembered) }}
     />
   );
 }
@@ -764,6 +779,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       : null;
   }, [channelPlaying.listed, playingEndAt]);
   const { hasLineup } = lineup;
+  const numberEntry = useTVNumberEntry();
 
   useEffect(() => {
     setListOpen(false);
@@ -775,7 +791,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // one a shortcut has already taken (this listens last, on the window). While
   // the guide is docked the list is not drawn, and digits are the guide's.
   useEffect(() => {
-    if (listOpen || docked || !hasLineup) return;
+    if (listOpen || docked || !hasLineup || !numberEntry) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if (!/^[0-9]$/.test(event.key)) return;
@@ -787,7 +803,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [docked, hasLineup, listOpen, showList]);
+  }, [docked, hasLineup, listOpen, showList, numberEntry]);
 
   const seekPreferences = useSeekPreferences("video");
 

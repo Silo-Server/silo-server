@@ -270,7 +270,7 @@ func pageOf[T any](items []T, offset, limit int) []T {
 func (p *Projector) VisibleChannelPage(ctx context.Context, scope access.Scope, query ChannelQuery, at ListPosition, limit int) (
 	channels []VisibleChannel, offset, total int, revision PageRevision, err error,
 ) {
-	l, err := p.cachedLineup(ctx, scope)
+	l, err := p.queryLineup(ctx, scope, query)
 	if err != nil {
 		return nil, 0, 0, PageRevision{}, err
 	}

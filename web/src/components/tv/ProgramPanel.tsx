@@ -9,6 +9,7 @@ import { formatGuideDay } from "@/lib/tv/timeZone";
 import { cn } from "@/lib/utils";
 import { ChannelBadge } from "./ChannelBadge";
 import { channelName, SEPARATOR } from "./channelName";
+import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { FavoriteToggle } from "./FavoriteToggle";
 import type { PanelData } from "./panelData";
 import { ProgramArtwork } from "./ProgramArtwork";
@@ -135,6 +136,7 @@ export function ProgramPanel({
           <span dir="auto" className="text-foreground min-w-0 truncate font-semibold">
             {name}
           </span>
+          <ChannelActionsMenu channel={channel} className="size-8 rounded-full max-lg:size-8" />
           <FavoriteToggle
             channel={channel}
             onToggle={() => onToggleFavorite(channel)}

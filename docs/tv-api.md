@@ -17,6 +17,17 @@ operations fit together. Errors are Problem Details
 | Operation | Method and path | Success |
 | --- | --- | --- |
 | `getTVCapabilities` | GET `/api/v2/tv/capabilities` | 200 capability document |
+| `listPersonalChannels` | GET `/api/v2/tv/personal-channels` | 200 the profile's personal channels |
+| `listPersonalChannelOptions` | GET `/api/v2/tv/personal-channels/options` | 200 available sources and filter values |
+| `getPersonalChannel` | GET `/api/v2/tv/personal-channels/{id}` | 200 one personal channel and ETag |
+| `createPersonalChannel` | POST `/api/v2/tv/personal-channels` | 201 the created personal channel, Location and ETag |
+| `updatePersonalChannel` | PUT `/api/v2/tv/personal-channels/{id}` | 200 the updated personal channel and ETag |
+| `deletePersonalChannel` | DELETE `/api/v2/tv/personal-channels/{id}` | 204 |
+| `bulkCreatePersonalChannels` | POST `/api/v2/tv/personal-channels/bulk-create` | 200 dry-run counts or created personal channels |
+| `previewPersonalChannel` | POST `/api/v2/tv/personal-channels/preview` | 200 title counts, seed and up to three slots |
+| `hideTVChannel` | PUT `/api/v2/tv/hidden-channels/{channel_id}` | 204 with hide ETag |
+| `showTVChannel` | DELETE `/api/v2/tv/hidden-channels/{channel_id}` | 204 |
+| `setTVServerChannels` | PUT `/api/v2/tv/server-channels` | 204 |
 | `listTVCollections` | GET `/api/v2/tv/collections` | 200 the profile's collections |
 | `listTVGroups` | GET `/api/v2/tv/groups` | 200 the groups of the profile's live channels |
 | `listTVChannels` | GET `/api/v2/tv/channels` | 200 the profile's channels |
@@ -51,7 +62,9 @@ a profile switch.
   without a configured TV service returns `not_configured`.
 - `allowed` is false unless TV is available. A child profile must have at
   least one visible channel. In `restricted` mode the same requirement
-  applies to every profile on an account without administrator privileges.
+  applies to every profile on an account without administrator privileges,
+  except a non-child profile eligible for [personal channels](#personal-channels-and-guide-visibility)
+  (which holds an effective all-channel allowance while personal channels are enabled).
   Other profiles can use TV even when their lineup is empty.
 - `supported_modes` lists `scheduled` on a configured server. It also lists
   `live` when `live_enabled` is true and the live playback service is ready.
@@ -132,6 +145,302 @@ The server applies these rules in order.
 The [guide](#guide) shows time blocked by rule 6 as unavailable, just as it
 does for time with nothing scheduled. TV allowances and collection grants
 never change access to the underlying library.
+
+## Personal channels and guide visibility
+
+Eligible profiles can build private scheduled channels from catalog titles they may play,
+and every profile with TV access can hide individual server channels or hide all server
+channels from its regular lists.
+
+### Capabilities, policy and authentication
+
+Personal channels require two server switches, `enabled` and `personal_channels_enabled` in
+`GET` and `PATCH /api/v2/admin/tv/settings`. Both default to `false`.
+
+A profile can use personal channels when its account is enabled, the profile is not a child
+profile, and its TV reach is unrestricted. Unrestricted reach holds in `everyone` mode, for
+an administrator's profiles, and in `restricted` mode for profiles with an effective `all`
+channel allowance through their access group, account, or profile. Live stream limits have
+no effect on personal channels. An eligible profile receives `allowed` set to `true` in
+`GET /api/v2/tv/capabilities` even when it sees zero server channels.
+
+Read `GET /api/v2/tv/capabilities` before showing personal channel or visibility controls.
+
+- `personal_channels` is present when TV and personal channels are enabled, the profile is
+  eligible, and the credential permits personal channel reads. It holds `can_read`,
+  `can_preview`, `can_create`, `can_bulk_create`, `remaining` (a snapshot of how many more
+  channels the profile can store, rechecked on save), `max_batch_size` (`50`), `templates`,
+  `orderings` (`shuffle`, `shuffle_shows`, `oldest_first`, `newest_first`, `added`,
+  `collection_order`), `option_kinds`, and `filter_fields` (`genre`, `decade`, `actor`,
+  `director`, `writer`, and `studio`, each with operators `is` and `is_not`).
+- `channel_visibility` is `true` and `show_server_channels` reports the profile's
+  server-channel switch when TV is enabled, the profile is allowed to use TV, and the
+  request is authorized to change visibility.
+
+A login session with `X-Profile-Id` can call both personal channel and visibility routes. A
+profile-bound API key with `tv:channels:read` can call `GET /api/v2/tv/capabilities`, `GET
+/api/v2/tv/personal-channels`, `GET /api/v2/tv/personal-channels/options`, and `GET
+/api/v2/tv/personal-channels/{id}`. Adding `tv:channels:write` on the same profile-bound
+key permits `POST /api/v2/tv/personal-channels`, `POST
+/api/v2/tv/personal-channels/preview`, `POST /api/v2/tv/personal-channels/bulk-create`
+(including `dry_run` reviews), `PUT /api/v2/tv/personal-channels/{id}`, and `DELETE
+/api/v2/tv/personal-channels/{id}`. Those API key scopes grant no guide, tuning,
+visibility, or admin access, and `GET /api/v2/tv/capabilities` omits `channel_visibility`
+and `show_server_channels` for scoped keys. Granted apps are refused personal channel
+operations and receive no `personal_channels` capability object.
+
+When a profile loses eligibility or an administrator turns off `personal_channels_enabled`,
+personal channel routes answer `403 not_permitted`, and existing personal channels leave
+the profile's lineups while keeping their definitions and favorite marks stored. When TV
+itself is off, viewer routes answer `409 capability_disabled`.
+
+### Starting templates
+
+`personal_channels.templates` advertises ten starting flows for building personal channels.
+
+| Template | Starting configuration |
+| --- | --- |
+| `series` | Select one or more series in `sources.series_ids`, with optional `episodes.seasons` |
+| `genre` | Add a `filter` rule with `field` set to `genre` |
+| `decade` | Add a `filter` rule with `field` set to `decade` and an integer decade start year |
+| `person` | Add a `filter` rule with `field` set to `actor`, `director`, or `writer` |
+| `studio` | Add a `filter` rule with `field` set to `studio` |
+| `library` | Narrow to one or more movie or series libraries in `filter.library_ids` |
+| `collection` | Select library collections in `sources.library_collection_ids` or owned collections in `sources.personal_collection_ids` |
+| `list` | Select synced collections (`collection_type` equal to `synced`) from `library_collection` or `personal_collection` |
+| `bulk` | Create up to 50 channels together through `bulkCreatePersonalChannels` when `can_bulk_create` is `true` |
+| `blank` | Start an empty `schedule_rule` with any supported combination of `sources`, `filter`, `episodes`, `rotation`, and `ordering` |
+
+### Discovery options and cursors
+
+`GET /api/v2/tv/personal-channels/options` returns sources and filter values visible to the
+acting profile.
+
+| Parameter | Meaning |
+| --- | --- |
+| `kind` | Required. One of `series`, `season`, `genre`, `decade`, `actor`, `director`, `writer`, `studio`, `library`, `library_collection`, `personal_collection` |
+| `q` | Optional substring search, up to 200 characters. Exact ID matches rank first for `series`, `library`, `library_collection`, and `personal_collection` so an editor can restore an existing selection past page one |
+| `series_id` | Required when `kind` is `season` and rejected for every other `kind` (`422` at `query.series_id`) |
+| `limit` | Page size from 1 to 100, default 25 |
+| `cursor` | `page.next_cursor` from the previous page, sent with the same `kind`, `q`, and `series_id` |
+
+Each item carries `kind` and `label`. `series`, `library`, `library_collection`, and
+`personal_collection` carry `id`. Collection options carry `collection_type` (`manual`,
+`smart`, or `synced`). `season` and `decade` carry an integer `value` (including season
+`0`), and `genre`, `actor`, `director`, `writer`, and `studio` carry a string `value` for
+use in a filter rule.
+
+Cursors bind to the acting profile, its access scope (including `max_playback_quality`),
+`kind`, `q`, and `series_id`. `library_collection` and `personal_collection` use sealed
+keyset cursors positioned after the last returned item, keeping private collection names
+and IDs out of request URLs. The remaining nine option kinds use offset cursors. Reusing a
+cursor with different parameters or after an access change returns `400 invalid_cursor`.
+Each options page runs under a 10-second deadline and returns `503 dependency_unavailable`
+with `Retry-After` if it times out.
+
+### Combined rule example, preview and creation
+
+A personal channel `schedule_rule` uses the same non-personalized catalog filter language,
+`episodes`, `rotation`, and `ordering` rules as scheduled server channels, plus
+`sources.personal_collection_ids` for collections owned by the acting profile. A rule may
+name up to 20 library and personal collections combined and up to 50 series.
+`collection_order` requires a single manual or synced collection as the only source. For
+`ordering` set to `shuffle`, omit `rotation` or send `{}`. Rotation settings (`balance`,
+`episodes_per_turn`, `start`) apply only to `shuffle_shows`. Explicit JSON `null` values in
+the body or `schedule_rule` are rejected with `422`.
+
+Generate a UUID `request_id` per new channel draft and reuse it for previews, creation, and
+retries. When `seed` is omitted on a new channel, the server derives a deterministic seed
+from `request_id` so preview and creation share the same shuffle order across replicas.
+
+These commands assume `SILO_URL` points to the server origin and `SILO_TOKEN` holds a
+[profile-bound API key](api-keys-api.md#user-scopes) with `tv:channels:read` and
+`tv:channels:write`. Omit `X-Profile-Id` for a profile key, or pass `X-Profile-Id` with a
+login session token.
+
+```bash
+REQUEST_ID=$(uuidgen)
+PAYLOAD=$(cat <<EOF
+{
+  "request_id": "$REQUEST_ID",
+  "name": "90s Comedy",
+  "schedule_rule": {
+    "filter": {
+      "media_scope": "video",
+      "match": "all",
+      "groups": [
+        {
+          "match": "all",
+          "rules": [
+            {"field": "genre", "op": "is", "value": "Comedy"},
+            {"field": "decade", "op": "is", "value": 1990}
+          ]
+        }
+      ]
+    },
+    "ordering": "shuffle_shows",
+    "rotation": {
+      "balance": "equal",
+      "episodes_per_turn": 1,
+      "start": "first"
+    }
+  }
+}
+EOF
+)
+
+curl --fail-with-body -sS -X POST "$SILO_URL/api/v2/tv/personal-channels/preview" \
+  -H "Authorization: Bearer $SILO_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "$PAYLOAD"
+```
+
+`previewPersonalChannel` stores nothing and returns `200` with `title_count`,
+`movie_count`, `series_count`, `seed`, and up to three `slots` (`start_at`, `end_at`,
+`title`, `subtitle`, `retained`).
+
+```bash
+curl --fail-with-body -sS -X POST "$SILO_URL/api/v2/tv/personal-channels" \
+  -H "Authorization: Bearer $SILO_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "$PAYLOAD"
+```
+
+`createPersonalChannel` rejects rules with zero playable titles (`422` at
+`body.schedule_rule`) and returns `201` with `Location`, `ETag`, and the saved channel
+(`id` prefixed with `pc_`, `name`, `build_state`, `schedule_rule`).
+
+If the network drops before you read the `201` response, send the exact same `request_id`,
+`name`, and `schedule_rule` to `POST /api/v2/tv/personal-channels` again. The server
+returns the originally created channel (including any later edits) and consumes no extra
+capacity. Reusing `request_id` with a different `name`, selector, `ordering`, or `seed`
+returns `409 conflict`.
+
+### Reading, editing and deleting
+
+- `GET /api/v2/tv/personal-channels` lists the acting profile's personal channels newest
+  first (`limit` 1 to 100, default 25). The cursor binds to the ordered channel IDs and
+  revisions, so any definition change between pages returns `400 invalid_cursor` and
+  requires restarting from page one.
+- `GET /api/v2/tv/personal-channels/{id}` returns one owned channel and an `ETag` covering
+  its definition. Because `build_state` updates independently of the definition revision,
+  poll this endpoint (or re-read after `tv.guide_changed`) to track build progress.
+- To preview an edit, send `channel_id` (omitting `request_id`) and the definition `ETag`
+  in `If-Match` to `POST /api/v2/tv/personal-channels/preview`. A slot with `retained` set
+  to `true` indicates the current on-air program can finish before the edited rule takes
+  over.
+- `PUT /api/v2/tv/personal-channels/{id}` replaces `name` and `schedule_rule` and requires
+  `If-Match` (`428 precondition_required` when missing, `412 precondition_failed` with the
+  current `ETag` when stale). Omitting `seed` preserves the existing seed. Saving a changed
+  rule trims future slots, increments the revision, resets `build_state` to `pending`, and
+  returns `200` with the new `ETag`.
+- `DELETE /api/v2/tv/personal-channels/{id}` requires `If-Match` (`428` when missing, `412`
+  when stale), deletes the channel and its schedule, records a 24-hour tombstone on its
+  creation `request_id`, and returns `204`.
+
+### Batch creation
+
+`POST /api/v2/tv/personal-channels/bulk-create` reviews or saves 1 to 50 channel drafts in
+one request. Every item requires its own distinct UUID `request_id`.
+
+1. Send `{"dry_run": true, "items": [...]}` to evaluate each draft under the profile's
+   access policy without saving anything or reserving capacity. The `200` response returns
+   `dry_run` as `true`, `remaining`, and per-item `request_id`, `title_count`,
+   `movie_count`, `series_count` (including zeros), and `existing_channel_id` when the
+   profile already owns a channel with the same name (case-insensitive).
+2. Remove empty or duplicate drafts as needed, keep each remaining item's `request_id`, and
+   send `{"dry_run": false, "items": [...]}`. Every item must match at least one playable
+   title (`422` at `body.items[i].schedule_rule` when empty). The server validates capacity
+   under a lock, inserts all new channels in one transaction, and returns `200` with
+   `dry_run` as `false` and each item's `request_id` and saved `channel`. Retrying the
+   commit with the same `request_id` values and definitions returns the committed channels
+   without consuming extra capacity.
+
+### Limits, concurrency and retries
+
+- Each profile may store up to 50 personal channels, and a server stores up to 2,000
+  personal channels across all profiles. Exceeding either limit on create or bulk commit
+  returns `409 conflict`.
+- `bulkCreatePersonalChannels` accepts 1 to 50 items per request.
+- Interactive preview, create, and update work is bounded to 4 concurrent operations per
+  node with a 20-second deadline. When busy or timed out, the server returns `503
+  dependency_unavailable` with `Retry-After: 5`.
+- Each creation receipt keeps its `(user_id, profile_id, request_id)` and a fingerprint of
+  `(name, selector, ordering, seed)`. Deleting a personal channel marks that receipt with
+  `deleted_at` and reserves the `request_id` for 24 hours. Reusing a deleted channel's
+  `request_id` within 24 hours returns `409 conflict`. Expired tombstones are cleaned up on
+  later writes.
+
+### Build status and guide integration
+
+Each personal channel reports `build_state`.
+
+- `pending` means the background builder has queued the channel after creation, an edit, or
+  a policy or settings change.
+- `ready` means a schedule is materialized for the current definition revision and access
+  policy.
+- `needs_attention` means the rule currently matches zero playable titles or a referenced
+  source is missing.
+- `failed` means three consecutive build attempts failed. The builder retries every 15
+  minutes until a build succeeds or the owner edits the channel.
+
+Only personal channels in state `ready` whose built revision and built policy match the
+current definition and profile access appear in viewer lineups, direct channel reads,
+tuning, and program reads (`pp_` program IDs).
+
+- By default, `listTVChannels`, `getTVGuide`, and `getTVOnNow` return server channels
+  alone.
+- Pass `include_personal=true` on `listTVChannels`, `getTVGuide`, and `getTVOnNow` to list
+  the acting profile's ready personal channels first (newest first, with `personal: true`,
+  `color: "purple"`, and `mode: "scheduled"`), followed by server channels in their regular
+  order. On `listTVCollections`, `include_personal=true` includes listed personal channels
+  in `uncollected_count`. Personal channels belong to no server TV collection or source
+  group.
+- Pass `personal_only=true` on `listTVChannels`, `getTVGuide`, and `getTVOnNow` to list
+  only ready personal channels. This works with or without `include_personal`, and rejects
+  `collection_id`, `group`, and `mode=live` (`422` at `query.personal_only`). Both
+  `include_personal` and `personal_only` are incompatible with `channel_id` on `getTVGuide`
+  and `getTVOnNow` (`422` at `query.channel_id`).
+- Personal channels support favorites (`PUT` and `DELETE
+  /api/v2/tv/favorites/{channel_id}`), direct reads (`getTVChannel`,
+  `getTVGuide?channel_id=`, `getTVOnNow?channel_id=`), and `tuneTVChannel`.
+- When `listTVChannels` is read with `include_personal=true`, scheduled channels can span
+  more than one 500-channel page, so always follow `page.next_cursor` while `page.has_more`
+  is `true`.
+
+### Guide visibility, manage mode and conditional Undo
+
+Every profile with TV access can hide individual server channels or hide all server
+channels from its regular lists.
+
+- `GET /api/v2/tv/channels?manage=true` lists every server channel the acting profile can
+  access, including unlisted channels. Each row sets `hidden: true` when individually
+  hidden and `server_hidden: true` when the profile's server-channel switch is off.
+  `manage=true` accepts only `q` (searching channel name, call sign, and number),
+  `hidden_only=true` (keeping only individually hidden server channels), and paging
+  parameters (`limit`, `cursor`, `around`, `from_number`, `offset`). Sending
+  `hidden_only=true` without `manage=true` returns `422` at `query.hidden_only`. Sending
+  other filters with `manage=true` returns `422` at `query.manage`.
+- `PUT /api/v2/tv/hidden-channels/{channel_id}` hides one server channel from the profile's
+  regular lists, favorites included, while keeping its favorite mark and allowing direct
+  reads and tuning by ID. It returns `204` with a strong `ETag` identifying that hide mark.
+- `DELETE /api/v2/tv/hidden-channels/{channel_id}` removes the profile's individual hide
+  mark and returns `204`. The server-channel switch and hidden collections still apply.
+- To implement Undo safely across devices, pass the strong `ETag` returned by
+  `hideTVChannel` alone in `If-Match` (with no `If-None-Match` and no additional tags) on
+  `DELETE /api/v2/tv/hidden-channels/{channel_id}`. If the channel was already shown or
+  re-hidden later with a new mark, the server returns `412 precondition_failed`. Combining
+  a hide UUID with `If-None-Match` or another tag returns `400 malformed_request`, and a
+  weak hide UUID returns `412`.
+- For state-based conditional writes on `hideTVChannel` or `showTVChannel`, send `"hidden"`
+  or `"shown"` in `If-Match` or `If-None-Match` (`412` on mismatch).
+- `PUT /api/v2/tv/server-channels` with `{"show": true}` or `{"show": false}` shows or
+  hides all current and future server channels for the acting profile (`204`), leaving
+  individual hide marks, favorites, and personal channels unchanged. It accepts `"shown"`
+  or `"hidden"` in `If-Match` and `If-None-Match` (`412` on mismatch).
+- Collections with zero listed channels leave `listTVCollections` by default.
+  `listTVCollections?include_hidden=true` still includes offered and hidden collections
+  with all accessible member counts so clients can offer to unhide them.
 
 ## Lineup revision
 
@@ -220,9 +529,9 @@ its own.
 
 `GET /api/v2/tv/channels` answers `{items, page, lineup_revision, position}`, at most
 500 channels a page (`limit`, 1 to 500). A server holds at most 500
-scheduled channels, so a lineup without live channels is one page; with
-live channels it can be longer. Follow `page.next_cursor` (as `cursor`)
-while `page.has_more` is true. Every page of one read is of one lineup: a
+server scheduled channels. When `include_personal=true` or live channels are
+present, a lineup can span multiple pages, so follow `page.next_cursor`
+(as `cursor`) while `page.has_more` is true. Every page of one read is of one lineup: a
 cursor from a lineup that has since changed, or sent with another
 `collection_id`, `favorites_only`, `mode`, `group` or `q`, answers `400
 invalid_cursor`, and the client starts again from the first page. The order is lineup order:
@@ -370,10 +679,12 @@ administrator refreshes the source. A connected client gets `tv.guide_changed`
 when the server makes the finding.
 
 `listed` is false when the profile hid every collection that shows the
-channel and the channel is not a favorite, and on a live channel where the
+channel and the channel is not a favorite, when the profile hid the server
+channel individually or turned off all server channels (even if marked as
+a favorite), and on a live channel where the
 profile's limits allow nothing. The channel list and the guide
 leave such a channel out. `GET /api/v2/tv/channels/{channel_id}` still reads
-it and tune still answers it, so a remembered last channel keeps working.
+it and tune still answers it.
 
 ### Channel branding
 
@@ -1036,10 +1347,8 @@ item and `page.has_more` false, so the code that draws a lineup item draws
 this one. The item's `now`, `reason`, `next` and `upcoming` are as above.
 
 - The channel is read as `GET /api/v2/tv/channels/{channel_id}` reads it. A
-  channel the profile unlisted (`listed: false`: every collection that
-  shows it is hidden and it is not a favorite) has an item here though the
-  lineup read leaves it out. That is the one kind of channel a profile may
-  see and the lineup read does not carry.
+  channel the profile unlisted (`listed: false`) has an item here though the
+  lineup read leaves it out.
 - A channel outside the profile's projection (not granted to a child, over
   the rating ceiling, turned off) answers `404` `TV channel not found.`,
   the answer for an id that never existed, at the same cost.
@@ -1684,7 +1993,9 @@ The four writes answer `204` with no body and are idempotent.
 - `PUT /api/v2/tv/favorites/{channel_id}` marks a channel the profile sees.
   The channel then reads `favorite: true` and stays listed even when every
   collection that shows it is hidden. A channel outside the projection
-  answers `404`. A favorite grants nothing.
+  answers `404`. A favorite grants nothing. Hiding a server channel individually
+  or turning off all server channels takes precedence over the favorite mark and
+  removes the channel from regular lists while keeping its favorite mark stored.
 - `PUT /api/v2/tv/hidden-collections/{collection_id}` hides a collection
   from the profile's own lists. It leaves the collection list; its channels
   leave the channel list and guide unless another shown collection holds
@@ -1974,6 +2285,7 @@ changes nothing.
 | `scratch_max_bytes` | 17179869184 | 1073741824 to 1099511627776 | Budget for temporary live segments on each executor. The default location is `.livetv` under its transcode directory. |
 | `lineup_cache_mib` | 256 | 16 to 4096 | Memory in MiB per server for shared channel data and profile views. Each server reads changes within 30 seconds. |
 | `live_tie_break` | `fewest_viewers` | `fewest_viewers`, `oldest` | Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest: the one with the fewest viewers and then the one that started first, or the one that started first. |
+| `personal_channels_enabled` | false | true, false | Whether eligible profiles can create and watch [personal channels](#personal-channels-and-guide-visibility) while TV is on. |
 | `show_source_groups` | true | true, false | Whether `listTVGroups` offers viewers the groups of live sources, beside the collections. Off, it is empty for every profile; a Home row, a filter by `group` or a collection made from a group keeps working. |
 
 The answer also carries facts of the server that no write takes.

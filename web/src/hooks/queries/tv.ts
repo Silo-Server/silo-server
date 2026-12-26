@@ -51,6 +51,7 @@ import {
   readTVProgram,
   setTVCollectionHidden,
   setTVFavorite,
+  type TVCapabilities,
   type TVCollectionList,
   type TVOnNowItem,
   type TVOnNowPage,
@@ -409,6 +410,9 @@ export function useLiveBufferDefault(): number | undefined {
  */
 export function useLiveTVAvailable(options?: { enabled?: boolean }): {
   available: boolean;
+  personal: TVCapabilities["personal_channels"];
+  channelVisibility: boolean;
+  showServerChannels: boolean;
   /** The profile may have On Now rows on Home; false: it has none to read. */
   homeRows: boolean;
   isPending: boolean;
@@ -420,14 +424,23 @@ export function useLiveTVAvailable(options?: { enabled?: boolean }): {
     ...capabilitiesQuery(profileId),
     enabled: (options?.enabled ?? true) && profileId !== null,
   });
+  const available = query.data?.state === "available" && query.data.allowed;
   return {
-    available: query.data?.state === "available" && query.data.allowed,
+    available,
+    personal: available ? query.data?.personal_channels : undefined,
+    channelVisibility: available && query.data?.channel_visibility === true,
+    showServerChannels: query.data?.show_server_channels !== false,
     homeRows:
       query.data?.state === "available" && query.data.allowed && query.data.home_rows === true,
     isPending: query.isPending,
     isError: query.isError,
     refetch: () => void query.refetch(),
   };
+}
+
+/** The page or Home has already checked TV access. Observe that decision without starting another read. */
+export function usePersonalLineup() {
+  return useLiveTVAvailable({ enabled: false }).personal?.can_read === true;
 }
 
 /** The collections read: the collections, and how many listed channels none of them holds. */
@@ -438,13 +451,14 @@ function useTVCollectionList<T>(
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
   const includeHidden = options?.includeHidden ?? false;
+  const includePersonal = usePersonalLineup();
   return useQuery({
-    queryKey: tvKeys.collections(profileId, includeHidden),
+    queryKey: tvKeys.collections(profileId, includeHidden, includePersonal),
     queryFn: async ({ signal }) => {
       const { answer: list } = await readOfLineup(
         queryClient,
         profileId,
-        () => readTVCollections(includeHidden, signal),
+        () => readTVCollections(includeHidden, signal, includePersonal),
         (answer) => answer.lineup_revision,
       );
       return list;
@@ -472,7 +486,10 @@ export function useTVUncollectedCount(options?: { enabled?: boolean }) {
 }
 
 /** One channel by id, also one the profile hid from its lists (`listed: false`). */
-export function useTVChannel(channelId: string | undefined) {
+export function useTVChannel(
+  channelId: string | undefined,
+  options?: { refreshOnMount?: boolean },
+) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
   return useQuery({
@@ -480,9 +497,24 @@ export function useTVChannel(channelId: string | undefined) {
     queryFn: ({ signal }) =>
       tvRead(queryClient, profileId, () => readTVChannel(channelId!, signal)),
     enabled: !!channelId,
+    staleTime: options?.refreshOnMount ? 0 : 60 * 1000,
+    retry: retryTVRead,
+  });
+}
+
+/** Server channels sort numbered first. A personal channel never has a number. */
+export function useTVNumberEntry() {
+  const profileId = useTVProfileId();
+  const { channelVisibility, showServerChannels } = useLiveTVAvailable({ enabled: false });
+  const first = useQuery({
+    queryKey: [...tvKeys.lineup(profileId), "numbered"],
+    queryFn: async ({ signal }) =>
+      Boolean((await readTVChannels({ limit: 1 }, signal)).items[0]?.number),
+    enabled: channelVisibility && showServerChannels,
     staleTime: 60 * 1000,
     retry: retryTVRead,
   });
+  return !channelVisibility || (showServerChannels && first.data === true);
 }
 
 // ---------------------------------------------------------------------------
@@ -584,6 +616,8 @@ export function tvGuideBlockQuery(
                 endMs: spec.endMs,
                 collectionId: spec.collectionId,
                 favoritesOnly: spec.favoritesOnly,
+                includePersonal: spec.includePersonal,
+                personalOnly: spec.personalOnly,
                 group: spec.group,
                 kind: spec.kind,
                 q: spec.q,
@@ -734,7 +768,8 @@ export function tvRowOfQuery(
  * How many channels a list holds: one read of a page of one channel, whose
  * `position.total` says it. The page's counts never read the whole lineup.
  */
-export function useTVListCount(filter: GuideListFilter, options?: { enabled?: boolean }) {
+export function useTVListCount(request: GuideListFilter, options?: { enabled?: boolean }) {
+  const filter = { ...request, includePersonal: usePersonalLineup() };
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
   return useQuery({
@@ -832,12 +867,14 @@ interface OnNowRead extends Omit<OnNowBlocks, "stale"> {
  * ones on screen again when a program on them ends.
  */
 export function useTVOnNowBlocks(
-  filter: OnNowListFilter,
+  request: OnNowListFilter,
   blocks: readonly number[],
   options?: { enabled?: boolean; size?: number },
 ): OnNowBlocks {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
+  const includePersonal = usePersonalLineup();
+  const filter = useMemo(() => ({ ...request, includePersonal }), [request, includePersonal]);
   const filterKey = onNowFilterKey(filter);
   const lineupKey = useLineupKey();
   const enabled = options?.enabled ?? true;
@@ -881,12 +918,17 @@ export function useTVOnNowBlocks(
 
   // The last run given whole, held while the lineup's next one is read.
   const [held, setHeld] = useState<{
+    profileId: ProfileId;
     filterKey: string;
     size: number;
     lineupKey: string;
     read: OnNowRead;
   } | null>(null);
-  const sameList = held !== null && held.filterKey === filterKey && held.size === size;
+  const sameList =
+    held !== null &&
+    held.profileId === profileId &&
+    held.filterKey === filterKey &&
+    held.size === size;
   const whole =
     own.items !== undefined &&
     (!sameList ||
@@ -898,7 +940,7 @@ export function useTVOnNowBlocks(
     whole &&
     (!sameList || held.lineupKey !== lineupKey || held.read.items !== own.items)
   ) {
-    setHeld({ filterKey, size, lineupKey, read: own });
+    setHeld({ profileId, filterKey, size, lineupKey, read: own });
   }
   if (enabled && sameList && held.lineupKey !== lineupKey && !whole && !own.isError) {
     const before = held.read;
@@ -1208,7 +1250,7 @@ export function useNoteLineupRevision(): {
  * The event the server sends this profile about its own write finds the cache
  * already reloaded (see `applyTVFrame`).
  */
-function reloadAfterOwnWrite(queryClient: QueryClient, profileId: ProfileId) {
+export function reloadAfterOwnWrite(queryClient: QueryClient, profileId: ProfileId) {
   const sync = lineupSync(queryClient, profileId);
   const reload = reloadLineupAndGuides(queryClient, profileId)
     .catch(() => {})
@@ -1349,9 +1391,13 @@ export function applyTVFrame(
   // An unknown revision (null) re-keys nothing: the blocks are read again too.
   if (scheduleMayHaveChanged || lineupChanged)
     reloadGuides(queryClient, profileId, scheduleMayHaveChanged || revision === null);
-  if (scheduleMayHaveChanged) {
+  // The profile may have changed its server-channel switch on another device.
+  if (scheduleMayHaveChanged || lineupChanged)
     void queryClient.invalidateQueries({ queryKey: tvKeys.capabilities(profileId) });
+  if (scheduleMayHaveChanged) {
     void queryClient.invalidateQueries({ queryKey: tvKeys.programs(profileId) });
+    if (!lineupChanged)
+      void queryClient.invalidateQueries({ queryKey: tvKeys.personal(profileId) });
   }
   // A tuned channel hears of a lineup change whatever event brought it: a
   // collection edit can take the channel out of this profile's lineup too.

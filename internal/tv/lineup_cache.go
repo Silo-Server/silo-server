@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,7 +45,7 @@ const (
 // What either is built from in the database changes only through writes
 // that publish a TV cue, and every cue, from this server or another, drops
 // what it makes stale (CueDropOf): one about a profile's own state (its
-// favorites, hidden collections, grants, child flag) every view, and any
+// favorites, hidden channels or collections) just its view, and any
 // other that may change a lineup the base with every view. LineupCacheTTL
 // bounds what no cue reaches: after it a view is built again, and the shared
 // base is kept for as long again if the database still has the generation it
@@ -372,13 +373,14 @@ func (c *lineupCache) lead(key string, load func() (lineup, error)) (lineup, err
 			inflight.err = errLineupBuildPanicked
 		}
 		c.mu.Lock()
-		if c.loading[key] == inflight {
+		keep := c.loading[key] == inflight
+		if keep {
 			delete(c.loading, key)
 		}
 		// A lineup built while the cache was told of a change may predate
 		// it: it is answered, and not kept. Nor is a view of a shared base
 		// the cache no longer keeps (baseKeptLocked).
-		if inflight.err == nil && epoch == c.epoch && c.baseKeptLocked(inflight.l.base) {
+		if keep && inflight.err == nil && epoch == c.epoch && c.baseKeptLocked(inflight.l.base) {
 			entry := &lineupEntry{key: key, l: inflight.l, epoch: epoch, at: c.now()}
 			if base := entry.l.base; entry.cost()+c.sharedCostLocked() <= c.budget() {
 				if base != nil && !base.shared {
@@ -523,6 +525,22 @@ func (e *lineupEntry) forget() {
 // lineupKey is what a lineup is built from that the request carries, and
 // offered, whether live channels are offered, as the request asked once.
 func lineupKey(scope access.Scope, offered bool) string {
+	return ownerKey(scope.UserID, scope.ProfileID) + projectionDigest(scope, offered)
+}
+
+func viewerKey(ctx context.Context, scope access.Scope, offered bool) string {
+	key := lineupKey(scope, offered)
+	if serverOnly(ctx) {
+		return key + ":server"
+	}
+	return key
+}
+
+func ownerKey(userID int, profileID string) string {
+	return strconv.Itoa(userID) + ":" + profileID + "\x00"
+}
+
+func projectionDigest(scope access.Scope, offered bool) string {
 	key := struct {
 		UserID             int
 		ProfileID          string
@@ -659,7 +677,7 @@ func (p *Projector) cachedLineup(ctx context.Context, scope access.Scope) (lineu
 	}
 	// Asked once: the key, the view and its base are all of this mode.
 	offered := liveChannelsOffered(ctx)
-	return p.cache.get(ctx, lineupKey(scope, offered), func() (lineup, error) { return p.viewLineup(ctx, scope, offered) })
+	return p.cache.get(ctx, viewerKey(ctx, scope, offered), func() (lineup, error) { return p.viewLineup(ctx, scope, offered) })
 }
 
 // sharedBase is the shared base of the mode offered from the cache, read in
@@ -702,7 +720,8 @@ const lineupGenerationSQL = `SELECT COALESCE(string_agg(writer::text, ',' ORDER 
 func (v viewer) sameProfile(other viewer) bool {
 	return v.profileID == other.profileID && v.userID == other.userID &&
 		v.isChild == other.isChild && v.admin == other.admin && v.noLive == other.noLive && v.restricted == other.restricted &&
-		v.allowances == other.allowances && maps.Equal(v.granted, other.granted) &&
+		v.canCreate == other.canCreate && v.serverHidden == other.serverHidden && maps.Equal(v.hiddenChannels, other.hiddenChannels) &&
+		v.scheduleRevision == other.scheduleRevision && slices.Equal(v.personal, other.personal) && v.allowances == other.allowances && maps.Equal(v.granted, other.granted) &&
 		maps.Equal(v.favorites, other.favorites) && maps.Equal(v.hidden, other.hidden)
 }
 
@@ -717,7 +736,7 @@ func (p *Projector) withVerifiedLineup(ctx context.Context, scope access.Scope, 
 		return p.withLineup(ctx, scope, fn)
 	}
 	offered := liveChannelsOffered(ctx)
-	key := lineupKey(scope, offered)
+	key := viewerKey(ctx, scope, offered)
 	for attempt := 0; ; attempt++ {
 		l, err := p.cache.get(ctx, key, func() (lineup, error) { return p.viewLineup(ctx, scope, offered) })
 		if err != nil {
@@ -802,6 +821,22 @@ func (p *Projector) withLineup(ctx context.Context, scope access.Scope, fn func(
 // before the snapshot is opened when the cache is on, so a read that waits
 // for what is on air holds no connection meanwhile.
 func (p *Projector) withListLineup(ctx context.Context, scope access.Scope, query ChannelQuery, at time.Time, fn func(tx *Repository, l lineup) error) error {
+	if query.wantsPersonal() || query.Manage {
+		if SearchKey(query.Search) == "" && query.Kind == "" {
+			return p.withVerifiedLineup(ctx, scope, fn)
+		}
+		// The search may need a connection for file policy checks. Release
+		// the view's snapshot before starting it, including on a one-slot pool.
+		l, err := p.queryLineup(ctx, scope, query)
+		if err != nil {
+			return err
+		}
+		l, err = p.withNow(ctx, l, query, at)
+		if err != nil {
+			return err
+		}
+		return p.repo.snapshot(ctx, func(tx *Repository) error { return fn(tx, l) })
+	}
 	if p.cache == nil {
 		read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
 		return p.repo.snapshot(ctx, func(tx *Repository) error {
@@ -923,6 +958,13 @@ func WatchLineupCues(ctx context.Context, hub CueHub, p *Projector) {
 					p.admin.Drop()
 				}
 				if env.Channel == evt.ChannelTV && env.Event != EventSessionEnded {
+					var cue Cue
+					if env.UserID > 0 && env.ProfileID != "" && json.Unmarshal(env.Data, &cue) == nil && (cue.Personal || env.Event == EventCollectionsChanged) {
+						if !own {
+							p.dropPersonal(env.UserID, env.ProfileID)
+						}
+						continue
+					}
 					if drop := CueDropOf(env.Event, env.Data); !own || drop == DropAnswers {
 						p.Drop(drop)
 					}

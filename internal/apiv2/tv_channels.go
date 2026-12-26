@@ -85,13 +85,16 @@ type TVChannel struct {
 	OnScreenLogoURL string          `json:"on_screen_logo_url,omitempty" format:"uri-reference" doc:"The image to draw as on_screen_logo says, present exactly with it: one an administrator uploaded for that, at most 500 pixels wide, else the channel's logo. Signed and short-lived as logo_url is"`
 	Unplayable      string          `json:"unplayable,omitempty" enum:"unsupported" doc:"Present on a live channel no viewer can play now. unsupported: the server found its stream to be of a kind it cannot play, as startTVLiveSession answers with 422 tv_unsupported_source. The channel stays in every list, and the member goes away when the server forgets or changes that finding: after 24 hours, when a refresh finds the channel's entry changed, or when an administrator refreshes its source. Mark the channel; do not hide it. A client that meets a value it does not know treats the channel as unplayable for a reason it cannot name"`
 	Favorite        bool            `json:"favorite" doc:"Whether the acting profile marked the channel as a favorite"`
-	Listed          bool            `json:"listed" doc:"False when the profile hid every collection that shows the channel, and on a live channel where the profile's limits allow neither what is on nor any program its guide lists: the channel list and the guide leave it out, and it still reads and tunes by id"`
+	Listed          bool            `json:"listed" doc:"Whether the channel appears in the profile's regular lists. An unlisted channel can still be read and tuned by id when access allows."`
+	Personal        bool            `json:"personal,omitempty" doc:"True for a personal channel owned by the acting profile."`
+	Hidden          bool            `json:"hidden,omitempty" doc:"True when the profile hid this individual server channel. This choice persists while all server channels are hidden."`
+	ServerHidden    bool            `json:"server_hidden,omitempty" doc:"True when the profile turned off all server channels and this is a server channel."`
 	Matched         *TVSearchMatch  `json:"matched,omitempty" doc:"Present exactly on a list read with q: what the search found the channel by"`
 }
 
 // TVSearchMatch is what a search found a channel by.
 type TVSearchMatch struct {
-	By             string   `json:"by" enum:"channel,program,upcoming" doc:"channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel is in the list once, by the first of these that finds it: every channel found by channel comes before every one found by program, and those before every one found by upcoming, which are in order of when their program starts. A client that meets a value it does not know shows the channel without the reason"`
+	By             string   `json:"by" enum:"channel,program,upcoming" doc:"channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel appears once, by the first match. Personal channels come first in their usual order. Server channels follow in order of channel, program and upcoming matches. Upcoming matches are ordered by start time. A client that meets a value it does not know shows the channel without the reason"`
 	ProgramTitle   string   `json:"program_title,omitempty" doc:"With by program or upcoming: the title of the program the search found, as the acting profile may see it; data, not translated. Show it under the channel's name: it says why the channel is in the list. Absent with by channel" example:"Morning News"`
 	ProgramID      *ID      `json:"program_id,omitempty" doc:"With by program or upcoming: the program the search found, as getTVProgram reads it. With upcoming it is the channel's soonest program that answers the search"`
 	ProgramStartAt *Instant `json:"program_start_at,omitempty" doc:"With by program or upcoming: when that program starts"`
@@ -108,8 +111,10 @@ type TVChannelList struct {
 // TVChannelListInput is the listTVChannels query.
 type TVChannelListInput struct {
 	TVListFilter
-	Limit  int    `query:"limit" minimum:"1" maximum:"500" default:"500" doc:"Page size; default and maximum 500" example:"500"`
-	Cursor string `query:"cursor" doc:"Opaque cursor from page.next_cursor or position.previous_cursor; absent for the first page" example:"eyJpIjo1MDB9"`
+	Manage     bool   `query:"manage" doc:"List all server channels the acting profile can access, including unlisted channels. Supports hidden_only, paging and search by channel name, call sign or number with q."`
+	HiddenOnly bool   `query:"hidden_only" doc:"With manage=true, list only server channels the profile hid individually."`
+	Limit      int    `query:"limit" minimum:"1" maximum:"500" default:"500" doc:"Page size; default and maximum 500" example:"500"`
+	Cursor     string `query:"cursor" doc:"Opaque cursor from page.next_cursor or position.previous_cursor; absent for the first page" example:"eyJpIjo1MDB9"`
 }
 
 // sortLineup names lineup order in a cursor's scope.
@@ -117,8 +122,7 @@ const sortLineup = "lineup"
 
 const (
 	opListTVChannels = "listTVChannels"
-	// tvChannelsPageSize is the default and the largest page of the channel
-	// list: every scheduled channel a server can hold.
+	// tvChannelsPageSize is the default and largest channel list page.
 	tvChannelsPageSize = 500
 )
 
@@ -150,6 +154,7 @@ func tvChannelOf(c tv.VisibleChannel, now time.Time) TVChannel {
 	return TVChannel{
 		ID: ID(c.ID), Number: c.Number, Name: c.Name, Callsign: c.Callsign, Mode: string(mode),
 		Tags: NonNil(c.Tags), ContentRating: c.ContentRating, Favorite: c.Favorite, Listed: c.Listed,
+		Personal: c.Personal, Hidden: c.Hidden, ServerHidden: c.ServerHidden,
 		Color: c.Color, LogoURL: c.LogoURL, LogoTone: c.LogoTone, Group: c.Group,
 		Unplayable: unplayable, OnScreenLogo: onScreen, OnScreenLogoURL: onScreenURL,
 		Matched: tvSearchMatchOf(c.Match),
@@ -214,7 +219,7 @@ func (reg *Registry) tvReadOperation(path, id, summary string, notFound bool) Op
 func registerTVChannels(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
 	list := reg.tvReadOperation("/tv/channels", opListTVChannels,
-		"List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. A lineup of scheduled channels alone fits one page; one with live channels can be longer, so a client follows page.next_cursor until page.has_more is false. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels.", true)
+		"List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. Follow page.next_cursor until page.has_more is false, including for scheduled channels. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels.", true)
 	list.Errors = append(list.Errors, http.StatusBadRequest)
 	Register(reg, list,
 		func(ctx context.Context, in *TVChannelListInput) (*TVChannelListOutput, error) {
@@ -223,12 +228,19 @@ func registerTVChannels(reg *Registry) {
 				return nil, p
 			}
 			query := in.channels()
+			query.Manage, query.HiddenOnly = in.Manage, in.HiddenOnly
 			at, p := in.opening(query, in.Cursor)
 			if p != nil {
 				return nil, p
 			}
 			var filter cursorFilter
 			in.addTo(&filter)
+			if in.Manage {
+				filter.add("manage", "true")
+			}
+			if in.HiddenOnly {
+				filter.add("hidden_only", "true")
+			}
 			pager, p := newTVListPager(ctx, cursors, opListTVChannels, filter, in.Cursor)
 			if p != nil {
 				return nil, p

@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import * as api from "@/api/v2/tv";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import {
   advance,
@@ -480,6 +482,62 @@ describe("a channel the server no longer offers", () => {
 });
 
 describe("the remembered channel", () => {
+  it.each([
+    [{ hidden: true }, "ch-1"],
+    [{ server_hidden: true }, "ch-1"],
+    [{}, "ch-3"],
+  ] as const)(
+    "skips explicit hides but keeps collection-only hides on automatic return (%j)",
+    async (flags, expected) => {
+      server.capabilities.channel_visibility = true;
+      server.capabilities.personal_channels = { can_read: true };
+      server.lastChannel = "ch-3";
+      server.channels = [channel("ch-1", "One", "1")];
+      server.unlisted.set("ch-3", { ...channel("ch-3", "Three", "3"), listed: false, ...flags });
+      for (const id of ["ch-1", "ch-3"])
+        server.tunes.set(id, [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+      renderPage("/live/watch");
+      await playerFor("a");
+      expect(server.tuneCalls).toEqual([expected]);
+      expect(server.listQueries).toContainEqual(
+        expect.objectContaining({ around: expected, include_personal: true }),
+      );
+    },
+  );
+
+  it("does not tune a cached first channel while refreshing after it was hidden", async () => {
+    const client = new QueryClient();
+    server.capabilities.channel_visibility = true;
+    server.tunes.set("ch-1", [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-2", [onAir("b", 4218, Date.now() + 30 * MINUTE)]);
+    const first = renderWatch(<TVWatch />, "/live/watch", undefined, client);
+    await playerFor("a");
+    first.unmount();
+    server.lastChannel = "ch-1";
+    server.unlisted.set("ch-1", { ...server.channels.shift()!, hidden: true, listed: false });
+    server.tuneCalls = [];
+    const read = api.readTVChannels;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fallback = vi.spyOn(api, "readTVChannels").mockImplementation(async (query, signal) => {
+      await gate;
+      return read(query, signal);
+    });
+    try {
+      renderWatch(<TVWatch />, "/live/watch", undefined, client);
+      await waitFor(() => expect(fallback).toHaveBeenCalled());
+      expect(server.tuneCalls).toHaveLength(0);
+      release();
+      await playerFor("b");
+      expect(server.tuneCalls).toEqual(["ch-2"]);
+    } finally {
+      release();
+      fallback.mockRestore();
+    }
+  });
+
   it("opens the channel this device tuned last", async () => {
     server.lastChannel = "ch-3";
     server.tunes.set("ch-3", [onAir("c", 4300, Date.now() + 30 * MINUTE)]);

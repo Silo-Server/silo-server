@@ -25,8 +25,8 @@ type TVSettingsStore interface {
 }
 
 // tvSettingsTxStore is a settings store that writes in a transaction the
-// update can write in too: a change of the access mode is audited in it.
-// The server's store is one; a store without it records no audit row.
+// update can write in too. The server's store uses it to audit access mode
+// changes and invalidate personal schedules before they become visible.
 type tvSettingsTxStore interface {
 	UpdateAtomicInTransaction(ctx context.Context, update func(current map[string]string, tx pgx.Tx) (map[string]string, error)) error
 }
@@ -219,6 +219,11 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 				return nil, err
 			}
 		}
+		if tx != nil {
+			if err := tv.RequeuePersonalChannels(ctx, tx, current.Settings, updated.Settings); err != nil {
+				return nil, err
+			}
+		}
 		return values, nil
 	}
 	var err error
@@ -254,13 +259,12 @@ func (h *TVSettingsHandler) settingsCommitted(ctx context.Context, before, updat
 	if enabledWritten {
 		slog.InfoContext(ctx, "TV settings saved", "component", "tv", "enabled", updated.Enabled)
 	}
-	// Every profile may know this much: the capability document says it.
-	// Offering live channels, or no longer offering them, changes every
-	// lineup as turning TV on or off does.
-	offersChanged := updated.Enabled != before.Enabled || (updated.Enabled && updated.LiveEnabled) != wasLive
-	// What viewers pick from changed, though no lineup did.
-	groupsChanged := updated.Enabled && updated.ShowSourceGroups != before.ShowSourceGroups
-	if offersChanged || groupsChanged {
+	// Even a profile with an empty lineup may gain or lose the ability
+	// to create a channel. Have clients refresh capabilities in either case.
+	offersChanged := updated.LiveEnabled != before.LiveEnabled ||
+		updated.PersonalChannelsEnabled != before.PersonalChannelsEnabled ||
+		updated.ShowSourceGroups != before.ShowSourceGroups
+	if updated.Enabled != before.Enabled || updated.Enabled && offersChanged {
 		h.events.AvailabilityChanged(ctx)
 	}
 	if updated.AccessMode != before.AccessMode {

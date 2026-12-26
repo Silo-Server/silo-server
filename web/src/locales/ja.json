@@ -153635,6 +153635,18 @@
       "value": "リクエスト可能なタイトルを参照し、メディアリクエストの作成、フォロー、キャンセルを行います。"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "プロフィールの個人用テレビチャンネル、スケジュールのルール、利用可能なチャンネルのオプションを表示します。"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "プロフィールの個人用テレビチャンネルのプレビュー、作成、編集、削除を行います。tv:channels:readが必要です。"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -169655,6 +169667,252 @@
     {
       "type": 0,
       "value": "次に再生"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "チャンネルにするジャンルを選択してください。既存のチャンネルは選択されていない状態で始まります。"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "一度に作成できるチャンネルは"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "個までです。"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "このチャンネルは別の場所で変更されました。編集内容はまだ残っています。再読み込みすると破棄されます。"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "このチャンネルは別の場所で変更されました。削除する前に更新後の内容を確認してください。"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルが番組表とお気に入りから削除されます。映画、シリーズ、コレクションはそのまま残ります。"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "チャンネルを編集"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "番組表にチャンネルがありません"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理で、非表示になっているサーバーのチャンネルとコレクションを確認してください。"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "放送中の個人用チャンネルはありません"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルを作成するか、チャンネルの管理でスケジュールを確認してください。"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "個人用チャンネルを許可"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "すべてのチャンネルにアクセスできるプロフィールは、視聴できる映画やシリーズからプライベートなチャンネルを作成できます。子ども用プロフィールは作成できません。オフにすると、個人用チャンネルは削除されずに利用できなくなります。"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "チャンネルの放送が始まるまで、開始時刻は推定です。"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "スケジュールを作成できませんでした。このチャンネルを編集して、もう一度お試しください。"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理で再表示できます。"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "チャンネルを非表示"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "チャンネルを読み込めませんでした。"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "チャンネルを作成"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "番組表の変更は、すべてのデバイスでこのプロフィールに適用されます。"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "マイチャンネル"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "さらに結果を表示"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "再生できるタイトルがありません。このチャンネルを編集して、再生する内容を選択してください。"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "新規チャンネル"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "非表示にしたチャンネルはありません。"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "表示するサーバーのチャンネルはありません。"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "オプションを読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "スケジュールを作成中…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "チャンネルを更新できませんでした。"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "チャンネルを保存しました。チャンネルの管理でスケジュールを確認してください。"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "このチャンネルはこのプロフィールにのみ表示されます。視聴していない間も放送が続きます。"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネルを検索"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネル"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "一部のアプリでは番組表が空になる場合があります。再び表示するには、ここでサーバーのチャンネルをオンに戻してください。"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "オフにすると、お気に入りや新しく追加されたものを含め、すべてのサーバーのチャンネルが非表示になります。個別の選択は保存されます。"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネルを表示"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "チャンネルがまだ表示されない場合は、非表示のコレクションを確認してください。"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "利用できないソース"
     }
   ],
   "web.tv.picker.all": [

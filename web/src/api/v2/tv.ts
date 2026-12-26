@@ -28,6 +28,8 @@ export type TVListPosition = components["schemas"]["TVListPosition"];
  * `cursor`; `from_number` needs lineup order (no `collection_id`, no `q`).
  */
 export interface TVListQuery {
+  include_personal?: boolean;
+  personal_only?: boolean;
   /**
    * Words the channel's name or call sign holds, its number begins with, or
    * the title of a program on now or in the next 24 hours holds; ranked.
@@ -91,9 +93,16 @@ export function readTVCapabilities(signal?: AbortSignal): Promise<TVCapabilities
   return v2("GET /api/v2/tv/capabilities", { signal });
 }
 
-export function readTVCollections(includeHidden: boolean, signal?: AbortSignal) {
+export function readTVCollections(
+  includeHidden: boolean,
+  signal?: AbortSignal,
+  includePersonal = false,
+) {
   return v2("GET /api/v2/tv/collections", {
-    query: includeHidden ? { include_hidden: true } : {},
+    query: {
+      ...(includeHidden ? { include_hidden: true } : {}),
+      ...(includePersonal ? { include_personal: true } : {}),
+    },
     signal,
   });
 }
@@ -120,6 +129,8 @@ export function readTVChannels(
     cursor?: string;
     group?: string;
     program_kind?: TVProgramKind;
+    manage?: boolean;
+    hidden_only?: boolean;
     collection_id?: string;
     favorites_only?: boolean;
   } & TVListQuery = {},
@@ -184,4 +195,9 @@ export function isInvalidTVCursor(error: unknown): boolean {
 /** Every viewer route but the capability document answers this while TV channels are off. */
 export function isTVDisabled(error: unknown): boolean {
   return error instanceof V2ProblemError && error.problemType === "capability_disabled";
+}
+
+/** Hiding a collection alone does not opt out of resuming an accessible channel. */
+export function explicitlyHidden(channel: TVChannel) {
+  return channel.hidden || channel.server_hidden;
 }

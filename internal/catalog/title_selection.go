@@ -14,25 +14,38 @@ import (
 // it cannot draw titles from. The error says which and why.
 var ErrTitleSelectionSource = errors.New("catalog: title selection source")
 
-// TitleSelection picks movies and series for a caller that plays the same
-// titles for everyone, such as a TV channel: no viewer, and so no access
-// filter, takes part in it. It is the titles of its sources, or every title
-// when it names none, narrowed by Filter.
+// TitleSelection picks the titles of its sources, or every title when it
+// names none, narrowed by Filter. Server channels leave Access unrestricted.
 type TitleSelection struct {
 	// Types are the media_items types kept: movie, series, or both.
 	Types []string
 	// ContentIDs are titles named one by one.
 	ContentIDs []string
-	// CollectionIDs are library collections of any kind. A manual or synced
+	// CollectionIDs are unscoped server sources. A manual or synced
 	// collection gives its stored members; a smart collection the titles its
 	// definition matches now, under its own limit and sort.
 	CollectionIDs []string
+	// Collections are sources already resolved for a viewer. Access applies
+	// both to their Smart queries (before their limits) and to the final set.
+	Collections []TitleCollection
+	Access      AccessFilter
+	// CollectionSource overrides the executor's source predicate inside
+	// Smart collections when the caller narrows the final selection further.
+	CollectionSource *QueryExecutor
 	// SourcesAll keeps only the titles every source holds. Otherwise a title
 	// of any source is kept.
 	SourcesAll bool
 	// Filter narrows the titles with the shared rule language. Its sort and
 	// limit are not read. Nil narrows nothing.
 	Filter *QueryDefinition
+}
+
+// TitleCollection names a stored library membership, a Smart definition,
+// or a personal collection's explicit members. An empty set selects nothing.
+type TitleCollection struct {
+	StoredCollectionID string
+	Smart              *QueryDefinition
+	Members            []string
 }
 
 // How a selection's predicates are joined, and the match that keeps a title
@@ -121,6 +134,8 @@ func (e *QueryExecutor) titleSelectionSQL(ctx context.Context, db RowQuerier, se
 		}
 		add("mi.content_id = ANY($1::text[])", sel.ContentIDs)
 	}
+	filterFiles := sel.Access.AllowedLibraryIDs != nil || len(sel.Access.DisabledLibraryIDs) != 0 || sel.Access.MaxPlaybackQuality != ""
+	const storedMember = "mi.content_id IN (SELECT media_item_id FROM library_collection_items WHERE collection_id = $1)"
 	for _, id := range sel.CollectionIDs {
 		collection, ok := collections[id]
 		if !ok {
@@ -129,7 +144,7 @@ func (e *QueryExecutor) titleSelectionSQL(ctx context.Context, db RowQuerier, se
 			continue
 		}
 		if !IsLiveQueryType(collection.Type) {
-			add("mi.content_id IN (SELECT media_item_id FROM library_collection_items WHERE collection_id = $1)", id)
+			add(storedMember, id)
 			continue
 		}
 		var def QueryDefinition
@@ -151,6 +166,28 @@ func (e *QueryExecutor) titleSelectionSQL(ctx context.Context, db RowQuerier, se
 		}
 		add(predicate, predicateArgs...)
 	}
+	for _, c := range sel.Collections {
+		switch {
+		case c.StoredCollectionID != "":
+			add(storedMember, c.StoredCollectionID)
+		case c.Smart != nil:
+			// A title with no eligible file must not take a place in a
+			// limited collection before the viewer's file check runs.
+			eligible := e
+			if sel.CollectionSource != nil {
+				eligible = sel.CollectionSource
+			}
+			executor := &QueryExecutor{Scope: c.Smart.MediaScope, filterFiles: filterFiles,
+				SourceWhere: eligible.SourceWhere, SourceArgs: eligible.SourceArgs}
+			predicate, predicateArgs, err := collectionDefinitionPredicate(executor, *c.Smart, sel.Access)
+			if err != nil {
+				return "", "", "", nil, fmt.Errorf("%w: %w", ErrTitleSelectionSource, err)
+			}
+			add(predicate, predicateArgs...)
+		default:
+			add("mi.content_id = ANY($1::text[])", c.Members)
+		}
+	}
 	source := "mi.type = ANY($1::text[])"
 	args = []any{sel.Types}
 	if len(sources) > 0 {
@@ -161,13 +198,18 @@ func (e *QueryExecutor) titleSelectionSQL(ctx context.Context, db RowQuerier, se
 		source += sqlAnd + "(" + rebindSQLPlaceholders(strings.Join(sources, joiner), len(args)) + ")"
 		args = append(args, sourceArgs...)
 	}
+	if e.SourceWhere != "" {
+		source += sqlAnd + "(" + rebindSQLPlaceholders(e.SourceWhere, len(args)) + ")"
+		args = append(args, e.SourceArgs...)
+	}
 
 	def := QueryDefinition{Match: matchEvery}
 	if sel.Filter != nil {
 		def = *sel.Filter
 	}
 	def.Sort, def.Limit, def.MediaScope = QuerySort{}, nil, MediaScopeVideo
-	plan, err := (&QueryExecutor{SourceWhere: source, SourceArgs: args}).buildPreviewPagePlan(def, AccessFilter{}, 1, 0)
+	executor := &QueryExecutor{SourceWhere: source, SourceArgs: args, filterFiles: filterFiles}
+	plan, err := executor.buildPreviewPagePlan(def, sel.Access, 1, 0)
 	if err != nil {
 		return "", "", "", nil, err
 	}

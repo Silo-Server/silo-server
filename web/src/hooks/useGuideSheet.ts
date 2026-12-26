@@ -207,7 +207,7 @@ export function useGuideSheet(
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
   const filterKey = guideFilterKey(filter);
-  const { collectionId, favoritesOnly, group, kind, q } = filter;
+  const { collectionId, favoritesOnly, includePersonal, personalOnly, group, kind, q } = filter;
   const follows = followsPrograms(filter);
   // Blocks are asked for under the lineup the cache holds: another lineup's
   // answers are under keys this view does not read. A hidden tab keeps the
@@ -418,6 +418,8 @@ export function useGuideSheet(
       return {
         collectionId,
         favoritesOnly,
+        includePersonal,
+        personalOnly,
         group,
         kind,
         q,
@@ -428,7 +430,18 @@ export function useGuideSheet(
         block,
       };
     },
-    [collectionId, favoritesOnly, filterKey, frame, group, kind, q, revision],
+    [
+      collectionId,
+      favoritesOnly,
+      includePersonal,
+      personalOnly,
+      filterKey,
+      frame,
+      group,
+      kind,
+      q,
+      revision,
+    ],
   );
   const keyOf = useCallback(
     (spec: GuideBlockSpec) =>

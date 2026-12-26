@@ -405,7 +405,8 @@ func (s channelSearch) rank(index *lineupSearch, i int32) int {
 // sequence of base places in the list's order (the profile's listed
 // channels, or those of places), and the filters still to apply to each.
 type channelList struct {
-	l lineup
+	manage, hiddenOnly bool
+	l                  lineup
 	// all reads the profile's listed channels; otherwise places.
 	all     bool
 	places  []int32
@@ -450,6 +451,18 @@ func (l lineup) listOfAnyKind(query ChannelQuery) (channelList, error) {
 	search, searched, err := readSearch(query.Search)
 	if err != nil {
 		return channelList{}, err
+	}
+	if query.Manage {
+		list.manage, list.hiddenOnly = true, query.HiddenOnly
+		if searched {
+			list.all, list.ordered = false, false
+			var kept bool
+			list.places, kept = l.base.searchIndex().ranked(search, SearchKey(query.Search))
+			if kept {
+				l.base.grown()
+			}
+		}
+		return list, nil
 	}
 	collection := -1
 	if query.CollectionID != "" {
@@ -542,6 +555,9 @@ func (l lineup) listOfAnyKind(query ChannelQuery) (channelList, error) {
 // size is how many places the list reads before its filters.
 func (c channelList) size() int {
 	if c.all {
+		if c.manage {
+			return c.l.seenLen()
+		}
 		return c.l.listedLen()
 	}
 	return len(c.places) + len(c.extra) + len(c.upcoming)
@@ -549,6 +565,9 @@ func (c channelList) size() int {
 
 func (c channelList) at(k int) int32 {
 	if c.all {
+		if c.manage {
+			return c.l.seenAt(k)
+		}
 		return c.l.listedAt(k)
 	}
 	if k < len(c.places) {
@@ -566,6 +585,8 @@ func (c channelList) visible(k int) VisibleChannel {
 	place := c.at(k)
 	channel := c.l.visible(place)
 	switch {
+	case c.manage && !c.all:
+		channel.Match = &SearchMatch{}
 	case !c.searched:
 	case k < len(c.places):
 		channel.Match = &SearchMatch{}
@@ -584,12 +605,16 @@ func (c channelList) visible(k int) VisibleChannel {
 // plain reports a list that keeps every place it reads, in its own order:
 // one that pages, counts and finds by position alone.
 func (c channelList) plain() bool {
-	return !c.listed && !c.favorite && c.group == "" && c.mode == "" && c.outside == nil && c.kind == nil
+	return !c.manage && !c.listed && !c.favorite && c.group == "" && c.mode == "" && c.outside == nil && c.kind == nil
 }
 
 // keeps reports a base channel the list's filters keep.
 func (c channelList) keeps(place int32) bool {
 	channel := &c.l.base.channels[place]
+	if c.manage {
+		_, hidden := c.l.viewer.hiddenChannels[channel.ID]
+		return c.l.sees(place) && (!c.hiddenOnly || hidden)
+	}
 	if c.listed && !c.l.lists(place) || c.group != "" && channel.Group != c.group || c.outside != nil && hasBit(c.outside, place) ||
 		c.kind != nil && !hasBit(c.kind.bits, place) ||
 		c.mode != "" && channel.isLive() != (c.mode == ModeLive) {
@@ -667,30 +692,66 @@ func (l lineup) listedPage(query ChannelQuery, at ListPosition, limit int, searc
 	if l.base == nil {
 		return nil, 0, 0, nil
 	}
-	list, err := l.listOf(query)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	if search != nil {
-		*search = list.searchState()
-	}
-	target := int32(-1)
+	// Personal channels form a small, separately owned prefix. Count the
+	// server list in place and copy only the part of either list on this page.
+	private := l.personalPage(query)
+	var list channelList
+	var countedServer = counted{place: -1}
+	privateTarget := -1
 	if at.Around != "" {
-		place, ok := l.base.index[at.Around]
-		if !ok || !l.lists(place) {
-			return nil, 0, 0, ErrNotInList
-		}
-		target = place
+		privateTarget = slices.IndexFunc(private, func(ch VisibleChannel) bool { return ch.ID == at.Around })
 	}
-	counted := list.measure(target, at.FromNumber)
-	offset, end, err := counted.open(at, max(limit, 0))
+	if !query.PersonalOnly {
+		var err error
+		list, err = l.listOf(query)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if search != nil {
+			*search = list.searchState()
+		}
+		target := int32(-1)
+		if at.Around != "" && privateTarget < 0 {
+			place, ok := l.base.index[at.Around]
+			if !ok || !l.sees(place) || !query.Manage && !l.lists(place) {
+				return nil, 0, 0, ErrNotInList
+			}
+			target = place
+		}
+		countedServer = list.measure(target, at.FromNumber)
+	}
+	if search != nil && len(private) > 0 && (SearchKey(query.Search) != "" || query.Kind != "") {
+		h := sha256.New()
+		h.Write([]byte(search.Revision))
+		for _, c := range private {
+			h.Write([]byte(c.ID))
+			if c.Match != nil {
+				h.Write([]byte(c.Match.ProgramID))
+			}
+		}
+		search.Revision = hex.EncodeToString(h.Sum(nil)[:16])
+	}
+	merged := counted{total: len(private) + countedServer.total, place: privateTarget}
+	if privateTarget < 0 && countedServer.place >= 0 {
+		merged.place = len(private) + countedServer.place
+	}
+	offset, end, err := merged.open(at, max(limit, 0))
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	if offset >= end {
-		return nil, offset, counted.total, nil
+		return nil, offset, merged.total, nil
 	}
-	return list.cut(offset, end), offset, counted.total, nil
+	if len(private) == 0 {
+		return list.cut(offset, end), offset, merged.total, nil
+	}
+	if offset < len(private) {
+		page = slices.Clone(private[offset:min(end, len(private))])
+	}
+	if end > len(private) {
+		page = append(page, list.cut(max(offset-len(private), 0), end-len(private))...)
+	}
+	return page, offset, merged.total, nil
 }
 
 // counted is a list counted: how many channels it keeps, and where a

@@ -14,6 +14,7 @@ import { ChannelNumber } from "./ChannelNumber";
 import { UnplayableMark } from "./UnplayableMark";
 import { channelName, watchHref, watchLabel } from "./channelName";
 import { useWatchEntry } from "./watchEntry";
+import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { FavoriteToggle } from "./FavoriteToggle";
 import { describeOnNow } from "./onNowText";
 import { ProgramArtwork } from "./ProgramArtwork";
@@ -216,6 +217,7 @@ export const OnNowRow = memo(function OnNowRow({
       </p>
 
       <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-0.5">
+        <ChannelActionsMenu channel={channel} className="size-8 rounded-full max-lg:size-8" />
         <FavoriteToggle
           channel={channel}
           onToggle={() => onToggleFavorite(channel)}

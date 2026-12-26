@@ -5642,7 +5642,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"0589cd81e7bbdf051dbaf018.9i8f9n5eireb~1c23bbdec9836460\""
+        "ETag": "\"748f5616c9655a6d70af032c.3fu9fbiynbs37~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5665,7 +5665,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"024208085f126cd53c6f458d.mlacahn7k9vs~1c23bbdec9836460\""
+        "ETag": "\"cf04a30bd3ca82fa3da4c82f.16w1ek80z9dzn~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5688,7 +5688,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"780b998f789c63d4e79a6b33.kj439tjcc8mp~1c23bbdec9836460\""
+        "ETag": "\"0eeaff470a37cb93627c052b.3vnk525gv94q~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -18961,7 +18961,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"4bd21b23c4b99c0b73f6ac0e6021381413b4dd08cf53de599acda1e4c2031d83\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",

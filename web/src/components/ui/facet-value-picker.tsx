@@ -2,8 +2,11 @@ import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { Check, ChevronsUpDown } from "lucide-react";
 
-import type { CatalogFacetName } from "@/hooks/queries/catalog";
-import { useFacetValues, type FacetValueScope } from "@/hooks/queries/facetValues";
+import {
+  useFacetValues,
+  type FacetValueScope,
+  type FacetSource,
+} from "@/hooks/queries/facetValues";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -12,7 +15,7 @@ import { formatLocale } from "@/lib/appLocale";
 import { isImeComposing } from "@/lib/imeComposition";
 
 interface FacetValuePickerProps {
-  facet: CatalogFacetName;
+  facet: FacetSource;
   value: string;
   onChange: (value: string) => void;
   /** Where to look for values; none searches all of the viewer's titles. */
@@ -139,7 +142,7 @@ function FacetValueList({
   listboxId,
   searchLabel,
 }: {
-  facet: CatalogFacetName;
+  facet: FacetSource;
   value: string;
   scope: FacetValueScope | undefined;
   search: string;

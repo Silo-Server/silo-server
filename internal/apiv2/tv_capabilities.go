@@ -29,13 +29,16 @@ type TVCapabilityService interface {
 // until an administrator turns TV channels on; the other fields describe the
 // server either way.
 type TVCapabilities struct {
+	ChannelVisibility  bool  `json:"channel_visibility,omitempty" doc:"Whether the profile may manage visibility of server channels."`
+	ShowServerChannels *bool `json:"show_server_channels,omitempty" doc:"Whether server channels appear in this profile's guide, subject to individual and collection choices."`
 	Capability
-	SupportedModes         []string `json:"supported_modes" enum:"scheduled,live" doc:"The kinds of channel this server can play. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source. Empty, never null"`
-	TimeshiftWindowSeconds int      `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live the acting profile may seek on a live channel; 0 means no timeshift, which is what a child profile and a profile with a maturity limit get whatever the server allows. It does not apply to scheduled channels"`
-	HomeRows               bool     `json:"home_rows" doc:"Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it"`
-	LiveStallReports       bool     `json:"live_stall_reports" doc:"Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes"`
-	LiveBufferDefault      *int     `json:"live_buffer_default_seconds,omitempty" minimum:"0" doc:"The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes"`
-	LiveHEVC               bool     `json:"live_hevc" doc:"Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes"`
+	PersonalChannels       *PersonalChannelCapabilities `json:"personal_channels,omitempty" doc:"Personal channel capabilities for the acting profile. Absent when unavailable to the profile or API key."`
+	SupportedModes         []string                     `json:"supported_modes" enum:"scheduled,live" doc:"The kinds of channel this server can play. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source. Empty, never null"`
+	TimeshiftWindowSeconds int                          `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live the acting profile may seek on a live channel; 0 means no timeshift, which is what a child profile and a profile with a maturity limit get whatever the server allows. It does not apply to scheduled channels"`
+	HomeRows               bool                         `json:"home_rows" doc:"Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it"`
+	LiveStallReports       bool                         `json:"live_stall_reports" doc:"Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes"`
+	LiveBufferDefault      *int                         `json:"live_buffer_default_seconds,omitempty" minimum:"0" doc:"The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes"`
+	LiveHEVC               bool                         `json:"live_hevc" doc:"Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes"`
 }
 
 // TVCapabilitiesOutput is the getTVCapabilities response.
@@ -76,6 +79,16 @@ func registerTVCapabilities(reg *Registry) {
 				SupportedModes:         make([]string, 0, len(capability.SupportedModes)),
 				TimeshiftWindowSeconds: profile.TimeshiftWindowSeconds,
 			}
+			if capability.Enabled && profile.Allowed && reg.memberPermitted(ctx, "getTVCapabilities channel_visibility") && !scopedAPIKey(ctx) {
+				doc.ChannelVisibility = true
+				doc.ShowServerChannels = new(!profile.ServerHidden)
+			}
+			if capability.Enabled && profile.Allowed && profile.CanCreate {
+				doc.PersonalChannels, err = reg.personalChannelCapabilities(ctx, scope)
+				if err != nil {
+					return nil, serviceProblem(err)
+				}
+			}
 			liveAllowed := reg.memberPermitted(ctx, "getTVCapabilities supported_modes")
 			if !liveAllowed {
 				doc.TimeshiftWindowSeconds = 0
@@ -108,6 +121,9 @@ func (reg *Registry) tvOperation(op huma.Operation) Operation {
 			r, w := humachi.Unwrap(ctx)
 			writeProblem(w, r, p)
 			return
+		}
+		if grantedAppSession(claimsFrom(ctx.Context())) {
+			ctx = huma.WithContext(ctx, tv.WithoutPersonalChannels(ctx.Context()))
 		}
 		next(ctx)
 	})

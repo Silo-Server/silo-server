@@ -3,7 +3,14 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { isNotFoundProblem } from "@/api/v2/request";
 import { readTVChannels, type TVChannel } from "@/api/v2/tv";
-import { readOfLineup, retryTVRead, tvKeys, tvRead, useTVProfileId } from "@/hooks/queries/tv";
+import {
+  usePersonalLineup,
+  readOfLineup,
+  retryTVRead,
+  tvKeys,
+  tvRead,
+  useTVProfileId,
+} from "@/hooks/queries/tv";
 import {
   NEIGHBOURS_EACH_SIDE,
   placeIn,
@@ -20,21 +27,35 @@ import {
  *
  * null is "there is none to go to": the lineup is empty.
  */
-function useLineupEnd(end: "first" | "last", enabled: boolean, total = 0) {
+function useLineupEnd(end: "first" | "last", enabled: boolean, total = 0, refreshOnMount = false) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
+  const includePersonal = usePersonalLineup();
+  const membership = includePersonal ? { include_personal: true } : {};
   const place = Math.max(0, total - 1);
   return useQuery({
     // The last channel's place is the lineup's length: another length is another read.
-    queryKey: [...tvKeys.lineup(profileId), "end", end, end === "last" ? total : 0] as const,
+    queryKey: [
+      ...tvKeys.lineup(profileId),
+      "end",
+      end,
+      end === "last" ? total : 0,
+      includePersonal,
+    ] as const,
     queryFn: async ({ signal }): Promise<TVChannel | null> => {
       const read = (query: Parameters<typeof readTVChannels>[0]) =>
-        tvRead(queryClient, profileId, () => readTVChannels({ limit: 1, ...query }, signal));
+        tvRead(queryClient, profileId, () =>
+          readTVChannels({ limit: 1, ...membership, ...query }, signal),
+        );
       // Judged by the revision rule: a late answer of an older lineup is read again.
       let { answer: page } = await readOfLineup(
         queryClient,
         profileId,
-        () => readTVChannels({ limit: 1, ...(end === "last" ? { offset: place } : {}) }, signal),
+        () =>
+          readTVChannels(
+            { limit: 1, ...membership, ...(end === "last" ? { offset: place } : {}) },
+            signal,
+          ),
         (answer) => answer.lineup_revision,
       );
       if (end === "first") return page.items[0] ?? null;
@@ -44,14 +65,14 @@ function useLineupEnd(end: "first" | "last", enabled: boolean, total = 0) {
       return page.items.at(-1) ?? null;
     },
     enabled,
-    staleTime: 60 * 1000,
+    staleTime: refreshOnMount ? 0 : 60 * 1000,
     retry: retryTVRead,
   });
 }
 
 /** The lineup's first channel: where the player opens with no channel remembered. */
-export function useFirstChannel(options?: { enabled?: boolean }) {
-  return useLineupEnd("first", options?.enabled ?? true);
+export function useFirstChannel(options?: { enabled?: boolean; refreshOnMount?: boolean }) {
+  return useLineupEnd("first", options?.enabled ?? true, 0, options?.refreshOnMount);
 }
 
 /**
@@ -73,17 +94,23 @@ export function useFirstChannel(options?: { enabled?: boolean }) {
 export function useChannelLineup(channelId: string) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
+  const includePersonal = usePersonalLineup();
+  const membership = includePersonal ? { include_personal: true } : {};
   // The channel the stretch held was read around. It stays while the viewer
   // steps inside the stretch, so a press costs nothing.
   const [anchor, setAnchor] = useState(channelId);
   const around = useQuery({
-    queryKey: [...tvKeys.lineupWindows(profileId), anchor] as const,
+    queryKey: [...tvKeys.lineupWindows(profileId), anchor, includePersonal] as const,
     queryFn: async ({ signal }): Promise<LineupWindow | null> => {
       try {
         const { answer: page } = await readOfLineup(
           queryClient,
           profileId,
-          () => readTVChannels({ around: anchor, limit: 2 * NEIGHBOURS_EACH_SIDE + 1 }, signal),
+          () =>
+            readTVChannels(
+              { ...membership, around: anchor, limit: 2 * NEIGHBOURS_EACH_SIDE + 1 },
+              signal,
+            ),
           (answer) => answer.lineup_revision,
         );
         return {

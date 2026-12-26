@@ -325,6 +325,9 @@ func TestAdminTVSettingsReadCoversTheWholeAnswer(t *testing.T) {
 	if counted.Code != http.StatusOK || !strings.Contains(counted.Body.String(), `"accounts":4`) || counted.Header().Get("ETag") == first {
 		t.Errorf("a read after the counts changed, with the old validator: %d %s; want 200 with the new count and tag", counted.Code, counted.Body.String())
 	}
+	if !strings.Contains(counted.Body.String(), `"personal_channels_enabled":false`) {
+		t.Errorf("personal channels must default to off: %s", counted.Body.String())
+	}
 
 	held.guideRated = new(7)
 	if rated := do(t, h, http.MethodGet, path, "", with(actingRequestAdmin, "If-None-Match", counted.Header().Get("ETag"))); rated.Code != http.StatusOK ||
@@ -342,9 +345,9 @@ func TestAdminTVSettingsReadCoversTheWholeAnswer(t *testing.T) {
 	// Counts move between this administrator's read and save: the save stands.
 	current := readTag()
 	held.counts.Accounts = 5
-	saved := do(t, h, http.MethodPatch, path, `{"enabled":true}`, with(actingRequestAdmin, "If-Match", current))
-	if saved.Code != http.StatusOK {
-		t.Fatalf("a save after only the counts moved: %d %s; want 200", saved.Code, saved.Body.String())
+	saved := do(t, h, http.MethodPatch, path, `{"personal_channels_enabled":true}`, with(actingRequestAdmin, "If-Match", current))
+	if saved.Code != http.StatusOK || !strings.Contains(saved.Body.String(), `"personal_channels_enabled":true`) {
+		t.Fatalf("enabling personal channels after only the counts moved: %d %s", saved.Code, saved.Body.String())
 	}
 	if got, want := saved.Header().Get("ETag"), readTag(); got != want {
 		t.Errorf("the save's tag %s, want the tag a read now gives, %s", got, want)

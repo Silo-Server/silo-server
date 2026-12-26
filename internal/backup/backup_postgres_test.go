@@ -247,6 +247,18 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed := seedRoundTrip(t, pool, settings, store)
+	// The profile hid a server channel, hid the whole server lineup, and
+	// starred its own channel. Its schedule was current at backup time.
+	dbExec(t, pool, `INSERT INTO tv_channels (id, source_id, source_channel_id, name) VALUES ('shared', 'scheduled', 'shared', 'Shared')`)
+	dbExec(t, pool, `INSERT INTO tv_profile_hidden_channels (user_id, profile_id, channel_id) VALUES ($1, $2, 'shared')`, seed.userID, seed.profileID)
+	dbExec(t, pool, `INSERT INTO tv_profile_lineups (user_id, profile_id, show_server_channels) VALUES ($1, $2, false)`, seed.userID, seed.profileID)
+	dbExec(t, pool, `INSERT INTO tv_personal_channels (id, user_id, profile_id, name, selector, ordering, seed, anchor_at, revision, favorite,
+		build_state, progress, built_revision, built_policy, built_at, refresh_at)
+		VALUES ('pc_mine', $1, $2, 'Mine', '{}', 'shuffle', 42, now(), 3, true, 'ready', '{}', 3, 'before', now(), now() + interval '1 day')`, seed.userID, seed.profileID)
+	dbExec(t, pool, `INSERT INTO tv_personal_requests (user_id, profile_id, request_id, fingerprint, channel_id)
+		VALUES ($1, $2, gen_random_uuid(), 'request', 'pc_mine')`, seed.userID, seed.profileID)
+	dbExec(t, pool, `INSERT INTO tv_personal_programs (id, channel_id, start_at, end_at, origin, file_id)
+		VALUES ('pp_mine', 'pc_mine', now(), now() + interval '1 hour', 'scheduled', (SELECT min(id) FROM media_files))`)
 
 	serverID := "round-trip-" + randomHex(t, 4)
 	svc := New(Options{
@@ -314,6 +326,18 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		}
 		defer restoredPool.Close()
 		checkRestoredFiles(t, seed, blobsInto, restoredPool)
+		var preserved, rebuild bool
+		err = restoredPool.QueryRow(ctx, `SELECT c.revision = 3 AND c.seed = 42 AND c.favorite AND NOT l.show_server_channels,
+			c.build_state = 'pending' AND c.progress IS NULL AND c.built_revision = 0 AND c.built_policy = ''
+			AND c.built_at IS NULL AND c.refresh_at <= now() AND NOT EXISTS (SELECT 1 FROM tv_personal_programs)
+			FROM tv_personal_channels c JOIN tv_profile_lineups l USING (user_id, profile_id)
+			JOIN tv_profile_hidden_channels h USING (user_id, profile_id)
+			JOIN tv_personal_requests r USING (user_id, profile_id)
+			WHERE c.user_id = $1 AND c.profile_id = $2 AND c.id = 'pc_mine' AND h.channel_id = 'shared' AND r.channel_id = c.id`,
+			seed.userID, seed.profileID).Scan(&preserved, &rebuild)
+		if err != nil || !preserved || !rebuild {
+			t.Errorf("restored personal channel and preferences preserved=%t, due for a fresh schedule=%t (%v)", preserved, rebuild, err)
+		}
 		var keys int
 		if err := restoredPool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auth_person_keys) + (SELECT count(*) FROM auth_device_keys)`).Scan(&keys); err != nil || keys != 0 {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
@@ -568,6 +592,7 @@ func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, 
 			set(db, tv.SettingAccessMode, string(tv.AccessRestricted))
 			set(db, tv.SettingEnabled, missing)
 			set(db, tv.SettingLiveEnabled, missing)
+			set(db, tv.SettingPersonalChannelsEnabled, missing)
 		}
 	}()
 	for _, tt := range []struct {
@@ -584,6 +609,8 @@ func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, 
 		{tv.SettingLiveEnabled, missing, "true", missing, true},
 		{tv.SettingLiveEnabled, "true", missing, missing, false},
 		{tv.SettingLiveEnabled, "1", "true", "1", true},
+		{tv.SettingPersonalChannelsEnabled, missing, "true", missing, true},
+		{tv.SettingPersonalChannelsEnabled, "true", "false", "false", false},
 	} {
 		set(pool, tt.key, tt.live)
 		set(restored, tt.key, tt.backup)

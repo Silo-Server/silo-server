@@ -23,7 +23,9 @@ export function SeasonPicker({
   name,
   value,
   onChange,
+  lookup,
 }: {
+  lookup?: { key: string; load: (id: string, signal: AbortSignal) => Promise<number[]> };
   seriesId: string;
   name: string;
   /** The seasons ticked; empty plays all. */
@@ -33,11 +35,15 @@ export function SeasonPicker({
   const t = useT();
   const [open, setOpen] = useState(false);
   const seasons = useQuery({
-    queryKey: ["admin", "tv", "seriesSeasons", seriesId],
+    queryKey: lookup
+      ? ["tv", lookup.key, "seriesSeasons", seriesId]
+      : ["admin", "tv", "seriesSeasons", seriesId],
     queryFn: async ({ signal }) =>
-      (await fetchCatalogSeriesSeasons(seriesId, undefined, { signal })).seasons.map(
-        (season) => season.season_number,
-      ),
+      lookup
+        ? lookup.load(seriesId, signal)
+        : (await fetchCatalogSeriesSeasons(seriesId, undefined, { signal })).seasons.map(
+            (season) => season.season_number,
+          ),
     enabled: open,
     staleTime: 5 * 60_000,
   });

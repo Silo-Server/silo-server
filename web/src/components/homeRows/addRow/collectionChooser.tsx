@@ -34,23 +34,25 @@ const FILTERS: ReadonlyArray<[CollectionFilter, MessageKey]> = [
  */
 export function CollectionSearchBar({
   count,
+  inputId,
   query,
   onQueryChange,
   filter,
   onFilterChange,
-  libraries,
-  library,
+  libraries = [],
+  library = "all",
   onLibraryChange,
 }: {
   /** How many collections there are, for the placeholder. */
-  count: number;
+  count?: number;
+  inputId?: string;
   query: string;
   onQueryChange: (query: string) => void;
   filter: CollectionFilter;
   onFilterChange: (filter: CollectionFilter) => void;
-  libraries: readonly CollectionLibrary[];
-  library: CollectionLibraryFilter;
-  onLibraryChange: (library: CollectionLibraryFilter) => void;
+  libraries?: readonly CollectionLibrary[];
+  library?: CollectionLibraryFilter;
+  onLibraryChange?: (library: CollectionLibraryFilter) => void;
 }) {
   const t = useT();
   return (
@@ -61,12 +63,17 @@ export function CollectionSearchBar({
           className="text-muted-foreground absolute start-3 top-1/2 size-4 -translate-y-1/2"
         />
         <Input
+          id={inputId}
           type="search"
           aria-label={t("web.home.addRow.collection.search")}
-          placeholder={t("web.home.addRow.collection.searchPlaceholder", {
-            count,
-            count_text: count,
-          })}
+          placeholder={
+            count === undefined
+              ? t("web.home.addRow.collection.search")
+              : t("web.home.addRow.collection.searchPlaceholder", {
+                  count,
+                  count_text: count,
+                })
+          }
           className="h-9 border-0 bg-transparent ps-9 shadow-none focus-visible:ring-0"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
@@ -75,7 +82,7 @@ export function CollectionSearchBar({
       <div
         role="group"
         aria-label={t("web.home.addRow.collection.type")}
-        className="bg-muted/60 inline-flex rounded-[10px] p-0.5"
+        className="bg-muted/60 inline-flex flex-wrap rounded-[10px] p-0.5"
       >
         {FILTERS.map(([name, label]) => (
           <button
@@ -89,7 +96,7 @@ export function CollectionSearchBar({
           </button>
         ))}
       </div>
-      {libraries.length > 1 ? (
+      {libraries.length > 1 && onLibraryChange ? (
         <Select
           value={String(library)}
           onValueChange={(value) => onLibraryChange(value === "all" ? "all" : Number(value))}

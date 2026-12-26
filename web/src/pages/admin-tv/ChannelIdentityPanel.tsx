@@ -167,20 +167,12 @@ export function ChannelIdentityPanel({
           disabled={disabled}
           className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,28rem)_10rem]"
         >
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor={ids.name}>{t("web.admin.tv.channels.field.name")}</Label>
-            <Input
-              id={ids.name}
-              value={details.name}
-              maxLength={200}
-              required
-              autoComplete="off"
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameError ? `${base}-name` : undefined}
-              onChange={(event) => onChange({ ...details, name: event.target.value }, "name")}
-            />
-            <TvFieldError id={`${base}-name`}>{nameError}</TvFieldError>
-          </div>
+          <ChannelNameField
+            id={ids.name}
+            name={details.name}
+            nameError={nameError}
+            onChange={(name) => onChange({ ...details, name }, "name")}
+          />
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor={ids.number}>{t("web.admin.tv.channels.field.number")}</Label>
             <Input
@@ -369,5 +361,35 @@ export function ChannelIdentityPanel({
         </fieldset>
       </RefusableSection>
     </>
+  );
+}
+
+export function ChannelNameField({
+  id,
+  name,
+  nameError,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  nameError?: string;
+  onChange: (name: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={id}>{t("web.admin.tv.channels.field.name")}</Label>
+      <Input
+        id={id}
+        value={name}
+        maxLength={200}
+        required
+        autoComplete="off"
+        aria-invalid={nameError ? true : undefined}
+        aria-describedby={nameError ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <TvFieldError id={`${id}-error`}>{nameError}</TvFieldError>
+    </div>
   );
 }

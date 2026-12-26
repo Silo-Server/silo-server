@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -118,6 +119,10 @@ func adminAPIKeyProblem(ctx context.Context, err error) *Problem {
 		return NewProblem(TypeValidationFailed, "Invalid API key configuration.").
 			WithErrors(ProblemError{Location: locationBody + ".scopes", Code: codeInvalid, Detail: "unknown api key scope " + strconv.Quote(scopeErr.Scope)})
 	}
+	if requirement, ok := errors.AsType[*auth.APIKeyScopeRequirementError](err); ok {
+		return NewProblem(TypeValidationFailed, "Invalid API key configuration.").
+			WithErrors(ProblemError{Location: locationBody + ".scopes", Code: codeInvalid, Detail: requirement.Error()})
+	}
 	if _, ok := errors.AsType[*handlers.APIError](err); ok {
 		return serviceProblem(err)
 	}
@@ -166,7 +171,8 @@ func registerAdminAPIKeys(reg *Registry) {
 		out := new(AdminAPIKeyCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminAPIKeys != nil
 		out.Body.GuardedConfiguration = out.Body.Available
-		out.Body.Scopes = auth.APIKeyScopeCatalog()
+		// The admin editor creates account keys only.
+		out.Body.Scopes = slices.DeleteFunc(auth.APIKeyScopeCatalog(), func(s auth.APIKeyScope) bool { return s.ProfileOnly })
 		out.Body.RateTiers = []string{adminAPIKeyStandardTier, adminAPIKeyElevatedTier}
 		return out, nil
 	})

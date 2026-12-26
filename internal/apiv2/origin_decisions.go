@@ -690,12 +690,19 @@ var capabilityMembers = map[string]capabilityMember{
 	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
+	"getTVCapabilities channel_visibility":         {governs: []string{"hideTVChannel", "showTVChannel", "setTVServerChannels"}},
 	"getTVCapabilities allowed":                    {governs: []string{"listTVChannels", "getTVGuide"}},
 	"getTVCapabilities supported_modes":            {governs: []string{"startTVLiveSession"}},
-	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
-	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
-	"getWatchCompanionCapability allowed":          {governs: []string{"getWatchDialogueLines"}},
-	"getWatchTogetherCapabilities allowed":         {governs: []string{"joinWatchTogetherRoom", "createWatchTogetherRoom"}},
+	// A granted app may read TV capabilities but cannot manage private schedules.
+	"getTVCapabilities personal_channels.can_read":        {governs: []string{"listPersonalChannels", "getPersonalChannel", "listPersonalChannelOptions"}},
+	"getTVCapabilities personal_channels.can_create":      {governs: []string{"createPersonalChannel"}},
+	"getTVCapabilities personal_channels.can_preview":     {governs: []string{"previewPersonalChannel"}},
+	"getTVCapabilities personal_channels.can_bulk_create": {governs: []string{"bulkCreatePersonalChannels"}},
+
+	"getThemeSongsCapability allowed":      {governs: []string{"createThemeSongPlayback"}},
+	"getUserLibraryCapabilities allowed":   {governs: []string{"listUserLibraries"}},
+	"getWatchCompanionCapability allowed":  {governs: []string{"getWatchDialogueLines"}},
+	"getWatchTogetherCapabilities allowed": {governs: []string{"joinWatchTogetherRoom", "createWatchTogetherRoom"}},
 	// Collection capabilities follow the registered actions. A personal
 	// import does not imply access to the owner's external accounts.
 	"getCollectionCapabilities imports":                           {governs: collectionImportOperations},

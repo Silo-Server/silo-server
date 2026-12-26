@@ -49,6 +49,16 @@ func (p *Projector) SetFavorite(ctx context.Context, scope access.Scope, channel
 	if err != nil {
 		return err
 	}
+	if strings.HasPrefix(channelID, PersonalChannelPrefix) {
+		tag, err := p.repo.db.Exec(ctx, `UPDATE tv_personal_channels SET favorite=$4 WHERE user_id=$1 AND profile_id=$2 AND id=$3`, v.userID, v.profileID, storableID(channelID), favorite)
+		if err != nil {
+			return storeError(err)
+		}
+		if tag.RowsAffected() == 0 && favorite {
+			return ErrNotFound
+		}
+		return nil
+	}
 	if !favorite {
 		return p.repo.RemoveFavorite(ctx, v.userID, v.profileID, storableID(channelID))
 	}
@@ -93,7 +103,7 @@ func (p *Projector) markingViewer(ctx context.Context, scope access.Scope, may f
 // profile of the scope's account, and a child profile, or one whose
 // allowances limit it, sees at least one channel (ProfileCapability.Allowed).
 func (l lineup) allowed() bool {
-	return l.viewer.profileID != "" && (!l.viewer.limitedByAccess() || l.seenLen() > 0)
+	return l.viewer.profileID != "" && (l.viewer.canCreate || !l.viewer.limitedByAccess() || l.seenLen() > 0)
 }
 
 // goneSince reads a mark's write that found its channel, collection or
@@ -113,4 +123,72 @@ func storableID(id string) string {
 		return ""
 	}
 	return id
+}
+
+// SetChannelHidden changes just this profile's mark. Showing a channel
+// always removes its mark, even if access has since been withdrawn.
+func (p *Projector) SetChannelHidden(ctx context.Context, scope access.Scope, id string, hidden bool, expected *bool, mark string) (string, error) {
+	v, err := p.markingViewer(ctx, scope, func(l lineup) error {
+		if !hidden {
+			return nil
+		}
+		if place, ok := l.base.index[id]; !ok || !l.sees(place) {
+			return ErrNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	id = storableID(id)
+	var saved string
+	err = p.repo.inTx(ctx, func(tx *Repository) error {
+		// A missing mark cannot be row-locked. Serialize changes to this one
+		// preference so Undo cannot reverse another device's later choice.
+		if err := exec(ctx, tx.db, `SELECT pg_advisory_xact_lock(hashtextextended('tv-hide:' || $1 || ':' || $2, $3))`, v.profileID, id, int64(v.userID)); err != nil {
+			return err
+		}
+		if expected != nil || mark != "" {
+			var current string
+			if err := tx.db.QueryRow(ctx, `SELECT COALESCE((SELECT mark_id::text FROM tv_profile_hidden_channels
+      WHERE user_id=$1 AND profile_id=$2 AND channel_id=$3),'')`, v.userID, v.profileID, id).Scan(&current); err != nil {
+				return storeError(err)
+			}
+			if expected != nil && *expected != (current != "") || mark != "" && current != mark {
+				return ErrStaleRevision
+			}
+		}
+		if hidden {
+			if err := tx.db.QueryRow(ctx, `INSERT INTO tv_profile_hidden_channels(user_id,profile_id,channel_id) VALUES($1,$2,$3)
+    ON CONFLICT(user_id,profile_id,channel_id) DO UPDATE SET mark_id=tv_profile_hidden_channels.mark_id
+    RETURNING mark_id::text`, v.userID, v.profileID, id).Scan(&saved); err != nil {
+				return goneSince(storeError(err))
+			}
+			return nil
+		}
+		return exec(ctx, tx.db, `DELETE FROM tv_profile_hidden_channels WHERE user_id=$1 AND profile_id=$2 AND channel_id=$3`, v.userID, v.profileID, id)
+	})
+	return saved, err
+}
+
+// SetServerChannelsShown leaves individual marks and stars intact.
+func (p *Projector) SetServerChannelsShown(ctx context.Context, scope access.Scope, show bool, expected *bool) error {
+	v, err := p.markingViewer(ctx, scope, func(lineup) error { return nil })
+	if err != nil {
+		return err
+	}
+	return p.repo.inTx(ctx, func(tx *Repository) error {
+		if err := exec(ctx, tx.db, `INSERT INTO tv_profile_lineups(user_id,profile_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, v.userID, v.profileID); err != nil {
+			return goneSince(err)
+		}
+		tag, err := tx.db.Exec(ctx, `UPDATE tv_profile_lineups SET show_server_channels=$3
+   WHERE user_id=$1 AND profile_id=$2 AND ($4::boolean IS NULL OR show_server_channels=$4)`, v.userID, v.profileID, show, expected)
+		if err != nil {
+			return storeError(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrStaleRevision
+		}
+		return nil
+	})
 }

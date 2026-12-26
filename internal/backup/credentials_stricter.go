@@ -302,6 +302,8 @@ var restoredFlagColumns = map[string]string{
 	"tv_home_rows.enabled":                                    "whether a profile shows its own On Now row; it grants nothing, the channels in it are filtered by the profile's live TV access on every read",
 	"tv_home_row_choices.hidden":                              "whether a profile hides an administrator's On Now row; it grants nothing",
 	"tv_home_row_choices.placed":                              "whether a profile moved an administrator's On Now row; it grants nothing",
+	"tv_personal_channels.favorite":                           "a star on a profile's own channel grants no access to its programs",
+	"tv_profile_lineups.show_server_channels":                 "a profile can show only the server channels it may already watch",
 	"user_downloads.transcoded":                               whyFacts,
 	"user_library_playback_preferences.show_forced_subtitles": whyPlayback,
 	"user_login_identifiers.legacy_duplicate":                 whyMigration,

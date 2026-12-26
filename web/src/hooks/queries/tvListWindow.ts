@@ -7,7 +7,14 @@ import { artworkQuery } from "@/lib/artworkWidths";
 import { groupKey } from "@/lib/tv/groups";
 import { noteServerClockOffset } from "@/lib/tv/serverClock";
 
-import { lineupTicket, noteLineupRevision, retryTVRead, tvRead, useTVProfileId } from "./tv";
+import {
+  lineupTicket,
+  noteLineupRevision,
+  retryTVRead,
+  tvRead,
+  useTVProfileId,
+  usePersonalLineup,
+} from "./tv";
 
 /** Channels a page of the list holds: a few screens of rows, well under a page's size limit. */
 export const LIST_PAGE = 60;
@@ -66,6 +73,7 @@ export function useTVListWindow(
 ) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();
+  const includePersonal = usePersonalLineup();
   const { collectionId, favoritesOnly, group } = request;
   const q = request.q?.trim() || undefined;
   const { around, fromNumber, offset, seq } = opening;
@@ -84,6 +92,7 @@ export function useTVListWindow(
       around ?? "",
       fromNumber ?? "",
       offset ?? "",
+      includePersonal,
     ] as const,
     initialPageParam: { around, from_number: fromNumber, offset } as PageParam,
     queryFn: async ({ pageParam, signal }) => {
@@ -96,6 +105,7 @@ export function useTVListWindow(
           readTVOnNowPage(
             {
               limit: LIST_PAGE,
+              ...(includePersonal ? { include_personal: true } : {}),
               ...(collectionId ? { collection_id: collectionId } : {}),
               ...(favoritesOnly ? { favorites_only: true } : {}),
               ...(group ? { group } : {}),

@@ -199008,6 +199008,18 @@
       "value": "Prehliadať tituly, o ktoré možno požiadať, a vytvárať, sledovať a rušiť žiadosti o médiá."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Zobraziť osobné televízne kanály profilu, pravidlá plánovania a dostupné možnosti kanálov."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Zobraziť ukážku, vytvárať, upravovať a odstraňovať osobné televízne kanály profilu. Vyžaduje tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -217506,6 +217518,256 @@
     {
       "type": 0,
       "value": "Nasleduje"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Vyberte žánre, z ktorých chcete vytvoriť kanály. Existujúce kanály nie sú začiarknuté."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Maximálny počet kanálov, ktoré môžete vytvoriť naraz: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Tento kanál sa zmenil inde. Vaše úpravy sú stále tu. Opätovným načítaním sa zahodia."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Tento kanál sa zmenil inde. Pred odstránením skontrolujte aktualizovanú verziu."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Kanál sa odstráni z vášho programu a z obľúbených. Vaše filmy, seriály a kolekcie zostanú bez zmeny."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Odstrániť kanál "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Upraviť kanál"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Vo vašom programe nie sú žiadne kanály"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "V sekcii Spravovať kanály skontrolujte, ktoré kanály servera a kolekcie sú skryté."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Nevysielajú žiadne osobné kanály"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Vytvorte kanál alebo skontrolujte plány v sekcii Spravovať kanály."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Povoliť osobné kanály"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profily s prístupom ku všetkým kanálom môžu vytvárať súkromné kanály z filmov a seriálov, ktoré môžu pozerať. Detské profily ich vytvárať nemôžu. Po vypnutí tejto možnosti budú osobné kanály nedostupné, ale neodstránia sa."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Časy začiatku sú odhadované, kým kanál nezačne vysielať."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa zostaviť plán. Ak to chcete skúsiť znova, upravte tento kanál."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Znova ho zobrazíte v sekcii Spravovať kanály."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Skryť kanál"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať vaše kanály."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Vytvoriť kanál"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Spravovať kanály"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Zmeny vášho programu platia pre tento profil na všetkých zariadeniach."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Moje kanály"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Zobraziť ďalšie výsledky"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Žiadne prehrateľné tituly. Upravte tento kanál a vyberte, čo sa má prehrávať."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nový kanál"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Neskryli ste žiadne kanály."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Žiadne kanály servera na zobrazenie."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať možnosti. Skúste to znova."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Zostavuje sa plán…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa aktualizovať vaše kanály."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanál bol uložený. Jeho plán skontrolujte v sekcii Spravovať kanály."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanál vidí iba tento profil. Vysiela ďalej, aj keď ste preč."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Hľadať kanály servera"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Kanály servera"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Niektoré aplikácie môžu zobraziť prázdny program. Ak chcete kanály servera znova vidieť, zapnite ich tu."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Vypnutím tejto možnosti skryjete všetky kanály servera vrátane obľúbených a novo pridaných. Vaše jednotlivé voľby zostanú uložené."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Zobraziť kanály servera"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ak kanál stále chýba, skontrolujte svoje skryté kolekcie."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nedostupný zdroj"
     }
   ],
   "web.tv.picker.all": [

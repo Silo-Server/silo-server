@@ -30,7 +30,13 @@ import { joinList } from "@/lib/appLocale";
 import { formatCount } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils";
 
-import { bulkCreateInBatches, bulkRows, defaultTicks, genreDraft } from "./channelBulk";
+import {
+  bulkCreateInBatches,
+  bulkRows,
+  defaultTicks,
+  genreDraft,
+  type BulkRow,
+} from "./channelBulk";
 import { randomSeed, type TvOrdering } from "./channelRule";
 import { numberStartOf } from "./live/liveLogic";
 import { counted } from "./live/liveText";
@@ -62,9 +68,6 @@ export function BulkGenreDialog({
 }) {
   const t = useT();
   const [authority] = useState(captureAdminTvAuthority);
-  const orderId = useId();
-  const startId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
   const [ordering, setOrdering] = useState<TvOrdering>("shuffle_shows");
   // Only explicit choices override the defaults if a refresh finds a new duplicate.
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -157,9 +160,6 @@ export function BulkGenreDialog({
   const numbers = numbered.data ?? new Map<string, string | undefined>();
   const offered = chosen[0] && numbers.get(chosen[0].genre);
 
-  const toggle = (genre: string, on: boolean) => setPicked(new Map(picked).set(genre, on));
-  const toggleAll = (on: boolean) => setPicked(new Map(rows.map((row) => [row.genre, on])));
-
   const create = () =>
     creation.run(async () => {
       setError("");
@@ -202,15 +202,104 @@ export function BulkGenreDialog({
     });
 
   return (
-    <StepDialog
-      size="picker"
+    <BulkGenrePicker
       onClose={() => {
         if (!creation.running.current) leave();
       }}
+      description={t("web.admin.tv.builder.bulk.description")}
+      numbering={{ typedStart, setTypedStart, offered, numbers, noRoom, badStart }}
+      rows={rows}
+      ordering={ordering}
+      setOrdering={setOrdering}
+      ticked={ticked}
+      count={chosen.length}
+      picked={picked}
+      setPicked={setPicked}
+      ready={ready}
+      loading={loading}
+      failed={failed}
+      loadError={filters.error ?? channels.error ?? dryRun.error}
+      onRetry={() => {
+        if (filters.isError) void filters.refetch();
+        if (channels.isError) void channels.refetch();
+        if (dryRun.isError && !noRoom) void dryRun.refetch();
+      }}
+      error={error}
+      blocked={badStart}
+      pending={creation.pending}
+      onCreate={() => void create()}
+    />
+  );
+}
+
+/** The genre review step. Server channels additionally reserve numbers. */
+export function BulkGenrePicker({
+  onClose,
+  onBack,
+  description,
+  numbering,
+  rows,
+  ordering,
+  setOrdering,
+  ticked,
+  count,
+  picked,
+  setPicked,
+  ready,
+  loading,
+  failed,
+  loadError,
+  onRetry,
+  error,
+  blocked,
+  pending,
+  onCreate,
+}: {
+  onClose: () => void;
+  onBack?: () => void;
+  description: string;
+  numbering?: {
+    typedStart?: string;
+    setTypedStart: (value: string | undefined) => void;
+    offered?: string;
+    numbers: ReadonlyMap<string, string | undefined>;
+    noRoom: boolean;
+    badStart: boolean;
+  };
+  rows: BulkRow[];
+  ordering: TvOrdering;
+  setOrdering: (order: TvOrdering) => void;
+  ticked: ReadonlySet<string>;
+  count: number;
+  picked: ReadonlyMap<string, boolean>;
+  setPicked: (next: ReadonlyMap<string, boolean>) => void;
+  ready: boolean;
+  loading: boolean;
+  failed: boolean;
+  loadError: unknown;
+  onRetry: () => void;
+  error: string;
+  blocked: boolean;
+  pending: boolean;
+  onCreate: () => void;
+}) {
+  const t = useT();
+  const orderId = useId();
+  const startId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const toggle = (genre: string, on: boolean) => setPicked(new Map(picked).set(genre, on));
+  const toggleAll = (on: boolean) =>
+    setPicked(new Map(rows.map((row) => [row.genre, on && (!!numbering || row.titles !== 0)])));
+
+  return (
+    <StepDialog
+      size="picker"
+      onClose={onClose}
+      back={onBack && !pending ? { label: t("common.back"), onClick: onBack } : undefined}
       onOpenFocus={() => title.current?.focus()}
       title={t("web.admin.tv.builder.bulk.title")}
       titleRef={title}
-      description={t("web.admin.tv.builder.bulk.description")}
+      description={description}
       notice={
         error ? (
           <p role="alert" className="text-destructive px-5 pb-3 text-sm sm:px-7">
@@ -219,11 +308,14 @@ export function BulkGenreDialog({
         ) : null
       }
       footerStart={
-        <span role="status" className="text-muted-foreground min-w-0 truncate text-[0.8125rem]">
+        <span
+          role="status"
+          className="text-muted-foreground min-w-0 truncate text-[0.8125rem] max-sm:sr-only"
+        >
           {ready
             ? t("web.admin.tv.builder.bulk.willCreate", {
-                count: chosen.length,
-                count_text: formatCount(chosen.length),
+                count,
+                count_text: formatCount(count),
               })
             : ""}
         </span>
@@ -231,26 +323,32 @@ export function BulkGenreDialog({
       actions={
         <Button
           type="button"
-          disabled={chosen.length === 0 || creation.pending || !ready || badStart}
-          onClick={() => void create()}
+          disabled={count === 0 || pending || !ready || blocked}
+          onClick={onCreate}
         >
-          {creation.pending
+          {pending
             ? t("web.ui.saving")
             : t("web.admin.tv.builder.bulk.create", {
-                count: chosen.length,
-                count_text: formatCount(chosen.length),
+                count,
+                count_text: formatCount(count),
               })}
         </Button>
       }
     >
-      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-5 pb-5 sm:px-7">
+      <fieldset
+        disabled={pending && !numbering}
+        className="grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pb-5 sm:px-7"
+      >
         <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <label htmlFor={orderId} className="text-sm leading-none font-medium">
               {t("web.admin.tv.builder.bulk.order")}
             </label>
             <Select value={ordering} onValueChange={(next) => setOrdering(next as TvOrdering)}>
-              <SelectTrigger id={orderId} className="w-72 max-w-full">
+              <SelectTrigger
+                id={orderId}
+                className="w-88 max-w-full text-start wrap-anywhere whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-9 *:data-[slot=select-value]:line-clamp-none"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -262,25 +360,31 @@ export function BulkGenreDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-1.5">
-            <label htmlFor={startId} className="text-sm leading-none font-medium">
-              {t("web.admin.tv.builder.bulk.firstNumber")}
-            </label>
-            <Input
-              id={startId}
-              inputMode="numeric"
-              autoComplete="off"
-              className="w-28"
-              maxLength={9}
-              value={typedStart ?? offered ?? ""}
-              aria-invalid={badStart ? true : undefined}
-              aria-describedby={`${startId}-help`}
-              placeholder={offered}
-              onChange={(event) => setTypedStart(event.target.value)}
-              // Emptied, it is the server's number again.
-              onBlur={() => (start === "" ? setTypedStart(undefined) : undefined)}
-            />
-          </div>
+          {numbering ? (
+            <div className="grid gap-1.5">
+              <label htmlFor={startId} className="text-sm leading-none font-medium">
+                {t("web.admin.tv.builder.bulk.firstNumber")}
+              </label>
+              <Input
+                id={startId}
+                inputMode="numeric"
+                autoComplete="off"
+                className="w-28"
+                maxLength={9}
+                value={numbering.typedStart ?? numbering.offered ?? ""}
+                aria-invalid={numbering.badStart ? true : undefined}
+                aria-describedby={`${startId}-help`}
+                placeholder={numbering.offered}
+                onChange={(event) => numbering.setTypedStart(event.target.value)}
+                // Emptied, it is the server's number again.
+                onBlur={() =>
+                  numbering.typedStart?.trim() === ""
+                    ? numbering.setTypedStart(undefined)
+                    : undefined
+                }
+              />
+            </div>
+          ) : null}
           <div className="ms-auto flex gap-2">
             <Button
               type="button"
@@ -303,34 +407,27 @@ export function BulkGenreDialog({
           </div>
         </div>
 
-        <p
-          id={`${startId}-help`}
-          role={badStart ? "alert" : undefined}
-          className={cn("-mt-2 text-xs", badStart ? "text-destructive" : "text-muted-foreground")}
-        >
-          {badStart
-            ? t("web.admin.tv.live.field.numberStartInvalid")
-            : t("web.admin.tv.builder.bulk.firstNumberHelp")}
-        </p>
+        {numbering ? (
+          <p
+            id={`${startId}-help`}
+            role={numbering.badStart ? "alert" : undefined}
+            className={cn(
+              "-mt-2 text-xs",
+              numbering.badStart ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {numbering.badStart
+              ? t("web.admin.tv.live.field.numberStartInvalid")
+              : t("web.admin.tv.builder.bulk.firstNumberHelp")}
+          </p>
+        ) : null}
 
         {failed ? (
           <div role="alert" className="space-y-2 text-sm">
             <p className="text-destructive">
-              {readableErrorText(
-                filters.error ?? channels.error ?? dryRun.error,
-                t("web.admin.tv.builder.bulk.failed"),
-              )}
+              {readableErrorText(loadError, t("web.admin.tv.builder.bulk.failed"))}
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (filters.isError) void filters.refetch();
-                if (channels.isError) void channels.refetch();
-                if (dryRun.isError && !noRoom) void dryRun.refetch();
-              }}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               {t("common.retry")}
             </Button>
           </div>
@@ -344,7 +441,7 @@ export function BulkGenreDialog({
           </p>
         ) : (
           <>
-            {noRoom ? (
+            {numbering?.noRoom ? (
               <p
                 role="status"
                 className="border-warning/40 bg-warning/10 rounded-xl border p-3 text-sm"
@@ -353,16 +450,18 @@ export function BulkGenreDialog({
               </p>
             ) : null}
             <div className="border-border overflow-x-auto rounded-xl border">
-              <table className="w-full min-w-[26rem] text-sm">
+              <table className={cn("w-full text-sm", numbering && "min-w-[26rem]")}>
                 <caption className="sr-only">{t("web.admin.tv.builder.bulk.tableCaption")}</caption>
                 <thead className="text-muted-foreground text-start text-xs tracking-wider uppercase">
                   <tr className="border-border border-b">
                     <th scope="col" className="w-10 px-3 py-2.5">
                       <span className="sr-only">{t("web.admin.tv.builder.bulk.colCreate")}</span>
                     </th>
-                    <th scope="col" className="w-16 px-2 py-2.5 text-start font-semibold">
-                      {t("web.admin.tv.builder.bulk.colNumber")}
-                    </th>
+                    {numbering ? (
+                      <th scope="col" className="w-16 px-2 py-2.5 text-start font-semibold">
+                        {t("web.admin.tv.builder.bulk.colNumber")}
+                      </th>
+                    ) : null}
                     <th scope="col" className="px-2 py-2.5 text-start font-semibold">
                       {t("web.admin.tv.builder.bulk.colChannel")}
                     </th>
@@ -385,12 +484,15 @@ export function BulkGenreDialog({
                             className="accent-primary size-4"
                             checked={on}
                             aria-label={t("web.admin.tv.builder.bulk.tick", { name: row.genre })}
+                            disabled={!numbering && row.titles === 0}
                             onChange={(event) => toggle(row.genre, event.target.checked)}
                           />
                         </td>
-                        <td className="px-2 py-2.5 tabular-nums">
-                          {numbers.get(row.genre) ?? NO_NUMBER}
-                        </td>
+                        {numbering ? (
+                          <td className="px-2 py-2.5 tabular-nums">
+                            {numbering.numbers.get(row.genre) ?? NO_NUMBER}
+                          </td>
+                        ) : null}
                         <th scope="row" className="px-2 py-2.5 text-start font-medium">
                           <label htmlFor={id} dir="auto" className="cursor-pointer">
                             {row.genre}
@@ -427,7 +529,7 @@ export function BulkGenreDialog({
             </div>
           </>
         )}
-      </div>
+      </fieldset>
     </StepDialog>
   );
 }

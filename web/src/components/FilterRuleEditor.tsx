@@ -197,6 +197,7 @@ interface FilterRuleRowProps {
   valueScope?: FacetValueScope;
   /** Moves focus to the value control, for a rule just added. */
   focusValue?: boolean;
+  valueControl?: React.ReactNode;
 }
 
 const RULE_ROW_SIZES = {
@@ -243,6 +244,7 @@ export function FilterRuleRow({
   label,
   valueScope,
   focusValue = false,
+  valueControl,
 }: FilterRuleRowProps) {
   const t = useT();
   const size = RULE_ROW_SIZES[roomy ? "roomy" : "compact"];
@@ -341,13 +343,15 @@ export function FilterRuleRow({
       </Select>
 
       <div ref={valueRef} className="contents">
-        <RuleValueControl
-          rule={rule}
-          fieldDef={fieldDef}
-          size={size}
-          valueScope={valueScope}
-          onChange={(value) => onChange({ value })}
-        />
+        {valueControl ?? (
+          <RuleValueControl
+            rule={rule}
+            fieldDef={fieldDef}
+            size={size}
+            valueScope={valueScope}
+            onChange={(value) => onChange({ value })}
+          />
+        )}
       </div>
 
       <Button

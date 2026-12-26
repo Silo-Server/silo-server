@@ -64,7 +64,9 @@ type CandidateQuery struct {
 // rest are left out: the files are kept in the catalog's order of their
 // titles, oldest first, and an episode's in season and episode order.
 func (c *CatalogCandidates) Candidates(ctx context.Context, db catalog.RowQuerier, query CandidateQuery) (candidates []Candidate, truncated bool, err error) {
-	if query.Rule.IsEmpty() {
+	// Personal sources require an owner and must never fall through to the
+	// server-wide selection, even if a stored rule mixes source kinds.
+	if query.Rule.IsEmpty() || len(query.Rule.Content.Sources.PersonalCollectionIDs) != 0 {
 		return nil, false, nil
 	}
 	// One more than can be used, to tell a full listing from a cut one.
@@ -72,39 +74,49 @@ func (c *CatalogCandidates) Candidates(ctx context.Context, db catalog.RowQuerie
 	if err != nil {
 		return nil, false, err
 	}
-	if truncated = len(itemIDs) > c.limit; truncated {
-		itemIDs = itemIDs[:c.limit]
-	}
-	candidates = make([]Candidate, 0, len(itemIDs))
-	for page := range slices.Chunk(itemIDs, candidateFilePage) {
-		var cut bool
-		candidates, cut, err = c.appendFiles(ctx, db, page, query.Rule.Content, candidates)
-		if err != nil {
-			return nil, false, err
-		}
-		if cut {
-			truncated = true
-			break
-		}
+	candidates, truncated, err = c.files(ctx, db, itemIDs, query.Rule.Content, catalog.AccessFilter{})
+	if err != nil {
+		return nil, false, err
 	}
 	if collectionID, ok := query.Rule.Content.ListOrderCollection(); ok && query.ListOrder {
 		order, err := catalog.CollectionItemOrder(ctx, db, collectionID, maxListOrderItems)
 		if err != nil {
 			return nil, false, err
 		}
-		rank := make(map[string]int, len(order))
-		for i, id := range order {
-			rank[id] = i
-		}
-		for i := range candidates {
-			if place, listed := rank[candidates[i].ItemID]; listed {
-				candidates[i].ListRank = place
-			} else {
-				candidates[i].ListRank = len(order)
-			}
-		}
+		rankCandidates(candidates, order)
 	}
 	return candidates, truncated, nil
+}
+
+func (c *CatalogCandidates) files(ctx context.Context, db catalog.RowQuerier, itemIDs []string, content Content, access catalog.AccessFilter) ([]Candidate, bool, error) {
+	truncated := len(itemIDs) > c.limit
+	if truncated {
+		itemIDs = itemIDs[:c.limit]
+	}
+	files := make([]Candidate, 0, len(itemIDs))
+	for page := range slices.Chunk(itemIDs, candidateFilePage) {
+		var cut bool
+		var err error
+		files, cut, err = c.appendFiles(ctx, db, page, content, access, files)
+		if err != nil || cut {
+			return files, cut, err
+		}
+	}
+	return files, truncated, nil
+}
+
+func rankCandidates(candidates []Candidate, order []string) {
+	rank := make(map[string]int, len(order))
+	for i, id := range order {
+		rank[id] = i
+	}
+	for i := range candidates {
+		place, listed := rank[candidates[i].ItemID]
+		if !listed {
+			place = len(order)
+		}
+		candidates[i].ListRank = place
+	}
 }
 
 // maxListOrderItems bounds the members read of a collection for its order.
@@ -137,17 +149,25 @@ func (c *CatalogCandidates) titleIDs(ctx context.Context, db catalog.RowQuerier,
 // content's scope, without reading their files. It is a count of titles: one
 // with no file to play is counted.
 func (c *CatalogCandidates) CountTitles(ctx context.Context, content Content) (movies, series int, err error) {
-	if content.IsEmpty() {
+	if content.IsEmpty() || len(content.Sources.PersonalCollectionIDs) != 0 {
 		return 0, 0, nil
 	}
 	return c.titles.CountTitles(ctx, c.db, content.selection())
+}
+
+const candidateFileWhere = `mf.extra_id IS NULL AND mf.missing_since IS NULL AND mf.duration > 0
+	AND COALESCE(mf.presentation_part_total, 0) <= 1`
+
+func candidateFileAccess(filter catalog.AccessFilter, args []any) (string, []any) {
+	conditions, args := catalog.MediaFileAccessSQL("mf", filter, args)
+	return strings.Join(append(conditions, candidateFileWhere), " AND "), args
 }
 
 // appendFiles asks for one more file than the remaining budget, in the
 // titles' catalog order. Pick each movie's or listed episode's oldest
 // playable version before applying the limit so alternate versions never
 // displace another episode. Only the first extra row signals truncation.
-func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQuerier, itemIDs []string, content Content, files []Candidate) ([]Candidate, bool, error) {
+func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQuerier, itemIDs []string, content Content, access catalog.AccessFilter, files []Candidate) ([]Candidate, bool, error) {
 	libraryIDs := content.LibraryIDs()
 	if len(libraryIDs) == 0 {
 		libraryIDs = nil
@@ -166,13 +186,21 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 			seasonOf, seasons = append(seasonOf, show.SeriesID), append(seasons, season)
 		}
 	}
+	where, args := candidateFileAccess(access, []any{itemIDs, libraryIDs, c.limit - len(files) + 1, catalog.MediaScopeItemTypes(content.Scope()),
+		textArray(chosen), textArray(seasonOf), seasons, episodes.SkipSpecials, mentionPattern(episodes.Mentions)})
+	// A scan or policy edit may have changed a title between the selection
+	// and this page. Apply its access rules again before reading metadata.
+	titles := []string{"mi.type = ANY($4::text[])"}
+	next := len(args) + 1
+	catalog.ApplyLibraryAccessFilter("mi.content_id", access, &titles, &args, &next)
+	catalog.ApplySectionAccessFilter("mi", access, &titles, &args, &next)
 	rows, err := db.Query(ctx, `
 		SELECT f.id, f.duration, mi.content_id,
 			CASE WHEN mi.type = 'movie' THEN mi.release_date ELSE e.air_date END, f.created_at,
 			mi.title, COALESCE(e.title, ''), e.season_number, e.episode_number, mi.content_rating, COALESCE(mi.genres, '{}'),
 			CASE WHEN mi.type = 'series' THEN COALESCE(mi.first_air_date, '') ELSE '' END, COALESCE(mi.year, 0)
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(id, place)
-		JOIN media_items mi ON mi.content_id = t.id AND mi.type = ANY($4::text[])
+		JOIN media_items mi ON mi.content_id = t.id AND `+strings.Join(titles, " AND ")+`
 		LEFT JOIN episodes e ON mi.type = 'series' AND e.series_id = mi.content_id AND NOT e.unlisted
 		CROSS JOIN LATERAL (
 			SELECT mf.id, mf.duration, mf.created_at
@@ -181,8 +209,7 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 			-- its series through the movie's content_id index.
 			WHERE ((mf.content_id = CASE WHEN mi.type = 'movie' THEN mi.content_id END AND mf.episode_id IS NULL)
 			    OR mf.episode_id = e.content_id)
-			  AND mf.extra_id IS NULL AND mf.missing_since IS NULL AND mf.duration > 0
-			  AND COALESCE(mf.presentation_part_total, 0) <= 1
+			  AND `+where+`
 			  AND ($2::int[] IS NULL OR mf.media_folder_id = ANY($2))
 			ORDER BY mf.id LIMIT 1
 		) f
@@ -192,8 +219,7 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 				ELSE NOT ($8 AND e.season_number = 0) END
 			AND ($9 = '' OR e.title ~* $9 OR e.overview ~* $9))
 		ORDER BY t.place, e.season_number, e.episode_number, f.id
-		LIMIT $3`, itemIDs, libraryIDs, c.limit-len(files)+1, catalog.MediaScopeItemTypes(content.Scope()),
-		textArray(chosen), textArray(seasonOf), seasons, episodes.SkipSpecials, mentionPattern(episodes.Mentions))
+		LIMIT $3`, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("tv: read candidate files: %w", err)
 	}

@@ -3,6 +3,7 @@ package tv
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -83,9 +84,14 @@ type viewer struct {
 	limits access.MaturityLimits
 	// filter is the profile's catalog access, built from the scope exactly as
 	// the catalog and playback handlers build theirs.
-	filter    catalog.AccessFilter
-	favorites map[string]struct{}
-	hidden    map[string]struct{}
+	filter           catalog.AccessFilter
+	favorites        map[string]struct{}
+	hidden           map[string]struct{}
+	hiddenChannels   map[string]struct{}
+	serverHidden     bool
+	canCreate        bool
+	personal         []personalListing
+	scheduleRevision string
 	// granted are the collections allowed to the profile itself: its
 	// grants (rule 4, and see admitsLiveSlot).
 	granted map[string]struct{}
@@ -149,7 +155,10 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 	if scope.ProfileID == "" {
 		return viewer{}, false, nil
 	}
-	var favorites, hidden, granted []string
+	var favorites, hidden, granted, hiddenChannels []string
+	var private []byte
+	var scheduleRevision string
+	var enabled bool
 	var allowances []byte
 	// One statement in either mode: the allowances are read only in
 	// AccessRestricted and only for a profile that is not an
@@ -157,6 +166,16 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 	err = r.db.QueryRow(ctx, `
 		WITH mode AS (SELECT `+restrictedSQL+` AS restricted)
 		SELECT p.is_child, u.role = 'admin', `+noLiveSQL+`, mode.restricted, (`+lineupGenerationSQL+`),
+			u.enabled AND EXISTS(SELECT FROM server_settings WHERE key='tv.enabled' AND value='true')
+				AND EXISTS(SELECT FROM server_settings WHERE key='tv.personal_channels_enabled' AND value='true'),
+			EXISTS(SELECT FROM tv_profile_lineups h WHERE h.user_id=p.user_id AND h.profile_id=p.id AND NOT show_server_channels),
+			ARRAY(SELECT h.channel_id FROM tv_profile_hidden_channels h WHERE h.user_id=p.user_id AND h.profile_id=p.id),
+			(SELECT json_agg(json_build_object('id',c.id,'name',c.name,'favorite',c.favorite,'revision',c.revision)
+				ORDER BY c.created_at DESC,c.id) FROM tv_personal_channels c
+				WHERE c.user_id=p.user_id AND c.profile_id=p.id AND c.build_state='ready'
+					AND c.built_revision=c.revision AND c.built_policy=$3),
+			COALESCE((SELECT string_agg(concat_ws(':',id,revision,build_state,schedule_revision),',' ORDER BY id)
+			FROM tv_personal_channels WHERE user_id=p.user_id AND profile_id=p.id),''),
 			ARRAY(SELECT f.channel_id FROM tv_profile_favorites f WHERE f.user_id = p.user_id AND f.profile_id = p.id),
 			ARRAY(SELECT h.collection_id FROM tv_profile_hidden_collections h WHERE h.user_id = p.user_id AND h.profile_id = p.id),
 			ARRAY(SELECT g.collection_id FROM tv_access_allowances g
@@ -170,8 +189,8 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 			END
 		FROM user_profiles p JOIN users u ON u.id = p.user_id
 			LEFT JOIN access_groups ag ON ag.id = u.access_group_id AND u.role IS DISTINCT FROM 'admin', mode
-		WHERE p.user_id = $1 AND p.id = $2`, scope.UserID, scope.ProfileID).
-		Scan(&v.isChild, &v.admin, &v.noLive, &v.restricted, &v.generation, &favorites, &hidden, &granted, &allowances)
+		WHERE p.user_id = $1 AND p.id = $2`, scope.UserID, scope.ProfileID, personalPolicy(scope)).
+		Scan(&v.isChild, &v.admin, &v.noLive, &v.restricted, &v.generation, &enabled, &v.serverHidden, &hiddenChannels, &private, &scheduleRevision, &favorites, &hidden, &granted, &allowances)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return viewer{}, false, nil
@@ -185,6 +204,18 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 		}
 	}
 	v.userID, v.profileID = scope.UserID, scope.ProfileID
+	v.hiddenChannels = idSet(hiddenChannels)
+	// reach is nil for Everyone, administrators and effective all-channel
+	// allowances. Live stream capacity has no bearing on scheduled content.
+	v.canCreate = enabled && !v.isChild && v.reach == nil && !serverOnly(ctx)
+	if v.canCreate && scheduleRevision != "" {
+		v.scheduleRevision = fmt.Sprintf("%x", sha256.Sum256([]byte(scheduleRevision)))
+	}
+	if v.canCreate && len(private) > 0 {
+		if err := json.Unmarshal(private, &v.personal); err != nil {
+			return viewer{}, false, fmt.Errorf("tv: read personal lineup: %w", err)
+		}
+	}
 	v.limits = scope.MaturityLimits
 	v.filter = catalog.AccessFilter{
 		AllowedLibraryIDs:  scope.AllowedLibraryIDs,

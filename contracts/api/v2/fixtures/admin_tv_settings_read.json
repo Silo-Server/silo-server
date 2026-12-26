@@ -1,6 +1,7 @@
 {
   "enabled": false,
   "live_enabled": false,
+  "personal_channels_enabled": false,
   "timeshift_window_seconds": 1800,
   "scratch_max_bytes": 17179869184,
   "lineup_cache_mib": 256,

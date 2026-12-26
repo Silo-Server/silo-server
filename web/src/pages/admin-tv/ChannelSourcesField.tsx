@@ -163,12 +163,6 @@ export function ChannelSourcesField({
     refusals["sources.series_ids"] ??
     refusals["sources.match"] ??
     refusals.sources;
-  // No title is in two shows: "all of these" says something only of a collection.
-  // Shows alone that are still set to it play nothing, so it stays to be changed.
-  const several =
-    (draft.collectionIds.length > 0 || draft.sourcesMatch === "all") &&
-    draft.collectionIds.length + draft.seriesIds.length > 1;
-
   function added() {
     setSearch("");
     // The field stays the place to add the next one.
@@ -315,14 +309,59 @@ export function ChannelSourcesField({
           </Button>
         </div>
       ) : null}
+      <ChannelSourcePicks
+        draft={draft}
+        onChange={onChange}
+        seriesTitle={(id, index) =>
+          titles[id] ?? stored[index]?.data ?? t("web.admin.tv.rule.series.unknown", { id })
+        }
+        collectionOf={(id) => {
+          const collection = byId.get(id);
+          return {
+            name: collection?.title ?? t("web.admin.tv.rule.collection.unknown", { id }),
+            note:
+              collection && !usableAsSource(collection)
+                ? t("web.admin.tv.builder.sources.unusable")
+                : collection
+                  ? collectionTypeLabel(collection)
+                  : t("web.admin.tv.rule.collection.label"),
+          };
+        }}
+      />
+    </div>
+  );
+}
+
+export function ChannelSourcePicks({
+  draft,
+  onChange,
+  seriesTitle,
+  collectionOf,
+  seasons,
+}: {
+  draft: RuleDraft;
+  onChange: (next: RuleDraft) => void;
+  seriesTitle: (id: string, index: number) => string;
+  collectionOf: (id: string) => { name: string; note: string };
+  seasons?: React.ComponentProps<typeof SeasonPicker>["lookup"];
+}) {
+  const t = useT();
+  const refusalId = useId();
+  // No title is in two shows: "all of these" says something only of a collection.
+  // Shows alone that are still set to it play nothing, so it stays to be changed.
+  const several =
+    (draft.collectionIds.length > 0 || draft.sourcesMatch === "all") &&
+    draft.collectionIds.length + draft.seriesIds.length > 1;
+
+  return (
+    <>
       {draft.seriesIds.length + draft.collectionIds.length > 0 ? (
         <ul
           aria-label={t("web.admin.tv.builder.sources.picked")}
           className="border-border divide-border max-w-xl divide-y rounded-xl border"
         >
           {draft.seriesIds.map((id, index) => {
-            const name =
-              titles[id] ?? stored[index]?.data ?? t("web.admin.tv.rule.series.unknown", { id });
+            const name = seriesTitle(id, index);
             return (
               <PickedRow
                 key={id}
@@ -342,6 +381,7 @@ export function ChannelSourcesField({
                 {draft.filter.media_scope === "movie" ? null : (
                   <SeasonPicker
                     seriesId={id}
+                    lookup={seasons}
                     name={name}
                     value={draft.seasons[id] ?? []}
                     onChange={(seasons) =>
@@ -353,19 +393,13 @@ export function ChannelSourcesField({
             );
           })}
           {draft.collectionIds.map((id) => {
-            const collection = byId.get(id);
+            const collection = collectionOf(id);
             return (
               <PickedRow
                 key={id}
                 icon={Layers}
-                name={collection?.title ?? t("web.admin.tv.rule.collection.unknown", { id })}
-                note={
-                  collection && !usableAsSource(collection)
-                    ? t("web.admin.tv.builder.sources.unusable")
-                    : collection
-                      ? collectionTypeLabel(collection)
-                      : t("web.admin.tv.rule.collection.label")
-                }
+                name={collection.name}
+                note={collection.note}
                 onRemove={() =>
                   onChange({
                     ...draft,
@@ -396,6 +430,6 @@ export function ChannelSourcesField({
           </Select>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -282,12 +282,16 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 			continue
 		}
 		_, hidden := v.hidden[collection.ID]
-		var ids []string
+		var ids, listedIDs []string
 		for _, place := range base.members[collection.ID] {
 			if !l.sees(place) {
 				continue
 			}
-			ids = append(ids, base.channels[place].ID)
+			id := base.channels[place].ID
+			ids = append(ids, id)
+			if _, excluded := v.hiddenChannels[id]; len(v.hiddenChannels) > 0 && !excluded && !v.serverHidden && !hidden {
+				listedIDs = append(listedIDs, id)
+			}
 			if hidden {
 				inHidden[place] = true
 			} else {
@@ -299,19 +303,31 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 		}
 		l.hideable[collection.ID] = struct{}{}
 		l.offered = append(l.offered, VisibleCollection{Collection: collection, ChannelIDs: ids, Hidden: hidden})
-		if !hidden {
-			l.collections = append(l.collections, VisibleCollection{Collection: collection, ChannelIDs: ids})
+		if len(v.hiddenChannels) == 0 && !hidden && !v.serverHidden {
+			listedIDs = ids
+		}
+		if len(listedIDs) > 0 {
+			l.collections = append(l.collections, VisibleCollection{Collection: collection, ChannelIDs: listedIDs})
 		}
 	}
 	// A channel is unlisted when only collections the profile hid hold it
 	// and it is not a favorite.
 	var unlisted []int32
+	for id := range v.hiddenChannels {
+		if place, ok := base.index[id]; ok && l.sees(place) {
+			unlisted = append(unlisted, place)
+			delete(inHidden, place)
+		}
+	}
 	for place := range inHidden {
 		if _, favorite := v.favorites[base.channels[place].ID]; !favorite && !inShown[place] {
 			unlisted = append(unlisted, place)
 		}
 	}
-	if len(unlisted) > 0 {
+	if v.serverHidden {
+		l.listedPlaces = []int32{}
+		l.listedBits = make([]uint64, (len(base.channels)+63)/64)
+	} else if len(unlisted) > 0 {
 		slices.Sort(unlisted)
 		l.unlistedBits = bitsOf(unlisted, len(base.channels))
 		l.listedPlaces = make([]int32, 0, l.seenLen()-len(unlisted))
@@ -334,6 +350,10 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 	// Reach only decides the visible places above. The maps can contain
 	// hundreds of long group labels; a view needs only their fingerprint.
 	l.viewer.reach = nil
+	l.setBytes += setBytes(v.hiddenChannels) + len(v.personal)*int(unsafe.Sizeof(personalListing{}))
+	for _, c := range v.personal {
+		l.setBytes += len(c.ID) + len(c.Name)
+	}
 	l.setBytes += setBytes(v.favorites) + setBytes(v.hidden) + setBytes(v.granted) + setBytes(l.granted) + setBytes(l.hideable)
 	return l
 }
@@ -421,7 +441,8 @@ func (l lineup) listedPlace(place int32) int {
 func (l lineup) visible(place int32) VisibleChannel {
 	channel := l.base.channels[place]
 	_, favorite := l.viewer.favorites[channel.ID]
-	return VisibleChannel{Channel: channel, Favorite: favorite, Listed: l.lists(place)}
+	_, hidden := l.viewer.hiddenChannels[channel.ID]
+	return VisibleChannel{Channel: channel, Favorite: favorite, Listed: l.lists(place), Hidden: hidden, ServerHidden: l.viewer.serverHidden}
 }
 
 // cost is what the view counts against the cache beyond its base, in bytes.
@@ -433,9 +454,14 @@ func (l lineup) cost() int {
 	if l.outside != nil {
 		size += int(l.outside.bytes.Load())
 	}
-	if l.unlistedBits != nil {
+	if l.unlistedBits != nil || l.viewer.serverHidden {
 		// Its own list of listed places, beside the seen ones.
 		size += 4*len(l.listedPlaces) + 8*len(l.listedBits)
+	}
+	if len(l.viewer.hiddenChannels) > 0 {
+		for _, collection := range l.collections {
+			size += 16 * cap(collection.ChannelIDs)
+		}
 	}
 	for _, collection := range l.offered {
 		size += 24 * len(collection.ChannelIDs)
@@ -520,6 +546,14 @@ func (l lineup) computeRevision() string {
 	data, _ := json.Marshal(input)
 	h := revisionHash{Hash: sha256.New()}
 	h.bytes(data)
+	if v.canCreate || v.serverHidden {
+		h.str("profile")
+		h.bool(v.canCreate, v.serverHidden)
+		for _, c := range v.personal {
+			h.str(c.ID, c.Name)
+			h.bool(c.Favorite)
+		}
+	}
 	h.int(l.seenLen())
 	for k := range l.seenLen() {
 		place := l.seenAt(k)
@@ -528,6 +562,9 @@ func (l lineup) computeRevision() string {
 		_, favorite := v.favorites[id]
 		_, _ = h.Write(l.base.digests[place][:]) // a hash's Write never fails
 		h.bool(favorite, l.lists(place), granted)
+		if _, hidden := v.hiddenChannels[id]; hidden {
+			h.str("hidden")
+		}
 	}
 	// A profile that may not use TV is told when that changes, even at no
 	// channel seen either way; an allowed one's revision is as it was.

@@ -13,11 +13,11 @@ it("saves rewind minutes as seconds and keeps only the user's edit after a confl
   const patch = "PATCH /api/v2/admin/tv/settings";
   let reads = 0;
   let writes = 0;
-  const latest = { ...SETTINGS, live_enabled: false };
+  const latest = { ...SETTINGS, live_enabled: false, personal_channels_enabled: false };
   serve({
     "GET /api/v2/admin/tv/settings": (options) =>
       reads++ === 0
-        ? reply(options, SETTINGS, { ETag: '"s1"' })
+        ? reply(options, { ...SETTINGS, personal_channels_enabled: false }, { ETag: '"s1"' })
         : reply(options, latest, { ETag: '"s2"' }),
     [patch]: (options) =>
       writes++ === 0
@@ -27,6 +27,7 @@ it("saves rewind minutes as seconds and keeps only the user's edit after a confl
   renderTvPage(<LiveTvSettings />);
   const timeshift = await screen.findByRole("spinbutton", { name: /Rewind duration/ });
   expect(timeshift).toHaveValue(30);
+  fireEvent.click(screen.getByRole("switch", { name: /personal channels/i }));
   fireEvent.change(timeshift, { target: { value: "61" } });
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   fireEvent.change(timeshift, { target: { value: "12" } });
@@ -38,6 +39,7 @@ it("saves rewind minutes as seconds and keeps only the user's edit after a confl
   await waitFor(() => expect(sentAll(patch)).toHaveLength(2));
   expect(sentAll(patch)[1]?.body).toEqual({
     timeshift_window_seconds: 720,
+    personal_channels_enabled: true,
   });
   expect(sentAll(patch)[1]?.headers).toEqual({ "If-Match": '"s2"' });
 });

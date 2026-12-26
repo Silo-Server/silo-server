@@ -10,6 +10,9 @@ import { isSearchRefused } from "@/lib/tv/search";
 export interface GuideFilter {
   collectionId?: string;
   favoritesOnly: boolean;
+  includePersonal?: boolean;
+  personalOnly?: boolean;
+  channelVisibility?: boolean;
   /** One of the lineup's groups, by name; with a collection or favorites, the channels in both. */
   group?: string;
   /** Only the channels with a program of this kind on now. */
@@ -49,7 +52,11 @@ export function GuideEmpty({
           ? "favorites"
           : filter.collectionId
             ? "collection"
-            : "none";
+            : filter.personalOnly
+              ? "mine"
+              : filter.channelVisibility
+                ? "managed"
+                : "none";
   const text = {
     search: ["web.tv.search.empty.title", "web.tv.search.empty.body"],
     kind: ["web.tv.typeFilter.empty.title", "web.tv.typeFilter.empty.body"],
@@ -58,6 +65,8 @@ export function GuideEmpty({
     group: ["web.tv.groups.empty.title", "web.tv.groups.empty.body"],
     // The group may be full of channels: none of them is in the other choice.
     groupWith: ["web.tv.groups.emptyWith.title", "web.tv.groups.emptyWith.body"],
+    mine: ["web.tv.personal.emptyMine", "web.tv.personal.emptyMineHelp"],
+    managed: ["web.tv.personal.empty", "web.tv.personal.emptyHelp"],
     none: ["web.tv.guide.empty.title", "web.tv.guide.empty.body"],
   } as const;
   return (

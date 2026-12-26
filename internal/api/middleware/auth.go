@@ -150,7 +150,7 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 				return
 			}
 
-			if !apiKeyScopesAllow(apiKey.Scopes, r) {
+			if !apiKeyScopesAllow(apiKey.Scopes, apiKey.ProfileID, r) {
 				writeForbidden(w, "API key scopes do not permit this route")
 				return
 			}

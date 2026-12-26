@@ -37,6 +37,17 @@ func TestCreatePersonalAPIKeyDB(t *testing.T) {
 		t.Fatalf("setting off: %v", err)
 	}
 	setUserKeys("true")
+	channelScopes := []string{ScopeTVChannelsRead, ScopeTVChannelsWrite}
+	var requirement *APIKeyScopeRequirementError
+	if _, err := d.keys.CreatePersonal(ctx, account, acting, "", "Channels", channelScopes); !errors.As(err, &requirement) {
+		t.Fatalf("account key with profile scopes: %v", err)
+	}
+	if _, err := d.keys.CreateAsActor(ctx, account, account, "Channels", channelScopes[:1]); !errors.As(err, &requirement) {
+		t.Fatalf("admin creation with a profile-only scope: %v", err)
+	}
+	if _, err := d.keys.CreatePersonal(ctx, account, acting, kid, "Channels", channelScopes[1:]); !errors.As(err, &requirement) || requirement.RequiresScope != ScopeTVChannelsRead {
+		t.Fatalf("write without read: %v", err)
+	}
 	for name, scopes := range map[string][]string{"unscoped": nil, "admin scope": {ScopeAdminUsers}, "mixed": {ScopeWatchRead, ScopeAdminMonitorRead}} {
 		if _, err := d.keys.CreatePersonal(ctx, account, acting, kid, "Sync", scopes); !errors.Is(err, ErrAPIKeyUserScopesRequired) {
 			t.Fatalf("%s: %v", name, err)
@@ -51,7 +62,7 @@ func TestCreatePersonalAPIKeyDB(t *testing.T) {
 		t.Fatalf("stale PIN revision: %v", err)
 	}
 
-	bound, err := d.keys.CreatePersonal(ctx, account, acting, kid, "Sync", watch)
+	bound, err := d.keys.CreatePersonal(ctx, account, acting, kid, "Channels", channelScopes)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -77,6 +77,10 @@ const (
 	// not reach delivery settings: preferences, webhooks, email, Discord or
 	// push registrations.
 	ScopeNotifications = "notifications"
+	// Personal TV channels are private to one profile. Preview and all
+	// mutations need both scopes, including a bulk creation dry run.
+	ScopeTVChannelsRead  = "tv:channels:read"
+	ScopeTVChannelsWrite = "tv:channels:write"
 )
 
 // Scope audiences. An admin scope names operations that need an
@@ -89,16 +93,16 @@ const (
 // APIKeyScope is one scope a key may carry, paired with the description
 // clients show when offering scopes to a user.
 type APIKeyScope struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	// Audience is "user" for a scope any account's key may carry and "admin"
-	// for one that only does anything on an administrator's account key.
-	Audience string `json:"audience" enum:"admin,user"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	Audience      string `json:"audience" enum:"admin,user"`
+	ProfileOnly   bool   `json:"profile_only,omitempty" doc:"Only a key bound to one profile can carry this scope."`
+	RequiresScope string `json:"requires_scope,omitempty" doc:"Another scope the same key must carry."`
 }
 
 // APIKeyScopeCatalog returns every scope a key may carry, in a stable order.
 // It is the single source of truth behind both scope validation and the
-// GET /api/v1/api-keys/scopes feature-detection endpoint.
+// GET /api/v2/api-keys/scopes feature-detection endpoint.
 func APIKeyScopeCatalog() []APIKeyScope {
 	return []APIKeyScope{
 		{Name: ScopeAdminSessionsSummaryRead, Audience: APIKeyScopeAudienceAdmin, Description: "Read live playback summaries without diagnostic details or session control."},
@@ -122,6 +126,14 @@ func APIKeyScopeCatalog() []APIKeyScope {
 		{
 			Name: ScopeNotifications, Audience: APIKeyScopeAudienceUser,
 			Description: "Read the profile's notifications as they arrive and mark them read. No delivery settings.",
+		},
+		{
+			Name: ScopeTVChannelsRead, Audience: APIKeyScopeAudienceUser, ProfileOnly: true,
+			Description: "View the profile’s personal TV channels, scheduling rules and available channel options.",
+		},
+		{
+			Name: ScopeTVChannelsWrite, Audience: APIKeyScopeAudienceUser, ProfileOnly: true, RequiresScope: ScopeTVChannelsRead,
+			Description: "Preview, create, edit and delete the profile’s personal TV channels. Requires tv:channels:read.",
 		},
 		{
 			Name: ScopeAdminUsers, Audience: APIKeyScopeAudienceAdmin,
@@ -162,6 +174,43 @@ func APIKeyScopeCatalog() []APIKeyScope {
 	}
 }
 
+var apiKeyScopeByName = func() map[string]APIKeyScope {
+	index := make(map[string]APIKeyScope)
+	for _, scope := range APIKeyScopeCatalog() {
+		index[scope.Name] = scope
+	}
+	return index
+}()
+
+// APIKeyScopeRequirementError names a scope whose profile binding or
+// prerequisite is missing.
+type APIKeyScopeRequirementError struct {
+	Scope         string
+	RequiresScope string
+}
+
+func (e *APIKeyScopeRequirementError) Error() string {
+	if e.RequiresScope != "" {
+		return e.Scope + " requires " + e.RequiresScope + " on the same key"
+	}
+	return e.Scope + " requires a key bound to one profile"
+}
+
+// CheckAPIKeyScopeBinding applies the advertised requirements at issuance
+// and on each request. Only the stored binding counts, never a request header.
+func CheckAPIKeyScopeBinding(profileID string, scopes []string) error {
+	for _, name := range scopes {
+		scope := apiKeyScopeByName[name]
+		if scope.ProfileOnly && profileID == "" {
+			return &APIKeyScopeRequirementError{Scope: name}
+		}
+		if scope.RequiresScope != "" && !slices.Contains(scopes, scope.RequiresScope) {
+			return &APIKeyScopeRequirementError{Scope: name, RequiresScope: scope.RequiresScope}
+		}
+	}
+	return nil
+}
+
 // UnknownAPIKeyScopeError names a requested scope that the catalog being
 // validated against does not contain. Callers use it to report which scope a
 // client sent without re-parsing the message.
@@ -189,10 +238,9 @@ func NormalizeAPIKeyScopes(scopes []string) ([]string, error) {
 	if len(scopes) == 0 {
 		return []string{}, nil
 	}
-	valid := ValidAPIKeyScopes()
 	out := make([]string, 0, len(scopes))
 	for _, s := range scopes {
-		if !slices.Contains(valid, s) {
+		if _, valid := apiKeyScopeByName[s]; !valid {
 			return nil, &UnknownAPIKeyScopeError{Scope: s}
 		}
 		if !slices.Contains(out, s) {
@@ -211,11 +259,8 @@ func UserAPIKeyScopesOnly(scopes []string) bool {
 	if len(scopes) == 0 {
 		return false
 	}
-	catalog := APIKeyScopeCatalog()
 	for _, s := range scopes {
-		if !slices.ContainsFunc(catalog, func(c APIKeyScope) bool {
-			return c.Name == s && c.Audience == APIKeyScopeAudienceUser
-		}) {
+		if apiKeyScopeByName[s].Audience != APIKeyScopeAudienceUser {
 			return false
 		}
 	}

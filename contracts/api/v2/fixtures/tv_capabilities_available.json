@@ -1,5 +1,7 @@
 {
-  "revision": "4eece1c0861d52e0045f97a197cee6f21442c474e4c52d61deeb63b391fd3303",
+  "channel_visibility": true,
+  "show_server_channels": true,
+  "revision": "6190dd2ab546327de6b298a39f32dbaebe75faa6fe6084cb34af0b67d3700fa5",
   "state": "available",
   "allowed": true,
   "supported_modes": [

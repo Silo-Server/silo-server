@@ -78,8 +78,11 @@ administrator account. A `user` scope acts as a profile and needs no role; the
 user scopes are listed under [User scopes](#user-scopes). A profile key, and any
 key on an account that is not an admin, carries user scopes only and at least one.
 
-Discover the scopes a server understands with the capability endpoint below
-rather than sniffing the server version.
+`GET /api/v2/api-keys/scopes` lists the scopes the server understands.
+When `profile_only` is true, supply `profile_id` at creation. When a scope
+lists a `requires_scope`, include that scope on the same key. An absent field
+means that restriction does not apply. The admin key editor creates account
+keys, so its capabilities omit profile-only scopes.
 
 ## Admin key management
 
@@ -169,8 +172,8 @@ needs a fresh first page. Revocation checks ownership in the database delete. Mi
 and keys belonging to another account both return `404`; retrying revocation has
 no additional effect. This self-service revocation does not require `If-Match`.
 
-The current web, Apple, and Android clients have no personal key-management
-consumer to migrate. Jellyfin credential endpoints keep their separate protocol.
+In the web app, open Settings → API Keys and choose a profile to see its
+profile-only scopes. Jellyfin credential endpoints keep their separate protocol.
 
 ### User keys
 
@@ -228,6 +231,8 @@ Treat a missing batch flag as unsupported.
 | `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
 | `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
 | `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
+| `tv:channels:read` | Profile keys only. `GET /tv/capabilities`, `GET /tv/personal-channels`, `GET /tv/personal-channels/options` and `GET /tv/personal-channels/{id}` |
+| `tv:channels:write` | Profile keys with `tv:channels:read`. `POST /tv/personal-channels`, `POST /tv/personal-channels/preview`, `POST /tv/personal-channels/bulk-create` (including dry runs), and `PUT` or `DELETE /tv/personal-channels/{id}` |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
 `catalog:read`, `watch:read` and `notifications` also open the realtime events socket
@@ -239,6 +244,29 @@ original reach, also admits `GET /account/me` and `GET /profiles`, so a script
 can find the profile IDs an account key may name. No user scope admits playback,
 a stream, a download, a setting, a credential, or household management, and
 `GET /watch/{id}` stays outside them because it is the playback plan.
+
+### Personal TV channels
+
+To manage one profile's channels, send this body to `POST /api/v2/api-keys`
+from a login session under the [user key rules](#user-keys).
+
+```json
+{
+  "label": "Personal channels",
+  "profile_id": "42",
+  "scopes": ["tv:channels:read", "tv:channels:write"]
+}
+```
+
+Omit `tv:channels:write` for read-only access. Requesting either scope on an
+account key or requesting write without read returns `422` at `body.scopes`.
+Sending `X-Profile-Id` with an account key does not bind the key to that profile.
+
+Check `personal_channels` in `GET /api/v2/tv/capabilities` for the operations
+the profile and key can use. The server's [TV settings and profile access](tv-api.md)
+still apply. These scopes grant no tuning, server channel visibility changes,
+source management or admin access. Existing scopes gain no personal channel
+operations.
 
 ## Restricted discovery scopes
 

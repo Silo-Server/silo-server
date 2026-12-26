@@ -22,6 +22,8 @@ const MAX_WINDOW_PASSES = 12;
 
 /** Which list of channels the guide shows: the filters and the search. */
 export interface GuideListFilter {
+  includePersonal?: boolean;
+  personalOnly?: boolean;
   collectionId?: string;
   favoritesOnly?: boolean;
   /** One of the lineup's groups, by the name the server lists it under. */
@@ -63,6 +65,8 @@ export class LineupMovedError extends Error {
 /** The query parameters of a filter, as every list read sends them. */
 export function guideFilterQuery(filter: GuideListFilter) {
   return {
+    ...(filter.includePersonal ? { include_personal: true } : {}),
+    ...(filter.personalOnly ? { personal_only: true } : {}),
     ...(filter.collectionId ? { collection_id: filter.collectionId } : {}),
     ...(filter.favoritesOnly ? { favorites_only: true } : {}),
     ...(filter.group ? { group: filter.group } : {}),
@@ -98,6 +102,7 @@ export function guideFilterKey(filter: GuideListFilter): string {
     groupKey(filter.group ?? ""),
     (filter.q ?? "").normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase(),
     ...(filter.kind ? [filter.kind] : []),
+    ...(filter.includePersonal ? [filter.personalOnly ? "mine" : "with-personal"] : []),
   ]);
 }
 

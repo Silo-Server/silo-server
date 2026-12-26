@@ -22,14 +22,15 @@ type AdminTVSettingsService interface {
 
 // AdminTVSettings are the server-wide TV settings, defaults included.
 type AdminTVSettings struct {
-	Enabled                bool            `json:"enabled" doc:"Whether TV channels are turned on. Off by default"`
-	LiveEnabled            bool            `json:"live_enabled" doc:"Whether live channels, ingested from a tuner or a playlist source, are turned on. Off by default, and without effect while enabled is false. While off, live channels stay out of lineups and sessions cannot start. Administrators may still refresh sources, and the server refreshes missing stream addresses"`
-	TimeshiftWindowSeconds int             `json:"timeshift_window_seconds" doc:"How far behind live a viewer may seek on a live channel; 0 turns timeshift off"`
-	ScratchMaxBytes        int64           `json:"scratch_max_bytes" doc:"Disk budget for live segments, in bytes"`
-	LineupCacheMiB         int             `json:"lineup_cache_mib,omitempty" minimum:"16" maximum:"4096" doc:"Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change" example:"256"`
-	AccessMode             tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
-	ShowSourceGroups       *bool           `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
-	LiveTieBreak           tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
+	Enabled                 bool            `json:"enabled" doc:"Whether TV channels are turned on. Off by default"`
+	LiveEnabled             bool            `json:"live_enabled" doc:"Whether live channels, ingested from a tuner or a playlist source, are turned on. Off by default, and without effect while enabled is false. While off, live channels stay out of lineups and sessions cannot start. Administrators may still refresh sources, and the server refreshes missing stream addresses"`
+	PersonalChannelsEnabled *bool           `json:"personal_channels_enabled,omitempty" doc:"Whether eligible profiles can create and watch personal channels while TV is on. Off by default. Always present in this server's answers"`
+	TimeshiftWindowSeconds  int             `json:"timeshift_window_seconds" doc:"How far behind live a viewer may seek on a live channel; 0 turns timeshift off"`
+	ScratchMaxBytes         int64           `json:"scratch_max_bytes" doc:"Disk budget for live segments, in bytes"`
+	LineupCacheMiB          int             `json:"lineup_cache_mib,omitempty" minimum:"16" maximum:"4096" doc:"Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change" example:"256"`
+	AccessMode              tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
+	ShowSourceGroups        *bool           `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
+	LiveTieBreak            tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
 	// ImportDir and the two counts of live channels are read with the
 	// settings, as RestrictedAccess is: facts of the server, which no write takes.
 	ImportDir                  string `json:"import_dir,omitempty" doc:"The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file" example:"/tv-import"`
@@ -49,8 +50,9 @@ type AdminTVRestrictedAccess struct {
 // adminTVSettingsOf is the settings as the API shows them, without the
 // counts.
 func adminTVSettingsOf(s tv.Settings) AdminTVSettings {
-	return AdminTVSettings{Enabled: s.Enabled, LiveEnabled: s.LiveEnabled, TimeshiftWindowSeconds: s.TimeshiftWindowSeconds,
-		ScratchMaxBytes: s.ScratchMaxBytes, LineupCacheMiB: s.LineupCacheMiB, AccessMode: s.AccessMode,
+	return AdminTVSettings{Enabled: s.Enabled, LiveEnabled: s.LiveEnabled, PersonalChannelsEnabled: new(s.PersonalChannelsEnabled),
+		TimeshiftWindowSeconds: s.TimeshiftWindowSeconds, ScratchMaxBytes: s.ScratchMaxBytes,
+		LineupCacheMiB: s.LineupCacheMiB, AccessMode: s.AccessMode,
 		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak}
 }
 
@@ -66,14 +68,15 @@ func adminTVSettingsRead(ctx context.Context, s tv.AdminSettings) (AdminTVSettin
 // AdminTVSettingsPatch changes the members it carries. A value outside the
 // server's range is a validation failure naming the member.
 type AdminTVSettingsPatch struct {
-	Enabled                *bool            `json:"enabled,omitempty"`
-	LiveEnabled            *bool            `json:"live_enabled,omitempty"`
-	TimeshiftWindowSeconds *int             `json:"timeshift_window_seconds,omitempty"`
-	ScratchMaxBytes        *int64           `json:"scratch_max_bytes,omitempty"`
-	LineupCacheMiB         *int             `json:"lineup_cache_mib,omitempty"`
-	AccessMode             *tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted"`
-	ShowSourceGroups       *bool            `json:"show_source_groups,omitempty"`
-	LiveTieBreak           *tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
+	Enabled                 *bool            `json:"enabled,omitempty"`
+	LiveEnabled             *bool            `json:"live_enabled,omitempty"`
+	PersonalChannelsEnabled *bool            `json:"personal_channels_enabled,omitempty"`
+	TimeshiftWindowSeconds  *int             `json:"timeshift_window_seconds,omitempty"`
+	ScratchMaxBytes         *int64           `json:"scratch_max_bytes,omitempty"`
+	LineupCacheMiB          *int             `json:"lineup_cache_mib,omitempty"`
+	AccessMode              *tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted"`
+	ShowSourceGroups        *bool            `json:"show_source_groups,omitempty"`
+	LiveTieBreak            *tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
 }
 
 type AdminTVSettingsReadInput struct {
@@ -194,7 +197,8 @@ func registerAdminTVSettings(reg *Registry) {
 }
 
 func tvSettingsPatchOf(p AdminTVSettingsPatch) tv.SettingsPatch {
-	return tv.SettingsPatch{Enabled: p.Enabled, LiveEnabled: p.LiveEnabled, TimeshiftWindowSeconds: p.TimeshiftWindowSeconds,
-		ScratchMaxBytes: p.ScratchMaxBytes, LineupCacheMiB: p.LineupCacheMiB, AccessMode: p.AccessMode,
+	return tv.SettingsPatch{Enabled: p.Enabled, LiveEnabled: p.LiveEnabled, PersonalChannelsEnabled: p.PersonalChannelsEnabled,
+		TimeshiftWindowSeconds: p.TimeshiftWindowSeconds, ScratchMaxBytes: p.ScratchMaxBytes,
+		LineupCacheMiB: p.LineupCacheMiB, AccessMode: p.AccessMode,
 		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak}
 }

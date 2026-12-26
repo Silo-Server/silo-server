@@ -23,6 +23,13 @@ export interface FacetValues {
   hasMore: boolean;
 }
 
+export type FacetSource =
+  | CatalogFacetName
+  | {
+      key: readonly string[];
+      search: (q: string, signal: AbortSignal) => Promise<FacetValues>;
+    };
+
 export const FACET_VALUE_LIMIT = 50;
 
 export function fetchFacetValues(
@@ -52,13 +59,17 @@ export function fetchFacetValues(
  * prefix, so with nothing typed the answer is `null`. The last answer stays
  * on screen while the next loads.
  */
-export function useFacetValues(facet: CatalogFacetName, q: string, scope: FacetValueScope) {
+export function useFacetValues(facet: FacetSource, q: string, scope: FacetValueScope) {
   const queryClient = useQueryClient();
   const libraryIds = [...(scope.libraryIds ?? [])].sort((a, b) => a - b);
   const mediaScope = scope.mediaScope && scope.mediaScope !== "all" ? scope.mediaScope : "all";
   return useQuery({
-    queryKey: ["catalog", "facetValues", facet, q, { libraryIds, mediaScope }] as const,
+    queryKey:
+      typeof facet === "string"
+        ? (["catalog", "facetValues", facet, q, { libraryIds, mediaScope }] as const)
+        : [...facet.key, q],
     queryFn: async ({ signal }): Promise<FacetValues | null> => {
+      if (typeof facet !== "string") return facet.search(q, signal);
       const capabilities = await fetchPeopleSearchCapabilities(queryClient).catch(() => null);
       const ranked = capabilities?.facet_value_search === true;
       if (!ranked && q === "") return null;

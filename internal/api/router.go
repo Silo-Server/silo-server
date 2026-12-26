@@ -3640,6 +3640,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 					// the watch keeps the cache off.
 					if deps.AppContext != nil && deps.AppContext.Done() != nil {
 						tvEvents.OnPublish(tvProjector.Drop)
+						tvEvents.OnPersonalChange(tvProjector)
 						tvEvents.OnSourceUpdated(tvProjector.AdminChannels().Drop)
 						tv.WatchLineupCues(deps.AppContext, deps.EventsHub, tvProjector)
 						// The cache's budget is tv.lineup_cache_mib, which
@@ -3660,6 +3661,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 					profileHandler.SetTVEvents(tvEvents)
 				}
 				v2deps.TVViewer = tvViewerHandler
+				if viewerResolver != nil && deps.UserStoreProvider != nil {
+					personal := tv.NewPersonalService(deps.DB, deps.UserStoreProvider, func(ctx context.Context, userID int, profileID string) (access.Scope, error) {
+						return viewerResolver.Resolve(ctx, access.ResolveInput{UserID: userID, ProfileID: profileID, SkipPINVerification: true})
+					}, tvEvents)
+					v2deps.TVPersonal = personal
+					if deps.AppContext != nil && deps.AppContext.Done() != nil {
+						go personal.Run(deps.AppContext)
+					}
+				}
 				// The On Now rows on Home: their channels as the profile's TV
 				// sees them, their places among its Home sections.
 				tvHomeRows := &handlers.TVHomeRowsHandler{Store: tv.NewRepository(deps.DB),

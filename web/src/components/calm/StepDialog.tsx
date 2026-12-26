@@ -91,7 +91,8 @@ export function StepDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         ref={(node) => {
-          if (node) openers.set(node, returnFocus.opener);
+          // Carry the original opener across Back and any later step swaps.
+          if (node) openers.set(node, returnFocus.fallback ?? returnFocus.opener);
         }}
         data-step-dialog=""
         showCloseButton={false}

@@ -196,6 +196,18 @@ func (h *TVViewerHandler) TVSetCollectionHidden(ctx context.Context, scope acces
 	return h.tvWrote(ctx, scope, "hidden_collection", h.projector.SetCollectionHidden(ctx, scope, collectionID, hidden))
 }
 
+// TVSetChannelHidden changes the profile's individual mark, independently
+// of whether it currently shows server channels.
+func (h *TVViewerHandler) TVSetChannelHidden(ctx context.Context, scope access.Scope, channelID string, hidden bool, expected *bool, mark string) (string, error) {
+	saved, err := h.projector.SetChannelHidden(ctx, scope, channelID, hidden, expected, mark)
+	return saved, h.tvWrote(ctx, scope, "hidden_channel", err)
+}
+
+// TVSetServerChannelsShown changes the profile's server channel switch.
+func (h *TVViewerHandler) TVSetServerChannelsShown(ctx context.Context, scope access.Scope, show bool, expected *bool) error {
+	return h.tvWrote(ctx, scope, "server_channels", h.projector.SetServerChannelsShown(ctx, scope, show, expected))
+}
+
 // tvWrote tells the writing profile's connections of an accepted write, and
 // no one else's: the mark is that profile's alone. A write that changed
 // nothing still cues them, and they send nothing, because the profile's
@@ -207,11 +219,10 @@ func (h *TVViewerHandler) tvWrote(ctx context.Context, scope access.Scope, write
 	return tvWriteError(ctx, write, err)
 }
 
-// tvWriteError logs a profile's write that failed for a reason other than
-// its target being outside the profile's projection, which is an answer. The
-// id is the caller's input and is not logged.
+// tvWriteError logs unexpected failures. A stale preference or a target
+// outside the profile's projection is an ordinary refusal.
 func tvWriteError(ctx context.Context, write string, err error) error {
-	if err != nil && !errors.Is(err, tv.ErrNotFound) {
+	if err != nil && !errors.Is(err, tv.ErrNotFound) && !errors.Is(err, tv.ErrStaleRevision) {
 		slog.ErrorContext(ctx, "TV viewer write failed", "component", "tv", "write", write, "error", err)
 	}
 	return err

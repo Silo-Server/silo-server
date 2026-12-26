@@ -57,7 +57,7 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// from the catalog.
 	"plugin_platform_archives",
 	// TV program timelines: the next schedule run or guide sync rebuilds them.
-	"tv_epg_programs",
+	"tv_epg_programs", "tv_personal_programs",
 	// Stamps used to validate the projection cache in this database.
 	"tv_lineup_generation",
 	// What a guide document listed, rebuilt by its next refresh; and live
@@ -113,8 +113,9 @@ var restoredDataTables = strings.Fields(`
 	scanned_media_roots season_localizations seasons series_custom_episode_slots
 	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
 	stale_media_ids task_schedules task_triggers tmdb_movie_collections
-	tv_access_allowances tv_channel_delays tv_channels tv_collection_channels tv_collection_groups tv_collection_left_out tv_collections tv_home_row_choices tv_home_rows tv_live_history tv_profile_collection_grants tv_profile_favorites
-	tv_profile_hidden_collections tv_virtual_rules user_audio_preferences
+	tv_access_allowances tv_channel_delays tv_channels tv_collection_channels tv_collection_groups tv_collection_left_out tv_collections tv_home_row_choices tv_home_rows tv_live_history
+	tv_personal_channels tv_profile_collection_grants tv_profile_favorites tv_profile_hidden_channels
+	tv_profile_hidden_collections tv_profile_lineups tv_virtual_rules user_audio_preferences
 	user_collection_sort_preferences user_device_settings user_devices user_downloads
 	user_dropped_series user_favorites user_history_hidden_items user_home_item_dismissals
 	user_library_playback_preferences user_login_identifiers user_not_interested
@@ -152,7 +153,7 @@ var serverStateTables = strings.Fields(`
 	request_discover_layout request_discover_list_snapshots scan_runs seasonal_list_snapshots
 	scanner_no_video_files series_match_queue storage_transition_checkpoints storage_transition_cursors
 	stream_node_pool_generation  subtitle_ai_jobs subtitle_sync_jobs task_default_first_seen task_executions task_firing_claims
-	trending_discover_snapshots trickplay_tone_map_cursor user_aggregates user_collection_order_revisions
+	trending_discover_snapshots trickplay_tone_map_cursor tv_personal_requests user_aggregates user_collection_order_revisions
 	user_collection_revisions user_last_activity user_personal_collection_poster_variants
 	user_personal_collection_smart_collages user_progress_sync_state user_setting_migration_rejects
 	user_setting_mutations user_taste_clusters user_taste_profiles userdb_import_receipts

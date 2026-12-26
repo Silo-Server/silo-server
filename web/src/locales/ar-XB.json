@@ -176912,6 +176912,18 @@
       "value": "\u200F\u202EBrowse requestable titles and create, follow and cancel media requests.\u202C"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView the profile’s personal TV channels, scheduling rules and available channel options.\u202C"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreview, create, edit and delete the profile’s personal TV channels. Requires tv:channels:read.\u202C"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -194434,6 +194446,256 @@
     {
       "type": 0,
       "value": "\u200F\u202EUp next\u202C"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which genres to turn into channels. Existing channels start unchecked.\u202C"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can create up to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "\u202E channels at a time.\u202C"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis channel changed elsewhere. Your edits are still here. Reloading will discard them.\u202C"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis channel changed elsewhere. Check the updated version before deleting it.\u202C"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the channel from your guide and favorites. Your movies, shows and collections stay as they are.\u202C"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E?\u202C"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit channel\u202C"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo channels in your guide\u202C"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck Manage channels to see which server channels and collections are hidden.\u202C"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo personal channels on air\u202C"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a channel, or check schedules in Manage channels.\u202C"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow personal channels\u202C"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfiles with access to all channels can create private channels from movies and shows they can watch. Child profiles can’t create them. Turning this off makes personal channels unavailable without deleting them.\u202C"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart times are estimates until the channel goes on air.\u202C"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t build the schedule. Edit this channel to try again.\u202C"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow it again in Manage channels.\u202C"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide channel\u202C"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load your channels.\u202C"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake a channel\u202C"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManage channels\u202C"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChanges to your guide apply to this profile on all devices.\u202C"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMy channels\u202C"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow more results\u202C"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo playable titles. Edit this channel to choose what to play.\u202C"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew channel\u202C"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou haven’t hidden any channels.\u202C"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo server channels to show.\u202C"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load options. Try again.\u202C"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBuilding schedule…\u202C"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t update your channels.\u202C"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChannel saved. Check its schedule in Manage channels.\u202C"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly this profile can see the channel. It keeps playing while you’re away.\u202C"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch server channels\u202C"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer channels\u202C"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESome apps may show an empty guide. Turn server channels back on here to see them again.\u202C"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning this off hides all server channels, including favorites and new additions. Your individual choices are saved.\u202C"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow server channels\u202C"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf the channel is still missing, check your hidden collections.\u202C"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnavailable source\u202C"
     }
   ],
   "web.tv.picker.all": [

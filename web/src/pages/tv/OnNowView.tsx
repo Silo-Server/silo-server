@@ -2,7 +2,13 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { v2ErrorText } from "@/api/v2/request";
-import { isTVDisabled, type TVChannel, type TVCollection, type TVOnNowItem } from "@/api/v2/tv";
+import {
+  explicitlyHidden,
+  isTVDisabled,
+  type TVChannel,
+  type TVCollection,
+  type TVOnNowItem,
+} from "@/api/v2/tv";
 import { ContinueWatching } from "@/components/tv/ContinueWatching";
 import { OnNowCard } from "@/components/tv/OnNowCard";
 import { OnNowRow } from "@/components/tv/OnNowRow";
@@ -38,6 +44,7 @@ import { useOnNowShelves, SHELF_PLACEHOLDERS } from "./useOnNowShelves";
 import { GuideEmpty, GuideError, type GuideFilter } from "./GuideEmpty";
 
 interface OnNowViewProps {
+  savedId?: string;
   filter: GuideFilter;
   timeZone: string;
   layout: OnNowLayout;
@@ -102,6 +109,7 @@ function itemOfPlaying(playing: TVPlaying): TVOnNowItem | undefined {
  * answer comes.
  */
 export function OnNowView({
+  savedId,
   filter,
   timeZone,
   layout,
@@ -115,18 +123,25 @@ export function OnNowView({
 }: OnNowViewProps) {
   const t = useT();
   const nowMs = useServerNow();
-  const { collectionId, favoritesOnly, group, kind, search } = filter;
+  const { collectionId, favoritesOnly, includePersonal, personalOnly, group, kind, search } =
+    filter;
   // A kind of program is asked of the server as a search is: its channels
   // come and go with what is on.
   const searching = search.trim() !== "" || kind !== undefined;
   const listFilter = useMemo(
-    () => ({ collectionId, favoritesOnly, group }),
-    [collectionId, favoritesOnly, group],
+    () => ({ collectionId, favoritesOnly, includePersonal, personalOnly, group }),
+    [collectionId, favoritesOnly, includePersonal, personalOnly, group],
   );
   const step = DRAW_STEP[layout];
-  const [drawn, setDrawn] = useState(step);
+  const [drawn, setDrawn] = useState(savedId ? GUIDE_BLOCK_ROWS : step);
   // Shelves for the whole lineup: a filter or a search already narrows it.
-  const shelving = layout === "shelves" && !searching && !collectionId && !favoritesOnly && !group;
+  const shelving =
+    layout === "shelves" &&
+    !searching &&
+    !collectionId &&
+    !favoritesOnly &&
+    !personalOnly &&
+    !group;
   const favorites = useTVListCount({ favoritesOnly: true }, { enabled: shelving });
   const favoriteCount = favorites.data ?? (favorites.isError ? 0 : undefined);
   // The "Other channels" shelf's length: the server counts the channels in no
@@ -186,7 +201,7 @@ export function OnNowView({
     [otherRef, setList],
   );
   const onNow = useTVOnNowBlocks(readFilter, searching ? FIRST_BLOCK : range.blocks, {
-    enabled: shelved ? otherShelf !== undefined && otherSeen : !deciding,
+    enabled: shelved ? otherShelf !== undefined && (otherSeen || !!savedId) : !deciding,
   });
   const { items } = onNow;
   const searchReady = searching && q === search.trim();
@@ -472,6 +487,7 @@ export function OnNowView({
     return (
       <li
         key={item?.channel.id ?? index}
+        data-saved-channel={item?.channel.id === savedId ? savedId : undefined}
         {...range.measure(index)}
         aria-hidden={!item || undefined}
         aria-posinset={index + 1}
@@ -555,7 +571,10 @@ export function OnNowView({
   return (
     // Focusable by script only: where focus lands when nothing else is left.
     <div ref={rootRef} tabIndex={-1} className="flex flex-col gap-6 outline-none">
-      {lastItem && !searching ? (
+      {lastItem &&
+      !searching &&
+      !explicitlyHidden(lastItem.channel) &&
+      (!personalOnly || lastItem.channel.personal) ? (
         <ContinueWatching
           item={lastItem}
           nowMs={nowMs}

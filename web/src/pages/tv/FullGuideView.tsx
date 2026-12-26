@@ -74,6 +74,7 @@ import { GuideDisplayControls } from "./GuideDisplayControls";
 import { GuideEmpty, GuideError, type GuideFilter } from "./GuideEmpty";
 
 interface FullGuideViewProps {
+  savedId?: string;
   short?: boolean;
   filter: GuideFilter;
   timeZone: string;
@@ -150,6 +151,7 @@ const chipClass = (active: boolean) =>
  * is what is on now on the channel this device watched last.
  */
 export function FullGuideView({
+  savedId,
   short = false,
   filter,
   timeZone,
@@ -164,7 +166,8 @@ export function FullGuideView({
   // Times come from plain helpers; follow language and clock-format changes.
   useAppLanguage();
   const navigate = useNavigate();
-  const { collectionId, favoritesOnly, group, kind, search } = filter;
+  const { collectionId, favoritesOnly, includePersonal, personalOnly, group, kind, search } =
+    filter;
   // The panel needs room beside the grid; narrower screens get the bar.
   const roomy = useMediaQuery("(min-width: 1200px) and (min-height: 501px)", true);
   const wide = useMediaQuery("(min-width: 640px)", true);
@@ -198,8 +201,8 @@ export function FullGuideView({
   const settledSearch = useDebounce(search.trim(), SEARCH_SETTLE_MS);
   const q = search.trim() === "" ? "" : settledSearch;
   const listFilter = useMemo(
-    () => ({ collectionId, favoritesOnly, group }),
-    [collectionId, favoritesOnly, group],
+    () => ({ collectionId, favoritesOnly, includePersonal, personalOnly, group }),
+    [collectionId, favoritesOnly, includePersonal, personalOnly, group],
   );
   const searchFilter = useMemo(() => ({ ...listFilter, kind, q }), [kind, listFilter, q]);
   // Both are asked of the server, and their channels come and go with what is on.
@@ -207,12 +210,12 @@ export function FullGuideView({
   const lastChannel = useSettingValue<string | null>(SETTING_KEYS.TV_LAST_CHANNEL);
   const dockedChannelId = useDockedChannelId();
   const watchEntry = useWatchEntry();
-  const openingChannelId = target?.channelId ?? dockedChannelId ?? lastChannel.value;
+  const openingChannelId = savedId ?? target?.channelId ?? dockedChannelId ?? lastChannel.value;
   const rowOf = useTVRowOf(listFilter, openingChannelId);
   // Undefined while it is not known yet: the setting is still being read (it
   // says the default meanwhile), or the channel's place is.
   const openRow =
-    !target && !dockedChannelId && lastChannel.isPending
+    !savedId && !target && !dockedChannelId && lastChannel.isPending
       ? undefined
       : !openingChannelId
         ? null

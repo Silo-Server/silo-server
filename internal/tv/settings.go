@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // The server settings of TV channels, rows of server_settings. They are read
@@ -15,14 +17,15 @@ import (
 const (
 	SettingPrefix = "tv."
 
-	SettingEnabled                = "tv.enabled"
-	SettingLiveEnabled            = "tv.live_enabled"
-	SettingTimeshiftWindowSeconds = "tv.timeshift_window_seconds"
-	SettingScratchMaxBytes        = "tv.scratch_max_bytes"
-	SettingLineupCacheMiB         = "tv.lineup_cache_mib"
-	SettingAccessMode             = "tv.access_mode"
-	SettingShowSourceGroups       = "tv.show_source_groups"
-	SettingLiveTieBreak           = "tv.live_tie_break"
+	SettingEnabled                 = "tv.enabled"
+	SettingLiveEnabled             = "tv.live_enabled"
+	SettingPersonalChannelsEnabled = "tv.personal_channels_enabled"
+	SettingTimeshiftWindowSeconds  = "tv.timeshift_window_seconds"
+	SettingScratchMaxBytes         = "tv.scratch_max_bytes"
+	SettingLineupCacheMiB          = "tv.lineup_cache_mib"
+	SettingAccessMode              = "tv.access_mode"
+	SettingShowSourceGroups        = "tv.show_source_groups"
+	SettingLiveTieBreak            = "tv.live_tie_break"
 )
 
 // LiveTieBreak is which of several channels ends when a source is full, a stream
@@ -88,6 +91,9 @@ type Settings struct {
 	// no live session starts. Manual refresh and recovery of missing
 	// stream addresses still run.
 	LiveEnabled bool
+	// PersonalChannelsEnabled lets eligible profiles create and watch their
+	// own channels while TV is enabled. It defaults to off.
+	PersonalChannelsEnabled bool
 	// TimeshiftWindowSeconds is how far behind live a viewer may seek; 0
 	// turns timeshift off.
 	TimeshiftWindowSeconds int
@@ -122,14 +128,15 @@ func DefaultSettings() Settings {
 
 // SettingsPatch changes the fields it sets and leaves the others.
 type SettingsPatch struct {
-	Enabled                *bool
-	LiveEnabled            *bool
-	TimeshiftWindowSeconds *int
-	ScratchMaxBytes        *int64
-	LineupCacheMiB         *int
-	AccessMode             *AccessMode
-	ShowSourceGroups       *bool
-	LiveTieBreak           *LiveTieBreak
+	Enabled                 *bool
+	LiveEnabled             *bool
+	PersonalChannelsEnabled *bool
+	TimeshiftWindowSeconds  *int
+	ScratchMaxBytes         *int64
+	LineupCacheMiB          *int
+	AccessMode              *AccessMode
+	ShowSourceGroups        *bool
+	LiveTieBreak            *LiveTieBreak
 }
 
 // SettingsFieldError says a setting is outside its bounds, or, with Allowed,
@@ -163,6 +170,9 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 	}
 	if patch.LiveEnabled != nil {
 		s.LiveEnabled = *patch.LiveEnabled
+	}
+	if patch.PersonalChannelsEnabled != nil {
+		s.PersonalChannelsEnabled = *patch.PersonalChannelsEnabled
 	}
 	if patch.ShowSourceGroups != nil {
 		s.ShowSourceGroups = *patch.ShowSourceGroups
@@ -198,6 +208,33 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 	return s, nil
 }
 
+// RequeuePersonalChannels invalidates suspended schedules in the settings
+// transaction, before a profile can see them again. Changing refresh_at
+// also revokes a worker's outstanding claim. The server-wide channel cap
+// bounds this update, and workers rebuild the schedules at their own pace.
+func RequeuePersonalChannels(ctx context.Context, tx pgx.Tx, before, after Settings) error {
+	if !after.Enabled || !after.PersonalChannelsEnabled {
+		return nil
+	}
+	const reset = `UPDATE tv_personal_channels c SET build_state = 'pending', failures = 0,
+		built_revision = 0, built_policy = '', built_at = NULL, refresh_at = now()`
+	if !before.Enabled || !before.PersonalChannelsEnabled {
+		return exec(ctx, tx, reset)
+	}
+	if before.AccessMode == after.AccessMode {
+		return nil
+	}
+	// An access mode change alone leaves administrators and holders of an
+	// all-channel allowance eligible in both modes.
+	return exec(ctx, tx, reset+`
+		FROM users u WHERE u.id = c.user_id AND u.role IS DISTINCT FROM 'admin'
+		AND NOT EXISTS (
+			SELECT FROM tv_access_allowances a WHERE a.target = 'all'
+			AND (a.access_group_id = u.access_group_id OR
+				(a.user_id = c.user_id AND (a.profile_id IS NULL OR a.profile_id = c.profile_id)))
+		)`)
+}
+
 var settingRanges = map[string]struct{ min, max int64 }{
 	SettingTimeshiftWindowSeconds: {0, MaxTimeshiftWindowSeconds},
 	SettingScratchMaxBytes:        {MinScratchBytes, MaxScratchBytes},
@@ -221,14 +258,15 @@ func (s Settings) numbers() []settingNumber {
 // Stored renders s as its server_settings rows.
 func (s Settings) Stored() map[string]string {
 	return map[string]string{
-		SettingEnabled:                strconv.FormatBool(s.Enabled),
-		SettingLiveEnabled:            strconv.FormatBool(s.LiveEnabled),
-		SettingTimeshiftWindowSeconds: strconv.Itoa(s.TimeshiftWindowSeconds),
-		SettingScratchMaxBytes:        strconv.FormatInt(s.ScratchMaxBytes, 10),
-		SettingLineupCacheMiB:         strconv.Itoa(s.LineupCacheMiB),
-		SettingAccessMode:             string(s.AccessMode),
-		SettingShowSourceGroups:       strconv.FormatBool(s.ShowSourceGroups),
-		SettingLiveTieBreak:           string(s.LiveTieBreak),
+		SettingEnabled:                 strconv.FormatBool(s.Enabled),
+		SettingLiveEnabled:             strconv.FormatBool(s.LiveEnabled),
+		SettingPersonalChannelsEnabled: strconv.FormatBool(s.PersonalChannelsEnabled),
+		SettingTimeshiftWindowSeconds:  strconv.Itoa(s.TimeshiftWindowSeconds),
+		SettingScratchMaxBytes:         strconv.FormatInt(s.ScratchMaxBytes, 10),
+		SettingLineupCacheMiB:          strconv.Itoa(s.LineupCacheMiB),
+		SettingAccessMode:              string(s.AccessMode),
+		SettingShowSourceGroups:        strconv.FormatBool(s.ShowSourceGroups),
+		SettingLiveTieBreak:            string(s.LiveTieBreak),
 	}
 }
 
@@ -236,14 +274,15 @@ func (s Settings) Stored() map[string]string {
 func (p SettingsPatch) Names() []string {
 	var names []string
 	for name, set := range map[string]bool{
-		SettingEnabled:                p.Enabled != nil,
-		SettingLiveEnabled:            p.LiveEnabled != nil,
-		SettingTimeshiftWindowSeconds: p.TimeshiftWindowSeconds != nil,
-		SettingScratchMaxBytes:        p.ScratchMaxBytes != nil,
-		SettingLineupCacheMiB:         p.LineupCacheMiB != nil,
-		SettingAccessMode:             p.AccessMode != nil,
-		SettingShowSourceGroups:       p.ShowSourceGroups != nil,
-		SettingLiveTieBreak:           p.LiveTieBreak != nil,
+		SettingEnabled:                 p.Enabled != nil,
+		SettingLiveEnabled:             p.LiveEnabled != nil,
+		SettingPersonalChannelsEnabled: p.PersonalChannelsEnabled != nil,
+		SettingTimeshiftWindowSeconds:  p.TimeshiftWindowSeconds != nil,
+		SettingScratchMaxBytes:         p.ScratchMaxBytes != nil,
+		SettingLineupCacheMiB:          p.LineupCacheMiB != nil,
+		SettingAccessMode:              p.AccessMode != nil,
+		SettingShowSourceGroups:        p.ShowSourceGroups != nil,
+		SettingLiveTieBreak:            p.LiveTieBreak != nil,
 	} {
 		if set {
 			names = append(names, name)
@@ -263,14 +302,15 @@ func SettingsFromStored(stored map[string]string) Settings {
 		tie = TieOldest
 	}
 	return Settings{
-		Enabled:                stored[SettingEnabled] == "true",
-		LiveEnabled:            stored[SettingLiveEnabled] == "true",
-		TimeshiftWindowSeconds: int(storedNumber(stored, SettingTimeshiftWindowSeconds, int64(defaults.TimeshiftWindowSeconds))),
-		ScratchMaxBytes:        storedNumber(stored, SettingScratchMaxBytes, defaults.ScratchMaxBytes),
-		LineupCacheMiB:         int(storedNumber(stored, SettingLineupCacheMiB, int64(defaults.LineupCacheMiB))),
-		AccessMode:             accessModeOf(mode, present),
-		ShowSourceGroups:       stored[SettingShowSourceGroups] != "false",
-		LiveTieBreak:           tie,
+		Enabled:                 stored[SettingEnabled] == "true",
+		LiveEnabled:             stored[SettingLiveEnabled] == "true",
+		PersonalChannelsEnabled: stored[SettingPersonalChannelsEnabled] == "true",
+		TimeshiftWindowSeconds:  int(storedNumber(stored, SettingTimeshiftWindowSeconds, int64(defaults.TimeshiftWindowSeconds))),
+		ScratchMaxBytes:         storedNumber(stored, SettingScratchMaxBytes, defaults.ScratchMaxBytes),
+		LineupCacheMiB:          int(storedNumber(stored, SettingLineupCacheMiB, int64(defaults.LineupCacheMiB))),
+		AccessMode:              accessModeOf(mode, present),
+		ShowSourceGroups:        stored[SettingShowSourceGroups] != "false",
+		LiveTieBreak:            tie,
 	}
 }
 

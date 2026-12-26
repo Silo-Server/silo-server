@@ -57,7 +57,9 @@ export interface PreviewLane {
 }
 
 /** The preview's guide row as cells the guide's own cell drawing takes. */
-export function previewLane(preview: AdminTvSchedulePreview): PreviewLane {
+export function previewLane(
+  preview: Pick<AdminTvSchedulePreview, "slots" | "from" | "to">,
+): PreviewLane {
   const summaries: Record<string, TVProgramSummary> = {};
   const slotOf = new Map<string, PreviewSlot>();
   const cells = preview.slots.map((slot, index) => {
