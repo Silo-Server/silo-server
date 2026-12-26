@@ -611,6 +611,30 @@ describe("the dialog of a title page", () => {
     expect(await screen.findByText("Couldn’t write a recap. Try again later.")).toBeInTheDocument();
   });
 
+  it("explains when the only recap loses its text subtitles after the menu opens", async () => {
+    const movie = makeItemDetail("movie", { content_id: "movie:one" });
+    const empty = { state: "empty", reason: "not_an_episode" };
+    serve({
+      read: () =>
+        titleRead({
+          previously: empty,
+          last_season: empty,
+          so_far: posts().length
+            ? { state: "empty", reason: "no_subtitles" }
+            : { state: "not_started" },
+          target: { content_id: movie.content_id, file_id: String(FILE), resume_seconds: 1213.4 },
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([movie]);
+
+    await user.click(await screen.findByRole("button", BUTTON));
+
+    expect(await screen.findByText("No text subtitles for this video.")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", BUTTON)).toBeNull();
+  });
+
   it("starts the playback with the file and the picks the page's Play would", async () => {
     const movie = makeItemDetail("movie", { content_id: "movie:one" });
     serve({

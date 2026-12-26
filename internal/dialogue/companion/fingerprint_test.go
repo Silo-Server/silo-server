@@ -140,7 +140,12 @@ func TestFingerprintProperty(t *testing.T) {
 	t.Run("every point of one file shares one fingerprint and every span counts", func(t *testing.T) {
 		soFar := func(at time.Duration, spans ...models.MarkerSegment) string {
 			file := &models.MediaFile{ID: 21, Duration: 3000, MarkerSegments: spans}
-			in := PlanInput{Kind: KindSoFar, Playing: catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1}, At: at}
+			in := PlanInput{
+				Kind:      KindSoFar,
+				Playing:   catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1},
+				At:        at,
+				Languages: map[int][]string{file.ID: {"en"}},
+			}
 			return mustFingerprint(t, in, map[int]dialogue.Source{21: fixtureDescriptors()[11]})
 		}
 		later := models.MarkerSegment{Kind: models.MarkerSegmentRecap, StartSeconds: 900, EndSeconds: 1000}

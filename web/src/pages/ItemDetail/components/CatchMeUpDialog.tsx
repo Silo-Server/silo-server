@@ -265,6 +265,9 @@ export default function CatchMeUpDialog({
         ) : null}
 
         <ScrollFade className="min-h-0 flex-1 py-3">
+          {!catchMeUp.available && soFarRead?.reason === "no_subtitles" ? (
+            <Notice>{t("web.player.companion.justSaid.noSubtitles")}</Notice>
+          ) : null}
           {premiere && episode?.season_number != null ? (
             <Section title={t("web.player.companion.tabs.previously")}>
               <Notice>

@@ -103,7 +103,13 @@ export function SoFarTab({
   } else if (section?.state === "off") {
     body = <Notice>{t("web.player.companion.state.off")}</Notice>;
   } else if (section?.state === "empty") {
-    body = <Notice>{t("web.player.companion.state.nothingSoFar")}</Notice>;
+    body = (
+      <Notice>
+        {section.reason === "no_subtitles"
+          ? t("web.player.companion.justSaid.noSubtitles")
+          : t("web.player.companion.state.nothingSoFar")}
+      </Notice>
+    );
   } else {
     body = <Notice>{t("web.player.companion.soFar.notStarted")}</Notice>;
   }
