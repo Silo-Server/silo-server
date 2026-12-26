@@ -116,6 +116,11 @@ func selectPublishedVariant(key string, state ArtworkAvailability, known bool) s
 	if imageType == "" {
 		return key
 	}
+	if widerThanLarge(imageType, key) && !slices.Contains(state.Published, key) {
+		// Only a target width asks for this rung, and it promises an image at
+		// least that wide, so the original stands in until the rung exists.
+		key = variantKey(key, artworkkey.OriginalVariant)
+	}
 	if !known {
 		if ladderTypesWithAddedRung[imageType] {
 			key = clampToEstablishedRung(imageType, key)
@@ -125,7 +130,7 @@ func selectPublishedVariant(key string, state ArtworkAvailability, known bool) s
 	keys := state.Published
 	candidate := key
 	if keyVariant(key) == artworkkey.OriginalVariant && !slices.Contains(keys, key) {
-		candidate = variantKey(key, imagesize.Variant(imageType, imagesize.Large))
+		candidate = variantKey(key, imagesize.Widest(imageType))
 	}
 	if published := widestPublishedWithin(key, candidate, keys); published != "" {
 		return published
@@ -136,6 +141,14 @@ func selectPublishedVariant(key string, state ArtworkAvailability, known bool) s
 	}
 	// A known empty manifest is a placeholder, not a guess.
 	return ""
+}
+
+// widerThanLarge reports whether key names a width rung past its type's large
+// one, which no named size resolves to.
+func widerThanLarge(imageType, key string) bool {
+	width, ok := imagesize.VariantWidthPx(keyVariant(key))
+	large, hasLarge := imagesize.VariantWidthPx(imagesize.Variant(imageType, imagesize.Large))
+	return ok && hasLarge && width > large
 }
 
 // widestPublishedWithin is the widest width rung of key's revision in keys that

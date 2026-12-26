@@ -1472,7 +1472,7 @@ const ladderRecachableSchemesSQL = `ARRAY['s3://%', 'local://%', 'upload://%', '
 // legacy ("…/w780.webp"). Both contain "/w780." — matching only one of them
 // would make the sweep never converge, so both are covered by test.
 func ladderRungLiteral(imageType string) string {
-	return "'%/" + imagesize.Variant(imageType, imagesize.Large) + ".%'"
+	return "'%/" + imagesize.Widest(imageType) + ".%'"
 }
 
 // ladderMissingRungSQL is the artwork-state predicate behind the whole ladder

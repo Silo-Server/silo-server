@@ -33,7 +33,8 @@ const (
 	Small Size = "small"
 	// Medium is the size the server picked before image_size existed.
 	Medium Size = "medium"
-	// Large is the widest cached rung short of the original.
+	// Large is the widest cached rung short of the original, except for logos,
+	// whose widest rung only a target width reaches (largeLogoWidth).
 	Large Size = "large"
 	// Original is the cached original, capped at
 	// imageutil.MaxCachedOriginalDimension on ingest.
@@ -66,10 +67,11 @@ func Parse(raw string) (Size, error) {
 // Variant returns the cached artwork variant for an explicitly requested size.
 //
 // Small and Large are derived from artworkkey.VariantWidths so adding or
-// removing a rung moves them automatically. Medium is a deliberate per-type
-// literal: it is the variant the server chose before image_size existed, and it
-// must keep resolving to the same key even if the ladder grows, so that an
-// absent parameter and an explicit medium agree.
+// removing a rung moves them automatically, except a logo's Large
+// (largeLogoWidth). Medium is a deliberate per-type literal: it is the variant
+// the server chose before image_size existed, and it must keep resolving to the
+// same key even if the ladder grows, so that an absent parameter and an
+// explicit medium agree.
 //
 // A Width size resolves to the narrowest rung at least that wide on the
 // image's own ladder, or the original.
@@ -91,14 +93,30 @@ func Variant(imageType string, size Size) string {
 		}
 		return widthVariant(widths[len(widths)-1])
 	case Large:
-		if len(widths) == 0 {
-			return artworkkey.OriginalVariant
+		if strings.EqualFold(strings.TrimSpace(imageType), artworkkey.ImageLogo) {
+			return widthVariant(largeLogoWidth)
 		}
-		return widthVariant(widths[0])
+		return Widest(imageType)
 	default: // Medium, and Unset defensively.
 		return mediumVariant(imageType)
 	}
 }
+
+// Widest returns the widest rung of an image type's ladder, or the original
+// when it has none.
+func Widest(imageType string) string {
+	widths := artworkkey.VariantWidths(imageType)
+	if len(widths) == 0 {
+		return artworkkey.OriginalVariant
+	}
+	return widthVariant(widths[0])
+}
+
+// largeLogoWidth pins a logo's Large below its widest rung, w1920. That rung
+// is for title logos on a 4K TV, which ask for it with logo_width. Large also
+// answers Jellyfin requests from about 626px and tells the web app how far the
+// ladder reaches, and those logos are drawn no wider than about 1600px.
+const largeLogoWidth = 1280
 
 // Widths the pre-image_size server picked per image type. They are literals
 // rather than ladder positions on purpose: an absent parameter and an explicit

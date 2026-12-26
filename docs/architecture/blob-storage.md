@@ -705,6 +705,7 @@ Every backend consults the publication manifest for a rung a ladder change
 added: existing revisions lack the new widest rung until the ladder backfill
 regenerates them, so a request for it gets a smaller rung the revision
 published, and artwork without a manifest is limited to its type's medium rung.
+A logo's w1920, which only `logo_width` asks for, resolves to the original instead.
 Every other key resolves as held, without a lookup. Catalog reads never probe
 storage or delivery.
 

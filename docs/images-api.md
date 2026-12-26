@@ -123,9 +123,12 @@ The last four rows are the [extended item artwork](#extended-item-artwork); only
 `/api/v2` lists them.
 
 `medium` is the width the server chose before this parameter existed, which is
-why it is not always the middle rung. `original` is the cached original at the
-source's full resolution, re-encoded as WebP and capped on ingest at 3840px on
-its longest edge — it is not the provider's untouched file. An SVG source, such
+why it is not always the middle rung. `large` is the widest cached size, except
+for logos, which also have a 1920px size that only `logo_width` reaches: a width
+from 1281 to 1920 gets it, enough for a title logo on a 4K TV. An image narrower
+than a size is stored at its own width and never enlarged. `original` is the
+cached original at the source's full resolution, re-encoded as WebP and capped on
+ingest at 3840px on its longest edge — it is not the provider's untouched file. An SVG source, such
 as a TMDB logo, has no resolution of its own and is drawn at 3840px on its
 longest edge.
 
@@ -317,7 +320,10 @@ On every storage backend, a size the artwork's revision did not publish, such as
 a rung a ladder change added that the ladder backfill has not generated yet,
 resolves to a smaller size it did publish. Legacy artwork without a
 publication manifest uses an established smaller size until the ladder backfill
-regenerates it. If none remain, the URL is empty and the client should display
+regenerates it. The 1920px logo is the exception: a logo without it resolves to the
+original, so a `logo_width` request keeps its sharpness while the backfill runs. A
+logo the backfill cannot fetch again, such as an uploaded one, keeps serving the
+original. If none remain, the URL is empty and the client should display
 its placeholder. Images can still fail at a particular client or CDN edge; this
 must not prevent rendering titles, episode counts, progress, or navigation.
 

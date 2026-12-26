@@ -68,8 +68,10 @@ func ImageTypeOf(objectPath, fallback string) string {
 // the one-shot ladder backfill re-enqueues already-cached artwork and generates
 // the newly-added rungs. Adding a type does not need a bump. Existing deployments compare their recorded
 // backfilled_version against this value; leaving it stale means clients asking
-// for a new rung keep falling back to the next lower one forever.
-const LadderVersion = 3
+// for a new rung keep falling back to the next lower one forever. A bump also
+// needs a migration that moves the changed types' reopen_image_ladder triggers
+// to the new version and rung.
+const LadderVersion = 4
 
 // Build returns an object key for a variant under basePath.
 func Build(basePath, variant, revision, ext string) string {
@@ -175,7 +177,9 @@ func VariantWidths(imageType string) []int {
 		// Landscape thumbs are 16:9 cards, shown smaller than backdrops.
 		return []int{1280, 500, 300}
 	case ImageLogo:
-		return []int{1280, 500}
+		// w1920 serves the title logo box on a 4K TV without sending the
+		// original. Only logo_width asks for it: imagesize keeps large at w1280.
+		return []int{1920, 1280, 500}
 	case ImageBanner, ImageClearArt:
 		// Kodi banners (1000x185) and clear art (1000x562) top out at 1000.
 		return []int{1000, 500}

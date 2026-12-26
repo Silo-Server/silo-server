@@ -75,6 +75,70 @@ func TestArtworkPublicationLifecycleDB(t *testing.T) {
 	}
 }
 
+// A logo_width past the large logo promises an image at least that wide, so a
+// logo cached before the ladder had w1920 answers with its original, never a
+// narrower rung.
+func TestLogoWithoutWidestRungServesOriginal(t *testing.T) {
+	original := "tmdb/movies/1/logo/original.rev.webp"
+	wide, large, medium := variantKey(original, "w1920"), variantKey(original, "w1280"), variantKey(original, "w500")
+	for name, tc := range map[string]struct {
+		published []string
+		known     bool
+		want      string
+	}{
+		"no manifest":           {nil, false, original},
+		"earlier ladder":        {[]string{original, large, medium}, true, original},
+		"original not uploaded": {[]string{large, medium}, true, large},
+		"current ladder":        {[]string{original, wide, large, medium}, true, wide},
+	} {
+		if got := selectPublishedVariant(wide, ArtworkAvailability{Published: tc.published}, tc.known); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// A server still on ladder v3 can publish a logo after the v4 backfill
+// finished. The database has to reopen the backfill, or that logo never gets
+// its w1920.
+func TestLogoFromEarlierLadderReopensBackfillDB(t *testing.T) {
+	pool := artworkPublicationTestPool(t)
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `UPDATE image_ladder_backfill_state SET backfilled_version = 4 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(id string, variants ...string) (version int) {
+		t.Helper()
+		original := "tmdb/movies/" + id + "/logo/original.rev.webp"
+		keys := []string{original}
+		for _, variant := range variants {
+			keys = append(keys, variantKey(original, variant))
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO artwork_revision_gc_candidates(original_path, image_type, not_before, published_keys)
+			VALUES ($1, 'logo', NOW(), $2)`, original, keys); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO media_items(content_id, type, title, sort_title, logo_path)
+			VALUES ($1, 'movie', $1, $1, $2)`, id, original); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT backfilled_version FROM image_ladder_backfill_state WHERE id = 1`).Scan(&version); err != nil {
+			t.Fatal(err)
+		}
+		return version
+	}
+	if got := publish("ladder-fence-v4", "w1920", "w1280", "w500"); got != 4 {
+		t.Fatalf("a complete logo set the backfilled version to %d, want 4", got)
+	}
+	if got := publish("ladder-fence-v3", "w1280", "w500"); got != 3 {
+		t.Fatalf("a logo without w1920 left the backfilled version at %d, want 3", got)
+	}
+}
+
 func artworkPublicationTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
