@@ -257,6 +257,7 @@ vi.mock("hls.js", () => ({
       FRAG_LOADED: "fragLoaded",
       FRAG_BUFFERED: "fragBuffered",
       BUFFER_EOS: "bufferEos",
+      BUFFER_CREATED: "bufferCreated",
       BUFFER_FLUSHING: "bufferFlushing",
       BUFFER_FLUSHED: "bufferFlushed",
       MEDIA_DETACHING: "mediaDetaching",
@@ -1348,6 +1349,7 @@ describe("VideoPlayer session end", () => {
       { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
     ];
     act(() => {
+      hlsJS.latest!.emit("bufferCreated", { tracks: { video: {} } });
       hlsJS.latest!.emit("fragBuffered", { frag: last });
       hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
       hlsJS.latest!.emit("fragBuffered", { frag: empty });
@@ -1365,10 +1367,11 @@ describe("VideoPlayer session end", () => {
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
 
-    hlsJS.latest!.emit("bufferFlushing", { type: "video", startOffset: 0, endOffset: 4 });
+    // Nor does it end while hls.js still removes media.
+    hlsJS.latest!.emit("bufferFlushing", { type: null, startOffset: 0, endOffset: 2 });
     fireEvent.timeUpdate(video);
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
-    hlsJS.latest!.emit("bufferFlushed", { type: "video" });
+    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
 
     unmount();

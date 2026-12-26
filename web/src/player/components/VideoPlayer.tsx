@@ -3644,6 +3644,9 @@ export function VideoPlayer({
               currentMediaEnd()?.segmentBuffered(data.frag);
               endHoldOnceLoaded();
             });
+            hls.on(Hls.Events.BUFFER_CREATED, (_event, data) =>
+              currentMediaEnd()?.buffersCreated(data),
+            );
             hls.on(Hls.Events.BUFFER_FLUSHING, (_event, data) =>
               currentMediaEnd()?.bufferFlushing(data),
             );
