@@ -54,7 +54,7 @@ export function useSubtitlePositionGate() {
 
 export function useSubtitleAppearanceSetting() {
   const query = useEffectiveSettings({ keys: KEYS });
-  const writer = useProfileDefaultWriter(query.data);
+  const writer = useProfileDefaultWriter(undefined);
   const queryClient = useQueryClient();
   const { canMove, forWrite } = useSubtitlePositionGate();
 
@@ -80,7 +80,7 @@ export function useSubtitleAppearanceSetting() {
         // Built on the stored object as it is, which may hold a font only an
         // Apple device can name.
         const next = { ...(read.value as object), ...patch };
-        await saveKey(KEY, forWrite(next), assertActive);
+        await saveKey(KEY, forWrite(next), assertActive, read.source);
       }),
     [forWrite, queryClient, saveKey],
   );

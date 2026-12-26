@@ -111,4 +111,11 @@ describe("useSubtitleAppearanceSetting", () => {
     await result.current.save({ fontSize: "large" });
     expect(stored[0]!.value).toEqual({ positionX: -6, positionY: 30, fontSize: "large" });
   });
+
+  it("clears a device override that appeared after the page loaded", async () => {
+    const { stored, result } = await openEditor([row("profile", { fontSize: "small" })], 40);
+    stored.push(row("profile_device", { fontSize: "medium" }));
+    await result.current.save({ textOpacity: 50 });
+    expect(stored).toEqual([row("profile", { fontSize: "medium", textOpacity: 50 })]);
+  });
 });
