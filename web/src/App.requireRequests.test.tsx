@@ -4,8 +4,9 @@
  * and nothing behind it mounts before access is confirmed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import listMyRequestsOk from "../../contracts/api/v2/fixtures/list_my_requests_ok.json";
@@ -21,10 +22,13 @@ const mocks = vi.hoisted(() => ({
   answers: {} as Record<string, Promise<unknown>>,
 }));
 
-vi.mock("@/hooks/useAuth", async () => {
-  const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
-  return { ...actual, useAuth: () => mocks.auth, useOptionalAuth: () => mocks.auth };
-});
+// Without the real module: loading it would load the profile hook against the
+// real session, as the two import each other through Live TV.
+vi.mock("@/hooks/useAuth", () => ({
+  AuthProvider: () => null,
+  useAuth: () => mocks.auth,
+  useOptionalAuth: () => mocks.auth,
+}));
 
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
@@ -33,9 +37,11 @@ vi.mock("@/api/v2/request", async () => ({
 
 import { RequireRequestsEnabled } from "@/App";
 import { invalidateAccessDependentState } from "@/components/realtimeCatalogInvalidation";
-import { profileKeys } from "@/hooks/queries/keys";
-import { useProfiles } from "@/hooks/queries/profiles";
-import { useRequestsEntryShown } from "@/hooks/useCanRequest";
+import { setAccessToken, setProfileId } from "@/api/client";
+import { useUpdateAdminUserProfile } from "@/hooks/queries/admin/userProfiles";
+import { profileKeys, requestKeys } from "@/hooks/queries/keys";
+import { useProfiles, useUpdateProfile } from "@/hooks/queries/profiles";
+import { useCanRequest, useRequestsEntryShown } from "@/hooks/useCanRequest";
 import Requests from "@/pages/Requests";
 
 const STATUS = "GET /api/v2/requests/status";
@@ -85,22 +91,34 @@ function hold(operation: string) {
     answerHeld = resolve;
     fail = reject;
   });
+  // It can fail before anything asks for it.
+  mocks.answers[operation].catch(() => {});
   return { answer: answerHeld, fail: () => fail(new Error("offline")) };
 }
 
-/** The sidebar's entry, next to the household list the sidebar also reads. */
-function Entry() {
+/** The sidebar's entry and the search, next to the household list the sidebar also reads. */
+function Shell() {
   useProfiles();
-  return useRequestsEntryShown() && <a href="/requests">Requests entry</a>;
+  const shown = useRequestsEntryShown();
+  const { discoveryEnabled } = useCanRequest();
+  return (
+    <>
+      {shown && <Link to="/real-hub">Requests entry</Link>}
+      {discoveryEnabled && <p>search offers requests</p>}
+    </>
+  );
 }
 
 /** A page load: nothing cached, only what this browser stored. */
 function load(path: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Like the app's client, it refetches on focus only where a query asks to.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  });
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
-        <Entry />
+        <Shell />
         <Routes>
           <Route
             path="/requests"
@@ -150,6 +168,8 @@ describe("Requests while access is checked", () => {
   beforeEach(async () => {
     localStorage.clear();
     sessionStorage.clear();
+    setAccessToken("synthetic-access");
+    setProfileId("p-1");
     // The person was here before, with requests available.
     mocks.auth = person(1, "p-1");
     mocks.answers = {};
@@ -195,8 +215,11 @@ describe("Requests while access is checked", () => {
     expect(entry()).toBeInTheDocument();
     expect(screen.queryByText("title page")).not.toBeInTheDocument();
 
-    answer(STATUS, body);
+    const retried = hold(STATUS);
     fireEvent.click(button);
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    retried.answer(body);
     expect(await screen.findByText(page)).toBeInTheDocument();
     await waitFor(() => expect(entry() !== null).toBe(listed));
   });
@@ -252,6 +275,7 @@ describe("Requests while access is checked", () => {
       load("/title");
       expect(await screen.findByText("home")).toBeInTheDocument();
       expect(entry()).toBeInTheDocument();
+      expect(screen.queryByText("search offers requests")).not.toBeInTheDocument();
 
       mine.answer({ items: [] });
       await waitFor(() => expect(entry()).not.toBeInTheDocument());
@@ -266,6 +290,7 @@ describe("Requests while access is checked", () => {
       load("/title");
       expect(await screen.findByText("title page")).toBeInTheDocument();
       expect(entry()).toBeInTheDocument();
+      expect(screen.getByText("search offers requests")).toBeInTheDocument();
     });
   });
 
@@ -291,6 +316,64 @@ describe("Requests while access is checked", () => {
     act(() => invalidateAccessDependentState(app.queryClient, { allowDashboardRefetch: true }));
     expect(await screen.findByText(to)).toBeInTheDocument();
     expect(screen.queryByText(from)).not.toBeInTheDocument();
+  });
+
+  describe.each([
+    ["the household manager", useUpdateProfile, "PATCH /api/v2/profiles/{id}"],
+    [
+      "an administrator",
+      () => useUpdateAdminUserProfile(1),
+      "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}",
+    ],
+  ] as const)("when %s saves the active profile", (_, useSave, operation) => {
+    it.each([
+      ["block", "Discover", BLOCKED_HUB],
+      ["unblock", BLOCKED_HUB, "Discover"],
+    ])("follows the %s at once", async (change, from, to) => {
+      const blocking = change === "block";
+      answer(STATUS, blocking ? allowed : profileBlocked);
+      answer(PROFILES, household(blocking));
+      answer(MINE, { items: [] });
+      const app = load("/real-hub");
+      await screen.findByText(from);
+
+      answer(STATUS, blocking ? profileBlocked : allowed);
+      answer(operation, household(!blocking).items[0]);
+      const { result } = renderHook(useSave, {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={app.queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      act(() => result.current.mutate({ id: "p-1", body: { requests_allowed: !blocking } }));
+      expect(await screen.findByText(to)).toBeInTheDocument();
+      expect(screen.queryByText(from)).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ["opens Requests", () => fireEvent.click(screen.getByText("Requests entry"))],
+    ["returns to the window", () => window.dispatchEvent(new Event("visibilitychange"))],
+  ])("rereads a blocked profile's requests that failed once it %s", async (_, recover) => {
+    answer(STATUS, profileBlocked);
+    answer(PROFILES, household(false));
+    hold(MINE).fail();
+    const app = load("/");
+    const cache = app.queryClient.getQueryCache();
+    await waitFor(() =>
+      expect(cache.find({ queryKey: requestKeys.mineAll(), exact: false })?.state.status).toBe(
+        "error",
+      ),
+    );
+    expect(entry()).toBeInTheDocument();
+
+    answer(MINE, { items: [] });
+    act(() => void recover());
+    await waitFor(() => expect(entry()).not.toBeInTheDocument());
+
+    hold(STATUS);
+    app.unmount();
+    load("/");
+    expect(entry()).not.toBeInTheDocument();
   });
 
   it("lists the entry for a blocked profile that has requests of its own", async () => {

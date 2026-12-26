@@ -61,7 +61,7 @@ import { useIssueStatus } from "@/hooks/queries/issues";
 import { canReportIssues } from "@/api/v2/issues";
 import { Button } from "@/components/ui/button";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
-import { useRequestsAccess } from "@/hooks/useCanRequest";
+import { requestsAccess } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import {
   WatchPlaybackBar,
@@ -424,7 +424,7 @@ export function RequireRequestsEnabled({
 }) {
   const t = useT();
   const status = useRequestFeatureStatus();
-  const access = useRequestsAccess();
+  const access = requestsAccess(status.data);
   if (status.isError && !status.data) {
     return (
       <div className="flex flex-col items-start gap-3 p-8" role="alert">

@@ -138,6 +138,45 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 	}
 }
 
+// The status and the capability together tell a blocked profile, which loses
+// discovery, from an account that may not request, which keeps it: neither
+// may request, and only the first reports the profile's block.
+func TestFeatureStatusTellsProfileBlockFromAccountRefusal(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name             string
+		viewer           Viewer
+		group            access.GroupPolicy
+		limit            *UserLimit
+		allowed, blocked bool
+	}{
+		{name: "allowed", viewer: parentViewer, group: access.GroupPolicy{RequestsAllowed: true}, allowed: true},
+		{name: "account refused by policy", viewer: parentViewer},
+		{name: "account refused by limit", viewer: parentViewer, group: access.GroupPolicy{RequestsAllowed: true}, limit: &UserLimit{LimitMode: LimitModeBlocked}},
+		{name: "account refused by approval", viewer: parentViewer, group: access.GroupPolicy{RequestsAllowed: true}, limit: &UserLimit{ApprovalMode: ApprovalModeBlocked}},
+		{name: "profile blocked", viewer: kidViewer, group: access.GroupPolicy{RequestsAllowed: true}, blocked: true},
+		{name: "profile blocked on a refused account", viewer: kidViewer, blocked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.limit = tc.limit
+			service := newProfileBlockService(store)
+			service.SetGroupPolicyProvider(requestGroupProvider{group: &tc.group})
+			status, err := service.GetFeatureStatus(ctx, tc.viewer)
+			if err != nil {
+				t.Fatalf("GetFeatureStatus: %v", err)
+			}
+			allowed, err := service.RequestCapabilityAllowed(ctx, tc.viewer)
+			if err != nil {
+				t.Fatalf("RequestCapabilityAllowed: %v", err)
+			}
+			if !status.RequestsEnabled || allowed != tc.allowed || status.ProfileRequestsBlocked != tc.blocked {
+				t.Fatalf("enabled=%v allowed=%v blocked=%v, want true, %v, %v", status.RequestsEnabled, allowed, status.ProfileRequestsBlocked, tc.allowed, tc.blocked)
+			}
+		})
+	}
+}
+
 // A blocked profile still reads the requests it made before the block, and
 // only those: the account's other profiles' requests are TMDB titles the
 // block keeps it out of. An allowed profile keeps the account's list.

@@ -407,18 +407,22 @@ export function useMediaRequest(id: string | undefined, options: { enabled?: boo
   });
 }
 
+/** What the Requests hub lists. The sidebar reads the same list, so the two agree. */
+export const HUB_REQUESTS: RequestListParams = { limit: 100 };
+
 export function useMyMediaRequests(
   params: RequestListParams = {},
-  options: { enabled?: boolean; pollDownloads?: boolean } = {},
+  options: { enabled?: boolean; pollDownloads?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
   const person = useRequestsPerson();
   const key = listParamsKey(params);
-  const pollDownloads = options.pollDownloads ?? true;
+  const { enabled = true, pollDownloads = true, ...refetch } = options;
   return useQuery({
     queryKey: requestKeys.mine(person, key),
     queryFn: () => listMyMediaRequestsV2(params),
-    enabled: options.enabled ?? true,
+    enabled,
     staleTime: REQUESTS_STALE_TIME,
+    ...refetch,
     refetchInterval: (query) =>
       pollDownloads ? requestDownloadRefetchInterval(query.state.data) : false,
   });

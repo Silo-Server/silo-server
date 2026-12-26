@@ -3,7 +3,7 @@ import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
-import { profileKeys } from "./keys";
+import { profileKeys, requestKeys } from "./keys";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
@@ -252,7 +252,7 @@ export function useUpdateProfile() {
     networkMode: PROFILE_EDIT_NETWORK_MODE,
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
-    onSuccess: (updatedProfile) => {
+    onSuccess: (updatedProfile, { body }) => {
       queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) => {
         const profiles = replaceProfileInList(current?.profiles, updatedProfile);
         return {
@@ -268,6 +268,11 @@ export function useUpdateProfile() {
       });
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
+      // The edited profile may be the active one, whose request status and
+      // own requests follow its block.
+      if (body.requests_allowed !== undefined) {
+        queryClient.invalidateQueries({ queryKey: requestKeys.all });
+      }
     },
     onError: (err) => {
       toast.error(v2ErrorText(err, t("web.common.toast.profiles.saveFailed")));

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import {
+  HUB_REQUESTS,
   useMyMediaRequests,
   useRequestFeatureStatus,
   useRequestsPerson,
@@ -48,12 +49,16 @@ export type RequestsAccess = "unknown" | "off" | "blocked" | "allowed";
  * out of date: a reload restores it as it was when the profile was chosen,
  * and the household list that corrects it can be slow or fail.
  */
-export function useRequestsAccess(): RequestsAccess {
-  const status = useRequestFeatureStatus({ refetchOnWindowFocus: true }).data;
+export function requestsAccess(
+  status: ReturnType<typeof useRequestFeatureStatus>["data"],
+): RequestsAccess {
   if (!status) return "unknown";
   if (!status.requests_enabled) return "off";
   // `allowed` is false for a refused account and a blocked profile alike.
-  // Only the block also takes away the titles outside the library.
+  // Only the block also takes away the titles outside the library. A server
+  // running requests without the watchlist would report those titles missing
+  // for everyone, and a refused account would then read as blocked; Silo
+  // always wires the two together.
   return status.allowed || status.watchlist_titles_supported ? "allowed" : "blocked";
 }
 
@@ -64,14 +69,18 @@ export function useRequestsAccess(): RequestsAccess {
  */
 export function useRequestsEntryShown(): boolean {
   const person = useRequestsPerson();
-  const access = useRequestsAccess();
+  // The sidebar stays mounted, so like its household list both reads refetch
+  // on focus when stale: a change the events socket missed, or a read that
+  // failed, would otherwise last until a reload.
+  const access = requestsAccess(useRequestFeatureStatus({ refetchOnWindowFocus: true }).data);
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the entry shows only when it has some. For
   // such a profile the server lists only its own requests.
-  const ownRequests = useMyMediaRequests(
-    { limit: 1 },
-    { enabled: access === "blocked", pollDownloads: false },
-  ).data;
+  const ownRequests = useMyMediaRequests(HUB_REQUESTS, {
+    enabled: access === "blocked",
+    pollDownloads: false,
+    refetchOnWindowFocus: true,
+  }).data;
 
   let answer: boolean | undefined;
   if (access === "blocked") answer = ownRequests && ownRequests.length > 0;
@@ -86,10 +95,7 @@ export function useRequestsEntryShown(): boolean {
 export function useCanRequest(): CanRequestState {
   const status = useRequestFeatureStatus();
   const { profile } = useCurrentProfile();
-  const discoveryEnabled =
-    Boolean(status.data?.requests_enabled) &&
-    Boolean(profile?.id) &&
-    profile?.requests_allowed !== false;
+  const discoveryEnabled = requestsAccess(status.data) === "allowed" && Boolean(profile?.id);
   const isResolving = status.isLoading;
 
   return {
