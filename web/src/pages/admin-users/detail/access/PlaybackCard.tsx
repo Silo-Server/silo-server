@@ -269,7 +269,15 @@ export function PlaybackCard({
   const d = draft.draft;
   const saved = toDraft(draft.base ?? user);
   const effective = user.effective_policy;
-  const custom = countCustomRows(user, PLAYBACK_ROWS);
+  // Reserved live streams and the live stream priority exist only on the account, so
+  // countCustomRows never sees them: without counting them here the view description
+  // claims every limit is inherited while the account sets its own rows.
+  const ownLiveRows =
+    (user.reserved_live_streams !== 0 ? 1 : 0) +
+    ((user.live_stream_priority ?? DEFAULT_LIVE_STREAM_PRIORITY) === DEFAULT_LIVE_STREAM_PRIORITY
+      ? 0
+      : 1);
+  const custom = countCustomRows(user, PLAYBACK_ROWS) + ownLiveRows;
   const changed = new Set(draft.changed);
   const setDraft = draft.setDraft;
   const reservedId = useId();

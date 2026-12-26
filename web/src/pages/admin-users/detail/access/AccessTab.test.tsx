@@ -392,3 +392,35 @@ describe("sources and inherited values", () => {
     expect(await save(ui, playback)).toEqual({ transcode_allowed: true, max_transcodes: 0 });
   });
 });
+
+describe("Playback view description", () => {
+  it("does not claim every limit is inherited while the account reserves live streams", async () => {
+    mount({ ...USER, access_group_id: 3, reserved_live_streams: 2 });
+    const playback = await screen.findByRole("region", { name: "Playback & streaming" });
+    expect(
+      within(playback).getByText("1 limit set for this account; the rest follow Kids."),
+    ).toBeInTheDocument();
+    expect(within(playback).queryByText("Every limit follows Kids.")).not.toBeInTheDocument();
+  });
+
+  it("does not claim every limit is inherited with a non-default live stream priority", async () => {
+    mount({ ...USER, live_stream_priority: 40 });
+    const playback = await screen.findByRole("region", { name: "Playback & streaming" });
+    expect(
+      within(playback).getByText(
+        "1 limit set for this account; the rest follow the server default.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(playback).queryByText("Every limit follows the server default."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the inherited sentence for a plain account", async () => {
+    mount();
+    const playback = await screen.findByRole("region", { name: "Playback & streaming" });
+    expect(
+      within(playback).getByText("Every limit follows the server default."),
+    ).toBeInTheDocument();
+  });
+});
