@@ -1323,9 +1323,12 @@ describe("VideoPlayer session end", () => {
     },
   );
 
-  // The server ends a session whose player has not answered an administrator's
-  // resume within three seconds, and a start can take longer than that.
-  it("answers a remote resume before its deadline while the start is pending", async () => {
+  // Either result keeps the session open. Only completion tells the server
+  // to show the session as playing.
+  it.each([
+    { deadline: undefined, before: 2_900 },
+    { deadline: 1_800, before: 1_700 },
+  ])("rejects a still-pending remote resume before $before ms", async ({ deadline, before }) => {
     const { container } = renderPlayer();
     const play = vi.spyOn(container.querySelector("video")!, "play");
     play.mockReturnValue(new Promise(() => {}));
@@ -1338,14 +1341,37 @@ describe("VideoPlayer session end", () => {
           session_id: "session-1",
           command_id: "resume-1",
           name: "unpause",
-        } as PlaybackRealtimeCommandEnvelope),
-      ).then(answered);
+          deadline_ms: deadline,
+        }),
+      ).then(
+        () => answered("completed"),
+        () => answered("rejected"),
+      );
       expect(play).toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2_900);
-      expect(answered).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(before);
+      expect(answered).toHaveBeenCalledExactlyOnceWith("rejected");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("does not confirm a remote resume that settles after a newer pause", async () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video")!;
+    const paused = vi.spyOn(video, "paused", "get").mockReturnValue(false);
+    vi.spyOn(video, "pause").mockImplementation(() => {
+      paused.mockReturnValue(true);
+    });
+    let finishStart!: () => void;
+    vi.spyOn(video, "play").mockReturnValue(
+      new Promise<void>((resolve) => (finishStart = resolve)),
+    );
+    const { onCommand } = realtimeOptions.current!;
+    const command = { type: "command", session_id: "session-1" } as const;
+    const resumed = onCommand({ ...command, command_id: "resume-1", name: "unpause" });
+    await onCommand({ ...command, command_id: "pause-2", name: "pause" });
+    finishStart();
+    await expect(resumed).rejects.toThrow();
   });
 
   // The server ends the session while a minimize is still finishing: the

@@ -564,15 +564,27 @@ function roomReconnectingNotice(t: Translate): PlaybackNoticeState {
 }
 
 /**
- * Plays for a remote command. The server ends a session whose player has not
- * answered within three seconds, and a start can take longer than that, so the
- * command is answered while the start goes on. A refusal comes back sooner.
+ * Either result keeps the session open, but only a completed resume tells the
+ * server the player is playing. Leave a third of the deadline for delivery.
+ * A pending start can still recover and report progress after this reply.
  */
-function playForCommand(video: HTMLVideoElement): Promise<void> {
-  return Promise.race([
-    video.play(),
-    new Promise<void>((resolve) => setTimeout(resolve, REMOTE_PLAY_ANSWER_MS)),
-  ]);
+async function playForCommand(video: HTMLVideoElement, deadlineMs?: number): Promise<void> {
+  const timeoutMs = deadlineMs
+    ? Math.min(REMOTE_PLAY_ANSWER_MS, (deadlineMs * 2) / 3)
+    : REMOTE_PLAY_ANSWER_MS;
+  let timer: number | undefined;
+  try {
+    await Promise.race([
+      video.play(),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error("play_pending")), timeoutMs);
+      }),
+    ]);
+    // The browser engine can resolve a play cancelled by a later pause.
+    if (video.paused) throw new Error("play_cancelled");
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function isAutoplayPolicyRejection(error: unknown): boolean {
@@ -5889,13 +5901,13 @@ export function VideoPlayer({
         case "unpause":
           if (!video) return;
           onPlayIntent?.(true);
-          await playForCommand(video);
+          await playForCommand(video, command.deadline_ms);
           return;
         case "play_pause":
           if (!video) return;
           onPlayIntent?.(video.paused);
           if (video.paused) {
-            await playForCommand(video);
+            await playForCommand(video, command.deadline_ms);
           } else {
             video.pause();
           }
