@@ -167,7 +167,7 @@ func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, se
 		return false, err
 	}
 	// A series level supersedes the legacy flat chain. As in
-	// ResolveChainWithChecker, zero enabled entries selects the defaults.
+	// ResolveChainWithChecker, a level with no entries selects the defaults.
 	rows, err := tx.Query(ctx, `
 		WITH settings AS MATERIALIZED (
 			SELECT c.media_folder_id,c.capability_id,c.content_level,c.enabled,p.enabled AS installed
@@ -176,7 +176,7 @@ func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, se
 			WHERE l.content_id=$1 AND c.content_level IN ('series','')
 			FOR SHARE OF c,p NOWAIT
 		)
-		SELECT l.media_folder_id, count(*) FILTER (WHERE s.enabled)=0,
+		SELECT l.media_folder_id, count(s.media_folder_id)=0,
 		       array_agg(s.capability_id) FILTER (WHERE s.enabled AND s.installed)
 		FROM media_item_libraries l LEFT JOIN settings s ON l.media_folder_id=s.media_folder_id
 		  AND (s.content_level='series' OR NOT EXISTS (

@@ -34,10 +34,12 @@ builtin rows to the front of each chain.
   builtin capabilities to all existing chains (enabled, since `nfo` is
   `default_enabled`) and moves builtin rows to the front. New libraries pick
   the capability up enabled and first through normal chain seeding, and the
-  chain-less fallback includes it, except at a level where the library's
-  local row is switched off. A save that omits the local row gets it back,
-  enabled, at the next startup; turning local metadata off means saving the
-  row disabled.
+  chain-less fallback includes it. That fallback applies only to a level with no
+  rows. When every row for a level is disabled, Silo asks no provider, and the
+  scheduled refresh does not pick up items whose libraries have every row
+  disabled. Audiobook, ebook, and manga levels, which local metadata does not
+  serve, still fall back. A save that omits the local row gets it back, enabled,
+  at the next startup; turning local metadata off means saving the row disabled.
 - Without `.nfo` files or sidecar art the provider returns nothing, so a
   library without local files behaves as before. Each refresh still looks for
   the candidate sidecar files.

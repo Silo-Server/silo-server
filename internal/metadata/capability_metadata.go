@@ -29,7 +29,7 @@ import (
 //
 // This is what keeps a single-purpose provider (e.g. an audiobook metadata
 // provider declaring only {"audiobook": N}) from being pulled into video
-// content levels when a library has no enabled chain entry for that level.
+// content levels when a library has no chain entry for that level.
 func providerSupportsLevel(metadataJSON []byte, contentLevel string) bool {
 	levels, declared := declaredPriorityLevels(metadataJSON)
 	if !declared {
@@ -39,11 +39,9 @@ func providerSupportsLevel(metadataJSON []byte, contentLevel string) bool {
 }
 
 // providerEligibleForFallback reports whether a capability may participate in
-// the chain-less fallback for contentLevel. The fallback runs not only for
-// chain-less libraries but whenever a level's enabled-filter yields zero
-// entries, so a capability that opts out of being enabled by default
-// (default_enabled=false, e.g. a specialist plugin) must not activate itself
-// through it. The built-in NFO provider is enabled by default, so a
+// the chain-less fallback for contentLevel. A capability that opts out of being
+// enabled by default (default_enabled=false, e.g. a specialist plugin) must not
+// activate itself through it. The built-in NFO provider is enabled by default, so a
 // chain-less library reads local metadata. Absent or unparseable metadata
 // defaults to eligible, preserving legacy behavior.
 func providerEligibleForFallback(metadataJSON []byte, contentLevel string) bool {

@@ -456,9 +456,8 @@ func lockSeasonOrderSources(ctx context.Context, tx pgx.Tx, target *SeasonReques
 	if target.Order.Provider != "" {
 		return nil
 	}
-	// A new capability can join the fallback, or plugin placement can add
-	// the first enabled chain entry. Neither insert has a row to lock yet.
-	// Hold these tables only for the final write and never wait on an edit.
+	// A new capability can join the fallback, and its insert has no row to
+	// lock yet. Hold these tables only for the final write and never wait on an edit.
 	if target.Order.UsesFallback {
 		if _, err := tx.Exec(ctx, `LOCK TABLE plugin_capabilities, library_provider_chains IN SHARE MODE NOWAIT`); err != nil {
 			return err
