@@ -104,12 +104,18 @@ func (c *conversionSource) identify(ctx context.Context) {
 	}
 }
 
+// knownUndecodable reports whether FFmpeg already failed on this source. A nil
+// source, whose audio is copied, never did.
+func (c *conversionSource) knownUndecodable() bool {
+	return c != nil && knownUndecodable(c.key)
+}
+
 // confirmUndecodable reports whether a message about a missing AAC decoder
 // means this source cannot be converted, and records that so the next plan or
 // run refuses it. A damaged packet of ordinary AAC can draw the same message,
 // and playback should carry on past that, so only xHE-AAC counts.
 func (c *conversionSource) confirmUndecodable(ctx context.Context) bool {
-	if knownUndecodable(c.key) {
+	if c.knownUndecodable() {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, audioProfileProbeTimeout)

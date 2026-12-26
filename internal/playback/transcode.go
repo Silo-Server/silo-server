@@ -690,6 +690,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if err := validateToneMapOpts(opts); err != nil {
 		return nil, err
 	}
+	audioSource := transcodeConversionSource(ctx, opts)
+	if audioSource.knownUndecodable() {
+		return nil, errConversionRefused
+	}
 	// Resolve a multi-device hw_device list to one concrete GPU. Restarts reuse
 	// the selected device, but each ffmpeg process owns its own reservation.
 	// hwWorkloadDevice is whatever the allocator counted this workload under, so
@@ -863,7 +867,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd, transcodeConversionSource(ctx, opts))
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, audioSource)
 	cmd.WaitDelay = 3 * time.Second
 
 	// Stamp the generation before the process can write anything, so every file
@@ -921,7 +925,8 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	undecodableSince, audioUndecodable := s.currentAudioGuard().failed()
+	audioGuard := s.currentAudioGuard()
+	audioUndecodable := audioGuard.failed()
 	if audioUndecodable {
 		// The guard killed FFmpeg, or it finished first and exited 0.
 		waitErr = errAudioUndecodable
@@ -963,7 +968,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		groups.finishRun()
 	}
 	if audioUndecodable {
-		s.removeSegmentsSince(undecodableSince)
+		s.removeWithheldSegments(audioGuard)
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	// Record the exit before delivering the last log line. A slow
@@ -5542,6 +5547,14 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		RestartOnTimeout: true,
 		Progress:         progress,
 	}
+	if !progress.Restarting && s.currentAudioGuard().suspected() {
+		// The segment may be on disk and withheld. Either the run fails
+		// within the wait or its segments open.
+		decision.Wait = true
+		decision.WaitTimeout = audioProfileProbeTimeout + time.Second
+		decision.Reason = "audio_decode_check"
+		return decision
+	}
 	if s.copyPlan != nil {
 		return s.plannedSegmentRecoveryDecision(segNum, decision)
 	}
@@ -5880,6 +5893,11 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		return nil, false, "", fmt.Errorf("stat segment: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() <= 0 {
+		_ = segment.Close()
+		return nil, false, "", ErrSegmentNotFound
+	}
+	if _, err := ParseSegmentNumber(name); err == nil && s.currentAudioGuardLocked().withholds(info.ModTime()) {
+		// A lease outlives the file, so deleting it later is too late.
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
@@ -6401,11 +6419,13 @@ func (s *TranscodeSession) gpuSubtitleScaleFailedLocked() bool {
 
 // crashState reports, in one read, whether FFmpeg exited with an error and has
 // not been restarted, and whether the next restart can recover by changing
-// the decoder, subtitle compositor or scaler.
+// the decoder, subtitle compositor or scaler. A conversion stopped at audio
+// FFmpeg cannot decode is no crash: no rebuild gets further, and the segments
+// before that part stay playable.
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || s.waitErr == nil {
+	if s.running || s.waitErr == nil || errors.Is(s.waitErr, errAudioUndecodable) {
 		return false, false
 	}
 	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked() || s.gpuSubtitleScaleFailedLocked()
@@ -6474,6 +6494,12 @@ func (s *TranscodeSession) restart(
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
 	}
+	next := opts
+	next.SeekSeconds, next.StartSegmentNumber = seekSeconds, startSegment
+	audioSource := transcodeConversionSource(validationCtx, next)
+	if flight.err == nil && audioSource.knownUndecodable() {
+		flight.err = errConversionRefused
+	}
 	cancelValidation()
 	if flight.err != nil {
 		s.mu.Lock()
@@ -6522,6 +6548,15 @@ func (s *TranscodeSession) restart(
 		return flight.err
 	}
 	s.running = false
+	if audioSource.knownUndecodable() {
+		// The run stopped just now found out. Another would end there too.
+		flight.err = errConversionRefused
+		s.waitErr = errAudioUndecodable
+		s.restarting = nil
+		s.mu.Unlock()
+		close(flight.done)
+		return flight.err
+	}
 	s.waitErr = nil
 	if s.stderr != nil {
 		s.stderr.Reset()
@@ -6636,7 +6671,7 @@ func (s *TranscodeSession) restart(
 		return fmt.Errorf("create stdin pipe: %w", err)
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd, transcodeConversionSource(ctx, opts))
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, audioSource)
 	cmd.WaitDelay = 3 * time.Second
 
 	// As in StartTranscode, stamp the generation before the process can write.
@@ -7432,11 +7467,12 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, s
 		s.stderr = newBoundedTailBuffer(stderrTailMaxBytes)
 	}
 	s.stderrWriter = lineWriter
+	stderr := io.MultiWriter(s.stderr, lineWriter)
 	if source != nil {
-		lineWriter.audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source}
-		return io.MultiWriter(s.stderr, lineWriter.audioGuard, lineWriter)
+		lineWriter.audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source, next: stderr}
+		return lineWriter.audioGuard
 	}
-	return io.MultiWriter(s.stderr, lineWriter)
+	return stderr
 }
 
 func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {

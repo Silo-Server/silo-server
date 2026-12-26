@@ -124,8 +124,11 @@ func OpenSegmentWithRecovery(
 	}
 
 	target, ok, restartErr := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
-	// A restart skipped because the request ended is not a failure.
-	if restartErr != nil && !errors.Is(restartErr, ErrManifestNotReady) && !errors.Is(restartErr, ErrPastEndOfStream) && !errors.Is(restartErr, ctx.Err()) {
+	// A restart skipped because the request ended is not a failure. One refused
+	// for its audio was logged when the conversion failed, and a player can ask
+	// many times.
+	if restartErr != nil && !errors.Is(restartErr, ErrManifestNotReady) && !errors.Is(restartErr, ErrPastEndOfStream) &&
+		!errors.Is(restartErr, errAudioUndecodable) && !errors.Is(restartErr, ctx.Err()) {
 		logSegmentRestartError(ctx, baseLogger, opts.Component, restartErr)
 	}
 	if restartErr != nil {

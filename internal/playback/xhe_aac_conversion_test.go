@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,9 +32,23 @@ func standInConverter(t *testing.T, body string) (string, func() []string) {
 	return ffmpeg, calls
 }
 
-// startStandInHLS starts the audiobook HLS conversion of files, which last a
-// minute each.
-func startStandInHLS(t *testing.T, ffmpeg string, seekSeconds float64, files ...string) *TranscodeSession {
+// holdProbe makes the ffprobe beside ffmpeg wait for the returned function.
+func holdProbe(t *testing.T, ffmpeg string) (release func()) {
+	t.Helper()
+	dir := filepath.Dir(ffmpeg)
+	if err := os.Rename(filepath.Join(dir, "ffprobe"), filepath.Join(dir, "answer")); err != nil {
+		t.Fatal(err)
+	}
+	held := "#!/bin/sh\nuntil [ -e '" + dir + "/released' ]; do sleep 0.01; done\nexec '" + dir + "/answer' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(held), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = os.WriteFile(filepath.Join(dir, "released"), nil, 0o600) }
+}
+
+// standInHLSOpts is an audiobook HLS conversion of files, which last a minute
+// each.
+func standInHLSOpts(t *testing.T, ffmpeg string, seekSeconds float64, files ...string) TranscodeOpts {
 	t.Helper()
 	opts := TranscodeOpts{
 		OutputDir: t.TempDir(), FFmpegPath: ffmpeg, TargetCodecAudio: "aac", AudioOnly: true,
@@ -42,12 +57,47 @@ func startStandInHLS(t *testing.T, ffmpeg string, seekSeconds float64, files ...
 	for _, file := range files {
 		opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: file, Duration: 60})
 	}
-	s, err := StartTranscode(t.Context(), opts)
+	return opts
+}
+
+func startStandInHLS(t *testing.T, ffmpeg string, seekSeconds float64, files ...string) *TranscodeSession {
+	t.Helper()
+	s, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, seekSeconds, files...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	return s
+}
+
+// hlsConversions counts the HLS conversions among FFmpeg's calls.
+func hlsConversions(calls func() []string) int {
+	return strings.Count(strings.Join(calls(), "\n"), "-f hls")
+}
+
+// awaitFile waits for FFmpeg to finish a segment.
+func awaitFile(t *testing.T, s *TranscodeSession, name string) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if info, err := os.Stat(filepath.Join(s.Opts().OutputDir, name)); err == nil && info.Size() > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("FFmpeg did not write %s", name)
+		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // Polls observable state: the stand-in FFmpeg writes from its own process.
+	}
+}
+
+// openWithRecovery asks for a segment as the HLS routes do.
+func openWithRecovery(t *testing.T, s *TranscodeSession, name string) error {
+	t.Helper()
+	lease, err := OpenSegmentWithRecovery(t.Context(), s, name, SegmentRecoveryOptions{Restart: s.RestartSegmentSince})
+	if err == nil {
+		_ = lease.Close()
+	}
+	return err
 }
 
 // awaitExit returns the error of a run that has to end by itself.
@@ -136,7 +186,7 @@ func TestTranscodeSessionFailsSegmentsAfterUndecodableXHEAAC(t *testing.T) {
 		{name: "ordinary AAC", profile: "LC"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ffmpeg, _ := standInConverter(t, "echo good >seg_00000.ts\nsleep 0.1\n"+ffmpegMissingAACDecoder+"echo bad >seg_00001.ts\n")
+			ffmpeg, _ := standInConverter(t, "echo good >seg_00000.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"echo bad >seg_00001.ts\n")
 			s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, test.profile))
 			_ = awaitExit(t, s)
 
@@ -147,6 +197,72 @@ func TestTranscodeSessionFailsSegmentsAfterUndecodableXHEAAC(t *testing.T) {
 				t.Fatalf("segment after the undecodable part: %v, want %v", err, test.wantErr)
 			}
 		})
+	}
+}
+
+// ffprobe can take seconds on a cold disk while FFmpeg writes on. Segments
+// from that time wait for the answer, because a player that has opened one
+// keeps it. A failed conversion is not started again for the player's retries.
+func TestHLSWithholdsSegmentsUntilTheAudioIsChecked(t *testing.T) {
+	for _, test := range []struct {
+		name, profile string
+		wantErr       error
+	}{
+		{name: "xHE-AAC", profile: "xHE-AAC", wantErr: ErrTranscodeFailed},
+		{name: "ordinary AAC", profile: "LC"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, calls := standInConverter(t, "echo good >seg_00000.ts\nsleep 0.2\n"+ffmpegMissingAACDecoder+"sleep 0.1\necho late >seg_00001.ts\nexec sleep 60\n")
+			release := holdProbe(t, ffmpeg)
+			source := writeProbeFile(t, test.profile)
+			s := startStandInHLS(t, ffmpeg, 0, source)
+			awaitFile(t, s, "seg_00001.ts")
+
+			if err := openWithRecovery(t, s, "seg_00000.ts"); err != nil {
+				t.Errorf("segment from before the message: %v", err)
+			}
+			if lease, err := s.OpenSegment("seg_00001.ts"); !errors.Is(err, ErrSegmentNotFound) {
+				t.Errorf("segment after the message opened before the check: %v, %v", lease, err)
+			}
+			time.AfterFunc(200*time.Millisecond, release)
+			for range 2 {
+				if err := openWithRecovery(t, s, "seg_00001.ts"); !errors.Is(err, test.wantErr) {
+					t.Errorf("segment after the message: %v, want %v", err, test.wantErr)
+				}
+			}
+			if test.wantErr != nil {
+				if err := openWithRecovery(t, s, "seg_00000.ts"); err != nil {
+					t.Errorf("segment from before the message, after the failure: %v", err)
+				}
+				if crashed, _ := s.crashState(); crashed {
+					t.Error("counts as a crash, whose output is deleted")
+				}
+				if _, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, 0, source)); !errors.Is(err, test.wantErr) {
+					t.Errorf("another session's start: %v, want %v", err, test.wantErr)
+				}
+			}
+			if got := hlsConversions(calls); got != 1 {
+				t.Errorf("%d conversions ran, want 1", got)
+			}
+		})
+	}
+}
+
+// A seek stops the run while its audio is being checked. The answer still
+// decides whether another run starts.
+func TestRestartWaitsForTheAudioCheck(t *testing.T) {
+	ffmpeg, calls := standInConverter(t, ffmpegMissingAACDecoder+"sleep 0.1\necho late >seg_00000.ts\nexec sleep 60\n")
+	release := holdProbe(t, ffmpeg)
+	s := startStandInHLS(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+	awaitFile(t, s, "seg_00000.ts")
+	time.AfterFunc(200*time.Millisecond, release)
+
+	if err := s.Restart(t.Context(), 30, 5); !errors.Is(err, errAudioUndecodable) {
+		t.Errorf("restart = %v, want %v", err, errAudioUndecodable)
+	}
+
+	if got := hlsConversions(calls); got != 1 {
+		t.Errorf("%d conversions ran, want 1", got)
 	}
 }
 
@@ -173,6 +289,13 @@ func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
 				t.Errorf("the run ended with %v, want %v", err, test.want)
 			}
 
+			again, err := StartTranscode(t.Context(), standInHLSOpts(t, ffmpeg, test.seekSeconds, first, second))
+			if err == nil {
+				_ = again.Close()
+			}
+			if !errors.Is(err, test.want) {
+				t.Errorf("starting the book again: %v, want %v", err, test.want)
+			}
 			for _, file := range []string{first, second} {
 				if !AudioTrackDecodes(t.Context(), ffmpeg, file, 0, 60, 0) {
 					t.Error("a file of the book is refused on its own")
@@ -205,6 +328,36 @@ func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	}
 }
 
+// slowSink takes delay for its first write.
+type slowSink struct{ delay time.Duration }
+
+func (s *slowSink) Write(p []byte) (int, error) {
+	time.Sleep(s.delay) //nolint:forbidigo // The delay is the condition under test.
+	s.delay = 0
+	return len(p), nil
+}
+
+// The message can wait behind a line that a slow log sink is busy with, while
+// FFmpeg finishes segments.
+func TestAudioConversionGuardAllowsForASlowLogSink(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "")
+	cmd := exec.Command(ffmpeg)
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	guard := &audioConversionGuard{
+		ctx: t.Context(), cmd: cmd, next: &slowSink{delay: 200 * time.Millisecond},
+		source: newConversionSource(t.Context(), ffmpeg, writeProbeFile(t, "xHE-AAC"), 0),
+	}
+	_, _ = guard.Write([]byte("another line\n"))
+	during := time.Now().Add(-150 * time.Millisecond)
+	_, _ = guard.Write([]byte("[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome\n"))
+
+	if !guard.failed() || !guard.withholds(during) {
+		t.Error("a segment finished while the message waited can be served")
+	}
+}
+
 // Other lines can carry the same text, such as a file name FFmpeg echoes.
 func TestAudioConversionGuardReadsOnlyTheAACDecoder(t *testing.T) {
 	for _, line := range []string{
@@ -212,11 +365,11 @@ func TestAudioConversionGuardReadsOnlyTheAACDecoder(t *testing.T) {
 		"[vist#0:0/hevc @ 0x1] [dec:hevc @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome\n",
 		"[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Invalid data found when processing input\n",
 	} {
-		guard := &audioConversionGuard{ctx: t.Context()}
+		guard := &audioConversionGuard{ctx: t.Context(), next: io.Discard}
 		for _, part := range strings.SplitAfter(line, " ") {
 			_, _ = guard.Write([]byte(part))
 		}
-		if guard.checked {
+		if guard.suspected() {
 			t.Errorf("took %q for undecodable audio", line)
 		}
 	}

@@ -635,7 +635,7 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	var source *conversionSource
 	if transcodeAudio {
 		source = newConversionSource(ctx, bin, filePath, audioTrackIndex)
-		if knownUndecodable(source.key) {
+		if source.knownUndecodable() {
 			cancel()
 			return nil, errAudioUndecodable
 		}
@@ -710,8 +710,8 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	cmd.Stderr = stderr
 	var audioGuard *audioConversionGuard
 	if source != nil {
-		audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source}
-		cmd.Stderr = io.MultiWriter(stderr, audioGuard)
+		audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source, next: stderr}
+		cmd.Stderr = audioGuard
 	}
 
 	stdout, err := cmd.StdoutPipe()
@@ -774,7 +774,7 @@ func (s *RemuxSession) finishOutput(readErr error) error {
 	if s.contextEnded {
 		return nil
 	}
-	if _, undecodable := s.audioGuard.failed(); undecodable {
+	if s.audioGuard.failed() {
 		return errAudioUndecodable
 	}
 	if readErr != nil && !errors.Is(readErr, io.EOF) {
@@ -991,7 +991,7 @@ func ServeRemuxWithOptions(w http.ResponseWriter, r *http.Request, filePath, out
 	buf := make([]byte, 32*1024) // 32 KB buffer
 	for {
 		n, readErr := session.Read(buf)
-		if _, undecodable := session.audioGuard.failed(); undecodable {
+		if session.audioGuard.failed() {
 			// What FFmpeg wrote from here on holds damaged sound.
 			finishRemuxResponse(r, filePath, session, streamWriter, readErr)
 			return nil
