@@ -170,9 +170,10 @@ when items carry the stored metadata above and the listing accepts
 that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
-`image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`, and
+`lock_changes`, true when metadata edits accept `lock_fields` and
+`unlock_fields`, `image_slot_locks`, true when `locked_fields` takes one lock
+per image and an image pick locks only that image, `episode_stills`, true when
+an episode's image list offers stills and an upload accepts `type: "still"`, and
 `custom_tags`, true when the metadata update accepts `custom_tags` and
 `GET /api/v2/catalog/custom-tags` is served.
 
@@ -571,22 +572,39 @@ fills on that row and nothing else. `18` locks an audiobook's series and its
 position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
 locks every image it shows, including its banner, thumb, clear art and disc
 art, which have no lock of their own, and on a series every season and episode
-image too. A season also accepts the name, overview and release-date
-locks, which cover its title, overview and air date; an episode also accepts
-those and the runtime lock. Any other number on those targets is dropped without an error:
-`10` locks on the parent series, and their numbers can't lock because
-refreshes find the rows by them. Each row's locks are its own, so clearing a
-series' locks leaves its seasons' and episodes' in place. A correction that
-replaces the show, by an Identify or a corrected NFO, clears the season and
-episode locks, resets the values they held and empties the title details above;
-an Identify that confirms the same show keeps them. A locked title or overview
-shows in every language unless a manual or AI translation of the overview exists.
+image too. A season also accepts the name, overview and release-date locks,
+which cover its title, overview and air date; an episode also accepts those and
+the runtime lock. On seasons and episodes, `locked_fields` and `lock_fields`
+ignore any other `MetadataField` number; the request still returns `200` and
+stores nothing for it. Field `10` locks on the parent series, and season and
+episode numbers cannot be locked because refreshes use them to find the rows.
+Sending a number that is not a `MetadataField` in `lock_fields` or
+`unlock_fields` returns `422`. Each row's locks are its own, so clearing a
+series' locks leaves its seasons' and episodes' in place.
+
+Sending `locked_fields` replaces the whole list, dropping locks another editor
+set since the caller read the item; `locked_fields: []` clears every lock.
+`lock_fields` and `unlock_fields` add and remove the named locks and keep the
+rest, so single-lock controls should use them. Null or an empty array in
+`lock_fields` or `unlock_fields` changes nothing. The request returns `422` if
+either is sent non-empty with `locked_fields`, both name the same lock, either
+exceeds 50 entries, or either contains a number that is not a `MetadataField`.
+Admin catalog capabilities report `lock_changes` when these fields are accepted.
+Only an acting admin can read those capabilities; a delegated metadata curator
+can still use these fields. Older servers return `422` with code `unknown_field`
+at `body.lock_fields` or `body.unlock_fields` and change nothing.
+
+A correction that replaces the show, by an Identify or a corrected NFO, clears
+the season and episode locks, resets the values they held and empties the title
+details above; an Identify that confirms the same show keeps them. A locked
+title or overview shows in every language unless a manual or AI translation of
+the overview exists.
 
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
-replay. No additional optimistic concurrency or request replay receipt is
-introduced. Existing native viewers and Jellyfin reads remain separate from
-these curation actions.
+replay. Neither the metadata refresh nor the metadata edit has an `If-Match`
+check or a request replay receipt. Existing native viewers and Jellyfin reads
+remain separate from these curation actions.
 
 ## Episode order
 

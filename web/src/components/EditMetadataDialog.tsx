@@ -177,8 +177,9 @@ function EditMetadataForm({
   const imageWritePending = useItemImageWritePending(item.content_id);
   const resetPending = useItemMetadataResetPending(item.content_id);
   const refreshMutation = useRefreshItemMetadata();
-  // A save sends the whole lock list, and a reset clears the locks, so either
-  // one started while another write is running could leave the locks wrong.
+  // A save names the locks of the fields it edits and those that differ from the
+  // item shown, and a reset clears them all, so either one waits for a running
+  // write and the item it leaves.
   const writePending = savePending || imageWritePending || resetPending;
 
   // A season or episode has the series' content rating, which decides age limits.
@@ -231,11 +232,19 @@ function EditMetadataForm({
 
   const toggleLock = useCallback(
     (metadataField: number) => {
-      setLockOverrides((prev) =>
-        new Map(prev).set(metadataField, !lockedFields.has(metadataField)),
-      );
+      const locked = !lockedFields.has(metadataField);
+      const stored = (item.locked_fields ?? []).includes(metadataField);
+      const edited = Object.keys(edits).some((name) => fieldLockMap?.[name] === metadataField);
+      setLockOverrides((prev) => {
+        const next = new Map(prev);
+        // A toggle put back is no change, or a save would undo the same lock
+        // when another editor sets it meanwhile. An edited field keeps its lock.
+        if (locked === stored && !(locked && edited)) next.delete(metadataField);
+        else next.set(metadataField, locked);
+        return next;
+      });
     },
-    [lockedFields],
+    [lockedFields, item.locked_fields, edits, fieldLockMap],
   );
 
   const lockedCount = lockedFields.size;
@@ -287,13 +296,18 @@ function EditMetadataForm({
     if (form.episode_number !== originalForm.episode_number)
       data.episode_number = form.episode_number;
 
-    if (fieldLockMap && lockOverrides.size > 0) {
-      const originalLocked = new Set(item.locked_fields ?? []);
-      const currentLocked = Array.from(lockedFields).sort();
-      const originalSorted = Array.from(originalLocked).sort();
-      if (JSON.stringify(currentLocked) !== JSON.stringify(originalSorted)) {
-        data.locked_fields = currentLocked;
-      }
+    if (fieldLockMap) {
+      // Only the locks changed here, so one another editor set stays. An edited
+      // field shown locked always sends its lock: another editor may have removed
+      // it since, and the new value must not be saved unlocked.
+      const stored = item.locked_fields ?? [];
+      const edited = Object.keys(data).map((name) => fieldLockMap[name]);
+      const added = [...lockedFields].filter(
+        (field) => !stored.includes(field) || edited.includes(field),
+      );
+      const removed = stored.filter((field) => !lockedFields.has(field));
+      if (added.length > 0) data.lock_fields = added;
+      if (removed.length > 0) data.unlock_fields = removed;
     }
     return data;
   }
