@@ -4395,25 +4395,6 @@ export function VideoPlayer({
   });
   const activeBrightness = brightnessForRange(brightness, activeDynamicRange);
   const brightnessFilter = subtitleBrightnessFilter(activeBrightness);
-  // -- Subtitle cue matching --
-  // Returns active cue texts for custom rendering instead of native TextTrack
-  // (which has browser bugs with stale cues persisting after seek).
-  const [textSubtitleState, setTextSubtitleState] = useState("idle");
-  const activeCueTexts = useSubtitleTracks(
-    videoRef,
-    effectiveSubtitleTracks,
-    activeSubtitleIndex,
-    timelineOffsetSeconds,
-    subtitleDelayMs,
-    durationRef,
-    subtitleFetchAnchorRef,
-    liveCues,
-    liveTranslation?.trackKey ?? null,
-    subtitleStreamGeneration,
-    setTextSubtitleState,
-    activeSubtitleCueRevision,
-  );
-
   const captionTarget = useContext(PlayerCaptionContext);
   const activeSubtitleTrack =
     activeSubtitleIndex !== null
@@ -4468,8 +4449,27 @@ export function VideoPlayer({
       ? dockClearance + SUBTITLE_HUD_GAP
       : 0;
 
-  // -- ASS/SSA subtitle rendering via JASSUB (client-side libass) --
+  // -- Subtitle cue matching --
+  // Returns active cue texts for custom rendering instead of native TextTrack
+  // (which has browser bugs with stale cues persisting after seek).
+  const [textSubtitleState, setTextSubtitleState] = useState("idle");
   const [assSubtitleState, setASSSubtitleState] = useState("idle");
+  const activeCueTexts = useSubtitleTracks(
+    videoRef,
+    effectiveSubtitleTracks,
+    activeSubtitleIndex,
+    timelineOffsetSeconds,
+    subtitleDelayMs,
+    durationRef,
+    subtitleFetchAnchorRef,
+    liveCues,
+    liveTranslation?.trackKey ?? null,
+    subtitleStreamGeneration,
+    setTextSubtitleState,
+    activeSubtitleCueRevision,
+  );
+
+  // -- ASS/SSA subtitle rendering via JASSUB (client-side libass) --
   const { isActive: isASSActive } = useASSSubtitles(
     videoRef,
     subtitleUrls,
