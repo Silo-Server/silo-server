@@ -52,7 +52,7 @@ func (s packingSpace) paused() bool {
 
 type packingProgress struct {
 	scanned, packed, saved int64
-	done                   bool
+	done, clockReset       bool
 }
 
 // PackExistingAnalysis runs once after the upgrade, independently of whether
@@ -80,16 +80,21 @@ func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool, storagePath s
 		case errors.Is(err, errPackingProbeRequired):
 			log.WarnContext(ctx, "guarded marker analysis packing cannot run on this node without a database volume probe. Set SILO_POSTGRES_STORAGE_PATH to a readable path on the PostgreSQL volume, use bundled PostgreSQL, or let another monitored API or integrated server finish")
 			return
-		case errors.Is(err, errPackingStaleProbe):
+		case errors.Is(err, errPackingStaleProbe), err == nil && p.clockReset:
 			if !paused {
-				log.InfoContext(ctx, "marker analysis packing rejected a stale database disk reading because another server paused packing, will retry automatically")
+				log.InfoContext(ctx, "marker analysis packing paused this worker because its database disk reading came before a shared pause deadline or the database clock went backward, will retry automatically")
 			}
 			paused = true
 			delay = time.Minute
 		case errors.As(err, &pgErr) && pgErr.Code == "55P03":
-			// A scanner or detector owns a row. Leave it alone and retry
-			// from the same checkpoint after yielding the connection.
-			delay = time.Second
+			// Retry a short conflict promptly, but avoid rewriting and
+			// rolling back the same page every second during a long scan.
+			delay = time.Minute
+			if !paused {
+				log.InfoContext(ctx, "marker analysis packing yielded to a busy database row, will retry automatically")
+				delay = time.Second
+			}
+			paused = true
 		case errors.As(err, &pgErr) && pgErr.Code == "53100":
 			if !paused {
 				log.WarnContext(ctx, "marker analysis packing paused because PostgreSQL reported a full disk, will retry automatically")
@@ -167,19 +172,14 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 	if requiresCheck && space.reserve == 0 {
 		return errPackingProbeRequired
 	}
-	// A retry cannot be more than a minute in the future unless the
-	// database clock moved back. Discard readings from before that
-	// correction, then let a fresh probe establish the new disk state.
-	if retryAt != nil && retryAt.After(now.Add(time.Minute)) {
-		retryAt = nil
-	}
-	if space.checkedAt.After(now) || (retryAt != nil && space.checkedAt.Before(*retryAt)) {
+	// After a backward clock step, even a pre-pause probe can look
+	// current. Commit a new deadline without advancing the checkpoint.
+	// Only a later probe can resume the pass.
+	p.clockReset = retryAt != nil && retryAt.After(now.Add(time.Minute))
+	if !p.clockReset && (space.checkedAt.After(now) || (retryAt != nil && space.checkedAt.Before(*retryAt))) {
 		return errPackingStaleProbe
 	}
-
-	// Apply the same freshness rule to low and healthy readings.
-	// A late low result must not re-pause a recovered cluster.
-	if space.paused() {
+	if p.clockReset || space.paused() {
 		_, err = tx.Exec(ctx, `UPDATE marker_packing_cursor
 			SET requires_space_check = true, space_retry_at = clock_timestamp() + interval '1 minute'`)
 		return err
@@ -256,8 +256,8 @@ func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space
 			UPDATE marker_packing_cursor
 			SET last_file_id = $1, last_version = $2, last_config_hash = $3,
 			    rows_scanned = $4, rows_packed = $5, payload_bytes_saved = $6,
-			    requires_space_check = $7, space_retry_at = $8`,
-			fileID, version, config, p.scanned, p.packed, p.saved, space.reserve > 0, retryAt)
+			    requires_space_check = $7`,
+			fileID, version, config, p.scanned, p.packed, p.saved, space.reserve > 0)
 	}
 	return err
 }

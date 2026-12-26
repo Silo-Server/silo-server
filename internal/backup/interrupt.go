@@ -164,8 +164,9 @@ func interruptWork(ctx context.Context, loader DatabaseLoader, dbURL, liveURL st
 		return fmt.Errorf("ending the backup's unfinished work: %w", err)
 	}
 	if len(changed) > 0 {
-		_, _ = fmt.Fprintf(out, "Ended the work that was queued or running when the backup was taken, and marked what is rebuilt from the restored data (%s): "+
-			"none of it runs by itself after the restore, and the search index and recommendations are rebuilt when Silo starts.\n",
+		_, _ = fmt.Fprintf(out, "Ended jobs that were queued or running when the backup was taken and marked data to rebuild (%s). "+
+			"Those jobs stay stopped after restore. "+
+			"When Silo starts, it rebuilds search and recommendations, and any pending marker packing can resume if marker analysis was included.\n",
 			strings.Join(changed, ", "))
 	}
 	return nil

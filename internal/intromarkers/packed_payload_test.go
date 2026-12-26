@@ -214,9 +214,25 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 	if err := stale.batch(ctx, tx, 1, low); !errors.Is(err, errPackingStaleProbe) {
 		t.Errorf("outdated low reading renewed the pause: %v", err)
 	}
-	// A clock correction must not strand the pass for days. A fresh
-	// probe against the corrected database clock can recover it.
+	// The database clock moved back between a low reading and the
+	// lock. A pre-pause healthy probe can still appear to be in the past.
+	var corrected time.Time
 	if err := tx.QueryRow(ctx, `UPDATE marker_packing_cursor SET space_retry_at=clock_timestamp() + interval '2 days'
+		RETURNING clock_timestamp()`).Scan(&corrected); err != nil {
+		t.Fatal(err)
+	}
+	healthy.checkedAt = corrected.Add(-5 * time.Second)
+	if got := run(healthy, 1); got.scanned != first.scanned || got.packed != first.packed || got.saved != first.saved {
+		t.Fatalf("pre-pause reading advanced the cursor after clock correction: %+v", got)
+	}
+	if err := tx.QueryRow(ctx, `SELECT space_retry_at FROM marker_packing_cursor
+		WHERE space_retry_at <= clock_timestamp() + interval '1 minute'`).Scan(&retryAt); err != nil || retryAt.Before(corrected.Add(time.Minute)) {
+		t.Fatalf("clock correction did not restart the one-minute pause: %v, %v", retryAt, err)
+	}
+	if err := stale.batch(ctx, tx, 1, healthy); !errors.Is(err, errPackingStaleProbe) {
+		t.Fatalf("pre-pause probe bypassed the renewed deadline: %v", err)
+	}
+	if err := tx.QueryRow(ctx, `UPDATE marker_packing_cursor SET space_retry_at=clock_timestamp()
 		RETURNING clock_timestamp()`).Scan(&healthy.checkedAt); err != nil {
 		t.Fatal(err)
 	}
