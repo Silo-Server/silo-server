@@ -25,4 +25,5 @@ export type {
   IntroSkipMode,
   SubtitleMode,
   ResumeHints,
+  PlayerReturnTarget,
 } from "./types";

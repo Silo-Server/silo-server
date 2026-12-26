@@ -70,16 +70,21 @@ type Consent struct {
 // Whether a provider is configured is the caller's to ask, since the provider
 // lives in the AI client.
 func (c Consent) Check(ctx context.Context, plan RecapPlan) error {
-	lib, err := c.Libraries.GetByID(ctx, plan.library)
-	if err != nil {
-		return fmt.Errorf("read library %d: %w", plan.library, err)
-	}
-	if lib == nil || !lib.Enabled || !lib.DialogueProcessingEnabled {
-		return ErrLibraryOff
-	}
 	ids := make([]int, len(plan.sources))
 	for i, s := range plan.sources {
 		ids[i] = s.File.ID
+	}
+	return c.checkFiles(ctx, plan.library, ids)
+}
+
+// checkFiles is Check for a run that reads the files of ids from library.
+func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
+	lib, err := c.Libraries.GetByID(ctx, library)
+	if err != nil {
+		return fmt.Errorf("read library %d: %w", library, err)
+	}
+	if lib == nil || !lib.Enabled || !lib.DialogueProcessingEnabled {
+		return ErrLibraryOff
 	}
 	files, err := c.Files.GetByIDs(ctx, ids)
 	if err != nil {
@@ -90,7 +95,7 @@ func (c Consent) Check(ctx context.Context, plan RecapPlan) error {
 		if i < 0 {
 			return ErrSourceGone
 		}
-		if f := files[i]; f.MissingSince != nil || f.ProbeRejected() || f.MediaFolderID != plan.library {
+		if f := files[i]; f.MissingSince != nil || f.ProbeRejected() || f.MediaFolderID != library {
 			return ErrSourceGone
 		}
 	}

@@ -298,7 +298,7 @@ function TextModelTile({
   onCollapse: () => void;
 }) {
   const t = useT();
-  // With the companion on offer, the text model writes recaps too.
+  // With the companion on offer, the text model writes recaps and answers questions too.
   const writesRecaps = useWatchCompanionCapability(true).data?.state === "available";
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
@@ -334,7 +334,7 @@ function TextModelTile({
       name={t("web.admin.settings.ai.jobs.text")}
       tagline={
         writesRecaps
-          ? t("web.admin.settings.ai.text.taglineWithRecaps")
+          ? t("web.admin.settings.ai.text.taglineWithRecapsAndQuestions")
           : t("web.admin.settings.ai.text.tagline")
       }
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}

@@ -12,26 +12,35 @@ type Priority int
 const (
 	// PriorityLow is a digest or combining call: nobody watches it write.
 	PriorityLow Priority = iota
-	// PriorityHigh is a "So far" or translation call, which a viewer is
-	// waiting on at the pause card.
+	// PriorityHigh is a "So far", translation or Ask call, which a viewer is
+	// waiting on.
 	PriorityHigh
 )
 
-// ErrQueueFull means this node already has as many recaps waiting as it takes.
+// ErrQueueFull means this node already holds as many recaps, or as many Ask
+// questions, as it takes.
 var ErrQueueFull = errors.New("this node has the most recaps it takes waiting")
 
-// Slots hands the shared AI semaphore's slots to this node's recap calls,
-// "So far" and translation calls before digest and combining calls. The
-// semaphore is the one every AI job shares (jobrunner.NewSemaphore); a recap
-// call holds one slot for that call only. A call waits behind the node's own
-// calls of the same priority in order, and behind the other jobs as the
-// semaphore orders them.
+// maxHighRun is how many high-priority grants may pass a waiting low-priority
+// call before the next slot is its own.
+const maxHighRun = 3
+
+// Slots hands the shared AI semaphore's slots to this node's recap and Ask
+// calls: "So far", translation and Ask calls before digest and combining calls,
+// except that a waiting digest or combining call gets a slot after maxHighRun
+// of those have passed it. The semaphore is the one every AI job shares
+// (jobrunner.NewSemaphore); each call holds one slot for that call only. A
+// call waits behind the node's own calls of the same priority in order, and
+// behind the other jobs as the semaphore orders them.
 type Slots struct {
 	sem  chan struct{}
 	wake chan struct{}
 
 	mu      sync.Mutex
 	waiting [2][]*slotWaiter // by Priority
+	// highRun counts the high-priority grants made while a low-priority call
+	// waited, since the last low-priority grant.
+	highRun int
 }
 
 type slotWaiter struct{ granted chan struct{} }
@@ -85,18 +94,29 @@ func (s *Slots) leave(w *slotWaiter) bool {
 	return false
 }
 
-// next takes the first waiter of the highest priority, or nil.
+// next takes the first high-priority waiter, or the first low-priority one when
+// no high-priority call waits or maxHighRun high grants have passed it. It
+// returns nil when nothing waits.
 func (s *Slots) next() *slotWaiter {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for p := len(s.waiting) - 1; p >= 0; p-- {
-		if len(s.waiting[p]) > 0 {
-			w := s.waiting[p][0]
-			s.waiting[p] = s.waiting[p][1:]
-			return w
-		}
+	lowWaits := len(s.waiting[PriorityLow]) > 0
+	p := PriorityHigh
+	if len(s.waiting[PriorityHigh]) == 0 || (lowWaits && s.highRun == maxHighRun) {
+		p = PriorityLow
 	}
-	return nil
+	if len(s.waiting[p]) == 0 {
+		return nil
+	}
+	switch {
+	case p == PriorityLow:
+		s.highRun = 0
+	case lowWaits:
+		s.highRun++
+	}
+	w := s.waiting[p][0]
+	s.waiting[p] = s.waiting[p][1:]
+	return w
 }
 
 // Waiting is how many calls wait for a slot.
@@ -107,8 +127,8 @@ func (s *Slots) Waiting() int {
 }
 
 // dispatch takes a slot of the semaphore whenever a call waits, and gives it
-// to the waiter of the highest priority at the moment it has the slot, so a
-// "So far" call that arrives while a slot is being waited for still goes first.
+// to the waiter next picks at the moment it has the slot, so a call that
+// arrives while a slot is being waited for is ranked with the others.
 func (s *Slots) dispatch(root context.Context) {
 	for {
 		for s.Waiting() == 0 {
