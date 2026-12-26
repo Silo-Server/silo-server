@@ -73,8 +73,9 @@ func TestStartPlaybackV2PlaysAnotherVersionWhenRequestedOneIsOutOfReach(t *testi
 }
 
 // A channel's schedule names one file. When the viewer can't play it, the start
-// plays another version, and one that fills the slot before one that would end
-// the program elsewhere. A version already over where the channel is can't join.
+// plays another version, and one that fills the slot before one of another
+// length, which ends with the slot. One that keeps the viewer's subtitle comes
+// before both. A replan keeps the picture where it is.
 func TestStartPlaybackV2ChannelPlaysVersionThatFillsItsSlot(t *testing.T) {
 	scheduled := v3HandlerFixtureFile(t)
 	scheduled.Resolution = "2160p"
@@ -85,17 +86,22 @@ func TestStartPlaybackV2ChannelPlaysVersionThatFillsItsSlot(t *testing.T) {
 		return file
 	}
 	// The ordinary order tries the highest bitrate first.
-	longer, shorter, sameLength := version(84, 4200, 9_000), version(85, 1200, 8_500), version(86, 3603, 8_000)
+	scheduled.SubtitleTracks = []models.SubtitleTrack{{Codec: "subrip", Language: "eng"}}
+	longer, shorter, sameLength := version(84, 4200, 9_000), version(85, 3000, 8_500), version(86, 3603, 8_000)
+	sameLength.SubtitleTracks = nil
 
 	for name, tc := range map[string]struct {
 		origin   playback.PlayOriginV3
 		versions []*models.MediaFile
+		subtitle *int
 		want     int
+		start    float64
 	}{
-		"channel, same length":             {playback.PlayOriginTVV3, []*models.MediaFile{longer, shorter, sameLength}, sameLength.ID},
-		"channel, only other lengths":      {playback.PlayOriginTVV3, []*models.MediaFile{shorter, longer}, longer.ID},
-		"channel, over before it is tuned": {playback.PlayOriginTVV3, []*models.MediaFile{shorter}, 0},
-		"library keeps its order":          {"", []*models.MediaFile{longer, shorter, sameLength}, longer.ID},
+		"channel, same length":         {playback.PlayOriginTVV3, []*models.MediaFile{longer, shorter, sameLength}, nil, sameLength.ID, 1803},
+		"channel, only another has it": {playback.PlayOriginTVV3, []*models.MediaFile{longer, sameLength}, new(0), longer.ID, 2400},
+		"channel, longer":              {playback.PlayOriginTVV3, []*models.MediaFile{shorter, longer}, nil, longer.ID, 2400},
+		"channel, shorter":             {playback.PlayOriginTVV3, []*models.MediaFile{shorter}, nil, shorter.ID, 1200},
+		"library keeps its order":      {"", []*models.MediaFile{longer, shorter, sameLength}, nil, longer.ID, 1800},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := append([]*models.MediaFile{scheduled}, tc.versions...)
@@ -112,20 +118,34 @@ func TestStartPlaybackV2ChannelPlaysVersionThatFillsItsSlot(t *testing.T) {
 			request.Origin = tc.origin
 			request.ProgressPersistence = playback.ProgressPersistenceClientV3
 			request.StartPosition = new(1800.0)
+			request.SubtitleTrackIndex = tc.subtitle
 			request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
 				Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
 				VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+				Subtitles: playback.DeliverySubtitleCapabilitiesV3{EmbeddedText: true, SidecarText: true},
 			}
 
 			response := startPlaybackDecisionV2(t, handler, marshalV3StartRequest(t, request))
 
-			got := 0
-			if response.PlaybackPlan != nil {
-				got = response.PlaybackPlan.EffectiveMediaFileID
+			check := func(response playback.DecisionResponseV3, start float64) {
+				t.Helper()
+				plan := response.PlaybackPlan
+				if plan == nil {
+					t.Fatalf("nothing played; terminal = %#v", response.Terminal)
+				}
+				if got := plan.Timeline.SourceStartSeconds; plan.EffectiveMediaFileID != tc.want || got != start {
+					t.Fatalf("played version %d at %v, want %d at %v", plan.EffectiveMediaFileID, got, tc.want, start)
+				}
 			}
-			if got != tc.want {
-				t.Fatalf("played version %d, want %d; terminal = %#v", got, tc.want, response.Terminal)
-			}
+			check(response, tc.start)
+			plan := response.PlaybackPlan
+			check(replanPlaybackDecisionV2(t, handler, response.SessionID, playback.ReplanRequestV3{
+				Operation: playback.ReplanOperationQualityChangeV3, PositionSeconds: tc.start + 60, QualityPreference: playback.QualityAutoV3,
+				ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: request.PlaybackAttemptID, ClientFeatures: request.ClientFeatures,
+				ReplanRequestID: "channel-quality", FailedPlanID: plan.PlanID, PlanAttemptID: "channel-quality-attempt",
+				PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
+				Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+			}), tc.start+60)
 		})
 	}
 }

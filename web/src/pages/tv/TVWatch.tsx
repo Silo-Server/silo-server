@@ -600,12 +600,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     programTitle: string;
     item: WatchDetail;
   } | null>(null);
-  const tuneRef = useRef<OnAirTune | null>(null);
-  tuneRef.current = onAir?.tune ?? null;
-  const livePosition = useCallback(
-    () => (tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0),
-    [],
-  );
   const preferredQuality = quality.qualityPreference ?? currentProfile?.quality_preference;
   const readyItem = item.data && item.data.content_id === mediaItemId ? item.data : null;
   const playKey = onAir?.playKey;
@@ -631,15 +625,16 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           readyItem.versions,
           readyItem.playback_variants,
           preferredQuality,
-          livePosition(),
         ),
         programTitle: onAirTitle,
         item: readyItem,
       };
     });
-  }, [channelId, livePosition, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
+  }, [channelId, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
 
   // -- A play that did not start --
+  const tuneRef = useRef<OnAirTune | null>(null);
+  tuneRef.current = onAir?.tune ?? null;
   const [startFailure, setStartFailure] = useState<StartFailure | null>(null);
   // Bumped for each new try of the same play, so the player starts over.
   const [startAttempt, setStartAttempt] = useState(0);
@@ -718,7 +713,28 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     // `lookupError` changes with each failed read, which arms the next try.
   }, [lookupError, lookupFailed, nextRetryDelayMs, refetchItem]);
 
+  // The version on screen, which can be another than the one asked for.
+  const play = `${playing?.playKey}:${startAttempt}`;
+  const [onScreen, setOnScreen] = useState<{ play: string; fileId: number }>();
+  const versionOf = (fileId?: number) => playing?.item.versions?.find((v) => v.file_id === fileId);
+  const playedVersion =
+    (onScreen?.play === play ? versionOf(onScreen.fileId) : undefined) ??
+    versionOf(playing?.fileId);
+  // Every version ends with the slot, as the server starts them, so one of
+  // another length than the scheduled file is at another position.
+  const scheduledLength = versionOf(playing?.scheduledFileId)?.duration;
+  const shiftRef = useRef(0);
+  shiftRef.current =
+    playedVersion?.duration && scheduledLength ? playedVersion.duration - scheduledLength : 0;
+
   // -- The channel's position, for the player's seek limit and "behind live" --
+  const livePosition = useCallback(
+    () =>
+      tuneRef.current
+        ? Math.max(0, livePositionSeconds(tuneRef.current, Date.now()) + shiftRef.current)
+        : 0,
+    [],
+  );
   const transportRef = useRef<PlayerPlaybackTransport | null>(null);
   // What the player last reported; null until this player reports.
   const playbackRef = useRef<{ position: number; duration: number; playing: boolean } | null>(null);
@@ -738,11 +754,13 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, [livePosition]);
   // When the player on screen first reported a moving picture.
   const playingSinceRef = useRef<number | null>(null);
-  // The version on screen, which can be another than the one asked for.
-  const [shownFileId, setShownFileId] = useState<number>();
   const handlePlaybackState = useCallback(
     (snapshot: PlayerPlaybackStateChange) => {
-      if (snapshot.fileId !== undefined) setShownFileId(snapshot.fileId);
+      const { fileId } = snapshot;
+      if (fileId !== undefined)
+        setOnScreen((current) =>
+          current?.play === play && current.fileId === fileId ? current : { play, fileId },
+        );
       const joined = joinedRef.current;
       const before = playbackRef.current;
       const step = snapshot.currentTime - (before?.position ?? Infinity);
@@ -770,7 +788,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       }
       refreshBehindLive();
     },
-    [channelId, livePosition, refreshBehindLive],
+    [channelId, livePosition, play, refreshBehindLive],
   );
   // The file's end reaches the tuner only when the stream got there. A stream
   // that stopped short is a play that failed: it starts again from where the
@@ -901,9 +919,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const logoChannel = channelPlaying.channel?.on_screen_logo_url ? channelPlaying.channel : channel;
   const screenLogo = logosShown ? logoChannel?.on_screen_logo : undefined;
   const screenLogoUrl = logoChannel?.on_screen_logo_url;
-  const playedVersion =
-    playing?.item.versions?.find((v) => v.file_id === shownFileId) ??
-    playing?.item.versions?.find((v) => v.file_id === playing.fileId);
   const logoQuiet = useMemo(
     () =>
       screenLogo && playedVersion
@@ -1152,7 +1167,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           // answer of the old play can reach the new one.
           {...watchPageProps}
           detailFileId={playing.scheduledFileId}
-          key={`${playedKey}:${startAttempt}`}
+          key={play}
           title={t("web.tv.player.title", {
             channel: channelName(channel),
             program: playing.programTitle,

@@ -27,8 +27,8 @@ func multipartSeekPastEnd(file *models.MediaFile, position *float64) bool {
 // allow the same difference.
 const scheduleLengthToleranceSeconds = 5
 
-// fillsSlotV3 reports whether candidate can stand in for base without moving
-// where the program ends. Only a play that follows a schedule asks for it.
+// fillsSlotV3 reports whether candidate is as long as base, so that it shows
+// the whole program. Only a play that follows a schedule asks for it.
 func fillsSlotV3(req playback.StartRequestV3, base, candidate *models.MediaFile) bool {
 	if !req.FollowsSchedule() {
 		return true
@@ -38,14 +38,13 @@ func fillsSlotV3(req playback.StartRequestV3, base, candidate *models.MediaFile)
 		max(difference, -difference) <= scheduleLengthToleranceSeconds
 }
 
-// startsPastEndV3 reports whether file is over at the position req starts at,
-// for a start whose position another version may not reach: one inside a part,
-// or one a schedule sets.
-func startsPastEndV3(req playback.StartRequestV3, file *models.MediaFile) bool {
-	if req.FollowsSchedule() && file.Duration > 0 && req.StartPosition != nil && *req.StartPosition >= float64(file.Duration) {
-		return true
+// alignEndV3 moves req's position from one version to another so that both end
+// together, for a play that follows a schedule: the program then ends with its
+// slot. A shorter version that has not begun by then starts at its beginning.
+func alignEndV3(req *playback.StartRequestV3, from, to *models.MediaFile) {
+	if req.FollowsSchedule() && req.StartPosition != nil && from.Duration > 0 && to.Duration > 0 {
+		req.StartPosition = new(max(0, *req.StartPosition+float64(to.Duration-from.Duration)))
 	}
-	return multipartSeekPastEnd(file, req.StartPosition)
 }
 
 // itemFilesV3 returns every file of file's item, in every library. An episode's

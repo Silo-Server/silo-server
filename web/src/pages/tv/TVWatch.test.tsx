@@ -258,6 +258,34 @@ describe("a tuned channel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Program a on 2 Two");
   });
 
+  it("keeps its position to the end of the version the server plays", async () => {
+    server.versions = [
+      { file_id: 4217, resolution: "2160p", duration: 3600 },
+      { file_id: 4300, resolution: "1080p", duration: 4200 },
+    ];
+    server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 30 * MINUTE, 1800)]);
+    renderPage("/live/watch/ch-2");
+    const player = await playerFor("a");
+    const position = () => Math.floor(player.props.live!.livePosition() / 100) * 100;
+    expect(position()).toBe(1800);
+
+    // The device can't play the scheduled file, and the server took the longer one.
+    await act(async () =>
+      player.props.onPlaybackStateChange?.({
+        currentTime: 2400,
+        duration: 4200,
+        playing: true,
+        fileId: 4300,
+      }),
+    );
+    expect(position()).toBe(2400);
+
+    // A new start asks for the scheduled file again.
+    await act(async () => player.props.live!.onStartFailed!({ transient: true }));
+    await advance(6_000);
+    expect(position()).toBe(1800);
+  });
+
   it("starts one new player for the next program, and ignores the old file's late end", async () => {
     const slotEnd = Date.now() + 10_000;
     server.tunes.set("ch-2", [
