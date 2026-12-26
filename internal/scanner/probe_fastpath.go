@@ -228,7 +228,7 @@ func needsMatroskaTrackTimes(p *mediaprobe.ContainerProbe) bool {
 	for _, s := range p.Streams {
 		if s.CodecType != codecTypeVideo && s.CodecType != codecTypeAudio {
 			other = true
-		} else if length, ok := mediaprobe.TrackLength(s); ok {
+		} else if length, ok := trackLength(s); ok {
 			if p.Duration-length < trackSpanShortfallSeconds {
 				return false
 			}

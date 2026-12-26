@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -427,51 +426,6 @@ func parseBitDepth(stream Stream) int {
 		return value
 	}
 	return parseNumeric(string(stream.BitsPerSample))
-}
-
-// TrackLength is a stream's own length in seconds: ffprobe's duration when it
-// reports one, else the DURATION statistics tag Matroska muxers write per
-// track. ffprobe names a tag with a language DURATION-<language>; with
-// several, the longest counts, and one that does not parse leaves the length
-// unknown.
-func TrackLength(stream Stream) (float64, bool) {
-	if duration, err := strconv.ParseFloat(stream.Duration, 64); err == nil && positiveFinite(duration) {
-		return duration, true
-	}
-	var length float64
-	for key, value := range stream.Tags {
-		key = strings.ToUpper(key)
-		if key != "DURATION" && !strings.HasPrefix(key, "DURATION-") {
-			continue
-		}
-		parsed, ok := parseMatroskaTagDuration(value)
-		if !ok {
-			return 0, false
-		}
-		length = max(length, parsed)
-	}
-	return length, length > 0
-}
-
-// parseMatroskaTagDuration parses a Matroska DURATION tag,
-// HH:MM:SS.nnnnnnnnn.
-func parseMatroskaTagDuration(value string) (float64, bool) {
-	parts := strings.Split(strings.TrimSpace(value), ":")
-	if len(parts) != 3 {
-		return 0, false
-	}
-	hours, errH := strconv.Atoi(parts[0])
-	minutes, errM := strconv.Atoi(parts[1])
-	seconds, errS := strconv.ParseFloat(parts[2], 64)
-	if errH != nil || errM != nil || errS != nil || hours < 0 || minutes < 0 || minutes >= 60 || seconds < 0 || seconds >= 60 {
-		return 0, false
-	}
-	duration := float64(hours)*3600 + float64(minutes)*60 + seconds
-	return duration, positiveFinite(duration)
-}
-
-func positiveFinite(seconds float64) bool {
-	return seconds > 0 && !math.IsNaN(seconds) && !math.IsInf(seconds, 0)
 }
 
 // Matroska statistics tags that mkvmerge writes with a track's measured

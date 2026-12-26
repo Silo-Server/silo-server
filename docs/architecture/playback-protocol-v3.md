@@ -1306,11 +1306,10 @@ ends a second or more before the video, follows it with silence. The silence sto
 where the video does, so the learned end below does not move, and a track as long
 as the video, or longer, is encoded as before.
 
-What the container states about a track's length only rules files out: Matroska
-or MP4 headers that give the audio the video's length end the search. The rest,
-MPEG-TS among them, is settled by the packets in the last five seconds of the
-file. A track with none in the video's last second is short. All reads together
-get two seconds. When they fail, or the video does not reach the stored duration,
+The packets in the last five seconds of the file settle it: a track with none in
+the video's last second is short. The lengths that a container states are not
+used. They can be stale, and equal lengths can start at different times. The read
+gets two seconds. When it fails, or the video does not reach the stored duration,
 the audio ends where it ends. A remux that copies the video is not filled either.
 
 The silence starts where FFmpeg runs out of sound, not at a probed time. FFmpeg

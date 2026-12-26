@@ -56,6 +56,7 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 		name, file, codec string
 		sound             []span // of the second audio track; the first is as long as the video
 		stated            string // replaces the length the file states for it
+		videoStart        float64
 		muxer             []string
 		channels          int
 		switches          bool // start on the first track
@@ -65,6 +66,9 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 		{name: "MKV, full sound that starts late", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{6, 30}}, stated: "00:00:24.000000000"},
 		{name: "MKV, full sound stated too short", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 30}}, stated: "00:00:10.000000000"},
 		{name: "MKV, short sound stated too long", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 5}}, stated: "00:00:07.000000000"},
+		{name: "MKV, short sound stated as long as the video", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 5}}, stated: "00:00:30.000000000"},
+		// Both tracks state 24 seconds, rightly.
+		{name: "MP4, video that starts late", file: "source.mp4", codec: audioCodecAACV3, sound: []span{{0, 24}}, videoStart: 6, muxer: []string{"-vf", "trim=start=6"}},
 		{name: "MP4, sound that starts late", file: "source.mp4", codec: audioCodecAACV3, sound: []span{{6, 11}}},
 		{name: "MOV, nine channels", file: "source.mov", codec: audioCodecAACV3, sound: []span{{0, 5}}, channels: 9, muxer: []string{
 			"-filter:a:1", "aselect='between(t,0,5)',pan=FL+FR+FC+LFE+BL+BR+FLC+FRC+BC|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0|FLC=c0|FRC=c0|BC=c0", "-c:a", "pcm_s16le",
@@ -95,7 +99,7 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = session.Close() })
 			if tc.switches {
-				checkRunSound(ctx, t, session, 0, 0, 30)
+				checkRunSound(ctx, t, session, 0, 0, 30, 15)
 				session.SetAudioTrackIndex(1)
 				if err := session.Restart(ctx, 0, 0); err != nil {
 					t.Fatal(err)
@@ -103,6 +107,9 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 			}
 			// From the start, from inside the sound, and from after most of it.
 			for _, seek := range []float64{0, 4, 16} {
+				if seek > 0 && seek < tc.videoStart {
+					continue // FFmpeg seeks to the first picture, with or without silence
+				}
 				if seek > 0 {
 					if err := session.Restart(ctx, seek, int(seek/2)); err != nil {
 						t.Fatal(err)
@@ -116,7 +123,13 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 				if seek >= tc.sound[len(tc.sound)-1][1] {
 					from = 0
 				}
-				checkRunSound(ctx, t, session, seek, from, want)
+				// The first segment then also holds the sound before the video,
+				// and the later ones move up.
+				late := max(tc.videoStart-seek, 0)
+				if late > 0 {
+					from = seek + 2
+				}
+				checkRunSound(ctx, t, session, seek, from, want, 15-int(late/2))
 			}
 		})
 	}
@@ -194,7 +207,7 @@ exec '%s' "$@"
 		t.Fatal(err)
 	}
 	_ = segment.Close()
-	checkRunSound(ctx, t, session, 0, 30, 15)
+	checkRunSound(ctx, t, session, 0, 30, 15, 15)
 }
 
 func realFFmpeg(t *testing.T) (ffmpeg, ffprobe string) {
@@ -270,9 +283,10 @@ func makeSoundSource(ctx context.Context, t *testing.T, ffmpeg, path string, sou
 	}
 }
 
-// checkRunSound waits for the run from seek and checks the sound of its segments
-// from soundFrom on, and how many seconds of the source's tone they hold.
-func checkRunSound(ctx context.Context, t *testing.T, session *TranscodeSession, seek, soundFrom, want float64) {
+// checkRunSound waits for the run from seek, whose segments end before number
+// end. It checks their sound from soundFrom on, and how many seconds of the
+// source's tone they hold.
+func checkRunSound(ctx context.Context, t *testing.T, session *TranscodeSession, seek, soundFrom, want float64, end int) {
 	t.Helper()
 	select {
 	case <-session.Done():
@@ -284,7 +298,7 @@ func checkRunSound(ctx context.Context, t *testing.T, session *TranscodeSession,
 	}
 	opts := session.Opts()
 	var stream []byte
-	for number := int(seek / 2); number < 15; number++ {
+	for number := int(seek / 2); number < end; number++ {
 		path := filepath.Join(opts.OutputDir, fmt.Sprintf("seg_%05d.ts", number))
 		segment, err := os.ReadFile(path)
 		if err != nil {

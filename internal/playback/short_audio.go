@@ -27,7 +27,7 @@ const (
 	// ten seconds. While a slow encoder works through its last frames, nothing
 	// holds the silence back.
 	silenceInterleaveSeconds = 60
-	// shortAudioProbeTimeout bounds the reads that find short audio, which hold
+	// shortAudioProbeTimeout bounds the read that finds short audio, which holds
 	// up the start of the transcode.
 	shortAudioProbeTimeout = 2 * time.Second
 	// shortAudioPad is the filter output that carries the sound and the silence.
@@ -107,35 +107,11 @@ func (r shortAudioReport) end(stream int) float64 {
 }
 
 // findShortAudio reports the audio track as short when the end of the file holds
-// video but none of its sound. The lengths that Matroska and MP4 headers state
-// only rule files out, which spares most starts that read. They can be stale,
-// and a Matroska length can count from the start of the track or of the file,
-// so they must not say where sound ends.
+// video but none of its sound. Only the packets tell: the lengths that a header
+// states can be stale, and equal lengths can start at different times.
 func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAudio, error) {
 	none := shortAudio{track: track}
-	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
-	defer cancel()
-	// Without -nofind_stream_info ffprobe reads packets, and gives a Matroska
-	// track that it has seen none of the length of the whole file.
-	header, err := probeShortAudio(ctx, opts, "-nofind_stream_info",
-		"-show_entries", "stream=index,codec_type,duration:stream_disposition=attached_pic:stream_tags")
-	if err != nil {
-		return none, err
-	}
-	if video, audio := header.tracks(track); video != nil && audio != nil {
-		videoLength, videoStated := mediaprobe.TrackLength(video.Stream)
-		audioLength, audioStated := mediaprobe.TrackLength(audio.Stream)
-		if videoStated && audioStated && videoLength-audioLength < shortAudioSeconds {
-			return none, nil
-		}
-	}
-
-	// The position is relative to the first packets, because a broadcast's
-	// clock can start anywhere.
-	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, false)
-	tail, err := probeShortAudio(ctx, opts, "-analyzeduration", analyzeDuration, "-probesize", probeSize,
-		"-read_intervals", fmt.Sprintf("%%+#8,+%.3f%%", max(opts.TotalDuration-shortAudioTailSeconds, 0)),
-		"-show_entries", "format=start_time:stream=index,codec_type:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time")
+	tail, err := probeAudioTail(ctx, opts)
 	if err != nil {
 		return none, err
 	}
@@ -156,8 +132,17 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 	return shortAudio{track: track, fileStart: fileStart, videoEnd: videoEnd}, nil
 }
 
-func probeShortAudio(ctx context.Context, opts TranscodeOpts, args ...string) (shortAudioReport, error) {
-	args = append([]string{"-v", "error", "-of", "json"}, args...)
+// probeAudioTail reads the packets at the end of the file. The position is
+// relative to the first packets, because a broadcast's clock can start anywhere.
+func probeAudioTail(ctx context.Context, opts TranscodeOpts) (shortAudioReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
+	defer cancel()
+	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, false)
+	args := []string{
+		"-v", "error", "-of", "json", "-analyzeduration", analyzeDuration, "-probesize", probeSize,
+		"-read_intervals", fmt.Sprintf("%%+#8,+%.3f%%", max(opts.TotalDuration-shortAudioTailSeconds, 0)),
+		"-show_entries", "format=start_time:stream=index,codec_type:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
+	}
 	if !fspath.IsRelayed(opts.InputPath) {
 		args = append(args, localMediaInputRestrictions()...)
 	}
