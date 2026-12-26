@@ -29,6 +29,7 @@ import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lucide-react";
 import { useLocation } from "react-router";
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
@@ -46,7 +47,10 @@ import {
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useWatchDetail } from "@/hooks/queries/items";
 import { catalogKeys } from "@/hooks/queries/keys";
-import { applyPlaybackProgressToCache } from "@/hooks/queries/playbackProgressCache";
+import {
+  applyPlaybackProgressToCache,
+  refreshPlaybackProgress,
+} from "@/hooks/queries/playbackProgressCache";
 import {
   invalidatePlaybackSurfaceQueries,
   refreshPlaybackSurfaceQueries,
@@ -89,7 +93,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
-import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
+import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -872,23 +876,33 @@ function WatchPlaybackHostContent() {
   }, [navigate, request, state.mode, state.shouldReturnToWatchPage]);
 
   const applyExitStateToCache = useCallback(
-    (exitState?: PlaybackExitState) => {
+    (exitState?: PlaybackExitState, lateReport?: Promise<void>) => {
       const contentId = activeItem?.content_id ?? activeRequest?.contentId;
       if (!contentId || !exitState || exitState.positionSeconds <= 0) {
         return;
       }
 
-      // The item keeps one position for all of its parts.
-      const variants = activeItem?.playback_variants;
-      const isPart = mayPlayAPart(variants, exitState.lastFileId);
-      const itemPosition = isPart
-        ? multipartItemPosition(variants, exitState.lastFileId, exitState.positionSeconds)
-        : { position: exitState.positionSeconds, duration: exitState.durationSeconds };
-      if (!itemPosition) return;
+      // The item keeps one position for all of its parts, and only the server can
+      // place a part in it. The player reported where it is before it left, so
+      // read the item again.
+      if (mayPlayAPart(activeItem?.playback_variants, exitState.lastFileId)) {
+        void refreshPlaybackProgress(queryClient, contentId);
+        // This read can beat a late report to the server, and a minimized player
+        // has no stop to refresh the page later. Read again after the report,
+        // unless another profile is using the page by then.
+        if (lateReport) {
+          const authority = captureProfileRequestContext();
+          void lateReport.then(() => {
+            if (authority && !isCapturedProfileAuthorityActive(authority)) return;
+            return refreshPlaybackProgress(queryClient, contentId);
+          });
+        }
+        return;
+      }
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: itemPosition.position,
-        durationSeconds: itemPosition.duration,
+        positionSeconds: exitState.positionSeconds,
+        durationSeconds: exitState.durationSeconds,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
@@ -948,8 +962,8 @@ function WatchPlaybackHostContent() {
   );
 
   const handleMinimize = useCallback(
-    async (exitState?: PlaybackExitState) => {
-      applyExitStateToCache(exitState);
+    async (exitState?: PlaybackExitState, lateReport?: Promise<void>) => {
+      applyExitStateToCache(exitState, lateReport);
 
       if (state.mode !== "foreground") {
         return;

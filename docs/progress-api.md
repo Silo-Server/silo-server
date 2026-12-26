@@ -227,6 +227,12 @@ arithmetic. Each part lasts as long as its longest present copy in the requested
 file's library. Only the last part can mark the item watched, and its end credits
 count from where it starts.
 
+Don't place a position by adding up the part durations in `playback_variants`
+(`total_duration_seconds` in the watch detail, `total_duration` in the item detail).
+Those durations merge every library and leave out versions the viewer can't play, so
+they can differ from the ones the server uses. A client that leaves a part reads the
+item again once its last report has settled, instead of working out the new position.
+
 The server saves a part's progress, stop and history for an attempt that listed the
 client feature `multipart_item_timeline_v1` on start
 ([playback protocol](architecture/playback-protocol-v3.md#21-get-playbackcapabilities)).

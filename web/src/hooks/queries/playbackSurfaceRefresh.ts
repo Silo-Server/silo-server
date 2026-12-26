@@ -38,7 +38,7 @@ export async function invalidatePlaybackSurfaceQueries(queryClient: QueryClient)
   );
 }
 
-const isFirstFetch = (query: Query) =>
+export const isFirstFetch = (query: Query) =>
   query.state.data === undefined && query.state.fetchStatus === "fetching";
 
 /**
