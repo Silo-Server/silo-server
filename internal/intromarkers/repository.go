@@ -171,7 +171,7 @@ func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, seasonIDs
 	if err != nil {
 		return fmt.Errorf("listing intro marker candidates: %w", err)
 	}
-	if page.candidates, err = scanCandidates(rows); err != nil {
+	if page.candidates, err = appendCandidates(page.candidates, rows); err != nil {
 		return err
 	}
 	groupUntaggedAudio(page.candidates, page.candidates)
@@ -650,11 +650,12 @@ func decodeReused[T any](raw []byte, values *[]T) error {
 // columns after the candidate columns passes their destinations as extra;
 // after the scan they hold the last row's values.
 func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
+	return appendCandidates(nil, rows, extra...)
+}
+
+func appendCandidates(candidates []Candidate, rows pgx.Rows, extra ...any) ([]Candidate, error) {
 	defer rows.Close()
-	var (
-		candidates []Candidate
-		row        candidateRow
-	)
+	var row candidateRow
 	destinations := append(row.destinations(), extra...)
 	for rows.Next() {
 		row.candidate = Candidate{}

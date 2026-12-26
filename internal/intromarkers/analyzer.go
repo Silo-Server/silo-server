@@ -43,9 +43,6 @@ type Analyzer struct {
 	// moviePageSize is how many movies a scheduled run lists at a time;
 	// zero means movieCandidatePageSize.
 	moviePageSize int
-	// episodeSeasonsPerPage is how many seasons a scheduled run loads at a
-	// time; zero means episodeCandidateSeasonsPerPage.
-	episodeSeasonsPerPage int
 	// node names this server in recorded silence refinement failures, which
 	// only defer retries on the server that recorded them.
 	node string
@@ -446,10 +443,13 @@ func (a *Analyzer) runEpisodeShare(episodeCtx context.Context, kinds EpisodeMark
 	return err
 }
 
-// episodeCandidateSeasonsPerPage is how many seasons the library-wide run
-// loads at a time. A page holds every eligible file of its seasons, so the
-// run's memory follows the page size rather than the library size.
-const episodeCandidateSeasonsPerPage = 500
+// A comparison can keep a page's backing array alive while the next page
+// loads. Start small and widen the check only when the last page loaded at
+// most one file per season on average, as on a mostly unchanged library.
+const (
+	episodeCandidateSeasonsPerPage = 100
+	episodeCheckSeasonsPerPage     = 500
+)
 
 // runEpisodes analyzes the episodes of every enabled library for kinds,
 // reporting progress from 0 to 100. It loads the episodes a page of seasons
@@ -468,10 +468,6 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 		return summary, err
 	}
 	total := len(seasonIDs)
-	seasonsPerPage := a.episodeSeasonsPerPage
-	if seasonsPerPage <= 0 {
-		seasonsPerPage = episodeCandidateSeasonsPerPage
-	}
 
 	// Pages and workers both report, so progress is serialized and follows
 	// the seasons checked so far.
@@ -496,11 +492,19 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	groupSummary := a.analyzeGroups(ctx, analyzeGroupOptions{persistState: true, creditsTail: creditsTail}, func(done int) {
 		progress(fmt.Sprintf("Analyzed %d season groups", done))
 	}, func(send func(groupJob) bool) {
-		for pageSeasons := range slices.Chunk(seasonIDs, seasonsPerPage) {
+		pageSize := episodeCandidateSeasonsPerPage
+		for len(seasonIDs) > 0 {
+			n := min(pageSize, len(seasonIDs))
+			pageSeasons := seasonIDs[:n:n]
+			seasonIDs = seasonIDs[n:]
 			page, err := a.repo.ListEligibleCandidatePage(ctx, pageSeasons, rules)
 			if err != nil {
 				loadErr = err
 				return
+			}
+			pageSize = episodeCandidateSeasonsPerPage
+			if len(page.candidates) <= n {
+				pageSize = episodeCheckSeasonsPerPage
 			}
 			pageSummary, jobs := a.checkEpisodePage(ctx, kinds, creditsTail, page.candidates)
 			mergeRunSummary(&summary, pageSummary)

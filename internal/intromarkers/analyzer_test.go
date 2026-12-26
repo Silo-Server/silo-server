@@ -515,3 +515,58 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("withdrawals %+v, want episode 2's anchored intro kept beside a provider-marked chapter file", repo.withdrawals)
 	}
 }
+
+// A scheduled run should not have to load hundreds of busy seasons to get to
+// its first comparison. It can still check quiet seasons in large batches.
+func TestRunEpisodesPagesDenseAndQuietSeasons(t *testing.T) {
+	const seasons = 1101
+	for _, quiet := range []bool{false, true} {
+		repo := &pagedSeasons{fakeIntroRepository: &fakeIntroRepository{enabledLibraries: 1}, quiet: quiet}
+		for i := range seasons {
+			repo.ids = append(repo.ids, fmt.Sprintf("season-%04d", i))
+		}
+		a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), build: "test"}
+		summary, err := a.RunEpisodes(t.Context(), allMarkerKinds, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(repo.visited, repo.ids) || summary.FilesConsidered != 2*seasons {
+			t.Fatalf("quiet=%t: checked %d seasons, counted %d files", quiet, len(repo.visited), summary.FilesConsidered)
+		}
+		if !quiet && repo.maxLoaded > 200 {
+			t.Errorf("loaded %d files at once from two-file seasons", repo.maxLoaded)
+		}
+		if quiet && repo.pages > 4 {
+			t.Errorf("needed %d reads for %d quiet seasons", repo.pages, seasons)
+		}
+	}
+}
+
+type pagedSeasons struct {
+	*fakeIntroRepository
+	quiet            bool
+	ids, visited     []string
+	pages, maxLoaded int
+}
+
+func (r *pagedSeasons) ListEpisodeSeasons(context.Context) ([]string, error) {
+	return slices.Clone(r.ids), nil
+}
+
+func (r *pagedSeasons) ListEligibleCandidatePage(_ context.Context, ids []string, _ seasonCheckRules) (episodeCandidatePage, error) {
+	r.pages++
+	r.visited = append(r.visited, ids...)
+	var page episodeCandidatePage
+	if r.quiet {
+		page.skipped.FilesConsidered = 2 * len(ids)
+	} else {
+		for _, id := range ids {
+			// Two versions of one episode need only the chapter pass.
+			for range 2 {
+				page.candidates = append(page.candidates, Candidate{SeasonID: id, EpisodeID: id, FileID: len(page.candidates) + 1})
+			}
+		}
+		r.maxLoaded = max(r.maxLoaded, len(page.candidates))
+	}
+	return page, nil
+}
