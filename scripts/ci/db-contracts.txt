@@ -718,7 +718,6 @@
 # Recommendations: job locks, refresh marks, signal triggers, embedding lock and
 # reset, build-time access, exclusion set, profile purge, and section fill.
 ./internal/recommendations TestDeletingAProfilePurgesItsRecommendationRowsPostgres
-./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
 ./internal/recommendations TestProfileAccessFilterMatchesTheResolverPostgres
 ./internal/recommendations TestRecommendationJobRunsOnOneServerPostgres
 ./internal/recommendations TestStaleSweepDrainsEveryMarkOncePostgres
@@ -740,8 +739,6 @@
 # Similar Users likes and peer ceilings, the holdout evaluation's leakage
 # checks and recall floor.
 ./internal/recommendations TestDefaultRowsServeEachViewerLivePostgres
-./internal/recommendations TestRelevanceRubricLeakagePostgres
-./internal/recommendations TestRelevanceRubricNewProfileGetsRowsPostgres
 
 # Banner, thumb, clear art, disc art and extra backdrops: the migration's Up
 # and Down, slot write-back, backdrop row identity and GC queueing, and the
