@@ -687,9 +687,10 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
-	// A membership join or library allowance already requires a library.
+	// Without the membership join or an allowance an item must still belong to
+	// some library; the allowance's EXISTS already requires that.
 	if !needsLibJoin && allowedArgIdx == 0 {
-		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
+		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
@@ -892,10 +893,11 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		))
 	}
 
-	// With no library named, an item must still belong to one (see
-	// InSomeLibraryWhere), so a filter value never comes only from an item the
-	// listing leaves out. The membership table follows the scope here.
-	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
+	// History facets must cover the same removed videos as the page.
+	// A disabled-only scope still requires positive membership.
+	if len(positiveLibraryConditions) == 0 && !isEpisodeCatalogScope(mediaScope) {
+		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
+	} else if len(positiveLibraryConditions) == 0 && len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
 			membershipTable,

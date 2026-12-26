@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -152,7 +153,7 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 		batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
 		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, id)
 	})
-	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status) VALUES($1,'movie',$1,'matched')`, id)
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'movie',$1,'matched','{Drama}')`, id)
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, id, user)
 
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
@@ -172,5 +173,13 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 				t.Errorf("cursor=%t, allowed=%v, disabled=%v: got %d history items, want %d", cursor, tc.allowed, tc.disabled, len(result.Items), tc.want)
 			}
 		}
+	}
+
+	facets, err := resolver.ListFilters(ctx, CatalogRequest{Source: CatalogSourceHistory}, AccessFilter{UserID: user, ProfileID: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(facets.Genres, []string{"Drama"}) {
+		t.Errorf("history genres = %v, want Drama", facets.Genres)
 	}
 }

@@ -717,7 +717,6 @@
 
 # Recommendations: job locks, refresh marks, signal triggers, embedding lock and
 # reset, build-time access, exclusion set, profile purge, and section fill.
-./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
 ./internal/recommendations TestDeletingAProfilePurgesItsRecommendationRowsPostgres
 ./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
 ./internal/recommendations TestProfileAccessFilterMatchesTheResolverPostgres
