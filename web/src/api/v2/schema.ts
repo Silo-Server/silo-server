@@ -53214,7 +53214,7 @@ export interface components {
       translation?: components["schemas"]["WatchTranslation"];
       /**
        * Format: int64
-       * @description On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file
+       * @description On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed.
        * @example 1200
        */
       up_to_seconds?: number;

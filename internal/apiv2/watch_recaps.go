@@ -110,7 +110,7 @@ type WatchRecapSection struct {
 	Translation       *WatchTranslation  `json:"translation,omitempty" doc:"Present on a ready recap whose language differs from the viewer's app language; absent when the viewer needs no translation or asked for the original. While ready, the text of bullets and events is the translation; the cited lines and times are the recap's"`
 	Bullets           []WatchRecapBullet `json:"bullets,omitempty" doc:"The recap, four to six bullets, when ready"`
 	Range             *WatchRecapRange   `json:"range,omitempty" doc:"On Last season: the episodes the recap covers"`
-	UpToSeconds       *int               `json:"up_to_seconds,omitempty" doc:"On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file" example:"1200"`
+	UpToSeconds       *int               `json:"up_to_seconds,omitempty" doc:"On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed." example:"1200"`
 	Exact             *bool              `json:"exact,omitempty" doc:"On So far, with up_to_seconds: true when that point is the one asked for, false when an earlier stored point stands in while the asked one is written"`
 	Events            []WatchSoFarEvent  `json:"events,omitempty" doc:"On So far: two to five events of what happened up to up_to_seconds, in order"`
 }

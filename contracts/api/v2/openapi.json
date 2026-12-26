@@ -82701,7 +82701,7 @@
             "description": "Present on a ready recap whose language differs from the viewer's app language; absent when the viewer needs no translation or asked for the original. While ready, the text of bullets and events is the translation; the cited lines and times are the recap's"
           },
           "up_to_seconds": {
-            "description": "On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file",
+            "description": "On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed.",
             "examples": [
               1200
             ],
