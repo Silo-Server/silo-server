@@ -1,0 +1,28 @@
+{
+  "id": "col-new",
+  "etag": "\"6515868775490276328c29f5.k227d4dwl9jy\"",
+  "name": "News",
+  "sort_order": 0,
+  "channel_order": "number",
+  "default_visible": true,
+  "channel_ids": [],
+  "channel_count": 0,
+  "groups": [
+    {
+      "source_id": "src-1",
+      "group": "News",
+      "state": "following",
+      "channel_count": 0,
+      "left_out_count": 0
+    }
+  ],
+  "left_out_channel_ids": [],
+  "follows": {
+    "source_id": "src-1",
+    "group": "News",
+    "state": "following"
+  },
+  "granted_profile_count": 0,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z"
+}

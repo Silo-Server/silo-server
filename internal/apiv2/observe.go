@@ -117,7 +117,9 @@ type observation struct {
 	pathPattern string
 	errorCode   string
 	authClass   string
-	userID      *int
+	// quiet writes the access line at debug level (RawOperation.QuietLog).
+	quiet  bool
+	userID *int
 	// untimed keeps the request out of requestDuration (metaUntimed).
 	untimed bool
 	// clientNamedByGate marks a request whose client name the origin gate set
@@ -363,7 +365,11 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 		attrs = append(attrs, "user_id", *o.userID)
 	}
 	attrs = append(attrs, o.db.LogAttrs()...)
-	slog.InfoContext(r.Context(), "apiv2 request", attrs...)
+	level := slog.LevelInfo
+	if o.quiet && status != http.StatusTooManyRequests && (status < http.StatusInternalServerError || status == http.StatusServiceUnavailable) {
+		level = slog.LevelDebug
+	}
+	slog.Log(r.Context(), level, "apiv2 request", attrs...)
 }
 
 // methodLabel folds the request method into a bounded label. The observe
@@ -439,6 +445,7 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic
 		}
+		o.quiet, _ = op.Metadata[metaQuietLog].(bool)
 	}
 	next(ctx)
 }

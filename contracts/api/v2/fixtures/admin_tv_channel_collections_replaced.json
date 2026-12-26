@@ -1,0 +1,16 @@
+{
+  "id": "ch-2",
+  "etag": "\"bbc844520bb69475d0a36726.2214fq2dvi9mk\"",
+  "number": "2",
+  "name": "Movies",
+  "mode": "scheduled",
+  "enabled": true,
+  "tags": [],
+  "schedule": {},
+  "collection_ids": [
+    "col-1"
+  ],
+  "guide_min_duration_seconds": 300,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z"
+}

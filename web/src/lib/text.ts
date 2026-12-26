@@ -15,6 +15,20 @@ const graphemes =
  * though a flag or a joined emoji comes out as its first part.
  */
 export function leadingGraphemes(text: string, count: number): string {
+  if (count <= 0 || text.length === 0) return "";
+  // Printable ASCII (0x20..0x7E) never joins across code units when the next
+  // code unit is also printable ASCII, skipping Intl.Segmenter iterator setup
+  // for the common channel monogram / avatar fast path.
+  const checkLen = Math.min(text.length, count + 1);
+  let ascii = true;
+  for (let i = 0; i < checkLen; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      ascii = false;
+      break;
+    }
+  }
+  if (ascii) return text.slice(0, count);
   if (!graphemes) return Array.from(text).slice(0, count).join("");
   let out = "";
   let taken = 0;

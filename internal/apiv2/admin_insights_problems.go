@@ -360,16 +360,22 @@ func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsP
 	}
 	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, query, cacheRefresh(ctx, in.Refresh))
 	if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
-		// Only the time zone and custom window can fail after schema and scope validation.
-		if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
-			return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
-		}
-		return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
+		return nil, insightsWindowProblem(q.TZ)
 	}
 	if err != nil || res == nil {
 		return nil, adminInsightsProblem(err)
 	}
 	return res, nil
+}
+
+// insightsWindowProblem names the part of an Insights window that was
+// refused: only the time zone and a custom range can be, once the schema has
+// judged the rest.
+func insightsWindowProblem(tz string) *Problem {
+	if _, err := time.LoadLocation(strings.TrimSpace(tz)); err != nil {
+		return validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+	}
+	return validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
 }
 
 func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsProblems {

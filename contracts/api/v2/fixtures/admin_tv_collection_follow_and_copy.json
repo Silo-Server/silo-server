@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "cannot be sent with follows",
+  "instance": "urn:silo:request:0000000000000000000003e7",
+  "errors": [
+    {
+      "location": "body.from_group",
+      "code": "invalid",
+      "detail": "cannot be sent with follows"
+    }
+  ]
+}

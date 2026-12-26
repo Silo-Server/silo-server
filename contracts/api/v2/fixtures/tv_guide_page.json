@@ -1,0 +1,66 @@
+{
+  "items": [
+    {
+      "channel": {
+        "id": "ch-000",
+        "number": "1",
+        "name": "Movies",
+        "mode": "scheduled",
+        "tags": [
+          "films"
+        ],
+        "favorite": true,
+        "listed": true
+      },
+      "cells": [
+        {
+          "start_at": "2026-01-02T18:00:00.000Z",
+          "end_at": "2026-01-02T19:00:00.000Z",
+          "status": "program",
+          "program": {
+            "id": "prog-1",
+            "channel_id": "ch-000",
+            "start_at": "2026-01-02T17:30:00.000Z",
+            "end_at": "2026-01-02T19:00:00.000Z",
+            "title": "The Long Voyage",
+            "kind": "series",
+            "subtitle": "Landfall",
+            "season_number": 2,
+            "episode_number": 5,
+            "categories": [
+              "Drama"
+            ],
+            "rating": "TV-14",
+            "is_live": false,
+            "is_new": false
+          }
+        },
+        {
+          "start_at": "2026-01-02T19:00:00.000Z",
+          "end_at": "2026-01-02T20:00:00.000Z",
+          "status": "unavailable",
+          "reason": "no_program"
+        }
+      ]
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjEsInIiOiIzZjZjMWQwYTliOGU0YzU3YTFkMmUzZjQwNTE2MjczOCIsInMiOjE3NjczNzY4MDAwMDAsImUiOjE3NjczODQwMDAwMDB9fQ.0CQDdS4Nd-rtTX3ONfUT2Qu-vb6F1GZ9jpFikeMcASI",
+    "has_more": true
+  },
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "start": "2026-01-02T18:00:00.000Z",
+  "end": "2026-01-02T20:00:00.000Z",
+  "server_time": "2026-01-02T18:04:05.000Z",
+  "timezone": "Europe/Berlin",
+  "utc_offsets": [
+    {
+      "from": "2026-01-02T17:30:00.000Z",
+      "utc_offset_seconds": 3600
+    }
+  ],
+  "position": {
+    "offset": 0,
+    "total": 2
+  }
+}

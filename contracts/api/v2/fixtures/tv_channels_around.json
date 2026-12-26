@@ -1,0 +1,50 @@
+{
+  "items": [
+    {
+      "id": "ch-004",
+      "number": "5",
+      "name": "World News 2",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-005",
+      "number": "6",
+      "name": "Channel 6",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-006",
+      "number": "7",
+      "name": "Channel 7",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-007",
+      "number": "8",
+      "name": "Channel 8",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjgsInIiOiI3YzJlOWE0YjFkM2Y1ZTZhOGIwYzJkNGU2ZjhhMGIxYyJ9fQ.Vk8dN5ebg9XCuBUm8YN7jBiwqggj3D6Oj3qRh5f_wZI",
+    "has_more": true
+  },
+  "lineup_revision": "7c2e9a4b1d3f5e6a8b0c2d4e6f8a0b1c",
+  "position": {
+    "offset": 4,
+    "total": 12,
+    "previous_cursor": "eyJ2IjoxLCJwIjp7Im8iOjQsInIiOiI3YzJlOWE0YjFkM2Y1ZTZhOGIwYzJkNGU2ZjhhMGIxYyIsImIiOnRydWV9fQ.jahuD9MvjcXK7CaLxepiwD0psaqTP_78fmvv4QGDU6w"
+  }
+}

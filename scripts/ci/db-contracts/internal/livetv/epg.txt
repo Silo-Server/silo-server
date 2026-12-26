@@ -1,0 +1,73 @@
+# Live TV guide: a guide source's address is stored encrypted and its
+# channels are listed a page at a time; a publication keeps every program's
+# id, never shows a dropped program's time with two rows, and follows the
+# mapping; a channel missing from one file keeps its listings; a refresh
+# maps by every rule, a failed one keeps the guide, and the viewer's reads
+# take the live rows; the admin guide routes through the complete listener.
+./internal/livetv/epg TestAChannelTurnedOffIsNotClearedEachRefreshDB
+./internal/livetv/epg TestAFailedPublicationLeavesNoHoleDB
+./internal/livetv/epg TestAFailedRefreshKeepsTheGuideDB
+./internal/livetv/epg TestAHandMappingIntoAGuideSourceThatIsOffIsRefusedDB
+./internal/livetv/epg TestALargePublicationIsToldAsItsSourceDB
+./internal/livetv/epg TestAMissingGuideIDIsNotANamesakesDB
+./internal/livetv/epg TestARefreshEndedByShutdownRecordsNothingDB
+./internal/livetv/epg TestARefreshKeepsAMappingAnotherSourceMadeDB
+./internal/livetv/epg TestARefreshKeepsWhatSuggestionsReadDB
+./internal/livetv/epg TestARefreshReadsAgainAfterANewAddressDB
+./internal/livetv/epg TestARefreshThatCannotPublishIsRecordedDB
+./internal/livetv/epg TestAReplacedGuideKeepsNothingOfTheOldDB
+./internal/livetv/epg TestASecondGuideTakesAChannelTheFirstOnlyKeepsDB
+./internal/livetv/epg TestASecondGuidesNamesakeTakesNothingDB
+./internal/livetv/epg TestAStuckReadHoldsItsSourcesNextRefreshDB
+./internal/livetv/epg TestAdministratorsMappingDB
+./internal/livetv/epg TestAnOlderPublicationDoesNotOverwriteANewerOneDB
+./internal/livetv/epg TestAnUnchangedGuideIsReadEarlyOnceDB
+./internal/livetv/epg TestDeletingAGuideSourceNamesEveryChannelItFedDB
+./internal/livetv/epg TestDeletingAGuideSourceTakesChannelsInOrderDB
+./internal/livetv/epg TestGuideChannelsArePagedAndSearchedDB
+./internal/livetv/epg TestGuideSourceEditsAreBoundedDB
+./internal/livetv/epg TestGuideSourcesAreStoredEncryptedDB
+./internal/livetv/epg TestOneLiveChannelIsReadAsMatchingReadsItDB
+./internal/livetv/epg TestPruneAndAPublicationLoseNoProgramDB
+./internal/livetv/epg TestPruneDB
+./internal/livetv/epg TestPublicationWaitsForAnotherWriterDB
+./internal/livetv/epg TestPublishFollowsTheMappingDB
+./internal/livetv/epg TestPublishKeepsProgramIDsDB
+./internal/livetv/epg TestRefreshMapsEveryRuleDB
+./internal/livetv/epg TestRepublishingNeverShowsAHoleDB
+./internal/livetv/epg TestStoredTitlesLoseTheirRaisedMarksDB
+./internal/livetv/epg TestTheEleventhGuideSourceIsRefusedDB
+./internal/livetv/epg TestTheGuideWritesOnlyChannelsThatAreOnDB
+./internal/livetv/epg TestThePublishedGenerationIsTheOneReadDB
+./internal/livetv/epg TestTwoRefreshesReplaceAChannelListInTurnDB
+./internal/livetv/epg TestViewerReadsLiveRowsDB
+
+# Live TV streams, channel removal, guide matching and viewing history.
+./internal/livetv/epg TestAChannelAloneOnItsGuideIDAgainGetsItBackDB
+./internal/livetv/epg TestAChannelWhoseGuideIDBecomesSharedLosesItsProgramsDB
+./internal/livetv/epg TestADarkGuideChannelKeepsItsChannelsAndAsksNoRefreshDB
+./internal/livetv/epg TestAFailedPublicationCountsNoMissDB
+./internal/livetv/epg TestAForcedGuideRefreshIsAuditedEachTimeDB
+./internal/livetv/epg TestAForcedGuideRefreshIsPublishedOnceDB
+./internal/livetv/epg TestAGuideChannelThatBecomesAmbiguousAndIsMendedDB
+./internal/livetv/epg TestAGuideThatShrinksIsHeldUntilItRecoversDB
+./internal/livetv/epg TestAGuideThatStampsOneIDMatchesNoneOfItsChannelsDB
+./internal/livetv/epg TestAHeldGuideStaysHeldDB
+./internal/livetv/epg TestALineupThatMovesDuringTheReadDB
+./internal/livetv/epg TestAPartlyStampedGuideChannelKeepsItsFamilyDB
+./internal/livetv/epg TestAPublisherWithoutTheCipherStoresNoImageDB
+./internal/livetv/epg TestARefreshStoresAProgramsOtherFieldsDB
+./internal/livetv/epg TestASharedChannelTurnedOnAsksNoRefreshDB
+./internal/livetv/epg TestASharedGuideIDFeedsOnlyItsLookAlikesDB
+./internal/livetv/epg TestAStaleGuideRefreshIsNotHeldDB
+./internal/livetv/epg TestAdministratorsMatchDropsKeptListingsDB
+./internal/livetv/epg TestAnAbsentChannelGetsNoGuideRowsDB
+./internal/livetv/epg TestAnAddressSealedUnderAnOldKeyIsClearedDB
+./internal/livetv/epg TestCountingMissesWaitsForADeleteDB
+./internal/livetv/epg TestDeclarationsAfterAProgramStillCountDB
+./internal/livetv/epg TestFeedsOfAChannelNamedByANumberKeepTheirGuideDB
+./internal/livetv/epg TestGuideChannelMissingFromAFileKeepsListingsDB
+./internal/livetv/epg TestGuideChannelRenamedInTheFileDB
+./internal/livetv/epg TestGuideChannelThatReturnsReplacesKeptListingsDB
+./internal/livetv/epg TestMatchingReadsLongAbsenceDB
+./internal/livetv/epg TestTheFirstGuideRefreshAfterAnAddressChangeIsPublishedDB

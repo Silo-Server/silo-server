@@ -1,5 +1,5 @@
 {
-  "revision": "25b10c53e78e06f77ffd8a81ac79d4bb1d84119b8fc23f01ebbd3147fb499f22",
+  "revision": "5947d4139e5a43cc9c0d26749c27ca53fa78b4f7784e800a6d2732b3381a972a",
   "state": "available",
   "allowed": false,
   "schema_version": 1,
@@ -19,6 +19,8 @@
     "settings",
     "notifications",
     "download_preparations",
-    "downloads"
+    "downloads",
+    "tv",
+    "tv_admin"
   ]
 }

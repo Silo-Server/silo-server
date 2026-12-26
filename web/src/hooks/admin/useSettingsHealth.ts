@@ -43,10 +43,11 @@ export type AdminSettingsPageID = (typeof ADMIN_SETTINGS_PAGE_IDS)[number];
 /** How a health item reads: healthy, needs fixing, not set up, or informational. */
 export type SettingsHealthState = "ok" | "warn" | "off" | "info";
 
-export interface SettingsHealthAction {
-  label: string;
-  page: AdminSettingsPageID;
-}
+/** Where an item leads: a settings page, or another admin page (`href`) under a sidebar entry (`menu`). */
+export type SettingsHealthAction = { label: string } & (
+  | { page: AdminSettingsPageID }
+  | { href: string; menu: string }
+);
 
 export interface SettingsHealthItem {
   id: string;

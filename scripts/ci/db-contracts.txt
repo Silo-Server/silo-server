@@ -836,6 +836,7 @@
 ./internal/playback/remote TestRemoteTransferAcrossReplicasDB
 ./internal/playback/remote TestLaunchedTitlePlaysLikeAnyOtherDB
 ./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestLiveChannelLeavesNoRoomForAnotherScreenDB
 ./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
 ./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
 ./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, Trash2 } from "lucide-react";
 
+import { readableErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PlatformTile, classifyPlatform, platformLabel } from "@/components/admin/deviceOverrides";
 import { RegistrySettingControl } from "@/components/settings/RegistrySettingControl";
@@ -228,9 +229,11 @@ export function LevelSettings({
   const [clearing, setClearing] = useState(false);
   const [jsonEditor, setJsonEditor] = useState<AdminUserSettingEntry | null>(null);
   const [jsonValue, setJsonValue] = useState("");
+  const [jsonError, setJsonError] = useState("");
   const closeJsonEditor = () => {
     setJsonEditor(null);
     setJsonValue("");
+    setJsonError("");
   };
 
   const busy = updateSetting.isPending || deleteSetting.isPending || clearDevice.isPending;
@@ -415,13 +418,22 @@ export function LevelSettings({
         value={jsonValue}
         description={t("web.admin.users.detail.preferences.json.description")}
         saveLabel={t("web.admin.users.detail.preferences.json.save")}
-        onValueChange={setJsonValue}
+        error={jsonError}
+        onValueChange={(value) => {
+          setJsonValue(value);
+          setJsonError("");
+        }}
         onCancel={closeJsonEditor}
         onSave={() => {
           if (!jsonEditor) return;
+          setJsonError("");
           updateSetting.mutate(
             { userId, key: jsonEditor.key, identity: identityOf(jsonEditor), value: jsonValue },
-            { onSuccess: closeJsonEditor },
+            {
+              onSuccess: closeJsonEditor,
+              onError: (err) =>
+                setJsonError(readableErrorText(err, t("web.admin.common.users.settingSaveFailed"))),
+            },
           );
         }}
       />

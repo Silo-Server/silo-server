@@ -1,0 +1,15 @@
+{
+  "id": "session-1",
+  "channel_id": "ch-a",
+  "mode": "live",
+  "state": "ready",
+  "expires_at": "2026-01-02T09:00:45.000Z",
+  "heartbeat_interval_seconds": 15,
+  "master_url": "/api/v2/tv/live/s/grant-session-1/master.m3u8",
+  "timeshift_window_seconds": 1800,
+  "inventory": {
+    "captions": [
+      "CC1"
+    ]
+  }
+}

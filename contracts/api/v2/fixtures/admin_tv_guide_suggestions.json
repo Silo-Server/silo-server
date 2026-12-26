@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "guide_source_id": "guide-1",
+      "channel_key": "comedy.example",
+      "display_names": [
+        "Comedy"
+      ],
+      "reason": "same_name"
+    },
+    {
+      "guide_source_id": "guide-1",
+      "channel_key": "comedy-hd.example",
+      "display_names": [
+        "Comedy HD"
+      ],
+      "reason": "similar"
+    }
+  ],
+  "partial": false
+}

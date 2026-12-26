@@ -9,8 +9,8 @@
 # Silo's Docker image bundles PostgreSQL and Redis, and leaves both off here
 # because DATABASE_URL and REDIS_URL name the services below. It runs Silo as
 # PUID:PGID rather than root, so that account needs read access to MEDIA_ROOT,
-# and it takes ownership of the plugins, artwork, compat, transcode, and
-# download directories on start.
+# and it takes ownership of the plugins, artwork, compat, transcode, download
+# and live TV segment directories on start.
 #
 # Hardware transcoding (VA-API or NVIDIA) is commented out in the silo service.
 # New installs should use docker-compose.yml. Moving an install of this layout
@@ -98,6 +98,7 @@ services:
       # The container always listens on these ports. PORT, JF_PORT and ABS_PORT
       # in .env change only the ports published on the host.
       PORT: "8080"
+      SILO_PEER_URL: ${SILO_PEER_URL:-}
       JF_PORT: "8096"
       ABS_PORT: "13378"
       SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
@@ -128,6 +129,7 @@ services:
       - ${SILO_DATA_ROOT:-/opt/silo}/plugins:/var/lib/silo/plugins
       - ${SILO_DATA_ROOT:-/opt/silo}/artwork:/var/lib/silo/artwork
       - ${SILO_DATA_ROOT:-/opt/silo}/compat:/var/lib/silo/compat
+      # The .livetv directory holds the shared rewind buffer for each active live channel.
       - ${SILO_DATA_ROOT:-/opt/silo}/transcode:/tmp/silo-transcode
       # Prepared downloads. While "Prepared file directory" (download.artifact_dir)
       # is blank, Silo keeps them beside the transcode directory rather than in

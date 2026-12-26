@@ -109,6 +109,18 @@ const ADMIN_TITLES: Record<string, AdminTitle> = {
   users: adminPage("users"),
 };
 
+/**
+ * TV pages, by the section they are in. A record's page names itself, and the
+ * shell must not name it again: a new channel's page keeps its section's title
+ * when it moves to the channel's own address.
+ */
+const TV_TITLES: Record<string, MessageKey> = {
+  channels: "web.admin.tv.channels.title",
+  collections: "web.admin.tv.nav.collections",
+  sources: "web.admin.tv.setup.sources",
+  "guide-sources": "web.admin.tv.setup.sources",
+};
+
 export function formatDocumentTitle(label?: string | null): string {
   const normalized = label?.trim();
   if (!normalized) {
@@ -157,6 +169,11 @@ function adminTitle(pathname: string): AdminTitle {
 
   if (adminSegment === "plugins" && nestedSegment) {
     return adminPage("plugin");
+  }
+
+  if (adminSegment === "tv") {
+    const tab = TV_TITLES[nestedSegment ?? ""];
+    if (tab) return { tab, header: "web.tv.title" };
   }
 
   return ADMIN_TITLES[adminSegment] ?? ADMIN_ROOT;

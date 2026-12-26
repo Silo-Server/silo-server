@@ -35,6 +35,8 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Diagnostic reports](admin-diagnostics-api.md)
 - [Recommendations](admin-recommendations-api.md)
 - [Backups](backups-api.md)
+- [TV channels](tv-api.md#administration): the switch, scheduled channels and
+  their rules, collections, and the collections granted to a profile
 
 ## Wire conventions
 
@@ -2515,6 +2517,12 @@ recorded. Rows written by earlier server versions hold the address of the reques
 ended the attempt instead: the administrator's when an administrator stopped or
 terminated it, and none when it expired.
 
+`origin` is what the client said the play came from when it started: `tv` for a play
+started from a TV channel, `library` otherwise. It is `library` for a start that named
+none, for every Jellyfin-protocol and Audiobookshelf play, and for every row recorded
+before the server kept it. The live session rows carry the same member. The server
+records the label and checks nothing by it.
+
 `device_id` and `device_platform` are the device the client declared when playback
 started, as on the live session rows above; `client_name`, `client_version` and
 `client_build` are the app the client reported, its version and that version's build
@@ -4522,6 +4530,19 @@ identifies the acting administrator. Actor filters use
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
 | `profile.updated` | `allowTitle`, `disallowTitle`, `patchAllowedTitles`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy; `allowed_titles_added` / `allowed_titles_removed` counts for a batch patch |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
+| `tv_channel.created`, `tv_channel.updated`, `tv_channel.deleted` | `createAdminTVChannel`, `updateAdminTVChannel`, `bulkUpdateAdminTVChannels` (one row per channel that changed), `deleteAdminTVChannel` (a collection that listed the channel gets a new validator and no row of its own) | `number`, `name`, `callsign`, `enabled`, `tags`, `content_rating`, `color`, `guide_min_duration_seconds`, `on_screen_logo` |
+| `tv_channel.updated` | `putAdminTVChannelLogo`, `deleteAdminTVChannelLogo`; target is the channel | `logo` (the content revision of the stored image, empty for none; it names no storage key) |
+| `tv_channel.updated` | `putAdminTVChannelOnScreenLogo`, `deleteAdminTVChannelOnScreenLogo`; target is the channel | `on_screen_logo_image` (as `logo`, for the image shown over the picture) |
+| `tv_channel.updated` | `putAdminTVScheduleRule`; target is the channel | `schedule_rule` (the selector, ordering, seed and anchor; no before side for a channel's first rule) |
+| `tv_channel.switched` | `switchAdminTVChannels`; one row a run, with target `filter` | `enabled`, `filter` (the filters sent, as JSON text), `matched`, `changed`, `already`, `failed` and `unbuilt` (counts of channels), `failures` (each `source:count:reason`) |
+| `tv_collection.created`, `tv_collection.updated`, `tv_collection.deleted` | `createAdminTVCollection`, `updateAdminTVCollection`, `replaceAdminTVCollectionChannels`, `deleteAdminTVCollection` | `name`, `sort_order`, `channel_order`, `default_visible`, `channel_ids` (the channel list in order) |
+| `tv_source.created`, `tv_source.updated`, `tv_source.deleted` | `createAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource`; recorded once the server has live sources | `kind`, `name`, `enabled`, `stream_limit`, `number_mode`, `number_start`, `refresh_interval_seconds`, `device_id`, `enabled_channels`, `address_revision` (a count that moves when the address is replaced; never the address or a header). A refresh is not recorded |
+| `tv_guide_source.created`, `tv_guide_source.updated`, `tv_guide_source.deleted` | `createAdminTVGuideSource`, `updateAdminTVGuideSource`, `deleteAdminTVGuideSource`; recorded once the server has guide sources | `name`, `enabled`, `refresh_interval_seconds`, `address_revision` |
+| `tv_source.refresh_forced`, `tv_guide_source.refresh_forced` | `refreshAdminTVSource` and `refreshAdminTVGuideSource` with `force`: that refresh is applied even when it would shrink the source (a held refresh). One row a request | `force`, and the source's `status` when it was asked |
+| `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
+| `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
+| `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account
@@ -4530,7 +4551,8 @@ show the exact prior and resulting membership. A password change or reset
 includes only `{ "field": "password" }`. A profile's `pin` is `true` or
 `false` for whether the profile has a PIN; `true` on both sides is a PIN
 replaced by another. A profile row's `user_id` is the account that owns the
-profile. Login session IDs identify sessions and are not credentials.
+profile, except on a TV collection grant, which an administrator makes for
+another account's profile: there it is the administrator. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
 refresh token, API key or its prefix, reset link, its token or digest, or an

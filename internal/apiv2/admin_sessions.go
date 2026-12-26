@@ -68,6 +68,7 @@ type AdminPlaybackSession struct {
 	ClientUserAgent          string                                  `json:"client_user_agent,omitempty"`
 	DeviceID                 string                                  `json:"device_id,omitempty" doc:"Device the client declared in X-Silo-Device-Id when playback started, the profile device registry's identity; a Jellyfin play carries the DeviceId of its MediaBrowser authorization. Absent when none was declared."`
 	DevicePlatform           string                                  `json:"device_platform,omitempty" doc:"Platform the client declared in X-Silo-Device-Platform when playback started; never derived from the user agent. Absent when none was declared, and always for a Jellyfin play."`
+	Origin                   string                                  `json:"origin" enum:"library,tv" doc:"What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every Jellyfin-protocol and Audiobookshelf session. A label the client declares, not something the server checked."`
 	AudioTrackIndex          int                                     `json:"audio_track_index"`
 	TranscodeAudio           bool                                    `json:"transcode_audio"`
 	StreamBitrateKbps        *int                                    `json:"stream_bitrate_kbps"`
@@ -173,6 +174,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		ClientUserAgent:          v.ClientUserAgent,
 		DeviceID:                 v.DeviceID,
 		DevicePlatform:           v.DevicePlatform,
+		Origin:                   string(playback.NormalizePlayOrigin(v.Origin)),
 		AudioTrackIndex:          v.AudioTrackIndex,
 		TranscodeAudio:           v.TranscodeAudio,
 		StreamBitrateKbps:        v.StreamBitrateKbps,

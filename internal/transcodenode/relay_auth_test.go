@@ -240,7 +240,7 @@ func TestPermitCannotStartStopDeletePrepareOrAdminister(t *testing.T) {
 		transportPermit(relayRemuxTransport, nodeauth.RelayOpManifest, nodeauth.RelayOpSegment, nodeauth.RelayOpSegmentAck, nodeauth.RelayOpRemux),
 		artifactPermit(relayArtifact),
 	}
-	fill := strings.NewReplacer("{session_id}", relayTransport, "{artifact_id}", relayArtifact, "{name}", relaySegment)
+	fill := strings.NewReplacer("{session_id}", relayTransport, "{artifact_id}", relayArtifact, "{name}", relaySegment, "{job_id}", relayTransport)
 	var refused, public []string
 	err := chi.Walk(node.server.router(), func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		path := fill.Replace(pattern)
@@ -279,6 +279,8 @@ func TestPermitCannotStartStopDeletePrepareOrAdminister(t *testing.T) {
 		"POST /downloads/prepare", "GET /downloads/prepare/{artifact_id}/progress",
 		"DELETE /downloads/artifacts/{artifact_id}", "GET /downloads/artifacts",
 		"POST /chapter-thumbnails/extract", "POST /trickplay/extract", "POST /media-samples/run",
+		"POST /live/start", "POST /live/{job_id}/feed", "GET /live/{job_id}/playlist",
+		"GET /live/{job_id}/segment", "DELETE /live/{job_id}",
 		"POST /admin/force-reload", "POST /admin/reload-config", "POST /admin/reprobe-capabilities",
 		"GET /status", "GET /hw-capabilities", "GET /identify",
 	} {

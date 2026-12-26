@@ -12,7 +12,7 @@ import {
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import type { MessageKey } from "@/i18n";
 
-export type AccessCardId = "signin" | "library" | "downloads" | "playback" | "requests";
+export type AccessCardId = "signin" | "library" | "downloads" | "playback" | "requests" | "livetv";
 
 /** Each Access & limits card's title; resolve with `t()`. */
 export const ACCESS_CARD_TITLE_KEYS: Record<AccessCardId, MessageKey> = {
@@ -21,6 +21,7 @@ export const ACCESS_CARD_TITLE_KEYS: Record<AccessCardId, MessageKey> = {
   downloads: "web.admin.users.detail.common.cardTitle.downloads",
   playback: "web.admin.users.detail.common.cardTitle.playback",
   requests: "web.admin.users.detail.common.cardTitle.requests",
+  livetv: "web.tv.title",
 };
 
 /** The one card being edited, with what the unsaved-changes prompt needs from it. */

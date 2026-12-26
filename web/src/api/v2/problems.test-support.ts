@@ -9,7 +9,7 @@ export function v2Problem(
   status: number,
   type: string,
   detail: string,
-  options: { retryAfterSeconds?: number } = {},
+  options: { retryAfterSeconds?: number; errors?: Problem["errors"] } = {},
 ): V2ProblemError {
   const problem: Problem = {
     type: `https://siloserver.org/docs/api/v2/problems/${type}`,
@@ -17,6 +17,7 @@ export function v2Problem(
     status,
     detail,
     instance: "urn:silo:request:test",
+    ...(options.errors ? { errors: options.errors } : {}),
   };
   return new V2ProblemError("test", problem, options.retryAfterSeconds ?? null);
 }

@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "ch-000",
+      "number": "1",
+      "name": "World News 1",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true,
+      "matched": {
+        "by": "channel"
+      }
+    },
+    {
+      "id": "ch-004",
+      "number": "5",
+      "name": "World News 2",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true,
+      "matched": {
+        "by": "channel"
+      }
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjIsInIiOiI3YzJlOWE0YjFkM2Y1ZTZhOGIwYzJkNGU2ZjhhMGIxYyJ9fQ.oipi-0--j6GnhL4qJDjvwJw-hUHriKYI383pbi2et0Q",
+    "has_more": true
+  },
+  "lineup_revision": "7c2e9a4b1d3f5e6a8b0c2d4e6f8a0b1c",
+  "position": {
+    "offset": 0,
+    "total": 5
+  }
+}

@@ -690,6 +690,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
+	"getTVCapabilities allowed":                    {governs: []string{"listTVChannels", "getTVGuide"}},
+	"getTVCapabilities supported_modes":            {governs: []string{"startTVLiveSession"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
 	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
 	"getWatchCompanionCapability allowed":          {governs: []string{"getWatchDialogueLines"}},
