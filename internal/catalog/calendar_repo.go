@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 )
 
 // CalendarEvent represents a single calendar entry — a movie release,
@@ -133,15 +134,25 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
 	episodeBranch := r.buildEpisodeBranch()
 	seasonBranch := r.buildSeasonBranch()
 
+	// Providers often list a running season's episodes a few at a time, so the
+	// last one known is a finale only once the season is known to be over: the
+	// series has ended, or a later season is listed.
 	query := fmt.Sprintf(`WITH filtered_episodes AS (%s),
-     episode_seasons AS (
-       SELECT DISTINCT series_id, season_number
-       FROM filtered_episodes
+     finished_seasons AS (
+       SELECT es.series_id, es.season_number
+       FROM (SELECT DISTINCT series_id, season_number FROM filtered_episodes) es
+       JOIN media_items mi ON mi.content_id = es.series_id
+       WHERE mi.show_status IN ('`+showstatus.Ended+`', '`+showstatus.Canceled+`')
+          OR EXISTS (
+            SELECT 1 FROM seasons later
+            WHERE later.series_id = es.series_id AND later.season_number > es.season_number
+              AND `+seasonShownSQL("later")+`
+          )
      ),
      season_finales AS (
        SELECT e.series_id, e.season_number, MAX(e.episode_number) AS max_episode_number
        FROM episodes e
-       JOIN episode_seasons es ON es.series_id = e.series_id AND es.season_number = e.season_number
+       JOIN finished_seasons fin ON fin.series_id = e.series_id AND fin.season_number = e.season_number
        WHERE NOT e.unlisted
        GROUP BY e.series_id, e.season_number
      ),
@@ -225,11 +236,18 @@ FROM filtered_episodes fe
 LEFT JOIN season_finales sf ON sf.series_id = fe.series_id AND sf.season_number = fe.season_number`
 }
 
+// seasonShownSQL is the predicate that season row s shows on the calendar: it
+// has no episodes yet, or at least one of them shows.
+func seasonShownSQL(s string) string {
+	episodes := `SELECT 1 FROM episodes e WHERE e.series_id = ` + s + `.series_id AND e.season_number = ` + s + `.season_number`
+	return `(NOT EXISTS (` + episodes + `) OR EXISTS (` + episodes + ` AND ` + episodeShownSQL("e") + `))`
+}
+
 func (r *CalendarRepository) buildFilteredSeasonsCTE(startArg, endArg, restrictArg int, f CalendarFilter, args *[]any, argIdx *int) string {
 	conditions := []string{
 		fmt.Sprintf("s.air_date BETWEEN $%d::date AND $%d::date", startArg, endArg),
 		"s.season_number > 0", // exclude specials
-		"(NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number) OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND " + episodeShownSQL("e") + "))",
+		seasonShownSQL("s"),
 	}
 	r.appendLibraryExistsClauses("s.series_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
