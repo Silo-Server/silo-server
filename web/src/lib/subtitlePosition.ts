@@ -116,22 +116,33 @@ export function subtitleLineWidth(x: number): number {
   return 2 * (50 - Math.abs(x) - SIDE_MARGIN);
 }
 
-/**
- * The area text is laid out in: the player less the device's safe area, which
- * it carries as padding so its size can be read back. Its children measure it
- * in container units.
- */
+const safeInset = (side: "top" | "right" | "bottom" | "left") =>
+  `var(--subtitle-safe-${side}, 0px)`;
+
+/** The area text is laid out in. Its children measure it in container units. */
 export const SUBTITLE_PANE_STYLE: CSSProperties = {
   containerType: "size",
-  paddingTop: "env(safe-area-inset-top)",
-  paddingRight: "env(safe-area-inset-right)",
-  paddingBottom: "env(safe-area-inset-bottom)",
-  paddingLeft: "env(safe-area-inset-left)",
+  paddingTop: safeInset("top"),
+  paddingRight: safeInset("right"),
+  paddingBottom: safeInset("bottom"),
+  paddingLeft: safeInset("left"),
 };
+
+/**
+ * The player's area: less the device's safe area, which it carries as padding
+ * so its size can be read back. A preview has no part in the safe area.
+ */
+export const SUBTITLE_PLAYER_PANE_STYLE = {
+  ...SUBTITLE_PANE_STYLE,
+  "--subtitle-safe-top": "env(safe-area-inset-top, 0px)",
+  "--subtitle-safe-right": "env(safe-area-inset-right, 0px)",
+  "--subtitle-safe-bottom": "env(safe-area-inset-bottom, 0px)",
+  "--subtitle-safe-left": "env(safe-area-inset-left, 0px)",
+} as CSSProperties;
 
 function shiftedLineStyle(x: number, maxWidth: number): CSSProperties {
   return {
-    left: `calc(env(safe-area-inset-left, 0px) + ${50 + x}cqw)`,
+    left: `calc(${safeInset("left")} + ${50 + x}cqw)`,
     right: "auto",
     width: "max-content",
     maxWidth: `${maxWidth}cqw`,
@@ -146,11 +157,11 @@ function movedStyle(x: number, y: number, insetPx: number): CSSProperties {
   const rest = 100 - y;
   const lift =
     insetPx > 0
-      ? ` - clamp(0px, ${insetPx}px - env(safe-area-inset-bottom, 0px) - ${y}cqh + ${y}%, ${rest}cqh - ${rest}%)`
+      ? ` - clamp(0px, ${insetPx}px - ${safeInset("bottom")} - ${y}cqh + ${y}%, ${rest}cqh - ${rest}%)`
       : "";
   return {
     ...shiftedLineStyle(x, subtitleLineWidth(x)),
-    top: `calc(env(safe-area-inset-top, 0px) + ${rest}cqh)`,
+    top: `calc(${safeInset("top")} + ${rest}cqh)`,
     bottom: "auto",
     maxHeight: "100cqh",
     overflow: "hidden",

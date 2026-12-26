@@ -15,7 +15,7 @@ import {
   subtitleHeightFromTop,
   subtitleLineWidth,
   subtitleShiftFromCentre,
-  SUBTITLE_PANE_STYLE,
+  SUBTITLE_PLAYER_PANE_STYLE,
 } from "@/lib/subtitlePosition";
 import type { SubtitleMove } from "../hooks/useSubtitleMove";
 import { SUBTITLE_BLOCK, SubtitleLines } from "./SubtitleLines";
@@ -161,7 +161,7 @@ export function SubtitleOverlay({
       <div
         ref={paneRef}
         className={`pointer-events-none absolute inset-0 ${moving ? "z-[55]" : "z-[5]"}`}
-        style={SUBTITLE_PANE_STYLE}
+        style={SUBTITLE_PLAYER_PANE_STYLE}
       >
         {moving && dragging && x === 0 && (
           <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px bg-white/60" />
