@@ -28,7 +28,9 @@ import { CaptionWishContext, useCaptionWish } from "@/components/tv/useLiveCapti
 import { ChannelScreenLogo, type TuneShowing } from "@/components/tv/ChannelScreenLogo";
 import { LiveTuneCover } from "@/components/tv/LiveTuneCover";
 import { browseOf, type WatchEntryState } from "@/components/tv/watchEntry";
-import { useWatchDetail } from "@/hooks/queries/items";
+import { useQueryClient } from "@tanstack/react-query";
+import { itemKeys } from "@/hooks/queries/keys";
+import { fetchWatchDetail, useWatchDetail } from "@/hooks/queries/items";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { useSeekPreferences } from "@/hooks/queries/seekPreferences";
 import {
@@ -522,6 +524,54 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
 
   const onAir = state?.status === "on_air" ? state : null;
   const mediaItemId = onAir?.tune.mediaItemId;
+  const queryClient = useQueryClient();
+  const end = onAir?.tune.slotEndAtMs;
+  const offset = onAir?.tune.clockOffsetMs;
+  const nextId = channelPlaying.listed.find(
+    ({ program }) => program.channel_id === channelId && Date.parse(program.start_at) === end,
+  )?.program.media_item_id;
+  useEffect(() => {
+    if (!nextId || nextId === mediaItemId || end === undefined || offset === undefined) return;
+    const boundary = end - offset;
+    const queryKey = [...itemKeys.watchDetail(nextId), "channel", channelId, boundary];
+    const timer = setTimeout(
+      async () => {
+        if (document.hidden || Date.now() >= boundary) return;
+        try {
+          // On Now names the title, but only tune pins the file. With several
+          // versions the chosen library, markers and edition can differ.
+          const detail = await queryClient.fetchQuery({
+            queryKey,
+            queryFn: ({ signal }) => fetchWatchDetail(nextId, undefined, undefined, { signal }),
+            retry: false,
+            networkMode: "always",
+          });
+          const read = queryClient.getQueryState(queryKey);
+          if (
+            !read ||
+            read.isInvalidated ||
+            read.data !== detail ||
+            detail.content_id !== nextId ||
+            detail.versions.length !== 1
+          )
+            return;
+          const fileId = detail.versions[0]!.file_id;
+          const pinned = itemKeys.watchDetail(nextId, fileId);
+          if (fileId > 0 && !queryClient.getQueryState(pinned)) {
+            queryClient.setQueryData(pinned, detail);
+          }
+        } catch {
+          // The ordinary lookup at the boundary handles errors and retries.
+        }
+      },
+      Math.max(0, boundary - Date.now() - 8_000),
+    );
+    return () => {
+      clearTimeout(timer);
+      queryClient.removeQueries({ queryKey, exact: true });
+    };
+  }, [channelId, currentProfile?.id, end, mediaItemId, nextId, offset, queryClient]);
+
   const item = useWatchDetail(mediaItemId, onAir?.tune.fileId);
   // The play cannot be prepared: its catalog item did not load.
   const lookupError = mediaItemId !== undefined && item.isError ? item.error : null;
