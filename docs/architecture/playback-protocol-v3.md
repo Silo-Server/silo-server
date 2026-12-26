@@ -1352,9 +1352,10 @@ with no media as a gap for two segments in a row and for the playlist's last;
 past that it raises a parsing error, and since 1.7.2 it never ends a stream on a
 gap. So the web player takes the first segment that carries
 `X-Silo-Stream-End: 1` as the end of the media
-(`web/src/player/utils/hlsMediaEnd.ts`): it drops that segment, any gap right
-before it and all after it from hls.js's playlist, and signals the end once the
-segment before them is buffered. It does this only in the last 60 s of a
+(`web/src/player/utils/hlsMediaEnd.ts`): it drops that segment and all after it
+from hls.js's playlist, and signals the end once the segment before it is
+buffered. Gaps right before it are requested once more, and only those that are
+empty again are dropped too. It does this only in the last 60 s of a
 finished playlist, so a wrong answer earlier in the title does not finish it. An
 empty segment without the header stays a gap, which hls.js steps over; from a
 transcode node too old to send the header, the player therefore still waits at

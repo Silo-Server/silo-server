@@ -53,7 +53,10 @@ export function createHlsMediaEnd(
   // The element's `buffered` can't tell what is loaded: it holds only what sound
   // and picture both cover, and either can end first.
   const loaded = new Set<Fragment>();
+  // The segments that had no media when they were last loaded.
   const empty = new WeakSet<Fragment>();
+  // The numbers of the gaps before the end that hls.js was given once more.
+  const retried = new Set<Fragment["sn"]>();
 
   /** Forgets segments that left the buffer, given the range a flush removed. */
   const forget = (start = 0, end = 0) => {
@@ -68,16 +71,18 @@ export function createHlsMediaEnd(
     }
   };
 
-  // Even once a gap has left the buffer, hls.js skips it. It does load a copy
+  // hls.js skips a gap, even once it has left the buffer. It does load a copy
   // that isn't marked, but only if that doesn't come with the retries so far.
+  const unmarkedCopy = (frag: Fragment) =>
+    Object.assign(Object.create(Object.getPrototypeOf(frag)), frag, {
+      gap: false,
+      stats: null,
+      elementaryStreams: null,
+    });
+
   const reloadGaps = () => {
     shortened?.fragments.forEach((frag, index, fragments) => {
-      if (!frag.gap || loaded.has(frag) || empty.has(frag)) return;
-      fragments[index] = Object.assign(Object.create(Object.getPrototypeOf(frag)), frag, {
-        gap: false,
-        stats: null,
-        elementaryStreams: null,
-      });
+      if (frag.gap && !loaded.has(frag) && !empty.has(frag)) fragments[index] = unmarkedCopy(frag);
     });
   };
 
@@ -106,6 +111,7 @@ export function createHlsMediaEnd(
     /** Call it for every loaded segment, before hls.js reports it as empty. */
     segmentLoaded({ frag, networkDetails }: FragLoadedData): void {
       if (frag.type !== "main") return;
+      empty.delete(frag);
       // hls.js loads segments with XMLHttpRequest.
       const request = networkDetails as Partial<XMLHttpRequest> | null;
       markedEnd = request?.getResponseHeader?.(STREAM_END_HEADER) === "1" ? frag : null;
@@ -117,31 +123,42 @@ export function createHlsMediaEnd(
      * segment before it if it has to. It isn't told that this one is the last,
      * because it would signal the end itself then, also with a removal under
      * way.
+     *
+     * Gaps right before the end have hls.js load them once more, since they may
+     * have media after all. One that is empty again goes too: hls.js can't end
+     * on a gap.
      */
     segmentEmpty(frag: Fragment | undefined): void {
       if (!frag || frag.type !== "main") return;
       const marked = markedEnd?.sn === frag.sn;
-      // hls.js will load again what it didn't mark as a gap. It doesn't mark
-      // one that soon follows another gap, which can also be the end.
-      if (!frag.gap && !marked) return;
+      // hls.js doesn't mark every one as a gap, such as one that soon follows
+      // another, and doesn't always load that again either.
       empty.add(frag);
       const level = hls.levels[frag.level];
       const details = level?.details;
       if (!details || details.live) return;
       const { fragments } = details;
-      // Once the playlist is cut at the end, a gap that comes last is past the
-      // last media too.
       if (!marked && (details !== shortened || fragments.at(-1)?.sn !== frag.sn)) return;
       listedEnd ??= details.edge;
       const tailStart = listedEnd - MAX_TAIL_SECONDS;
       if (frag.start < tailStart) return;
-      // A gap right before the end is dropped as well: hls.js can't end on one.
-      const last = fragments
-        .filter((it) => it.start < frag.start && (!empty.has(it) || it.start < tailStart))
-        .at(-1);
-      if (!last) return;
-      fragments.length = fragments.indexOf(last) + 1;
-      details.endSN = last.sn;
+      if (marked) {
+        const kept = fragments.filter((it) => it.start < frag.start).length;
+        if (kept === 0) return;
+        fragments.length = kept;
+      }
+      const lastIsGap = (sentAgain: boolean, index: number) => {
+        const last = fragments[index];
+        if (!last || !empty.has(last) || last.start < tailStart) return false;
+        return retried.has(last.sn) === sentAgain;
+      };
+      while (fragments.length > 1 && lastIsGap(true, fragments.length - 1)) fragments.pop();
+      for (let index = fragments.length - 1; lastIsGap(false, index); index--) {
+        const gap = fragments[index]!;
+        retried.add(gap.sn);
+        fragments[index] = unmarkedCopy(gap);
+      }
+      details.endSN = fragments.at(-1)!.sn;
       shortened = details;
       level.fragmentError = 0;
       reloadGaps();
@@ -150,13 +167,12 @@ export function createHlsMediaEnd(
     /** Call it for every buffered segment: a seek back can reopen the stream. */
     segmentBuffered(frag: Fragment): void {
       // hls.js reports an empty segment as buffered too.
-      if (!empty.has(frag)) {
-        loaded.add(frag);
-        // hls.js counts every gap as an error, and after two it doesn't mark an
-        // empty segment as a gap at once. This one has media.
-        const level = hls.levels[frag.level];
-        if (frag.gap && level) level.fragmentError = 0;
-      }
+      if (!empty.has(frag)) loaded.add(frag);
+      // hls.js counts every gap as an error, and after two it doesn't mark an
+      // empty segment as a gap at once. This one has media, or was loaded again
+      // with the next one.
+      const level = hls.levels[frag.level];
+      if (level && frag.gap && (loaded.has(frag) || retried.has(frag.sn))) level.fragmentError = 0;
       forget();
       check();
     },

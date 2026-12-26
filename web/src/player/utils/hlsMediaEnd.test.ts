@@ -351,14 +351,16 @@ it("leaves the segment before an empty one to hls.js when it was not loaded", ()
   }
   expect(signalEnd).not.toHaveBeenCalled();
 });
-it("does not end at an empty segment that it had to keep", () => {
+it.each([
+  // A seek into a tail of more than a minute finds it empty back to front.
+  { what: "a segment past the end", empties: [{ sn: 35 }, { sn: 34 }] },
+  { what: "a gap", empties: [{ sn: 34, header: null }, { sn: 35 }] },
+])("does not end at $what that it had to keep", ({ empties }) => {
   const { details, video, end, signalEnd, load, empty } = stream({ listed: 130 });
   load(0, 3);
-  // A seek into a tail of more than a minute finds it empty back to front.
   video.currentTime = 80;
-  empty(35);
   const kept = details.fragments[34]!;
-  empty(34);
+  for (const { sn, ...options } of empties) empty(sn, options);
   end.segmentBuffered(kept);
   expect(details.fragments.at(-1)).toBe(kept);
   end.mediaDetached();
@@ -412,15 +414,76 @@ it("plays on past a gap, and ends at the segment the server marked", () => {
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 
-it.each([
-  { why: "before the end is known", order: [13, 14, 15] },
-  { why: "after a seek into the tail", order: [15, 14, 13] },
-])("ends before gaps that lead up to the end, found $why", ({ order }) => {
-  const { video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
+it("has hls.js load the gaps before the end once more, and plays what they hold", () => {
+  const { details, level, video, end, signalEnd, load, empty, lastListed } = stream({
+    listed: 34,
+  });
   video.currentTime = 24;
   load(11, 12);
-  for (const sn of order) empty(sn, { header: sn === 15 ? "1" : null });
+  empty(13, { header: null });
+  // hls.js marks no second gap so soon after the first.
+  empty(14, { header: null, gap: false });
+  Object.assign(details.fragments[14]!, { stats: { retry: 2 } });
+  level.fragmentError = 2;
+  empty(15);
+  for (const sn of [13, 14])
+    expect(details.fragments[sn]).toMatchObject({ sn, gap: false, elementaryStreams: null });
+  expect(lastListed()).toMatchObject({ sn: 14, stats: null });
+  expect(level.fragmentError).toBe(0);
+
+  // The first is empty again. hls.js must still mark the second if that is too.
+  empty(13, { header: null });
+  level.fragmentError = 2;
+  end.segmentBuffered(details.fragments[13]!);
+  expect(level.fragmentError).toBe(0);
+  video.currentTime = 28;
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(14, 14);
+  expect(details.fragments).toHaveLength(15);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { why: "before the end is known", order: [13, 14, 15, 13, 14] },
+  { why: "after a seek into the tail", order: [15, 14, 14, 13, 13] },
+])("ends before gaps that stay empty, found $why", ({ order }) => {
+  const { details, video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
+  video.currentTime = 24;
+  load(11, 12);
+  for (const sn of order) {
+    end.check();
+    expect(signalEnd).not.toHaveBeenCalled();
+    empty(sn, { header: sn === 15 ? "1" : null });
+  }
   end.check();
   expect(lastListed()).toMatchObject({ sn: 12 });
+  expect(details.endSN).toBe(12);
   expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("ends after an empty segment that hls.js itself loaded again", () => {
+  const { details, video, end, signalEnd, load, empty } = stream({ listed: 34 });
+  video.currentTime = 26;
+  load(12, 13);
+  empty(14, { header: null, gap: false });
+  const last = details.fragments[14]!;
+  end.segmentLoaded(response(last, null));
+  load(14, 14);
+  empty(15);
+  end.check();
+  expect(details.fragments.at(-1)).toBe(last);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("never leaves hls.js without a segment", () => {
+  const { details, end, signalEnd, empty } = stream({ listed: 4 });
+  empty(0);
+  expect(details.fragments).toHaveLength(2);
+  empty(0, { header: null });
+  empty(1);
+  empty(0, { header: null });
+  end.check();
+  expect(details.fragments).toHaveLength(1);
+  expect(signalEnd).not.toHaveBeenCalled();
 });
