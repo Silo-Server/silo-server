@@ -26,7 +26,7 @@ import type {
   WatchDetail,
 } from "@/api/types";
 
-import { itemKeys, settingsKeys, subtitleKeys } from "./keys";
+import { isTitlePageRecapKey, itemKeys, settingsKeys, subtitleKeys } from "./keys";
 import { settingWriteOptions, toastSettingWriteError } from "./settingWriteOffline";
 import { invalidateItemDetails, runOrderedPreferenceWrite } from "./trackPreferences";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
@@ -286,6 +286,15 @@ export function useSetSubtitlePreference() {
   });
 }
 
+async function refreshAddedSubtitle(client: QueryClient, fileId: number) {
+  // A title page can name a series or leave the file to the server. Cancel
+  // even a first read that started before the new track was available.
+  const recaps: QueryFilters = { predicate: ({ queryKey }) => isTitlePageRecapKey(queryKey) };
+  await client.cancelQueries(recaps);
+  void client.invalidateQueries(recaps);
+  await client.invalidateQueries({ queryKey: subtitleKeys.downloaded(fileId) });
+}
+
 export function useDownloadSubtitle() {
   const queryClient = useQueryClient();
 
@@ -293,11 +302,9 @@ export function useDownloadSubtitle() {
     mutationFn: (request: SubtitleDownloadRequest) => downloadSubtitle(request),
     retry: false,
     networkMode: "always",
-    onSuccess: async (_response, request) => {
+    onSuccess: (_response, request) => {
       toast.success(t("web.common.toast.subtitles.downloaded"));
-      await queryClient.invalidateQueries({
-        queryKey: subtitleKeys.downloaded(request.media_file_id),
-      });
+      return refreshAddedSubtitle(queryClient, request.media_file_id);
     },
     onError: (err) => {
       if (!(err instanceof StaleApiRequestContextError))
@@ -313,11 +320,9 @@ export function useUploadSubtitle() {
     mutationFn: (request: SubtitleUploadRequest) => uploadSubtitle(request),
     retry: false,
     networkMode: "always",
-    onSuccess: async (_response, request) => {
+    onSuccess: (_response, request) => {
       toast.success(t("web.common.toast.subtitles.uploaded"));
-      await queryClient.invalidateQueries({
-        queryKey: subtitleKeys.downloaded(request.media_file_id),
-      });
+      return refreshAddedSubtitle(queryClient, request.media_file_id);
     },
     onError: (err) => {
       if (!(err instanceof StaleApiRequestContextError))
