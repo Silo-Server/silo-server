@@ -730,6 +730,9 @@ export function VideoPlayer({
   const mediaMeterRef = useRef<
     { planRevision: number; meter: MediaDataMeter; segmented: boolean } | undefined
   >(undefined);
+  // The plan the media element last loaded itself: an original file or a remux
+  // it plays directly, and Safari's HLS.
+  const elementLoadsRevisionRef = useRef<number | undefined>(undefined);
   const planRevisionForThroughputRef = useRef(planRevision);
   useEffect(() => {
     planRevisionForThroughputRef.current = planRevision;
@@ -3383,6 +3386,7 @@ export function VideoPlayer({
     };
 
     const attachNativeHLS = () => {
+      elementLoadsRevisionRef.current = planRevision;
       video.src = effectiveStreamUrl;
       nativeHLSMetadataHandler = () => {
         video.currentTime = streamStartPosition();
@@ -3765,6 +3769,7 @@ export function VideoPlayer({
         // src that has not loaded yet: a play issued at HAVE_NOTHING is racing
         // the load algorithm that is about to seek to the resume position, and
         // the spec has that algorithm reject it.
+        elementLoadsRevisionRef.current = planRevision;
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
           // The original file's clock can start at the container's start time
@@ -5556,10 +5561,14 @@ export function VideoPlayer({
         : undefined;
     },
     throughputKbps: () => planThroughputKbps(String(planRevision)),
+    unmeasurable: () =>
+      elementLoadsRevisionRef.current === planRevision &&
+      networkChangedInRevisionRef.current !== planRevision,
     onReplan: (request, onAdopt) => {
-      // A lowering also says what this plan's media arrived at: the server
-      // plans with the lower figure, so one lowering reaches a link far
-      // below the stalled stream instead of stepping down title by title.
+      // A lowering with slow-link evidence also says what this plan's media
+      // arrived at: the server plans with the lower figure, so one lowering
+      // reaches a link far below the stalled stream instead of stepping down
+      // title by title.
       const observed =
         request.bandwidth_estimate_source === "observed_rebuffer"
           ? planThroughputKbps(String(planRevision))
