@@ -494,7 +494,11 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	}, func(send func(groupJob) bool) {
 		pageSize := episodeCandidateSeasonsPerPage
 		for len(seasonIDs) > 0 {
-			n := min(pageSize, len(seasonIDs))
+			// Keep the original 500-season boundaries so widening after a
+			// quiet page cannot combine busy seasons from adjacent pages.
+			offset := total - len(seasonIDs)
+			untilBoundary := episodeCheckSeasonsPerPage - offset%episodeCheckSeasonsPerPage
+			n := min(pageSize, untilBoundary, len(seasonIDs))
 			pageSeasons := seasonIDs[:n:n]
 			seasonIDs = seasonIDs[n:]
 			page, err := a.repo.ListEligibleCandidatePage(ctx, pageSeasons, rules)
