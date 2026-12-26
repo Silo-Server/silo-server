@@ -13,7 +13,8 @@ import (
 // deletes, not only what the history listing shows: the listing hides plays
 // behind the removal cutoff whether or not they were deleted. Removing a show's
 // episodes deletes every stored play of them for that profile (#2997), and
-// leaves other titles and other profiles alone.
+// leaves other titles and other profiles alone. Removing an ebook keeps its
+// reading position but hides it, even one a fast device clock dated ahead.
 func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 	pool := testPool(t)
 	ctx := t.Context()
@@ -51,8 +52,43 @@ func TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB(t *testing.T) {
 	add("p1-other", "p1", "other-title", watched)
 	add("p2-ep0000", "p2", "show-ep0000", watched)
 
-	if err := store.RemoveHistoryItems(ctx, "p1", removed, watched.Add(24*time.Hour)); err != nil {
+	removedAt := watched.Add(24 * time.Hour)
+	book := fmt.Sprintf("ebook:remove-history-%d", userID)
+	var folderID, fileID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('ebooks', $1) RETURNING id`, book).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, book)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'ebook', 'Book')`, book); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id) VALUES ($1, $2, $3) RETURNING id`,
+		folderID, "/fixture/"+book+".epub", book).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+		VALUES ($1, 'p1', $2, $3, 'loc', 0.5, $4)`, userID, book, fileID, removedAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	removed = append(removed, book)
+
+	if err := store.RemoveHistoryItems(ctx, "p1", removed, removedAt); err != nil {
 		t.Fatalf("RemoveHistoryItems: %v", err)
+	}
+	var bookHidden bool
+	if err := pool.QueryRow(ctx, `SELECT e.updated_at <= h.hidden_before
+		FROM ebook_reader_progress e
+		JOIN user_history_hidden_items h ON h.user_id = e.user_id AND h.profile_id = e.profile_id AND h.media_item_id = e.content_id
+		WHERE e.user_id = $1 AND e.content_id = $2`, userID, book).Scan(&bookHidden); err != nil {
+		t.Fatal(err)
+	}
+	if !bookHidden {
+		t.Error("the removed ebook's reading position is dated after the cutoff, so it still shows")
 	}
 	count := func(profile, item string) int {
 		t.Helper()

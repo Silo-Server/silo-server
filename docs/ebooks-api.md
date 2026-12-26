@@ -27,11 +27,18 @@ UTC with millisecond precision. Responses are private and must not be cached.
 
 A write requires `file_id`, `location`, `progress`, and a client event time in
 `updated_at`. Clients capture the event time when the user changes position and
-retain that exact value for a retry. The server rejects future timestamps.
+retain that exact value for a retry. The server keeps a timestamp up to two
+minutes ahead of its own clock exactly as sent, so device clock drift does not
+refuse a save, and rejects one further ahead with a validation problem.
 The database accepts an event only when its timestamp is strictly newer than
 the stored timestamp; equal and older events keep the current file, location,
 and progress. The response contains the current saved position, which may be
-newer than the submitted event.
+newer than the submitted event. A position saved by a device whose clock runs
+fast can therefore outrank saves from a device with a correct clock for up to
+two minutes. An equal or older save still gets a success response with the
+stored position, and the server never applies it later. If the device with a
+correct clock stops reading within those two minutes, the other device's
+position stays until a save with a timestamp after the stored one replaces it.
 
 The existing finished-book rule remains: after a book reaches the finished
 threshold, ordinary autosaves can change its location but cannot mark it unread.
