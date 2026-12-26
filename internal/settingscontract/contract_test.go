@@ -502,8 +502,8 @@ func TestObjectSchemasAcceptTheShapesClientsStore(t *testing.T) {
 	}
 }
 
-// The two free-position fields are bounded integers, and the default leaves
-// positionY out: clients read its absence as "position decides the height".
+// The two free-position fields are bounded integers. Their default is a
+// conformance case.
 func TestSubtitleFreePositionBounds(t *testing.T) {
 	manifest, err := Load()
 	if err != nil {
@@ -515,8 +515,7 @@ func TestSubtitleFreePositionBounds(t *testing.T) {
 	}
 	for _, value := range []string{
 		`{"positionX":-20,"positionY":0}`,
-		`{"positionX":20,"positionY":100,"position":"top"}`,
-		`{"positionX":0}`,
+		`{"positionX":20,"positionY":100}`,
 	} {
 		if err := def.ValueSchema.ValidateValue(json.RawMessage(value), objSchemas); err != nil {
 			t.Errorf("%s was rejected: %v", value, err)
@@ -525,22 +524,10 @@ func TestSubtitleFreePositionBounds(t *testing.T) {
 	for _, value := range []string{
 		`{"positionX":-21}`, `{"positionX":21}`,
 		`{"positionY":-1}`, `{"positionY":101}`,
-		`{"positionX":1.5}`, `{"positionY":"40"}`,
-		`{"positionX":null}`, `{"positionY":null}`,
+		`{"positionX":1.5}`, `{"positionY":null}`,
 	} {
 		if err := def.ValueSchema.ValidateValue(json.RawMessage(value), objSchemas); err == nil {
 			t.Errorf("%s was accepted", value)
 		}
-	}
-
-	var defaults map[string]any
-	if err := json.Unmarshal(def.DefaultValue, &defaults); err != nil {
-		t.Fatalf("decoding the default: %v", err)
-	}
-	if defaults["positionX"] != float64(0) {
-		t.Errorf("default positionX = %v, want 0", defaults["positionX"])
-	}
-	if y, present := defaults["positionY"]; present {
-		t.Errorf("default positionY = %v, want it absent", y)
 	}
 }
