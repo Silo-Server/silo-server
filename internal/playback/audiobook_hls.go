@@ -136,7 +136,7 @@ func buildAudiobookHLSArgs(opts TranscodeOpts) []string {
 		"-vn", "-sn", "-dn",
 	)
 	args = appendTimestampNormalizationArgs(args, opts)
-	args = appendAudioArgs(args, opts)
+	args = appendAudioArgs(args, opts, false)
 	args = append(args,
 		"-max_muxing_queue_size", "2048",
 		"-max_delay", strconv.Itoa(hlsMuxMaxDelayMicros),

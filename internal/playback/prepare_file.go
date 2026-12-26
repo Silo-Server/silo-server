@@ -773,7 +773,7 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 		args = append(args, "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1")
 	}
 	if opts.PreparedTracks == nil {
-		args = appendAudioArgs(args, opts)
+		args = appendAudioArgs(args, opts, false)
 	}
 
 	if !isVideoCopy {

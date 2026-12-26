@@ -1479,7 +1479,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 
 	// Audio codec.
-	args = appendAudioArgs(args, opts)
+	args = appendAudioArgs(args, opts, !isVideoCopy && !opts.AudioOnly)
 	if HLSCopiesAACIntoFMP4(opts) {
 		args = appendCopiedAACToMP4Args(args, opts.CopyAudioCodec)
 	}
@@ -3528,34 +3528,17 @@ const (
 	stereoDownmixBoostFilterV3    = "aresample=out_chlayout=stereo:async=1,alimiter=level_in=2:limit=0.794328235:attack=5:release=50:level=false:latency=true"
 )
 
-// appendStereoDownmixBoostArgs applies the playback downmix policy only after
-// the source is explicitly rematrixed to stereo. The order matters: limiting
-// the source channels before FFmpeg sums them would still allow the final
-// stereo signal to clip. The limiter's input gain is +6.0206 dB; its -2 dBFS
-// sample ceiling leaves headroom for lossy-codec and inter-sample overshoot.
-// async=1 enables FFmpeg's timestamp-matching fill/trim behavior while
-// retaining the source clock and first packet timestamp. On the affected
-// inputs, the resulting fixed-duration AAC packets no longer carry the small
-// PTS gaps that Firefox renders as audible zero-fill crackle.
-func appendStereoDownmixBoostArgs(args []string, sourceChannels, outputChannels int) []string {
-	if sourceChannels <= 2 || outputChannels != 2 {
-		return args
-	}
-	return append(args, "-af", stereoDownmixBoostFilterV3)
-}
-
-// appendAACEncodeFilterArgs gives every AAC encode a continuous sample clock.
-// Matroska commonly represents fixed 1024-sample AAC frames on a millisecond
-// timebase, so their packet PTS alternate between rounded 21 ms and 22 ms
-// steps. Carrying those timestamps into fragmented MP4 leaves sub-frame gaps
-// that Firefox renders as audible crackle. The resampler corrects only the
-// timestamp jitter; surround-to-stereo conversions retain the existing
-// rematrix and limiter policy.
-func appendAACEncodeFilterArgs(args []string, sourceChannels int, targetCodec string, targetChannels, outputChannels int) []string {
+// aacEncodeFilter gives AAC a continuous sample clock. Matroska rounds
+// 1024-sample AAC frame timestamps to milliseconds, leaving sub-frame gaps
+// in fragmented MP4 that Firefox renders as audible crackle. async=1 corrects
+// that jitter without shifting the first packet.
+// For a surround downmix, rematrix before limiting so the sum cannot clip.
+// The +6.02 dB gain and -2 dBFS ceiling leave headroom for lossy encoding.
+func aacEncodeFilter(sourceChannels int, targetCodec string, targetChannels, outputChannels int) string {
 	if IsAudioToAACStereoDownmixV3(sourceChannels, targetCodec, targetChannels) && outputChannels == 2 {
-		return appendStereoDownmixBoostArgs(args, sourceChannels, outputChannels)
+		return stereoDownmixBoostFilterV3
 	}
-	return append(args, "-af", aacTimestampNormalizeFilterV3)
+	return aacTimestampNormalizeFilterV3
 }
 
 // appendAudioArgs adds audio codec arguments. Supports "copy" for passthrough,
@@ -3564,7 +3547,7 @@ func appendAACEncodeFilterArgs(args []string, sourceChannels int, targetCodec st
 // HDMI receiver. HLS carries both in fMP4 and in MPEG-TS segments; the
 // surround bitstream conversion (audio_to_eac3 / audio_to_ac3) packages them
 // as the client's other copy remuxes are packaged.
-func appendAudioArgs(args []string, opts TranscodeOpts) []string {
+func appendAudioArgs(args []string, opts TranscodeOpts, padToVideo bool) []string {
 	// Case-insensitive so the switch agrees with TranscodesAudio for any
 	// client-supplied spelling.
 	codec := strings.ToLower(strings.TrimSpace(opts.TargetCodecAudio))
@@ -3572,9 +3555,10 @@ func appendAudioArgs(args []string, opts TranscodeOpts) []string {
 		codec = "aac"
 	}
 
+	var filter string
 	switch codec {
 	case "copy":
-		args = append(args, "-c:a", "copy")
+		return append(args, "-c:a", "copy")
 	case "opus":
 		args = append(args, "-c:a", "libopus", "-b:a", "192k", "-ac", "2")
 	case audioCodecEAC3, audioCodecAC3:
@@ -3593,7 +3577,25 @@ func appendAudioArgs(args []string, opts TranscodeOpts) []string {
 	default:
 		channels, bitrateKbps := ResolveAACOutputV3(opts.TargetAudioChannels, opts.TargetAudioBitrateKbps)
 		args = append(args, "-c:a", "aac", "-b:a", strconv.Itoa(bitrateKbps)+"k", "-ac", strconv.Itoa(channels), "-aac_coder", "fast")
-		args = appendAACEncodeFilterArgs(args, opts.SourceAudioChannels, opts.TargetCodecAudio, opts.TargetAudioChannels, channels)
+		filter = aacEncodeFilter(opts.SourceAudioChannels, opts.TargetCodecAudio, opts.TargetAudioChannels, channels)
+	}
+
+	if padToVideo {
+		// hls.js can stop fetching video-only segments once audio runs out.
+		// Pad indefinitely and let the actual video EOF stop the HLS muxer.
+		args = append(args, "-shortest")
+		if filter != "" {
+			filter += ","
+		}
+		filter += "apad"
+		if opts.SeekSeconds > 0 {
+			// A seek past the last audio packet leaves apad without a PTS.
+			// Start that silence at the seek, preserving real timestamps.
+			filter += fmt.Sprintf(",asetpts='if(isnan(PTS),(%.3f+N/SR)/TB,PTS)'", opts.SeekSeconds)
+		}
+	}
+	if filter != "" {
+		args = append(args, "-af", filter)
 	}
 
 	return args

@@ -587,7 +587,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 			"-b:a", strconv.Itoa(bitrateKbps)+"k",
 			"-aac_coder", "fast",
 		)
-		args = appendAACEncodeFilterArgs(args, sourceAudioChannels, "aac", targetAudioChannels, channels)
+		args = append(args, "-af", aacEncodeFilter(sourceAudioChannels, "aac", targetAudioChannels, channels))
 	} else {
 		args = append(args, "-c", "copy")
 		args = appendCopiedAACToMP4Args(args, copyAudioCodec)

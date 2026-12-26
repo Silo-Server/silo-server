@@ -322,7 +322,7 @@ func TestAppendAudioArgsNormalizesEveryAACEncodeAndBoostsOnlySurroundToStereo(t 
 				TargetCodecAudio:    tt.codec,
 				SourceAudioChannels: tt.sourceChannels,
 				TargetAudioChannels: tt.targetChannels,
-			})
+			}, false)
 			var gotFilter string
 			for i := 0; i < len(args)-1; i++ {
 				if args[i] == "-af" {
