@@ -662,7 +662,7 @@ jobs:
       # Shard 1 runs internal/api, whose live TV tests play a channel through
       # FFmpeg; the hosted image has none, and a skipped listed test fails the job.
       - name: Install FFmpeg
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && hashFiles('scripts/ci/ffmpeg-tests.txt') != ''
         run: |
           apt_options=(
             -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
