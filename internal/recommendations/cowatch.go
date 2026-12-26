@@ -243,18 +243,19 @@ func blendScores(embeddingItems []ScoredItem, cowatchItems map[string]float64, e
 // alone and rank it below every embedding candidate however often the two
 // are watched together. A neighbor without an embedding, or with a zero
 // vector, is left out here and keeps its co-watch score.
-func withCowatchSimilarity(embCandidates []ScoredItem, cowatch map[string]float64, source []float32, embeddings map[string][]float32) []ScoredItem {
+func withCowatchSimilarity(embCandidates []ScoredItem, cowatch map[string]float64, source []float32, embeddings embeddingLookup) []ScoredItem {
 	found := make(map[string]struct{}, len(embCandidates))
 	for _, item := range embCandidates {
 		found[item.MediaItemID] = struct{}{}
 	}
 	out := slices.Clip(embCandidates)
+	query := floatVector(source)
 	for id := range cowatch {
 		if _, ok := found[id]; ok {
 			continue
 		}
-		if emb := embeddings[id]; hasDirection(emb) {
-			out = append(out, ScoredItem{MediaItemID: id, Score: cosineSimilarity(source, emb), Reason: "cowatch"})
+		if emb := embeddings(id); emb.norm != 0 {
+			out = append(out, ScoredItem{MediaItemID: id, Score: emb.cosine(query), Reason: "cowatch"})
 		}
 	}
 	return out
