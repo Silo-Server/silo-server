@@ -99,7 +99,8 @@ func playableTargetLibraryIDs(req catalog.CatalogRequest) []int {
 	return req.Query.LibraryIDs
 }
 
-func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
+func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField string, libraryIDs []int, localizationAccess catalog.AccessFilter) []itemListResponse {
+	accessFilter := v.Access
 	var (
 		localizedItems   []*models.MediaItem
 		overlaySummaries map[string]*models.OverlaySummary
@@ -115,7 +116,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 	enrichWG.Add(5)
 	go func() {
 		defer enrichWG.Done()
-		localizedItems = h.itemsH.localizeItemListModels(ctx, resultItems, accessFilter)
+		localizedItems = h.itemsH.localizeItemListModels(ctx, resultItems, localizationAccess)
 	}()
 	go func() {
 		defer enrichWG.Done()
