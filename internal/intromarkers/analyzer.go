@@ -1741,8 +1741,8 @@ func (a *Analyzer) recordAttempt(ctx context.Context, kind markerKind, state Sea
 	return a.repo.UpsertSeasonState(ctx, state, seasonAttemptHash(kind))
 }
 
-// This partial analysis needs the rest of a previously requested reread.
-// The chapter may already fit the refreshed files on the next comparison.
+// A pending reread can outlive a failed marker write. The chapter may
+// already fit the refreshed files on the next comparison.
 const pendingOpeningReread = "opening reread incomplete"
 
 func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts analyzeGroupOptions) (RunSummary, error) {
@@ -1777,13 +1777,27 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	summary.FingerprintCacheHits += counts.hits
 	summary.FingerprintsComputed += counts.computed
 	summary.FingerprintExtractionErrors += counts.failed
-	settle := func(status string) { settleSeasonState(&state, status, counts) }
-	fail := func(err error) (RunSummary, error) {
-		state.Status = seasonStatusFailed
-		state.LastError = err.Error()
-		if opts.persistState {
-			_ = a.repo.UpsertSeasonState(ctx, state, analysisHash)
+	retryOpenings := opts.persistState && existing != nil &&
+		(existing.LastError == pendingOpeningReread || strings.HasPrefix(existing.LastError, pendingOpeningReread+": "))
+	persist := func(status string) error {
+		if !opts.persistState {
+			return nil
 		}
+		settleSeasonState(&state, status, counts)
+		// Keep the outstanding reread alongside the latest failure. Its
+		// status still decides whether to retry now or after the backoff.
+		if retryOpenings {
+			if state.LastError == "" {
+				state.LastError = pendingOpeningReread
+			} else {
+				state.LastError = pendingOpeningReread + ": " + state.LastError
+			}
+		}
+		return a.repo.UpsertSeasonState(ctx, state, analysisHash)
+	}
+	fail := func(err error) (RunSummary, error) {
+		state.LastError = err.Error()
+		_ = persist(seasonStatusFailed)
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, err
 	}
@@ -1792,11 +1806,8 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 	if distinctFingerprintEpisodeCount(fingerprinted) < 2 {
 		state.LastError = "too few fingerprints"
-		settle(seasonStatusNotFound)
-		if opts.persistState {
-			if err := a.repo.UpsertSeasonState(ctx, state, analysisHash); err != nil {
-				return summary, err
-			}
+		if err := persist(seasonStatusNotFound); err != nil {
+			return summary, err
 		}
 		summary.GroupsNotFound++
 		return summary, nil
@@ -1808,11 +1819,14 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	fingerprintsComplete := counts.failed == 0 && counts.deferred == 0
 	complete := fingerprintsComplete && !group.HeldOut
 	segments, needSilences := group.seasonIntros(inputs, manualInputs, a.config, complete)
-	retryOpenings := opts.persistState && complete && existing != nil && existing.Status == seasonStatusPartial && existing.LastError == pendingOpeningReread
-	if retryOpenings || slices.ContainsFunc(needSilences, func(fileID int) bool { return shouldPatchGroupFile(fileID, opts.patchFileIDs) }) {
+	needsReread := slices.ContainsFunc(needSilences, func(fileID int) bool {
+		return shouldPatchGroupFile(fileID, opts.patchFileIDs)
+	})
+	if complete && (retryOpenings || needsReread) {
 		read, allRead, err := a.readMissingSilences(ctx, inputs)
 		summary.FingerprintsComputed += read.computed
 		summary.FingerprintExtractionErrors += read.failed
+		retryOpenings = !allRead
 		if err != nil {
 			return fail(err)
 		}
@@ -1820,7 +1834,6 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		// the group is partial. Beside unsplit matches, split ones would lower
 		// the confidence of intros that are not in question. The openings that
 		// were read are stored, so the retry reads only the rest.
-		retryOpenings = !allRead
 		if retryOpenings {
 			fingerprintsComplete, complete = false, false
 		} else if read.computed > 0 {
@@ -1889,9 +1902,8 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		summary.GroupsNotFound++
 	}
 	if opts.persistState {
-		settle(status)
-		if retryOpenings {
-			state.Status, state.LastError = seasonStatusPartial, pendingOpeningReread
+		if retryOpenings && !group.HeldOut {
+			status = seasonStatusPartial
 		}
 		if len(corrected) > 0 {
 			// Save the markers we actually wrote. A later refresh can put
@@ -1901,11 +1913,11 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		// A settled group is skipped until its inputs change, so a failed
 		// write leaves it failed, to be analyzed again by the next run.
 		if writeFailures > 0 {
-			state.Status = seasonStatusFailed
+			status = seasonStatusFailed
 			state.LastError = fmt.Sprintf("%d intro marker write(s) failed", writeFailures)
 		}
 		state.MarkersWritten = summary.ChromaprintMarkersWritten
-		if err := a.repo.UpsertSeasonState(ctx, state, analysisHash); err != nil {
+		if err := persist(status); err != nil {
 			return summary, err
 		}
 	}

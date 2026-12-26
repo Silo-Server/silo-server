@@ -61,10 +61,11 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		stored   Segment
 		// fresh files already have silences in the cache.
 		fresh []int
-		// unreadable files fail in a first run, which must replace nothing
-		// and leave the season partial. The case then runs again.
+		// The first run must keep the chapter and retry unreadable files.
+		// A marker write failure makes that retry due immediately.
 		unreadable   map[int]error
 		missingCodec int
+		writeFailure bool
 		// manual marks file 4's intro by hand. target analyzes one episode.
 		manual bool
 		target string
@@ -86,6 +87,7 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		{name: "the probe no longer names audio on reread", chapters: otherCut, stored: placed(30, 88), missingCodec: 4, want: theme, reads: 4},
 		{name: "a strong match still has an unreadable peer", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 2, 3}, unreadable: map[int]error{4: offline}, want: theme, reads: 1},
 		{name: "a chapter that now fits still retries its peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, reads: 4},
+		{name: "a failed marker write still retries the unread peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, writeFailure: true, reads: 4},
 		{name: "only the chapter's file was cached with silences", chapters: otherCut, stored: placed(30, 88), fresh: []int{2}, want: theme, reads: 3},
 		{name: "only the chapter's file was cached without", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 3, 4}, want: theme, reads: 1},
 
@@ -152,11 +154,25 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 				if tc.missingCodec != 0 {
 					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = ""
 				}
-				if got, status := run(); got != (Segment{}) || status != seasonStatusPartial {
-					t.Fatalf("with unreadable openings: stored intro replaced by %+v, season %q, want it kept and the season partial", got, status)
+				wantStatus := seasonStatusPartial
+				if tc.writeFailure {
+					wantStatus = seasonStatusFailed
+					repo.patchErr = func(p MarkerPatch) error {
+						if p.FileID == 1 {
+							return offline
+						}
+						return nil
+					}
+				}
+				if got, status := run(); got != (Segment{}) || status != wantStatus {
+					t.Fatalf("with unreadable openings: stored intro replaced by %+v, season %q, want it kept and season %q", got, status, wantStatus)
 				}
 				state := repo.upsertedStates[len(repo.upsertedStates)-1]
-				state.AnalyzedAt = time.Now().Add(-partialSeasonRetryInterval)
+				state.AnalyzedAt = time.Now()
+				if !tc.writeFailure {
+					state.AnalyzedAt = state.AnalyzedAt.Add(-partialSeasonRetryInterval)
+				}
+				repo.patchErr = nil
 				repo.seasonState = &state
 				if tc.missingCodec != 0 {
 					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = "aac"
