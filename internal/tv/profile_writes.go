@@ -50,6 +50,10 @@ func (p *Projector) SetFavorite(ctx context.Context, scope access.Scope, channel
 		return err
 	}
 	if strings.HasPrefix(channelID, PersonalChannelPrefix) {
+		// Unmarking an ID outside this client's lineup is idempotent.
+		if serverOnly(ctx) {
+			return nil
+		}
 		tag, err := p.repo.db.Exec(ctx, `UPDATE tv_personal_channels SET favorite=$4 WHERE user_id=$1 AND profile_id=$2 AND id=$3`, v.userID, v.profileID, storableID(channelID), favorite)
 		if err != nil {
 			return storeError(err)
@@ -125,8 +129,8 @@ func storableID(id string) string {
 	return id
 }
 
-// SetChannelHidden changes just this profile's mark. Showing a channel
-// always removes its mark, even if access has since been withdrawn.
+// SetChannelHidden requires TV access. A profile that can still use TV
+// can clear a mark even after losing access to that particular channel.
 func (p *Projector) SetChannelHidden(ctx context.Context, scope access.Scope, id string, hidden bool, expected *bool, mark string) (string, error) {
 	v, err := p.markingViewer(ctx, scope, func(l lineup) error {
 		if !hidden {

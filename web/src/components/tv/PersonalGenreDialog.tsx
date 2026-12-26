@@ -14,6 +14,7 @@ import { BulkGenrePicker } from "@/pages/admin-tv/BulkGenreDialog";
 import { defaultTicks, genreRule, type BulkRow } from "@/pages/admin-tv/channelBulk";
 import type { TvOrdering } from "@/pages/admin-tv/channelRule";
 import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
+import { keepSubmittedCreate } from "./personalChannelDraft";
 
 export interface GenreDraft {
   ordering: TvOrdering;
@@ -43,10 +44,12 @@ export function PersonalGenreDialog({
   const [ordering, setOrdering] = useState(draft.ordering);
   const [picked, setPicked] = useState(draft.picked);
   const [error, setError] = useState("");
+  // The first commit can consume the last place and change the next dry run.
+  const [retry, setRetry] = useState<{ items: PersonalCreate[]; rows: BulkRow[] }>();
   const creation = useSingleFlight();
   const review = useQuery({
     queryKey: ["tv", profile.profileId, "personalGenres", maxBatch],
-    enabled: !paused && maxBatch > 0,
+    enabled: !paused && !retry && maxBatch > 0,
     queryFn: async ({ signal }) => {
       if (maxBatch <= 0) throw new TypeError();
       const options = await allPersonalOptions(profile, { kind: "genre" }, signal);
@@ -88,7 +91,8 @@ export function PersonalGenreDialog({
     retry: false,
   });
   if (paused) return paused;
-  const { rows, items, limit } = review.data ?? { rows: [], items: [], limit: 0 };
+  const { rows, items } = retry ?? review.data ?? { rows: [], items: [] };
+  const limit = review.data?.limit ?? 0;
   const ticked = defaultTicks(rows);
   for (const [name, on] of picked) {
     if (on) ticked.add(name);
@@ -96,21 +100,21 @@ export function PersonalGenreDialog({
   }
   // A choice kept across Back may have lost its last playable title.
   for (const row of rows) if (!row.titles) ticked.delete(row.genre);
-  const chosen = items.filter((item) => ticked.has(item.name));
-  const full = chosen.length > limit;
+  const chosen = retry?.items ?? items.filter((item) => ticked.has(item.name));
+  const full = !retry && chosen.length > limit;
   const create = () =>
     creation.run(async () => {
       setError("");
+      const batch =
+        retry?.items ??
+        chosen.map((item) => ({ ...item, schedule_rule: genreRule(item.name, ordering) }));
       try {
-        const result = await bulkPersonalChannels(
-          profile,
-          chosen.map((item) => ({ ...item, schedule_rule: genreRule(item.name, ordering) })),
-          false,
-        );
+        const result = await bulkPersonalChannels(profile, batch, false);
         const saved = result.items[0]?.channel;
         if (!saved) throw new TypeError();
         onSaved(saved.id);
       } catch (err) {
+        setRetry(keepSubmittedCreate(err, !!retry) ? { items: batch, rows } : undefined);
         setError(readableErrorText(err, t("web.tv.personal.saveFailed")));
       }
     });
@@ -131,14 +135,15 @@ export function PersonalGenreDialog({
         setError("");
         setPicked(next);
       }}
-      ready={review.isSuccess}
-      loading={review.isPending}
-      failed={review.isError}
+      ready={!!retry || review.isSuccess}
+      loading={!retry && review.isPending}
+      failed={!retry && review.isError}
       loadError={review.error}
       onRetry={() => void review.refetch()}
       blocked={full}
       error={full ? t("web.tv.personal.bulkLimit", { limit: numberText(limit) }) : error}
       pending={creation.pending}
+      retryCreate={!!retry}
       onCreate={() => void create()}
     />
   );

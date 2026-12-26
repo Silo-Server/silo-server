@@ -253,6 +253,7 @@ export function BulkGenrePicker({
   error,
   blocked,
   pending,
+  retryCreate = false,
   onCreate,
 }: {
   onClose: () => void;
@@ -281,6 +282,7 @@ export function BulkGenrePicker({
   error: string;
   blocked: boolean;
   pending: boolean;
+  retryCreate?: boolean;
   onCreate: () => void;
 }) {
   const t = useT();
@@ -295,7 +297,11 @@ export function BulkGenrePicker({
     <StepDialog
       size="picker"
       onClose={onClose}
-      back={onBack && !pending ? { label: t("common.back"), onClick: onBack } : undefined}
+      back={
+        onBack && !pending && !retryCreate
+          ? { label: t("common.back"), onClick: onBack }
+          : undefined
+      }
       onOpenFocus={() => title.current?.focus()}
       title={t("web.admin.tv.builder.bulk.title")}
       titleRef={title}
@@ -328,15 +334,17 @@ export function BulkGenrePicker({
         >
           {pending
             ? t("web.ui.saving")
-            : t("web.admin.tv.builder.bulk.create", {
-                count,
-                count_text: formatCount(count),
-              })}
+            : retryCreate
+              ? t("common.retry")
+              : t("web.admin.tv.builder.bulk.create", {
+                  count,
+                  count_text: formatCount(count),
+                })}
         </Button>
       }
     >
       <fieldset
-        disabled={pending && !numbering}
+        disabled={retryCreate || (pending && !numbering)}
         className="grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pb-5 sm:px-7"
       >
         <div className="flex flex-wrap items-end gap-3">

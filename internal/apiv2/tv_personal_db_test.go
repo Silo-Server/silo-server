@@ -207,6 +207,21 @@ func TestPersonalChannelLifecycleDB(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, path, "", tvTestViewer), TypeNotFound)
 	requireProblem(t, do(t, h, http.MethodGet, next, "", tvTestViewer), TypeInvalidCursor)
 
+	// An all-channel allowance leaves only personal channels to watch
+	// when no server channels exist. The capability follows the lineup
+	// each client can actually request.
+	mustExec(t, pool, `INSERT INTO server_settings(key,value) VALUES ('tv.access_mode','restricted') ON CONFLICT(key) DO UPDATE SET value='restricted'`)
+	mustExec(t, pool, `INSERT INTO tv_access_allowances(user_id,profile_id,target) VALUES (1,'p-owner','all')`)
+	for _, client := range []struct {
+		headers map[string]string
+		allowed bool
+	}{{tvTestViewer, true}, {grant, false}} {
+		var doc TVCapabilities
+		decodeBody(t, send(http.MethodGet, Prefix+"/tv/capabilities", "", client.headers, http.StatusOK).Body, &doc)
+		if doc.Allowed == nil || *doc.Allowed != client.allowed {
+			t.Errorf("empty server lineup: want allowed=%t, got %+v", client.allowed, doc.Capability)
+		}
+	}
 	mustExec(t, pool, `UPDATE server_settings SET value='false' WHERE key='tv.personal_channels_enabled'`)
 	if c := capabilities(h, memberToken); c != nil {
 		t.Fatalf("personal channels still advertised after disabling them: %+v", c)

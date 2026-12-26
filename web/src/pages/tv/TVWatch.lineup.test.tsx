@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import * as personal from "@/api/v2/personalChannels";
 import * as api from "@/api/v2/tv";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { applyTVFrame } from "@/hooks/queries/tv";
 import {
   advance,
   allPlayers,
@@ -441,7 +442,16 @@ describe("a channel the server no longer offers", () => {
   it("keeps the current play through a personal channel rebuild and stops on deletion", async () => {
     const id = "pc_movies";
     server.capabilities.personal_channels = { can_read: true };
-    server.channels.unshift({ ...channel(id, "Movies", ""), personal: true });
+    const movies = { ...channel(id, "Movies", ""), personal: true };
+    server.channels.unshift(movies);
+    const client = new QueryClient();
+    const changed = (revision: string) =>
+      act(() =>
+        applyTVFrame(client, "profile-1", "event", {
+          event: "tv.guide_changed",
+          data: { lineup_revision: revision },
+        }),
+      );
     const airing = onAir("a", 4217, Date.now() + 30 * MINUTE);
     const missing = () => {
       throw v2Problem(404, "not_found", "TV channel not found.");
@@ -459,20 +469,37 @@ describe("a channel the server no longer offers", () => {
         etag: '"v2"',
       })
       .mockImplementation(missing);
+    const now = vi.spyOn(api, "readTVOnNowPage");
+    const direct = vi.spyOn(api, "readTVChannel");
     try {
-      renderPage(`/live/watch/${id}`);
+      renderWatch(<TVWatch />, `/live/watch/${id}`, undefined, client);
       const player = await playerFor("a");
-      act(() => void window.dispatchEvent(new Event("online")));
-      await advance(0);
+      expect(await screen.findByRole("button", { name: "Add Movies to favorites" })).toBeEnabled();
+      // Pending channels leave all three viewer reads until publication.
+      server.channels.shift();
+      now.mockImplementation(missing);
+      direct.mockImplementation(missing);
+      changed("pending");
+      await advance(2_000);
       expect(player.mounted).toBe(true);
+      expect(player.props.title).toBe("Movies · Program a");
+      expect(screen.queryByRole("button", { name: /to favorites/ })).toBeNull();
+
+      server.channels.unshift({ ...movies, name: "Films" });
+      now.mockReset();
+      direct.mockReset();
+      changed("published");
       await advance(5_000);
       expect(server.tuneCalls).toEqual([id, id, id]);
       expect(await playerFor("a")).toBe(player);
+      expect(player.props.title).toBe("Films · Program a");
 
       act(() => void window.dispatchEvent(new Event("online")));
       expect(await screen.findByText("This channel isn’t available")).toBeInTheDocument();
       expect(player.mounted).toBe(false);
     } finally {
+      now.mockRestore();
+      direct.mockRestore();
       detail.mockRestore();
     }
   });

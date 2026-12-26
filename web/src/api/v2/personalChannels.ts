@@ -38,7 +38,6 @@ export function deletePersonalChannel(
     profileContext,
     timeoutMs: API_READ_TIMEOUT_MS,
     headers: { "If-Match": requiredETag(etag) },
-    retryAuthentication: false,
   });
 }
 

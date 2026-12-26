@@ -27,6 +27,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { RequestLimiter } from "@/lib/requestLimiter";
+import { isPersonalChannelId } from "@/lib/tv/guide";
 import {
   GUIDE_BLOCK_ROWS,
   LineupMovedError,
@@ -507,7 +508,7 @@ async function readForPlayback<T>(
   try {
     return await read(id, signal);
   } catch (error) {
-    if (!isNotFoundProblem(error) || signal.aborted || !id.startsWith("pc_")) throw error;
+    if (!isNotFoundProblem(error) || signal.aborted || !isPersonalChannelId(id)) throw error;
     const caps = client.getQueryData<TVCapabilities>(tvKeys.capabilities(profileId));
     if (!caps?.personal_channels?.can_read) throw error;
     const detail = await fetchPersonalChannel(id, signal).catch((problem: unknown) => {

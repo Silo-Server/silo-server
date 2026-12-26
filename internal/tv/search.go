@@ -732,7 +732,11 @@ func (l lineup) listedPage(query ChannelQuery, at ListPosition, limit int, searc
 		search.Revision = hex.EncodeToString(h.Sum(nil)[:16])
 	}
 	merged := counted{total: len(private) + countedServer.total, place: privateTarget}
-	if privateTarget < 0 && countedServer.place >= 0 {
+	if at.FromNumber != "" && countedServer.total == 0 && len(private) > 0 {
+		// With no server results, the whole list is unnumbered. As in
+		// atOrAfter, a number opens at the first unnumbered channel.
+		merged.place = 0
+	} else if privateTarget < 0 && countedServer.place >= 0 {
 		merged.place = len(private) + countedServer.place
 	}
 	offset, end, err := merged.open(at, max(limit, 0))

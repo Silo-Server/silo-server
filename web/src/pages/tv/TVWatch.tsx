@@ -40,6 +40,7 @@ import {
 } from "@/hooks/queries/settingValues";
 import {
   useLiveTVAvailable,
+  usePersonalLineup,
   useSetTVFavorite,
   useTVChannel,
   useTVNumberEntry,
@@ -336,7 +337,19 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // The channel switcher reads what every channel shows by itself, while it
   // is open (ChannelTray).
   const channelPlaying = useTVPlaying(channelId, { enabled: true });
-  const knownChannel = lineup.channel ?? unlistedChannel.data ?? channelPlaying.channel;
+  const canReadPersonal = usePersonalLineup();
+  const record = lineup.channel ?? unlistedChannel.data ?? channelPlaying.channel;
+  const knownChannel =
+    record?.personal && (!canReadPersonal || lineup.listed === false) ? undefined : record;
+  // A personal channel leaves every viewer read during a rebuild. Keep only
+  // its name for this play. The star still needs a current channel record.
+  const personalPlay = canReadPersonal && state?.status === "on_air" ? state.playKey : undefined;
+  const [label, setLabel] = useState<{ play: string; name: string }>();
+  if (personalPlay && knownChannel?.personal) {
+    if (label?.play !== personalPlay || label.name !== knownChannel.name)
+      setLabel({ play: personalPlay, name: knownChannel.name });
+  } else if (label && label.play !== personalPlay) setLabel(undefined);
+  const retainedName = label?.play === personalPlay ? label?.name : undefined;
   // A successful tune already identifies the file to play. Missing guide
   // metadata should only hide actions that require the channel record.
   const scheduled = state?.status === "on_air";
@@ -346,14 +359,14 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       (scheduled
         ? {
             id: channelId,
-            name: t("web.tv.title"),
+            name: retainedName ?? t("web.tv.title"),
             mode: "scheduled",
             tags: [],
             favorite: false,
             listed: false,
           }
         : undefined),
-    [channelId, knownChannel, scheduled, t],
+    [channelId, knownChannel, retainedName, scheduled, t],
   );
   useDocumentTitle(!docked && channel ? channelName(channel) : t("web.tv.title"));
   const setFavorite = useSetTVFavorite();

@@ -15,7 +15,7 @@ import { emptyRuleDraft, wireRule, type TvOrdering } from "./channelRule";
 import { numberStartOf } from "./live/liveLogic";
 
 /** Whether the server refused a request, so that nothing of it was done. */
-const wasRefused = (error: unknown) =>
+export const wasRefused = (error: unknown) =>
   (error instanceof V2ProblemError || error instanceof V2TransportError) &&
   error.status >= 400 &&
   error.status < 500;

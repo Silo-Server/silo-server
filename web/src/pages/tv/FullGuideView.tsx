@@ -439,17 +439,21 @@ export function FullGuideView({
   } | null>(null);
   // A time jump should never keep a different filter's inspector waiting.
   if (pendingPick?.filter && pendingPick.filter !== searchFilter) setPendingPick(null);
-  const pendingFound = pendingPick ? rowOfChannel(pendingPick.channelId) : undefined;
+  // The page clears savedId once the row gets focus. Pick its on-air cell
+  // while the id is present so the inspector keeps the same Watch target.
+  const requested =
+    pendingPick ?? (savedId && !picked ? { channelId: savedId, atMs: nowMs } : null);
+  const pendingFound = requested ? rowOfChannel(requested.channelId) : undefined;
   if (
-    pendingPick &&
+    requested &&
     shown &&
     pendingFound &&
-    pendingPick.atMs >= pendingFound.held.fromMs &&
-    pendingPick.atMs < pendingFound.held.toMs
+    requested.atMs >= pendingFound.held.fromMs &&
+    requested.atMs < pendingFound.held.toMs
   ) {
     const row = pendingFound.row;
-    const cell = row.cells[cellIndexAt(row.cells, pendingPick.atMs)];
-    setPendingPick(null);
+    const cell = row.cells[cellIndexAt(row.cells, requested.atMs)];
+    if (pendingPick) setPendingPick(null);
     if (row && cell) {
       setPicked({
         channelId: row.channel.id,

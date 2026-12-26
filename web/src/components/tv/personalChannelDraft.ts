@@ -1,7 +1,9 @@
 import type { PersonalCreate, PersonalRule } from "@/api/v2/personalChannelEditor";
 import type { PersonalChannel } from "@/api/v2/personalChannels";
+import { V2ProblemError } from "@/api/v2/request";
 import { collectionRefKey } from "@/lib/homeRows/collectionList";
 import { randomUUID } from "@/lib/uuid";
+import { wasRefused } from "@/pages/admin-tv/channelBulk";
 import { presetStart, type ChannelPreset } from "@/pages/admin-tv/channelPresets";
 import {
   draftFromSchedule,
@@ -18,6 +20,13 @@ export interface ChannelDraft {
   rule: RuleDraft;
   requestId: string;
   seed: number;
+}
+
+// Once a response is lost, a refusal before the server checks the request ID
+// (for example, a rate limit) says nothing about the earlier commit.
+export function keepSubmittedCreate(error: unknown, retrying: boolean) {
+  if (!retrying) return !wasRefused(error);
+  return !(error instanceof V2ProblemError && [404, 409, 422].includes(error.status));
 }
 
 // The shared controls count all collections together. Never let a personal ID

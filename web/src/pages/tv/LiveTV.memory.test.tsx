@@ -9,7 +9,7 @@ import { tvKeys } from "@/hooks/queries/tv";
 import { API_READ_TIMEOUT_MS } from "@/api/requestDeadline";
 import { V2TimeoutError } from "@/api/v2/request";
 import { v2Problem } from "@/api/v2/problems.test-support";
-import type { TVOnNowItem } from "@/api/v2/tv";
+import type { TVGuidePageQuery, TVOnNowItem } from "@/api/v2/tv";
 import {
   card,
   channel,
@@ -178,27 +178,65 @@ describe("managing a profile's channels", () => {
     expect(v2).toHaveBeenCalledTimes(4);
   });
 
-  it("waits for a saved channel, then clears filters and focuses the row without tuning", async () => {
-    server.personal = true;
-    const saved = { id: "pc_one", name: "Morning", build_state: "pending" };
-    v2.mockImplementation(async () => ({ items: [{ ...saved }] }));
-    renderPage("/live?show=favorites&q=quiet&type=movie");
-    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    await screen.findByText("Morning");
-    saved.build_state = "ready";
-    server.onNow = [
-      [{ channel: channel(saved.id, saved.name, "", { personal: true }), reason: "no_program" }],
-    ];
-    server.lineupRevision = "ready";
-    await act(async () => {
-      await server.queryClient!.invalidateQueries({ queryKey: tvKeys.personal(server.profileId) });
-    });
-    const link = await screen.findByRole("link", { name: "Watch Morning" });
-    await waitFor(() => expect(link).toHaveFocus());
-    expect(screen.getByRole("searchbox")).toHaveValue("");
-    expect(server.tuneCalls).toHaveLength(0);
-  });
+  it.each(["on-now", "grid"])(
+    "waits for a saved channel, then clears filters and focuses it without tuning (%s)",
+    async (view) => {
+      server.personal = true;
+      server.lastChannel = "ch-1";
+      server.guide = ({ start, end }: TVGuidePageQuery) => ({
+        start,
+        end,
+        server_time: new Date().toISOString(),
+        lineup_revision: server.lineupRevision,
+        items: (server.onNow[0] as TVOnNowItem[]).map(({ channel }) => ({
+          channel,
+          cells: [
+            {
+              start_at: start,
+              end_at: end,
+              status: "program",
+              program: slot(channel.name, Date.parse(start), Date.parse(end)).program,
+            },
+          ],
+        })),
+      });
+      const saved = { id: "pc_one", name: "Morning", build_state: "pending" };
+      v2.mockImplementation(async () => ({ items: [{ ...saved }] }));
+      renderPage(`/live?view=${view}&show=favorites&q=quiet&type=movie`);
+      fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await screen.findByText("Morning");
+      saved.build_state = "ready";
+      server.onNow[0]!.unshift({
+        channel: channel(saved.id, saved.name, "", { personal: true }),
+        reason: "no_program",
+      });
+      server.lineupRevision = "ready";
+      await act(async () => {
+        await server.queryClient!.invalidateQueries({
+          queryKey: tvKeys.personal(server.profileId),
+        });
+      });
+      const watch = await screen.findByRole(view === "grid" ? "button" : "link", {
+        name: "Watch Morning",
+      });
+      await waitFor(() => expect(watch).toHaveFocus());
+      if (view === "grid") {
+        const panel = within(screen.getByRole("complementary"));
+        expect(panel.getByRole("link", { name: "Watch Morning" })).toHaveAttribute(
+          "href",
+          "/live/watch/pc_one",
+        );
+        fireEvent.click(screen.getByRole("gridcell", { name: /^Cinema One/ }));
+        expect(panel.getByRole("link", { name: "Watch 1 Cinema One" })).toHaveAttribute(
+          "href",
+          "/live/watch/ch-1",
+        );
+      }
+      expect(screen.getByRole("searchbox")).toHaveValue("");
+      expect(server.tuneCalls).toHaveLength(0);
+    },
+  );
 
   it.each(["conflict", "lost response"])(
     "reconciles a delete against the confirmed version after %s",

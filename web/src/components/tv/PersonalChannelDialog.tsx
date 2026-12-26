@@ -8,7 +8,11 @@ import {
 } from "@/api/client";
 import type { FilterRule } from "@/api/types";
 import { isTvEditConflict, tvFieldErrors } from "@/api/v2/adminTv";
-import { previewPersonalChannel, savePersonalChannel } from "@/api/v2/personalChannelEditor";
+import {
+  previewPersonalChannel,
+  savePersonalChannel,
+  type PersonalCreate,
+} from "@/api/v2/personalChannelEditor";
 import { fetchPersonalChannel } from "@/api/v2/personalChannels";
 import { readableErrorText, v2RetryDelayMs, V2ProblemError } from "@/api/v2/request";
 import { StepDialog } from "@/components/calm/StepDialog";
@@ -34,6 +38,7 @@ import { PersonalChannelSources, DecadePicker, RuleValue } from "./PersonalChann
 import { usePersonalSources } from "./usePersonalSources";
 import { PersonalGenreDialog, type GenreDraft } from "./PersonalGenreDialog";
 import {
+  keepSubmittedCreate,
   newChannelDraft,
   personalBody,
   type ChannelDraft,
@@ -217,6 +222,9 @@ function ChannelForm({
     () => initial ?? newChannelDraft(preset, collection, detail?.channel),
   );
   const [error, setError] = useState<unknown>();
+  // A lost response may have left this ID bound to the submitted rule.
+  // Retry the exact create even if its source or the preview has changed.
+  const [retry, setRetry] = useState<PersonalCreate>();
   const [stale, setStale] = useState(false);
   const action = useSingleFlight();
   const sources = usePersonalSources(profile, draft.rule, !paused);
@@ -237,7 +245,7 @@ function ChannelForm({
   const preview = useQuery({
     queryKey: ["tv", profile.profileId, "personalPreview", edit, fingerprint],
     queryFn: ({ signal }) => previewPersonalChannel(profile, body, edit, signal),
-    enabled: !paused && canPreview && valid && settled && !stale,
+    enabled: !paused && !retry && canPreview && valid && settled && !stale,
     retry: (count, err) =>
       count < 2 && err instanceof V2ProblemError && [429, 503].includes(err.status),
     retryDelay: (_count, err) => v2RetryDelayMs(err, 2000),
@@ -250,8 +258,10 @@ function ChannelForm({
   const refusals = tvFieldErrors(error);
   const nothing = preview.data?.slots.length === 0 || preview.data?.title_count === 0;
   if (paused) return paused;
-  const disabled = action.pending || !valid || conflict || nothing;
+  const locked = action.pending || !!retry;
+  const disabled = action.pending || conflict || (!retry && (!valid || nothing));
   const change = (next: ChannelDraft) => {
+    if (locked) return;
     if (!conflict) setError(undefined);
     setDraft(next);
   };
@@ -261,15 +271,15 @@ function ChannelForm({
       if (disabled) return;
       setError(undefined);
       try {
-        const channel = await savePersonalChannel(profile, body, edit);
+        const channel = await savePersonalChannel(profile, retry ?? body, edit);
         onSaved(channel.id);
       } catch (err) {
+        if (!edit) setRetry(keepSubmittedCreate(err, !!retry) ? (retry ?? body) : undefined);
         if (isTvEditConflict(err)) setStale(true);
         else setError(err);
       }
     });
-  const back =
-    onBack && !action.pending ? { label: t("common.back"), onClick: () => onBack(draft) } : null;
+  const back = onBack && !locked ? { label: t("common.back"), onClick: () => onBack(draft) } : null;
   return (
     <StepDialog
       size="form"
@@ -317,14 +327,16 @@ function ChannelForm({
         <Button type="button" disabled={disabled} onClick={() => void save()}>
           {action.pending
             ? t("web.ui.saving")
-            : detail
-              ? t("common.save")
-              : t("web.tv.personal.make")}
+            : retry
+              ? t("common.retry")
+              : detail
+                ? t("common.save")
+                : t("web.tv.personal.make")}
         </Button>
       }
     >
       <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pb-5 sm:px-7">
-        <fieldset disabled={action.pending} className="min-w-0">
+        <fieldset disabled={locked} className="min-w-0">
           <ChannelNameField
             id={ids.name}
             name={draft.name}
@@ -348,7 +360,7 @@ function ChannelForm({
           draft={draft.rule}
           onChange={onChange}
           ids={ids}
-          disabled={action.pending}
+          disabled={locked}
           libraries={sources.libraries}
           collectionOrder={sources.collectionOrder}
           oneFixedOrder={repeatsOneOrder(unchanged)}

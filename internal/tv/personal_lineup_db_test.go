@@ -147,6 +147,9 @@ func TestPersonalLineupPagingDB(t *testing.T) {
 	if err := f.projector.SetFavorite(ctx, one, id, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.projector.SetFavorite(WithoutPersonalChannels(ctx), one, id, false); err != nil {
+		t.Fatal(err)
+	}
 	own, _, err := f.projector.VisibleChannels(ctx, one, ChannelQuery{PersonalOnly: true, FavoritesOnly: true})
 	if err != nil || len(own) != 1 || own[0].ID != id {
 		t.Fatalf("own favorites: %+v, %v", own, err)

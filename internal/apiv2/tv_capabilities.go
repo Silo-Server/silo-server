@@ -62,6 +62,7 @@ func registerTVCapabilities(reg *Registry) {
 			}
 			// A request without a resolved scope names no profile, which is
 			// allowed nothing.
+			ctx = tvViewerContext(ctx)
 			scope, _ := scopeFrom(ctx)
 			profile, err := reg.deps.TV.TVProfileCapability(ctx, scope, capability)
 			if err != nil {
@@ -122,13 +123,18 @@ func (reg *Registry) tvOperation(op huma.Operation) Operation {
 			writeProblem(w, r, p)
 			return
 		}
-		if grantedAppSession(claimsFrom(ctx.Context())) {
-			ctx = huma.WithContext(ctx, tv.WithoutPersonalChannels(ctx.Context()))
-		}
-		next(ctx)
+		next(huma.WithContext(ctx, tvViewerContext(ctx.Context())))
 	})
 	op.Errors = append(op.Errors, http.StatusConflict)
 	return viewerOperation(op)
+}
+
+// Capability checks and viewer operations use the same lineup.
+func tvViewerContext(ctx context.Context) context.Context {
+	if grantedAppSession(claimsFrom(ctx)) {
+		return tv.WithoutPersonalChannels(ctx)
+	}
+	return ctx
 }
 
 // tvCapabilityProblem is the problem a TV operation answers while the

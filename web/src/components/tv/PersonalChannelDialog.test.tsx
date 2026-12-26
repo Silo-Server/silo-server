@@ -129,8 +129,10 @@ afterEach(() => {
   ).toEqual([]);
 });
 
-function openEditor(seed?: typeof collection) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function openEditor(
+  seed?: typeof collection,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   render(
     <QueryClientProvider client={client}>
       <PersonalChannelDialog {...common} collection={seed} />
@@ -145,6 +147,7 @@ function openEditor(seed?: typeof collection) {
         personal_channels: bulkOnly ? { can_create: true, can_bulk_create: false } : undefined,
       });
     });
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
     const retry = await screen.findByRole("button", { name: "Retry" });
     expect(screen.queryByRole("button", { name: /Make a channel|Create 1 channel/ })).toBeNull();
     fireEvent.click(retry);
@@ -157,10 +160,15 @@ it("keeps a seeded draft and its preview identity through a lost response and a 
   const submit = screen.getByRole("button", { name: "Make a channel" });
   fireEvent.click(submit);
   await screen.findByRole("alert");
+  expect(screen.getByLabelText("Name")).toBeDisabled();
   await loseCapability();
-  fireEvent.click(await screen.findByRole("button", { name: "Make a channel" }));
+  expect(await screen.findByLabelText("Name")).toBeDisabled();
+  vi.mocked(v2).mockRejectedValueOnce(v2Problem(429, "rate_limited", "Try later"));
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText("Try later");
+  expect(screen.getByLabelText("Name")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(channel.id));
-  expect(calls(create)).toHaveLength(2);
   const body = calls(preview)[0]!.body;
   expect(body).toMatchObject({
     request_id: expect.any(String),
@@ -171,7 +179,7 @@ it("keeps a seeded draft and its preview identity through a lost response and a 
       sources: { personal_collection_ids: ["7"] },
     },
   });
-  expect(calls(create).map((request) => request.body)).toEqual([body, body]);
+  expect(calls(create).map((request) => request.body)).toEqual([body, body, body]);
   expect(body).not.toHaveProperty("schedule_rule.sources.library_collection_ids");
 });
 
@@ -203,7 +211,8 @@ it("uses the owner's validator and keeps both source namespaces and the local dr
 });
 
 it("reviews genre counts and commits only selected rows with the same request IDs and no numbering", async () => {
-  const loseCapability = openEditor();
+  const client = new QueryClient();
+  const loseCapability = openEditor(undefined, client);
   fireEvent.click(await screen.findByRole("button", { name: /One channel per genre/ }));
   expect(await screen.findByRole("checkbox", { name: "Create Drama" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Create Comedy" })).not.toBeChecked();
@@ -211,10 +220,19 @@ it("reviews genre counts and commits only selected rows with the same request ID
   await loseCapability(true);
   expect(await screen.findByRole("checkbox", { name: "Create Comedy" })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Create Comedy" }));
+  vi.mocked(v2).mockRejectedValueOnce(new TypeError("Lost response"));
   fireEvent.click(screen.getByRole("button", { name: /Create 1 channel/ }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("checkbox", { name: "Create Comedy" })).toBeDisabled();
+  // The first commit may have filled the last place before its reply was lost.
+  act(() => {
+    client.setQueryData(["tv", "owner", "personalGenres", 50], { items: [], rows: [], limit: 0 });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(channel.id));
   const dry = calls(bulk)[0];
   const saved = calls(bulk).at(-1);
+  expect(calls(bulk).at(-2)!.body).toEqual(saved!.body);
   expect(saved!.body).toEqual({
     dry_run: false,
     items: dry!.body!.items!.filter((item) => item.name === "Drama"),
