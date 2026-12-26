@@ -336,14 +336,17 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 
 	// Headroom can clear a first strike even after the test expires. It
 	// cannot turn that expired test into a new estimate for the next start.
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET limit_strikes=1, probe_kbps=10000, probe_lower_bound=false, measured_at=now()-interval '2 days' WHERE user_id=$1`, user); err != nil {
+	var expiredAt time.Time
+	if err := pool.QueryRow(ctx, `UPDATE playback_connections
+		SET limit_strikes=1, probe_kbps=10000, probe_lower_bound=false, measured_at=now()-interval '2 days'
+		WHERE user_id=$1 RETURNING measured_at`, user).Scan(&expiredAt); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 16000, 2*time.Minute, 100000, time.Time{}, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	c, err = s.Connection(ctx, user, "device", "local")
-	if err != nil || c == nil || c.LearnedLimit != nil || c.Probe == nil || c.Probe.Kbps != 10000 || c.Probe.LowerBound {
+	if err != nil || c == nil || c.LearnedLimit != nil || c.Probe == nil || c.Probe.Kbps != 10000 || c.Probe.LowerBound || !c.Probe.MeasuredAt.Equal(expiredAt) {
 		t.Fatalf("recovery should clear the limit and leave the expired probe alone: %+v (%v)", c, err)
 	}
 }
