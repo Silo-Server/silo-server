@@ -51,3 +51,28 @@ func TestPlanPlaybackV3XHEAACFollowsTheClientsDecoder(t *testing.T) {
 		})
 	}
 }
+
+// A conversion that stopped at audio FFmpeg cannot decode was attempted, and
+// the viewer is told why it cannot play.
+func TestPlanPlaybackV3ExplainsAConversionThatMetUndecodableAudio(t *testing.T) {
+	file, req := audioOnlyFixtureFileV3(), validStartRequestV3()
+	file.AudioTracks[0].Profile = "xHE-AAC"
+	req.Capabilities.Containers = []string{"mp4"}
+	req.ClientPlaybackContext = WithoutXHEAACV3(req.ClientPlaybackContext)
+	decodable := true
+	input := PlannerInputV3{
+		Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0,
+		Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3(),
+		AudioDecodable: func() bool { return decodable },
+	}
+	first := PlanPlaybackV3(input)
+	if !first.TranscodeAudio {
+		t.Fatalf("first plan = %s, want a conversion", ExplainPlannerResultV3(first))
+	}
+
+	decodable = false
+	input.AttemptedKeys = []string{first.Plan.PlanAttemptKey}
+	if got, want := ExplainPlannerResultV3(PlanPlaybackV3(input)), "terminal:audio_conversion_unsupported"; got != want {
+		t.Fatalf("plan after the conversion failed = %s, want %s", got, want)
+	}
+}

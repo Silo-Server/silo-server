@@ -921,6 +921,11 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
+	undecodableSince, audioUndecodable := s.currentAudioGuard().failed()
+	if audioUndecodable {
+		// The guard killed FFmpeg, or it finished first and exited 0.
+		waitErr = errAudioUndecodable
+	}
 	if groups := s.copyGroups; groups != nil {
 		// A short read can exit zero. A later seek that cancels this
 		// run must not make its incomplete last segment reusable.
@@ -956,6 +961,9 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			}
 		}
 		groups.finishRun()
+	}
+	if audioUndecodable {
+		s.removeSegmentsSince(undecodableSince)
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	// Record the exit before delivering the last log line. A slow
@@ -7335,6 +7343,8 @@ type ffmpegStderrWriter struct {
 	// demuxError records that this FFmpeg's demuxer stopped on a read
 	// error (ffmpegDemuxErrorLine), after which it still exits 0.
 	demuxError bool
+	// audioGuard watches the same run's stderr; nil when it copies the audio.
+	audioGuard *audioConversionGuard
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
@@ -7388,17 +7398,7 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 		return
 	}
 	w.stopped = true
-	// Wait reaps FFmpeg before it finishes copying stderr, so this line can
-	// arrive after FFmpeg exited on its own. Its group id may then belong to
-	// another process, which procgroup.Kill must not signal. The process
-	// handle knows whether it was reaped. The kill follows at once, so the
-	// window between the check and the signal stays as short as it can be.
-	if errors.Is(w.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
-		return
-	}
-	// The whole group: a configured FFmpeg path may be a wrapper script whose
-	// real FFmpeg would otherwise read on, outside the device allocator.
-	if errors.Is(procgroup.Kill(w.cmd), os.ErrProcessDone) {
+	if !killUnreapedFFmpeg(w.cmd) {
 		return
 	}
 	logger := slog.Default()
@@ -7429,6 +7429,9 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) i
 		s.stderr = newBoundedTailBuffer(stderrTailMaxBytes)
 	}
 	s.stderrWriter = lineWriter
+	if lineWriter.audioGuard = newAudioConversionGuard(ctx, cmd, s.opts); lineWriter.audioGuard != nil {
+		return io.MultiWriter(s.stderr, lineWriter.audioGuard, lineWriter)
+	}
 	return io.MultiWriter(s.stderr, lineWriter)
 }
 

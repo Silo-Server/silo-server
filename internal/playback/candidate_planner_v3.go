@@ -244,15 +244,21 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		if stop != nil {
 			return refuse(*stop)
 		}
-		if result != nil && !planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys) {
-			if result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
-				audioRefused = true
-				continue
-			}
-			if result.TranscodeAudio && p.source.xheAAC && p.input.AudioDecodable != nil && !p.input.AudioDecodable() {
-				undecodable = true
-				continue
-			}
+		if result == nil {
+			continue
+		}
+		attempted := planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys)
+		if !attempted && result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
+			audioRefused = true
+			continue
+		}
+		// Asked even for an attempted conversion: when that attempt is how the
+		// server learned the answer, the answer is the refusal to give.
+		if result.TranscodeAudio && p.source.xheAAC && p.input.AudioDecodable != nil && !p.input.AudioDecodable() {
+			undecodable = true
+			continue
+		}
+		if !attempted {
 			return *result
 		}
 	}

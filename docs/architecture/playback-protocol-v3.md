@@ -1988,7 +1988,11 @@ no decoder: the planner refuses it before any route is tried, and choosing
 another track is the remedy. The same applies to an xHE-AAC track the client
 cannot play when FFmpeg lacks a decoder for part of it. FFmpeg decodes some
 xHE-AAC files and not others, so before converting one the server decodes ten
-seconds from its start, its middle, and the position playback starts from.
+seconds from its start, its middle, and the position playback starts from. A
+conversion that still reaches a part FFmpeg cannot decode stops there: the
+progressive response breaks off, and HLS segments from that point on fail. The
+server that ran it remembers the track: a repeated request for the progressive
+stream fails at once, and its next plan gives this refusal.
 `source_metadata_incomplete` is retryable:
 the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,

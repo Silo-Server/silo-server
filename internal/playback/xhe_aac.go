@@ -113,7 +113,7 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 	if !ok {
 		return true
 	}
-	if _, undecodable := sharedAudioDecodeProbe.known(track); undecodable {
+	if audioTrackKnownUndecodable(bin, inputPath, audioIndex) {
 		return false
 	}
 	samples := audioDecodeSamples(durationSeconds, startSeconds)
@@ -134,6 +134,17 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 func audioTrackProbeKey(bin, inputPath string, audioIndex int) (string, bool) {
 	key, ok := sourceProbeKey(bin, inputPath)
 	return key + "|" + strconv.Itoa(audioIndex), ok
+}
+
+// audioTrackKnownUndecodable reports whether a sample or a conversion already
+// found that FFmpeg cannot decode the track.
+func audioTrackKnownUndecodable(bin, inputPath string, audioIndex int) bool {
+	track, ok := audioTrackProbeKey(bin, inputPath, audioIndex)
+	if !ok {
+		return false
+	}
+	_, undecodable := sharedAudioDecodeProbe.known(track)
+	return undecodable
 }
 
 // audioDecodeSamples lists where the samples start, in seconds as FFmpeg takes
