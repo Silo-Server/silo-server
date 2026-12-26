@@ -7496,7 +7496,7 @@ export interface paths {
     /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20. */
     get: operations["listAdminTVSources"];
     put?: never;
-    /** Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409. */
+    /** Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409. */
     post: operations["createAdminTVSource"];
     delete?: never;
     options?: never;
@@ -33858,7 +33858,7 @@ export interface components {
       since: string;
     };
     AdminTVPlaylistConfig: {
-      /** @description Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way */
+      /** @description Allow private networks, including other private hosts reached via redirects or DNS. Without it, only public addresses are reached. For URL sources, not files, this also permits this server on the configured host and explicit port. Loopback, link-local and metadata stay refused */
       allow_private?: boolean;
       /** @description A file in the server's TV import directory, by its path relative to that directory */
       file?: string;
@@ -34853,7 +34853,7 @@ export interface components {
     AdminTVTunerConfig: {
       /**
        * Format: uri
-       * @description The device's origin, for one discovery does not find. Write-only
+       * @description Tuner base URL when discovery misses. Keeps a path prefix like /hdhr for discover.json and fallback lineup.json, and honors same-device LineupURL. Use an explicit port on this host. Write-only
        */
       base_url?: string;
       /** @description A device discoverAdminTVTuners found; the server looks its address up itself */

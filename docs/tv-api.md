@@ -2736,6 +2736,15 @@ and port. A source read from a file answers `address_file` instead, its path in
 that directory. Omit the configuration on an edit to keep
 it, or send its complete replacement, including headers.
 
+A manual tuner `base_url` keeps an optional path prefix like `/hdhr` for
+`discover.json` and fallback `lineup.json`, and honors a same-device
+`LineupURL`. Remote tuner streams may use other ports. Playlists and guides
+need `allow_private` for private networks, while loopback, link-local and
+metadata addresses stay refused. A manual tuner, or a URL playlist or guide
+with `allow_private`, may connect to this server only on its configured host
+and explicit port across all fetches, excluding Silo, database and cache
+ports. File sources have no exception.
+
 A guide source read from a file or URL accepts plain XML or gzip (`.xml.gz`)
 and needs no compression setting. The server detects gzip from the content
 regardless of file name or suffix, including an HTTP gzip response around a

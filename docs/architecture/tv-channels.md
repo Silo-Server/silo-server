@@ -509,18 +509,23 @@ source and configuration generation, and closes idle connections when a
 source changes or is deleted. Guide sources have their own pools.
 
 `livetv.GuardedClient` applies the source's address policy to each request
-and redirect, including HLS playlists, segments and keys. A playlist or
-guide source needs `allow_private` to reach private networks. That permission
-includes other private hosts that a redirect or a later DNS answer can
-reach. A tuner may use private addresses but must stay on its configured
-device, whose streams can use a different port. The policy always rejects
-loopback, link-local, cloud metadata and the server's own addresses. See
-`internal/livetv/address.go`.
+and redirect, including HLS playlists, segments, keys, logos and streams. A
+playlist or guide source needs `allow_private` to reach private networks,
+including other private hosts reached by redirects or later DNS answers. A
+tuner may use private addresses on its configured device, and remote tuner
+streams may use other ports. The policy always rejects loopback, link-local
+and cloud metadata addresses. It rejects this server's own addresses too,
+except that a manual tuner, or a URL playlist or guide with `allow_private`,
+may use its configured host and explicit port across all fetches, excluding
+Silo listeners and local database or cache ports. File sources have no such
+exception. See `internal/livetv/address.go`.
 
 - **Tuner.** The adapter reads `discover.json` and `lineup.json` without
-  opening a stream. The tuner count caps the source's `stream_limit`. A
-  device with all tuners in use answers a tune with
-  `409 tv_stream_limit_reached` and `errors[0].code` set to `source`.
+  opening a stream. A manual base URL keeps its optional path prefix, such as
+  `/hdhr`, for `discover.json` and the fallback `lineup.json`, and still
+  honors a same-device advertised `LineupURL`. The tuner count caps the
+  source's `stream_limit`. A device with all tuners in use answers a tune
+  with `409 tv_stream_limit_reached` and `errors[0].code` set to `source`.
 - **MPEG-TS over HTTP.** The probe requires packet sync and a current
   program map with video. A document returned in place of a stream, such
   as an outage page, counts as a temporary failure.

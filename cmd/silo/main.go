@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -93,6 +94,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -106,6 +108,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/netadmin"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 
 	// Built-in metadata providers self-register into the metadata package's
@@ -799,6 +802,35 @@ func normalizeLoadedConfig(cfg *config.Config) {
 	cfg.Playback.FFmpegPath = playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath)
 }
 
+// Keep Live TV sources away from this node's own services even when
+// their configured ports differ from the defaults.
+func reserveLiveTVPorts(ctx context.Context, cfg *config.Config, db *pgx.ConnConfig, searchURL string) {
+	addresses := []string{cfg.Server.Listen, cfg.JellyfinCompat.Listen, cfg.AudiobookshelfCompat.Listen, metricsListenAddress()}
+	for _, endpoint := range []string{searchURL, cfg.S3.Public.Endpoint, cfg.S3.Public.ReadEndpoint, cfg.S3.Private.Endpoint} {
+		if u, err := url.Parse(endpoint); err == nil && u.Hostname() != "" {
+			addresses = append(addresses, net.JoinHostPort(u.Hostname(), livetv.HTTPPort(u)))
+		}
+	}
+	if opts, failover, err := cfg.Redis.Options(); err == nil {
+		if failover != nil {
+			addresses = append(addresses, failover.SentinelAddrs...)
+			registerSentinelPorts(ctx, failover)
+		} else if opts != nil {
+			addresses = append(addresses, opts.Addr)
+		}
+	} else {
+		// The Redis event bus also accepts a bare host:port.
+		addresses = append(addresses, cfg.Redis.URL)
+	}
+	netguard.ReserveLocalPort(db.Port)
+	for _, fallback := range db.Fallbacks {
+		netguard.ReserveLocalPort(fallback.Port)
+	}
+	for _, address := range addresses {
+		netguard.ReserveLocalAddress(ctx, address)
+	}
+}
+
 // applyBootstrapOverrides replaces the settings the process environment owns
 // in a config built from the database.
 func applyBootstrapOverrides(cfg *config.Config, bc *config.BootstrapConfig) {
@@ -1287,6 +1319,7 @@ func main() {
 
 	appCtx, appCancel := context.WithCancel(ctx)
 	defer appCancel()
+	reserveLiveTVPorts(appCtx, cfg, pool.Config().ConnConfig, catalogSearchStartupSettings.MeilisearchURL)
 	stopDebugOnCancel := context.AfterFunc(appCtx, stopDebugListener)
 	defer stopDebugOnCancel()
 	var streamTelemetryRegistry *streamtelemetry.Registry
@@ -4795,6 +4828,7 @@ func main() {
 		}
 		errCh <- fmt.Errorf("HTTP server listen: %w", apiListenErr)
 	} else {
+		netguard.ReserveLocalAddress(appCtx, apiListener.Addr().String())
 		go func() {
 			startupDone()
 			slog.Info("HTTP server listening", "addr", cfg.Server.Listen)
