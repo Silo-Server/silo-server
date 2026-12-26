@@ -117,16 +117,22 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 		return false
 	}
 	samples := audioDecodeSamples(durationSeconds, startSeconds)
-	return sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(ctx context.Context) (bool, bool) {
+	report := func() {}
+	decodable := sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(probeCtx context.Context) (bool, bool) {
 		started := time.Now()
-		decodes, conclusive := runAudioDecodeProbe(ctx, bin, inputPath, audioIndex, samples)
+		decodes, conclusive := runAudioDecodeProbe(probeCtx, bin, inputPath, audioIndex, samples)
+		took := time.Since(started)
 		if !decodes {
 			sharedAudioDecodeProbe.remember(track, false)
 		}
-		slog.InfoContext(ctx, "audio decode probed", "component", "playback", "input", inputPath, "audio_track", audioIndex,
-			"samples", samples, "decodes", decodes, "conclusive", conclusive, "took_ms", time.Since(started).Milliseconds())
+		report = func() {
+			slog.InfoContext(ctx, "audio decode probed", "component", "playback", "input", inputPath, "audio_track", audioIndex,
+				"samples", samples, "decodes", decodes, "conclusive", conclusive, "took_ms", took.Milliseconds())
+		}
 		return decodes, conclusive
 	})
+	report() // after the callers waiting on this probe have the verdict
+	return decodable
 }
 
 // audioTrackProbeKey names one audio track of a file, as the file is now, in

@@ -32,7 +32,8 @@ type sourceProbeCall struct {
 
 // ask answers for key, calling run if no answer is cached. It fails open: a
 // run that is not conclusive answers true and is not cached, because a probe
-// that timed out on a cold mount says nothing about the file.
+// that timed out on a cold mount says nothing about the file. Other callers
+// wait for run to return, so it must not write to a log, which can block.
 func (c *sourceProbeCache) ask(ctx context.Context, key string, run func(context.Context) (ok, conclusive bool)) bool {
 	c.mu.Lock()
 	if ok, cached := c.results[key]; cached {

@@ -99,18 +99,24 @@ func (p *DVRPUProbe) CanStrip(ctx context.Context, bin, inputPath string) bool {
 		// actually tries to open it.
 		return true
 	}
-	return p.ask(ctx, key, func(ctx context.Context) (bool, bool) {
+	report := func() {}
+	strippable := p.ask(ctx, key, func(probeCtx context.Context) (bool, bool) {
 		started := time.Now()
-		verdict := runDVRPUProbe(ctx, bin, inputPath)
-		slog.InfoContext(ctx, "dolby vision rpu strip probed",
-			"component", "playback",
-			"input", inputPath,
-			"can_strip", verdict != dvRPUBroken,
-			"conclusive", verdict != dvRPUUnknown,
-			"took_ms", time.Since(started).Milliseconds(),
-		)
+		verdict := runDVRPUProbe(probeCtx, bin, inputPath)
+		took := time.Since(started)
+		report = func() {
+			slog.InfoContext(ctx, "dolby vision rpu strip probed",
+				"component", "playback",
+				"input", inputPath,
+				"can_strip", verdict != dvRPUBroken,
+				"conclusive", verdict != dvRPUUnknown,
+				"took_ms", took.Milliseconds(),
+			)
+		}
 		return verdict != dvRPUBroken, verdict != dvRPUUnknown
 	})
+	report() // after the callers waiting on this probe have the verdict
+	return strippable
 }
 
 // runDVRPUProbe strips a short head of the file to the null muxer.
