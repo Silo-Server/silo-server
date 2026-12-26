@@ -94,8 +94,8 @@ issue's reports.
   with the same numbers the series displayed when the problem was reported. An
   episode that cannot be paired with a new ID stays a receipt under an
   unused ID. That way, scanning the old show again cannot attach the report
-  to an unrelated episode. A correction keeps a reported episode row even
-  when no file links to it, just as it keeps a row with watch progress.
+  to an unrelated episode. A correction keeps reported seasons and
+  episodes even when no file links to them.
 - When both titles have an open issue for the same version and category, the
   reports and timeline of one move to the other, as if everyone had reported on
   one title. An issue with a live tracker copy survives, since nothing is filed
@@ -133,15 +133,17 @@ uses its series title.
 
 A rename moves the ID before the catalog saves the new match. When issues
 join during a rename, the destination's recorded title can itself come from an
-earlier correction. If its provider ID doesn't match the new ID, Silo leaves
-the title blank until it saves the match. That write refreshes blank and
-shared snapshots, including when an administrator retries a correction.
+earlier correction. If its provider ID doesn't match the new ID or all its
+reports were withdrawn, Silo leaves the title blank until it saves the match.
+That write refreshes blank and shared snapshots, including when an
+administrator retries a correction.
 After a show's episodes are saved, Silo reads their details again.
 
-A report read uses the issue revision it checked for the timeline. A reporter
-writing a comment or changing status must still be acting on the same title
-and series when the write takes the issue lock. A queued reply follows its
-timeline entry to the surviving issue.
+Silo reads the report and timeline from one database snapshot, then checks
+access to that title before returning the report. Before saving a reporter's
+comment or status change, Silo locks the issue and checks the title, series
+and reporter's access again. A queued reply follows its timeline entry to
+the surviving issue.
 
 ## Versions
 

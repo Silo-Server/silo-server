@@ -234,7 +234,7 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 		// merged into another since the first read.
 		snap, err := resolveTarget(ctx, tx, Target{Kind: snap.Kind, ContentID: snap.ContentID})
 		if err == nil {
-			err = refreshSnapshot(ctx, tx, gotID, snap)
+			err = refreshSnapshot(ctx, tx, gotID, snap, true)
 		} else if errors.Is(err, ErrNotFound) {
 			_, err = tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, gotID)
 		}
@@ -269,16 +269,19 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 // someone joins the issue. The one recorded before may be from an earlier
 // match, which would show them a title they couldn't open and tell them that
 // someone else reported it first.
-func refreshSnapshot(ctx context.Context, tx pgx.Tx, issueID string, snap Snapshot) error {
+func refreshSnapshot(ctx context.Context, tx pgx.Tx, issueID string, snap Snapshot, reportAdded bool) error {
 	providers, _ := json.Marshal(nonNilMap(snap.ProviderIDs))
 	episodeProviders, _ := json.Marshal(nonNilMap(snap.EpisodeProviderIDs))
 	if _, err := tx.Exec(ctx, `
 		UPDATE media_issues SET series_content_id = NULLIF($2, ''), season_number = $3, episode_number = $4, numbering = $5,
 			title_snapshot = $6, year_snapshot = $7, episode_title_snapshot = $8, episode_air_date = $9,
 			provider_ids = $10, episode_provider_ids = $11, revision = revision + 1, updated_at = now()
-		WHERE id = $1`,
+		WHERE id = $1 AND ($12 OR
+			(series_content_id, season_number, episode_number, numbering, title_snapshot, year_snapshot,
+			 episode_title_snapshot, episode_air_date, provider_ids, episode_provider_ids)
+			IS DISTINCT FROM (NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $10, $11))`,
 		issueID, snap.SeriesContentID, snap.SeasonNumber, snap.EpisodeNumber, snap.Numbering,
-		snap.Title, snap.Year, snap.EpisodeTitle, snap.EpisodeAirDate, providers, episodeProviders); err != nil {
+		snap.Title, snap.Year, snap.EpisodeTitle, snap.EpisodeAirDate, providers, episodeProviders, reportAdded); err != nil {
 		return fmt.Errorf("issues: refresh snapshot: %w", err)
 	}
 	return nil
@@ -508,8 +511,8 @@ func scanReport(row pgx.Row) (Report, error) {
 }
 
 // viewerReport returns one of the viewer's reports with its issue.
-func (s *Store) viewerReport(ctx context.Context, userID int, profileID, reportID string) (Report, Issue, error) {
-	row := s.pool.QueryRow(ctx, `SELECT `+reportColumns+`, `+issueColumns+`
+func viewerReport(ctx context.Context, q rowQuerier, userID int, profileID, reportID string) (Report, Issue, error) {
+	row := q.QueryRow(ctx, `SELECT `+reportColumns+`, `+issueColumns+`
 		FROM media_issue_reports r`+reportJoins+` JOIN media_issues i ON i.id = r.issue_id
 		WHERE r.id = $1 AND r.user_id = $2 AND r.profile_id = $3`, reportID, userID, profileID)
 	return scanReportIssue(row)
@@ -596,25 +599,41 @@ func scanActivity(row pgx.Row) (Activity, error) {
 // maxTimeline is how many timeline entries a read returns: the newest.
 const maxTimeline = 500
 
-// activity lists an issue's timeline, oldest first. reportIDs, when non-nil,
-// limits it to what reporters with those reports may see: entries for every
-// reporter and entries addressed to one of those reports.
-func (s *Store) activity(ctx context.Context, issue Issue, reportIDs []string) ([]Activity, error) {
+// reportView reads the report and its timeline from one snapshot. A merge
+// can change the target and audience while keeping the issue ID. Release
+// the connection before the caller checks current access to that target.
+func (s *Store) reportView(ctx context.Context, v Viewer, reportID string) (ReportView, error) {
+	var view ReportView
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+		view.Report, view.Issue, err = viewerReport(ctx, tx, v.UserID, v.ProfileID, reportID)
+		if err != nil {
+			return err
+		}
+		view.Activity, err = activity(ctx, tx, view.Issue.ID, &v)
+		return err
+	})
+	return view, err
+}
+
+// activity lists the issue's timeline, limited for a reporter to entries
+// addressed to everyone or to one of that profile's own reports.
+func activity(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, issueID string, viewer *Viewer) ([]Activity, error) {
 	where := `a.issue_id = $1`
-	args := []any{issue.ID}
-	if reportIDs != nil {
-		// A merge can keep both IDs but change the title's libraries.
-		// Never mix a new timeline with an earlier access check.
-		args = append(args, reportIDs, issue.Revision)
-		where += ` AND (a.audience = 'reporters' OR (a.audience = 'report' AND a.report_id = ANY($2)))
-			AND EXISTS (SELECT 1 FROM media_issues i WHERE i.id = $1 AND i.revision = $3)`
+	args := []any{issueID}
+	if viewer != nil {
+		args = append(args, viewer.UserID, viewer.ProfileID)
+		where += ` AND (a.audience = 'reporters' OR (a.audience = 'report' AND a.report_id IN (
+			SELECT id FROM media_issue_reports WHERE issue_id = $1 AND user_id = $2 AND profile_id = $3)))`
 	}
 	// The newest entries, oldest first: a long thread drops its oldest.
 	query := `SELECT ` + activityColumns + ` FROM media_issue_activity a` + activityJoins + `
 		WHERE a.id IN (SELECT a.id FROM media_issue_activity a WHERE ` + where + `
 		               ORDER BY a.created_at DESC, a.id DESC LIMIT ` + strconv.Itoa(maxTimeline) + `)
 		ORDER BY a.created_at, a.id`
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := q.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("issues: list activity: %w", err)
 	}
@@ -628,16 +647,6 @@ func (s *Store) activity(ctx context.Context, issue Issue, reportIDs []string) (
 		out = append(out, a)
 	}
 	return out, rows.Err()
-}
-
-// viewerReportIDs lists the viewer's report ids on an issue.
-func (s *Store) viewerReportIDs(ctx context.Context, issueID string, userID int, profileID string) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM media_issue_reports WHERE issue_id = $1 AND user_id = $2 AND profile_id = $3`,
-		issueID, userID, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("issues: list viewer reports: %w", err)
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // Issue returns one issue.
@@ -777,7 +786,7 @@ func (s *Store) insertActivity(ctx context.Context, tx pgx.Tx, a Activity, notif
 // commentOptions shape addComment.
 type commentOptions struct {
 	// checked is the target a reporter could open before the write.
-	checked *Snapshot
+	checked reportTarget
 	// notify queues the comment for the reporters it is addressed to.
 	notify bool
 	// skipRepeat writes nothing when the report's latest comment from its
@@ -815,8 +824,10 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 		}
 		return Activity{}, err
 	}
-	if reporter && !opts.checked.matchesTarget(contentID, seriesID) {
-		return Activity{}, ErrNotFound
+	if reporter {
+		if err := opts.checked.check(ctx, tx, contentID, seriesID); err != nil {
+			return Activity{}, err
+		}
 	}
 	if a.ReportID != "" {
 		var ok bool

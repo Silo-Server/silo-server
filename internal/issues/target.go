@@ -11,15 +11,36 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
-// A report can follow a different title without changing its issue ID.
-// Check both IDs under the issue lock before accepting a reporter's write.
-func (s *Snapshot) matchesTarget(contentID, seriesID string) bool {
-	return s != nil && s.ContentID == contentID && s.SeriesContentID == seriesID
+// The issue lock keeps the target stable while a reporter writes. A merge
+// can also keep the ID but add a restricted library or an excluded tag.
+type reportTarget struct {
+	snapshot *Snapshot
+	viewer   *Viewer
+}
+
+func (t reportTarget) check(ctx context.Context, tx pgx.Tx, contentID, seriesID string) error {
+	if t.snapshot == nil || t.viewer == nil || t.snapshot.ContentID != contentID || t.snapshot.SeriesContentID != seriesID {
+		return ErrNotFound
+	}
+	id := t.snapshot.AccessContentID()
+	v := t.viewer
+	visible, err := catalog.FilterDetailContentIDs(ctx, tx, []string{id}, access.Scope{
+		UserID: v.UserID, ProfileID: v.ProfileID, AllowedLibraryIDs: v.Access.AllowedLibraryIDs,
+		DisabledLibraryIDs: v.Access.DisabledLibraryIDs, MaturityLimits: v.Access.MaturityLimits,
+	})
+	if err != nil {
+		return err
+	}
+	if !visible[id] {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // resolveTarget reads what the catalog knows about a target. It answers

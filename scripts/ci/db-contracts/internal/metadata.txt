@@ -42,6 +42,8 @@
 # Correcting a movie to a title someone else reported shows them its old, wrong
 # title, which they may not be allowed to open.
 ./internal/metadata TestRenameOntoReportedTitleKeepsItsNameDB
+# A reply notification is lost if the title moves during delivery.
+./internal/metadata TestReplyNoticeRetriedWhenTitleMovesAtDispatchDB
 # Reporting an episode while two copies of its show merge blanks every report on
 # that episode.
 ./internal/metadata TestReportDuringMergeKeepsSeriesDB

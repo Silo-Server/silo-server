@@ -871,6 +871,7 @@ func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep [
 		WHERE s.series_id = $1
 		  AND NOT (s.season_number = ANY($2::int[]))
 		  AND cardinality(s.locked_fields) = 0
+		  AND NOT EXISTS (SELECT 1 FROM media_issues i WHERE i.target_kind = 'season' AND i.target_content_id = s.content_id)
 		  AND NOT EXISTS (
 			SELECT 1 FROM episodes e
 			WHERE e.season_id = s.content_id

@@ -444,7 +444,7 @@ func TestMergeKeepsQueuedReplyNoticeDB(t *testing.T) {
 // before the second correction. Its issue still has the first film's old name.
 // Each case runs both Identify requests and reads the persisted reports.
 func TestJoinedReportsAfterSecondCorrectionDB(t *testing.T) {
-	for _, mode := range []string{"both reports", "first withdrawn", "retry after rename"} {
+	for _, mode := range []string{"both reports", "first withdrawn", "retry after rename", "withdrawn with old edit"} {
 		t.Run(mode, func(t *testing.T) {
 			testSecondCorrection(t, mode)
 		})
@@ -453,6 +453,7 @@ func TestJoinedReportsAfterSecondCorrectionDB(t *testing.T) {
 
 func testSecondCorrection(t *testing.T, mode string) {
 	t.Helper()
+	withdrawn := mode == "first withdrawn" || mode == "withdrawn with old edit"
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -496,8 +497,13 @@ func testSecondCorrection(t *testing.T, mode string) {
 			t.Fatalf("identify %s = %+v, %v, want %s", from, result, err, target)
 		}
 		if viewer == 0 {
-			if mode == "first withdrawn" {
+			if withdrawn {
 				// A filed tracker copy keeps the issue after its last report goes.
+				if mode == "withdrawn with old edit" {
+					if _, err := pool.Exec(ctx, `UPDATE media_issues SET provider_ids = jsonb_build_object('tmdb', $2::text), title_snapshot = 'Old edit' WHERE id = $1`, reports[0].Issue.ID, id); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'sent', external_id = 'ext-' || id WHERE id = $1`, reports[0].Issue.ID); err != nil {
 					t.Fatal(err)
 				}
@@ -510,7 +516,7 @@ func testSecondCorrection(t *testing.T, mode string) {
 			}
 		}
 	}
-	if mode == "first withdrawn" {
+	if withdrawn {
 		got := reporters.readable(t, 1, reports[1], target).Issue
 		if got.ReportCount != 1 || got.Title != "Correct film" {
 			t.Errorf("sole remaining report on %q, want the corrected film", got.Title)
@@ -525,8 +531,8 @@ func testSecondCorrection(t *testing.T, mode string) {
 	}
 }
 
-// A report read that already checked the old title must not mix that title
-// with replies from a different one if the issue moves during the read.
+// A read must not mix one film's report with another film's replies. If the
+// source disappears during the read the viewer can only see a receipt.
 func TestReportTimelineDuringMoveDB(t *testing.T) {
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
@@ -552,8 +558,8 @@ func TestReportTimelineDuringMoveDB(t *testing.T) {
 	if err != nil || !moved {
 		t.Fatalf("read during move: moved=%v, err=%v", moved, err)
 	}
-	if got.Issue.ContentID == from && len(got.Activity) != 0 {
-		t.Error("the report on the old film includes the reply on the new film")
+	if !got.Receipt || len(got.Activity) != 0 {
+		t.Error("the read that started on the removed film must return only a receipt")
 	}
 	if current := reporters.readable(t, 0, report, to); len(current.Activity) != 1 {
 		t.Errorf("after the move got %d replies, want one", len(current.Activity))
@@ -564,12 +570,22 @@ func TestReportTimelineDuringMoveDB(t *testing.T) {
 // the title that was checked. A retry checks the new title.
 func TestReportWriteDuringMoveDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
-	for _, action := range []string{"comment", "resolve"} {
+	for _, action := range []string{"comment", "resolve", "restricted survivor"} {
 		t.Run(action, func(t *testing.T) {
 			ctx := t.Context()
 			reporters := newIssueReporters(t, pool)
 			from, to := insertIssueTestMovies(t, pool)
-			report := reporters.report(t, 0, issues.KindMovie, from)
+			target := from
+			if action == "restricted survivor" {
+				target = to
+				if _, err := pool.Exec(ctx, `UPDATE media_items SET custom_tags = ARRAY['hidden'] WHERE content_id = $1`, from); err != nil {
+					t.Fatal(err)
+				}
+				reporters.report(t, 1, issues.KindMovie, from)
+			}
+			report := reporters.report(t, 0, issues.KindMovie, target)
+			viewer := reporters.viewers[0]
+			viewer.Access.MaturityLimits = viewer.Access.WithExcludedTags([]string{"hidden"})
 			moved := false
 			hooked := smallPool(t, 2, queryHook(func(sql string, _ []any) {
 				if moved || !strings.Contains(sql, "pg_advisory_xact_lock") {
@@ -583,9 +599,9 @@ func TestReportWriteDuringMoveDB(t *testing.T) {
 			writer := issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil)
 			var err error
 			if action == "comment" {
-				_, err = writer.Comment(ctx, reporters.viewers[0], report.Report.ID, "Old movie.", false)
+				_, err = writer.Comment(ctx, viewer, report.Report.ID, "Old movie.", false)
 			} else {
-				_, err = writer.Resolve(ctx, reporters.viewers[0], report.Report.ID)
+				_, err = writer.Resolve(ctx, viewer, report.Report.ID)
 			}
 			if !moved || !errors.Is(err, issues.ErrNotFound) {
 				t.Errorf("write during move: moved=%v, err=%v, want the old target refused", moved, err)
@@ -645,12 +661,59 @@ func TestCorrectedEpisodeReportsDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET title='Old pilot', tmdb_id='789' WHERE content_id=$1`, episode); err != nil {
 		t.Fatal(err)
 	}
+	emptySeason := "old-season-" + uuid.NewString()
+	insertIssueTestEpisode(t, pool, from, emptySeason, "old-episode-"+uuid.NewString(), 2, 1)
+	seasonReport := r.report(t, 0, issues.KindSeason, emptySeason)
 	report := r.report(t, 0, issues.KindEpisode, episode)
 	r.report(t, 1, issues.KindEpisode, episode)
 	to := f.identify(t, from, strconv.FormatInt(740_000_000+nonce, 10))
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, to) })
+	r.readable(t, 0, seasonReport, emptySeason)
 	got := r.readable(t, 0, report, episode).Issue
 	if got.SeriesContentID != to || got.EpisodeTitle == "Old pilot" || got.EpisodeProviderIDs["tmdb"] == "789" {
 		t.Errorf("after the correction the episode still describes the old show: %+v", got.Snapshot)
+	}
+	f.identify(t, to, strconv.FormatInt(740_000_000+nonce, 10))
+	if again := r.readable(t, 0, report, episode).Issue; again.Revision != got.Revision {
+		t.Error("confirming the same match changed the issue's revision")
+	}
+}
+
+// Dispatch skips the delivery if its title disappears after the access
+// check. The notice must be retried against the current issue.
+type movingNoticeSink struct {
+	noticeSink
+	move func()
+}
+
+func (s *movingNoticeSink) NotifyReporter(ctx context.Context, n issues.ReporterNotice) error {
+	if s.move != nil {
+		s.move()
+		s.move = nil
+		return nil
+	}
+	return s.noticeSink.NotifyReporter(ctx, n)
+}
+
+func TestReplyNoticeRetriedWhenTitleMovesAtDispatchDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	r := newIssueReporters(t, pool)
+	from, to := insertIssueTestMovies(t, pool)
+	report := r.report(t, 0, issues.KindMovie, from)
+	reply, err := r.service.AdminReply(ctx, issues.Admin{UserID: r.viewers[1].UserID}, report.Issue.ID, report.Report.ID, "Checking.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &movingNoticeSink{noticeSink: noticeSink{}, move: func() {
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, from, to, true, conflictMerge{}); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if _, err := r.service.DeliverNotifications(ctx, sink, 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := sink.noticeSink[reply.ID]; len(got) != 1 || got[0].Issue.ContentID != to {
+		t.Error("no reply notice for the current title")
 	}
 }

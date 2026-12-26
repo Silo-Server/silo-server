@@ -233,6 +233,9 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 	if it.mergeRank() > holder.mergeRank() {
 		keep, drop = it, holder
 	}
+	if err := titleJoinedIssue(ctx, tx, keep, holder, it); err != nil {
+		return err
+	}
 	for _, move := range []string{
 		`UPDATE media_issue_reports SET issue_id = $1 WHERE issue_id = $2`,
 		`UPDATE media_issue_activity SET issue_id = $1 WHERE issue_id = $2`,
@@ -240,9 +243,6 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 		if _, err := tx.Exec(ctx, move, keep.id, drop.id); err != nil {
 			return fmt.Errorf("issues: merge issues of one title: %w", err)
 		}
-	}
-	if err := titleJoinedIssue(ctx, tx, keep, holder, it); err != nil {
-		return err
 	}
 	if drop.inTracker {
 		note := mergedIssueNote
@@ -287,14 +287,16 @@ func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIss
 		}
 		if provider, id, ok := contentid.ProviderAnchor(anchor); ok {
 			var matches bool
-			if err := tx.QueryRow(ctx, `SELECT COALESCE(provider_ids ->> $2::text, '') = $3 FROM media_issues WHERE id = $1`,
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(provider_ids ->> $2::text, '') = $3
+				AND EXISTS (SELECT 1 FROM media_issue_reports WHERE issue_id = $1)
+				FROM media_issues WHERE id = $1`,
 				holder.id, provider, id).Scan(&matches); err != nil {
 				return fmt.Errorf("issues: check previous match: %w", err)
 			}
 			if !matches {
 				snap := Snapshot{ProviderIDs: map[string]string{provider: id}}
 				setChildNumbers(&snap, it)
-				return refreshSnapshot(ctx, tx, keep.id, snap)
+				return refreshSnapshot(ctx, tx, keep.id, snap, false)
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issues k SET season_number = h.season_number, episode_number = h.episode_number,
@@ -331,7 +333,7 @@ func refreshJoinedIssue(ctx context.Context, tx pgx.Tx, issueID string, it movin
 	if err != nil {
 		return err
 	}
-	return refreshSnapshot(ctx, tx, issueID, snap)
+	return refreshSnapshot(ctx, tx, issueID, snap, false)
 }
 
 // RefreshJoinedTitles reads the values the catalog saved, after field locks
@@ -340,7 +342,8 @@ func refreshJoinedIssue(ctx context.Context, tx pgx.Tx, issueID string, it movin
 func RefreshJoinedTitles(ctx context.Context, tx pgx.Tx, contentID string) error {
 	rows, err := tx.Query(ctx, movingIssueSQL+`
 		WHERE (target_content_id = $1 OR series_content_id = $1)
-		  AND (title_snapshot = '' OR EXISTS (
+		  AND (title_snapshot = '' OR (target_kind = 'episode' AND episode_title_snapshot = '' AND episode_provider_ids = '{}')
+		       OR EXISTS (
 			SELECT 1 FROM media_issue_reports r WHERE r.issue_id = media_issues.id OFFSET 1))
 		ORDER BY id FOR UPDATE`, contentID)
 	if err != nil {

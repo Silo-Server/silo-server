@@ -23,8 +23,8 @@ type statusChange struct {
 	Actor    string // AuthorAdmin, AuthorReporter, AuthorTracker
 	UserID   *int
 	Profile  string
-	ReportID string    // the reporter's report, for AuthorReporter
-	Checked  *Snapshot // the target the reporter could open
+	ReportID string       // the reporter's report, for AuthorReporter
+	Checked  reportTarget // the target the reporter could open
 	// SoleReporter requires the actor to be the issue's only reporter.
 	SoleReporter bool
 	// Guard checks the stored revision before the write (admin If-Match).
@@ -83,8 +83,8 @@ func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Is
 	// A reporter acts through their report, which a withdrawal (under this
 	// issue's lock too) may have removed.
 	if ch.ReportID != "" {
-		if !ch.Checked.matchesTarget(contentID, seriesID) {
-			return Issue{}, ErrNotFound
+		if err := ch.Checked.check(ctx, tx, contentID, seriesID); err != nil {
+			return Issue{}, err
 		}
 		var owned bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_issue_reports

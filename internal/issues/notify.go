@@ -205,9 +205,15 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 			continue // progress stays before the first failure
 		}
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		// Dispatch can skip a title that moved after CanOpen. Leave the
+		// cursor in place in that case. The delivery key deduplicates a
+		// notice that did reach the reporter before the move.
 		tag, err := s.store.pool.Exec(wctx, `UPDATE media_issue_activity
 			SET notify_done_user_id = $2, notify_done_profile_id = $3
-			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $4`, activityID, n.UserID, n.ProfileID, lease)
+			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $4 AND issue_id = $5
+			  AND EXISTS (SELECT 1 FROM media_issues WHERE id = $5 AND target_content_id = $6
+			              AND COALESCE(series_content_id, '') = $7)`,
+			activityID, n.UserID, n.ProfileID, lease, issue.ID, issue.ContentID, issue.SeriesContentID)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("record progress: %w", err)

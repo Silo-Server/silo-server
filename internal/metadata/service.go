@@ -3828,7 +3828,8 @@ func (s *MetadataService) mergeAndPersist(
 	}
 	// An earlier attempt may have committed the rename but failed to
 	// save the corrected identity. The retry already has the new ID.
-	refreshIssueTitles := corrected || req.Mode == ModeIdentify || (!isNew && contentID != req.ContentID)
+	refreshIssueTitles := corrected || req.Mode == ModeIdentify || req.Mode == ModeManualRefresh ||
+		(!isNew && contentID != req.ContentID)
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
 		item,
