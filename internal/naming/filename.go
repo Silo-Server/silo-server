@@ -178,8 +178,13 @@ func ParseFilename(filePath string, folderType string, libraryRoots ...string) *
 // A real season structure or an explicitly identified show folder remains
 // authoritative; a shared downloads directory cannot identify every show in it.
 func applyFilenameSeriesIdentity(filePath, filenameTitle, libraryRoot string, ctx *PathContext) {
-	title, year := parseTitleYearCandidate(filenameTitle)
 	atLibraryRoot := libraryRoot != "" && filepath.Clean(ctx.RootPath) == libraryRoot
+	// A dated show folder already supplies both identity fields. A filename
+	// can only fill a missing year or identify a loose file.
+	if !atLibraryRoot && ctx.Year != 0 {
+		return
+	}
+	title, year := parseTitleYearCandidate(filenameTitle)
 	filenameOnly := path.Dir(filePath) == "." || path.Dir(filePath) == "/"
 	// A release filename can add a bare year to an otherwise matching folder
 	// title. Require that corroboration before treating a title's number as a year.
@@ -472,11 +477,8 @@ func deriveMovieRoot(filePath, libraryRoot string) (*CanonicalRoot, bool) {
 	}
 
 	parentBase := path.Base(parentDir)
-	parentComparable := normalizeComparableTitle(parentBase)
-	fileComparable := normalizeComparableTitle(nameNoExt)
 	_, parentYear := parseTitleYearCandidate(parentBase)
-
-	if hasExplicitFolderIDs(parentBase) || parentYear > 0 || comparableTitlesOverlap(fileComparable, parentComparable) {
+	if parentYear > 0 || hasExplicitFolderIDs(parentBase) || comparableTitlesOverlap(normalizeComparableTitle(nameNoExt), normalizeComparableTitle(parentBase)) {
 		return &CanonicalRoot{
 			RootPath: parentDir,
 			Type:     "movie",

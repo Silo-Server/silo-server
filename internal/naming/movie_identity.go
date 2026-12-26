@@ -2,6 +2,7 @@ package naming
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -400,24 +401,17 @@ func normalizeInferTokens(name string) []string {
 		return nil
 	}
 
-	normalized := make([]string, 0, len(fields))
-	for _, field := range fields {
-		switch field {
-		case "the", "a", "an":
-			normalized = append(normalized, field)
-		default:
-			normalized = append(normalized, normalizeInferOrdinalToken(field))
-		}
+	for len(fields) > 1 && inferIsArticle(fields[0]) {
+		fields = fields[1:]
+	}
+	for len(fields) > 1 && inferIsArticle(fields[len(fields)-1]) {
+		fields = fields[:len(fields)-1]
+	}
+	for i, field := range fields {
+		fields[i] = normalizeInferOrdinalToken(field)
 	}
 
-	for len(normalized) > 1 && inferIsArticle(normalized[0]) {
-		normalized = normalized[1:]
-	}
-	for len(normalized) > 1 && inferIsArticle(normalized[len(normalized)-1]) {
-		normalized = normalized[:len(normalized)-1]
-	}
-
-	return normalized
+	return fields
 }
 
 func normalizeInferNumericRune(r rune) (rune, bool) {
@@ -517,11 +511,14 @@ func inferTokenSimilarity(left []string, right []string) float64 {
 
 func inferTitlesCoherent(left string, right string) bool {
 	leftTokens := normalizeInferTokens(StripComparisonSafeEditionSuffix(left))
+	if left == right {
+		return len(leftTokens) != 0
+	}
 	rightTokens := normalizeInferTokens(StripComparisonSafeEditionSuffix(right))
 	if len(leftTokens) == 0 || len(rightTokens) == 0 {
 		return false
 	}
-	if strings.Join(leftTokens, " ") == strings.Join(rightTokens, " ") {
+	if slices.Equal(leftTokens, rightTokens) {
 		return true
 	}
 	return inferTokenSimilarity(leftTokens, rightTokens) >= 0.85

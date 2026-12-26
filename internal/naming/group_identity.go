@@ -61,7 +61,8 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	if idAnchorRoot == assignment.LibraryRootPath {
 		idAnchorRoot = ""
 	}
-	idAnchored := hasStructuredIDAnchor(cleanFilePath, idAnchorRoot)
+	ids := groupProviderIDs(cleanFilePath, idAnchorRoot)
+	idAnchored := ids != (FolderIDHints{})
 
 	if group.BaseType == "series" {
 		populateSeriesGroupIdentity(cleanFilePath, libraryType, assignment, idAnchored, &group)
@@ -69,7 +70,6 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 		populateMovieGroupIdentity(cleanFilePath, assignment, idAnchored, &group)
 	}
 
-	ids := groupProviderIDs(cleanFilePath, idAnchorRoot)
 	group.TmdbID, group.ImdbID, group.TvdbID = ids.TmdbID, ids.ImdbID, ids.TvdbID
 
 	// Structured provider IDs anchor the group KEY, not just the identity.
@@ -89,6 +89,32 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	group.BaseTitle = fspath.Display(group.BaseTitle)
 
 	return group
+}
+
+// Preserve the alphabetical field order of the evidence stored by scans.
+type movieEvidence struct {
+	Confidence      string   `json:"confidence"`
+	HasEpisodeShape bool     `json:"has_episode_shape"`
+	ObservedRoot    string   `json:"observed_root"`
+	ParentTitle     string   `json:"parent_title"`
+	ParentTrusted   bool     `json:"parent_trusted"`
+	ParentYear      int      `json:"parent_year"`
+	Reasons         []string `json:"reasons"`
+	StemRemainder   string   `json:"stem_remainder"`
+	StemTitle       string   `json:"stem_title"`
+	StemYear        int      `json:"stem_year"`
+}
+
+type seriesEvidence struct {
+	HasEpisodePattern bool     `json:"has_episode_pattern"`
+	HasSeasonStruct   bool     `json:"has_season_struct"`
+	ObservedRoot      string   `json:"observed_root"`
+	ObservedTitle     string   `json:"observed_title"`
+	ObservedTrusted   bool     `json:"observed_trusted"`
+	ObservedYear      int      `json:"observed_year"`
+	Reasons           []string `json:"reasons"`
+	Title             string   `json:"title"`
+	Year              int      `json:"year"`
 }
 
 func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAnchored bool, group *GroupIdentity) {
@@ -161,17 +187,17 @@ func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAn
 	group.Confidence = normalizeIdentityConfidence(confidence)
 	group.State = state
 	group.ContentGroupKey = makeContentGroupKey("movie", baseTitle, baseYear, parentDir, filePath)
-	group.EvidenceJSON, _ = json.Marshal(map[string]any{
-		"parent_title":      parentTitle,
-		"parent_year":       parentYear,
-		"parent_trusted":    parentTrusted,
-		"stem_title":        stem.Title,
-		"stem_year":         stem.Year,
-		"stem_remainder":    stem.Remainder,
-		"confidence":        group.Confidence,
-		"observed_root":     group.ObservedRootPath,
-		"reasons":           reasons,
-		"has_episode_shape": assignment.HasEpisodePattern,
+	group.EvidenceJSON, _ = json.Marshal(movieEvidence{
+		Confidence:      group.Confidence,
+		HasEpisodeShape: assignment.HasEpisodePattern,
+		ObservedRoot:    group.ObservedRootPath,
+		ParentTitle:     parentTitle,
+		ParentTrusted:   parentTrusted,
+		ParentYear:      parentYear,
+		Reasons:         reasons,
+		StemRemainder:   stem.Remainder,
+		StemTitle:       stem.Title,
+		StemYear:        stem.Year,
 	})
 }
 
@@ -248,30 +274,17 @@ func populateSeriesGroupIdentity(filePath string, libraryType string, assignment
 	group.Confidence = normalizeIdentityConfidence(confidence)
 	group.State = state
 	group.ContentGroupKey = makeContentGroupKey("series", title, year, group.ObservedRootPath, filePath)
-	group.EvidenceJSON, _ = json.Marshal(map[string]any{
-		"title":               title,
-		"year":                year,
-		"observed_root":       group.ObservedRootPath,
-		"observed_title":      observedTitle,
-		"observed_year":       observedYear,
-		"observed_trusted":    observedTrusted,
-		"has_season_struct":   assignment.HasSeasonStructure,
-		"has_episode_pattern": assignment.HasEpisodePattern,
-		"reasons":             reasons,
+	group.EvidenceJSON, _ = json.Marshal(seriesEvidence{
+		HasEpisodePattern: assignment.HasEpisodePattern,
+		HasSeasonStruct:   assignment.HasSeasonStructure,
+		ObservedRoot:      group.ObservedRootPath,
+		ObservedTitle:     observedTitle,
+		ObservedTrusted:   observedTrusted,
+		ObservedYear:      observedYear,
+		Reasons:           reasons,
+		Title:             title,
+		Year:              year,
 	})
-}
-
-// hasStructuredIDAnchor reports whether the observed root folder or the file
-// name carries explicit provider IDs — structured tags (e.g. {tmdb-694938},
-// [tvdbid-81189]) or an unambiguous tt-prefixed IMDb id ("Eggs Run (2021)
-// tt8049994"). ParseFolderIDs returns only such explicit evidence, which is
-// strong enough to anchor identity over a title conflict.
-func hasStructuredIDAnchor(filePath, observedRootPath string) bool {
-	if ParseFolderIDs(filepath.Base(observedRootPath)) != nil {
-		return true
-	}
-	baseNoExt := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
-	return ParseFolderIDs(baseNoExt) != nil
 }
 
 // GroupProviderIDs returns the provider IDs a scan stores on the content group
@@ -285,9 +298,9 @@ func GroupProviderIDs(filePath, observedRootPath, libraryRootPath string) Folder
 	return groupProviderIDs(filepath.Clean(filePath), anchorRoot)
 }
 
-// groupProviderIDs mirrors hasStructuredIDAnchor: any evidence strong enough
-// to anchor identity must also reach downstream matching. The anchor folder's
-// IDs win, and the file name fills only providers the folder leaves out.
+// groupProviderIDs supplies the same IDs for identity conflicts and matching.
+// The anchor folder's IDs win, and the file name fills only providers the
+// folder leaves out.
 func groupProviderIDs(filePath, anchorRoot string) FolderIDHints {
 	var ids FolderIDHints
 	if folder := ParseFolderIDs(filepath.Base(anchorRoot)); folder != nil {
@@ -386,15 +399,15 @@ const (
 )
 
 func classifyTitleRelation(left, right string) titleRelation {
-	if normalizeGroupComparable(left) == "" || normalizeGroupComparable(right) == "" {
+	if left == right {
 		return titleRelationEquivalent
 	}
-	if normalizeGroupComparable(left) == normalizeGroupComparable(right) {
+	a, b := normalizeGroupComparable(left), normalizeGroupComparable(right)
+	if a == "" || b == "" || a == b {
 		return titleRelationEquivalent
 	}
 
-	leftTokens := strings.Fields(normalizeGroupComparable(left))
-	rightTokens := strings.Fields(normalizeGroupComparable(right))
+	leftTokens, rightTokens := strings.Fields(a), strings.Fields(b)
 	if variantSuffixOnly(leftTokens, rightTokens) || variantSuffixOnly(rightTokens, leftTokens) {
 		return titleRelationSoft
 	}
