@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -53,6 +54,67 @@ func TestFailedReadDoesNotSilenceShortAudio(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A second read that fails at once must not keep the file from playing: without
+// it, the file plays as it is.
+func TestFailedReadDoesNotPreventStartup(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	tests := []struct {
+		name  string
+		serve func([]byte) http.HandlerFunc
+	}{
+		{"refused", func([]byte) http.HandlerFunc { return serveBusy }},
+		{"connection lost", func(data []byte) http.HandlerFunc { return serveLost(data, 4) }},
+		{"no answer", func([]byte) http.HandlerFunc {
+			return func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer cancel()
+			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, tc.serve)
+			opts.FastStart = true
+			session, err := StartReadyTranscode(ctx, NewAutoTranscodePipeline(ctx, opts), TranscodeStartup{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 0, 15), 15)
+		})
+	}
+}
+
+// The read can also begin to fail later, on a seek.
+func TestFailedReadDoesNotPreventSeek(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	var busy atomic.Bool
+	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, func(data []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if busy.Load() {
+				serveBusy(w, r)
+				return
+			}
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		}
+	})
+	opts.SeekSeconds, opts.StartSegmentNumber = 8, 4
+	session, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 4, 15), 7)
+	busy.Store(true)
+	if err := session.Restart(ctx, 4, 2); err != nil {
+		t.Fatal(err)
+	}
+	<-session.Done()
+	checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 2, 15), 11)
 }
 
 // A seek stops the run before it is known to have failed. What it wrote stays
@@ -145,6 +207,8 @@ func serveCutOff(data []byte) http.HandlerFunc {
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data[:len(data)/4]))
 	}
 }
+
+func serveBusy(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
 
 // serveLost closes the connection after the given part of the file.
 func serveLost(data []byte, percent int) http.HandlerFunc {

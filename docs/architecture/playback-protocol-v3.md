@@ -1334,6 +1334,11 @@ deleted. The segment requests that wait for it restart FFmpeg, and the session
 plays on without the silent input. A seek that stops the run first deletes the
 segments that were not handed out.
 
+A second input that cannot be opened, or that delivers nothing within ten seconds,
+ends the run the same way, before the first playlist. A start then runs once more
+without the silent input, within the same startup wait, before it reports a
+failure.
+
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not
 log `Error during demuxing` (FFmpeg exits 0 after a read fails mid-file, such

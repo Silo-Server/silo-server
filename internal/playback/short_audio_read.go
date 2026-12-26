@@ -2,6 +2,7 @@ package playback
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -23,6 +24,9 @@ const (
 	// shortAudioReportGrace is how long after the last report such silence is
 	// taken as such. Reports arrive through a pipe, segments through the disk.
 	shortAudioReportGrace = time.Second
+	// shortAudioOpenTimeout is how long a run may take to report the first
+	// packet. It leaves most of ManifestStartupTimeout for another attempt.
+	shortAudioOpenTimeout = 10 * time.Second
 )
 
 // shortAudioRead follows how far one filled run has read the short track. The
@@ -43,9 +47,11 @@ type shortAudioRead struct {
 	partial      []byte
 	ticks        [2]float64 // seconds per timestamp tick, for each reported stream
 	audio, video float64    // end of what was read
-	reportedAt   time.Time
-	cut          bool // stopped by watch
+	reported     bool
+	reportedAt   time.Time // or when the run began
+	cut          bool      // stopped by watch
 	dropped      bool
+	retried      bool
 }
 
 // newShortAudioRead returns nil for a run that fills no short audio.
@@ -108,7 +114,7 @@ func (r *shortAudioRead) reportLocked(line string) {
 	if err != nil || stream < 0 || stream >= len(r.ticks) {
 		return
 	}
-	r.reportedAt = time.Now()
+	r.reported, r.reportedAt = true, time.Now()
 	pts, err := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
 	if err != nil {
 		return
@@ -175,9 +181,9 @@ func (r *shortAudioRead) removeSilenced(outputDir string) {
 	})
 }
 
-// watch calls stop when FFmpeg writes silence in place of sound that it did not
-// read. The segments are held back anyway; this keeps a player from waiting for
-// them until the run is over.
+// watch calls stop when FFmpeg gets nothing from the second input, or writes
+// silence in place of sound that it did not read. The segments are held back
+// anyway; this keeps a player from waiting for them until the run is over.
 func (r *shortAudioRead) watch(outputDir string, exited <-chan struct{}, stop func()) {
 	ticker := time.NewTicker(shortAudioWatchInterval)
 	defer ticker.Stop()
@@ -187,11 +193,23 @@ func (r *shortAudioRead) watch(outputDir string, exited <-chan struct{}, stop fu
 			return
 		case <-ticker.C:
 		}
-		if r.silences(outputDir) {
+		if r.stalls() || r.silences(outputDir) {
 			stop()
 			return
 		}
 	}
+}
+
+// stalls reports whether the second input never delivered anything. A source
+// can accept one reader and keep the next one waiting, and FFmpeg with it.
+func (r *shortAudioRead) stalls() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.reported || r.doneLocked() || time.Since(r.reportedAt) < shortAudioOpenTimeout {
+		return false
+	}
+	r.cut = true
+	return true
 }
 
 // silences looks for a segment that starts after the last sound read. The muxer
@@ -215,14 +233,55 @@ func (r *shortAudioRead) silences(outputDir string) bool {
 
 // drop reports whether a run that was not stopped by the session failed to read
 // the track to its end, and remembers it for the requests that wait for the run.
+// A run that failed before it read any of the track counts too, whatever failed:
+// if it was something else, the next run fails for that.
 func (r *shortAudioRead) drop(waitErr error, demuxError bool) bool {
 	if r == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.dropped = demuxError || r.cut || waitErr == nil && !r.doneLocked()
+	r.dropped = demuxError || r.cut || !r.doneLocked() && (waitErr == nil || !r.reported)
 	return r.dropped
+}
+
+// retryDroppedStart starts FFmpeg again, without silence, when the run that a
+// caller waits on was dropped before it was ready. It reports whether there is
+// something to wait for. A run without silence is never dropped, so there is one
+// such attempt.
+func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
+	s.mu.Lock()
+	read, opts, closing := s.shortAudioRead, s.opts, s.closing
+	s.mu.Unlock()
+	if !read.wasDropped() || closing {
+		return false
+	}
+	read.mu.Lock()
+	claimed := !read.retried
+	read.retried = true
+	read.mu.Unlock()
+	if !claimed {
+		return true // another caller's attempt
+	}
+	err := s.restart(ctx, opts.SeekSeconds, opts.StartSegmentNumber, opts.StreamOriginSeconds, opts.CopySeekAnchorResolved)
+	if err != nil {
+		s.mu.Lock()
+		if s.shortAudioRead == read {
+			s.shortAudioRead = nil // ends the other callers' wait
+		}
+		s.mu.Unlock()
+	}
+	return err == nil
+}
+
+// isRetried reports whether the run was a start that is being made again.
+func (r *shortAudioRead) isRetried() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.retried
 }
 
 // wasDropped reports whether the session threw the run away and needs another.

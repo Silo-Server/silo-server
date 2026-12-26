@@ -4813,7 +4813,8 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		if err == nil {
 			return manifest, nil
 		}
-		if !errors.Is(err, ErrManifestNotReady) {
+		pending := errors.Is(err, ErrManifestNotReady) || errors.Is(err, ErrTranscodeFailed) && s.retryDroppedStart(ctx)
+		if !pending {
 			return nil, err
 		}
 
@@ -6489,6 +6490,7 @@ func (s *TranscodeSession) restart(
 	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
 	cancelCurrent := s.cancel
 	done := s.done
+	retriesStart := s.shortAudioRead.isRetried()
 	s.mu.Unlock()
 	if scaleFailed {
 		opts.gpuSubtitleScaleFailed = true
@@ -6601,7 +6603,8 @@ func (s *TranscodeSession) restart(
 		opts.StreamOriginSeconds = streamOriginSeconds
 		opts.CopySeekAnchorResolved = copySeekAnchorResolved
 	}
-	opts.FastStart = false // a seek restart is not a fresh start
+	// A seek restart is not a fresh start, but a second attempt at one is.
+	opts.FastStart = opts.FastStart && retriesStart
 	// The first frame cannot establish orientation after a seek.
 	opts.resetHigh10NVDEC()
 	if subtitleRenditionActive(opts) {

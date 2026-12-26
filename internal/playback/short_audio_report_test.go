@@ -47,6 +47,36 @@ func TestShortAudioReadReleasesSegments(t *testing.T) {
 	}
 }
 
+// Only a run that ended without reading the track to its end is dropped.
+func TestShortAudioReadDropsRuns(t *testing.T) {
+	failed := os.ErrProcessDone
+	read, end := "#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\n", "#tb 0: 1/1000\n0, 112968, 112968, 32, 9, 0x0\n"
+	tests := []struct {
+		name, report string
+		waitErr      error
+		demuxError   bool
+		want         bool
+	}{
+		{name: "read to the end", report: end},
+		{name: "cut off", report: read, want: true},
+		{name: "stopped at a demux error", report: read, waitErr: failed, demuxError: true, want: true},
+		{name: "never opened", waitErr: failed, want: true},
+		{name: "failed while it encoded", report: read, waitErr: failed},
+		{name: "failed after the end of the track", report: end, waitErr: failed},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newShortAudioRead(reportedRun(shortAudio{audioEnd: 113}), t.TempDir())
+			if _, err := r.Write([]byte(tc.report)); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.drop(tc.waitErr, tc.demuxError); got != tc.want {
+				t.Fatalf("dropped = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // Segments that an earlier run wrote are not this run's silence, until it
 // replaces them.
 func TestShortAudioReadKeepsEarlierSegments(t *testing.T) {
