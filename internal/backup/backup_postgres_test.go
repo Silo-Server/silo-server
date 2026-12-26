@@ -26,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
@@ -139,6 +140,8 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	setSetting(t, pool, settings, "branding.mark_light_ref", suffix+".webp")
 	// A signing key, which no restore brings back (rotatedSettings).
 	setSetting(t, pool, settings, settingJWTSecret, "backup-jwt-"+suffix)
+	// Silo generates this pair itself, so no one can enter it again.
+	setSetting(t, pool, settings, notifications.SettingWebPushVAPIDKeypair, "vapid-"+suffix)
 	// The source's recorded stores, which a separate restore must not keep.
 	for _, key := range storageIdentities {
 		setSetting(t, pool, settings, key, "local|/elsewhere")
@@ -1019,6 +1022,11 @@ func checkAnotherKey(t *testing.T, src *Source, loader PGLoader, pool *pgxpool.P
 	}
 	if left != len(rotatedSettings) || !strings.Contains(out.String(), secretKey) || strings.Contains(out.String(), "enter them again after Silo starts: auth.jwt_secret") {
 		t.Fatalf("%d encrypted settings left, want only the new signing keys; output %q must name %s and not the signing key", left, out.String(), secretKey)
+	}
+	// The web push key pair is cleared like the rest, but nobody can enter it:
+	// Silo generates a new one.
+	if strings.Contains(out.String(), notifications.SettingWebPushVAPIDKeypair) {
+		t.Fatalf("output %q asks for the web push key pair, which Silo generates", out.String())
 	}
 	// The signing key is a new one, encrypted with this server's key.
 	jwt, err := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restored), other).Get(ctx, settingJWTSecret)
