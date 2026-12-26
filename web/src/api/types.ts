@@ -3483,6 +3483,7 @@ export interface DeleteLibraryRootOverrideRequest {
 /** A file that belongs to a series but to no episode. */
 export interface UnlinkedEpisodeFile {
   file_id: string;
+  library_id: string;
   /** The series the file belongs to. */
   content_id: string;
   title: string;

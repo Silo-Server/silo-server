@@ -103,7 +103,7 @@ export function LibraryCatalogHealthPanel({
       id: "unlinked",
       label: t("web.admin.libraries.unlinkedEpisodeFiles.title"),
       count: unlinkedFiles.data?.pages[0]?.total,
-      isError: unlinkedFiles.isError && unlinkedFiles.data === undefined,
+      isError: unlinkedFiles.isError && !unlinkedFiles.isFetchNextPageError,
       icon: <FileQuestion className="h-4 w-4 text-amber-500" aria-hidden="true" />,
       accentClass: "bg-amber-500/10",
     },

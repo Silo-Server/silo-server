@@ -45,6 +45,7 @@ import {
 } from "@/api/v2/request";
 import { rereadSeasonStates } from "@/components/realtimeCatalogInvalidation";
 import { adminKeys, libraryKeys } from "../keys";
+import { refreshUnlinkedEpisodeFiles } from "../mediaSurfaceRefresh";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 import type { LibraryReorderEntry } from "@/pages/adminLibraryOrder";
@@ -874,7 +875,7 @@ export function useSetUnmatchedItemIgnored() {
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
-      queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
+      refreshUnlinkedEpisodeFiles(queryClient),
     ]);
 
   const undoMutation = useMutation({

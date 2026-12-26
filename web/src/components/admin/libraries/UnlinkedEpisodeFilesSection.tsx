@@ -31,6 +31,7 @@ import {
 } from "@/hooks/queries/admin/libraries";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
+import { buildItemHref } from "@/lib/mediaNavigation";
 import { cn } from "@/lib/utils";
 
 const MESSAGE_CLASS =
@@ -42,8 +43,15 @@ export function UnlinkedEpisodeFilesSection() {
   const showTable = useWideTableLayout();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 250);
-  const { data, isError, isFetchNextPageError, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useUnlinkedEpisodeFiles({ search: debouncedSearch });
+  const {
+    data,
+    isError,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    refetch,
+  } = useUnlinkedEpisodeFiles({ search: debouncedSearch });
   const files = useMemo(() => flattenUnlinkedEpisodeFiles(data), [data]);
   const searching = debouncedSearch.trim() !== "";
   const pag = usePagination(files);
@@ -51,7 +59,7 @@ export function UnlinkedEpisodeFilesSection() {
   const seriesLink = (file: UnlinkedEpisodeFile) => (
     <>
       <Link
-        to={`/item/${encodeURIComponent(file.content_id)}`}
+        to={buildItemHref({ contentId: file.content_id, libraryId: Number(file.library_id) })}
         className="hover:text-primary underline-offset-2 hover:underline"
       >
         {file.title}
@@ -85,20 +93,24 @@ export function UnlinkedEpisodeFilesSection() {
           pag.setPage(0);
         }}
       />
-      {data === undefined ? (
-        isError ? (
-          <div role="alert" className={cn(MESSAGE_CLASS, "text-destructive")}>
-            {t("web.admin.libraries.unlinkedEpisodeFiles.loadFailed")}
-          </div>
-        ) : (
-          <div className={cn(MESSAGE_CLASS, "text-muted-foreground")}>{t("common.loading")}</div>
-        )
-      ) : files.length === 0 ? (
-        <div className={cn(MESSAGE_CLASS, "text-muted-foreground")}>
-          {searching
-            ? t("web.admin.libraries.unlinkedEpisodeFiles.noMatches")
-            : t("web.admin.libraries.unlinkedEpisodeFiles.empty")}
+      {isError && !isFetchNextPageError && (
+        <div role="alert" className={cn(MESSAGE_CLASS, "text-destructive space-y-2")}>
+          <p>{t("web.admin.libraries.unlinkedEpisodeFiles.loadFailed")}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            {t("common.retry")}
+          </Button>
         </div>
+      )}
+      {files.length === 0 ? (
+        isError ? null : data === undefined ? (
+          <div className={cn(MESSAGE_CLASS, "text-muted-foreground")}>{t("common.loading")}</div>
+        ) : (
+          <div className={cn(MESSAGE_CLASS, "text-muted-foreground")}>
+            {searching
+              ? t("web.admin.libraries.unlinkedEpisodeFiles.noMatches")
+              : t("web.admin.libraries.unlinkedEpisodeFiles.empty")}
+          </div>
+        )
       ) : showTable ? (
         <div className="border-border/40 bg-background/40 overflow-x-auto rounded-xl border">
           <Table aria-label={t("web.admin.libraries.unlinkedEpisodeFiles.title")}>

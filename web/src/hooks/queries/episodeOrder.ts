@@ -14,7 +14,7 @@ import type { V2Body, V2Result } from "@/api/v2/request";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import { t } from "@/i18n";
 import { invalidateSeriesEpisodes, resetSeasonRequests } from "./items";
-import { adminKeys } from "./keys";
+import { refreshUnlinkedEpisodeFiles } from "./mediaSurfaceRefresh";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
@@ -197,7 +197,7 @@ function useRenumberingSave<B>(
         queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
         invalidateSeriesEpisodes(queryClient, contentId),
-        queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
     },
     onError: (err) => {
