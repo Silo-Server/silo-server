@@ -210,7 +210,9 @@ func (c *Consumer) insertBatch(ctx context.Context, entries []Entry) error {
 			b.WriteString(", ")
 		}
 		base := i * 11
-		fmt.Fprintf(&b, "($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, NULLIF($%d, '')::inet, $%d, $%d::jsonb)",
+		// Keep absent IDs out of the partial indexes. Readers coalesce
+		// them back to empty strings, including the live tail below.
+		fmt.Fprintf(&b, "($%d, $%d, $%d, $%d, NULLIF($%d, ''), $%d, NULLIF($%d, ''), NULLIF($%d, ''), NULLIF($%d, '')::inet, $%d, $%d::jsonb)",
 			base+1, base+2, base+3, base+4, base+5, base+6, base+7, base+8, base+9, base+10, base+11)
 		attrsJSON, err := json.Marshal(e.Attrs)
 		if err != nil {

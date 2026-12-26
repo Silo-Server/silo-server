@@ -2,15 +2,19 @@ package partman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const indexPublicSchema = "public"
+
+// ALTER INDEX ATTACH and DROP INDEX can't run concurrently. Keep an
+// exclusive lock request from queuing new writes behind an old reader.
+const indexLockTimeout = "SET LOCAL lock_timeout = '2ms'"
 
 // EnsureIndexes finishes parent indexes created ON ONLY by a SQL migration.
 // Historical leaf indexes are built concurrently, then attached to the parent.
@@ -18,34 +22,60 @@ const indexPublicSchema = "public"
 // never holds its column-addition transaction open while scanning history.
 func (m *Manager) EnsureIndexes(ctx context.Context, names ...string) error {
 	for _, name := range names {
-		if err := m.ensureIndex(ctx, name); err != nil {
-			return fmt.Errorf("ensure partition index %s: %w", name, err)
+		for {
+			err := m.ensureIndex(ctx, name)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, ErrPartitionBusy) {
+				return fmt.Errorf("ensure partition index %s: %w", name, err)
+			}
+			// Required startup indexes must finish before we return.
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
 		}
 	}
 	return nil
 }
 
 func (m *Manager) ensureIndex(ctx context.Context, name string) error {
-	conn, err := m.pool.Acquire(ctx)
+	// Check first so normal startup doesn't need a maintenance connection.
+	var ready bool
+	if err := m.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM pg_index WHERE indexrelid = to_regclass($1)
+		  AND indrelid = to_regclass($2) AND indisvalid
+	)`, pgx.Identifier{indexPublicSchema, name}.Sanitize(), pgx.Identifier{indexPublicSchema, m.table}.Sanitize()).Scan(&ready); err != nil || ready {
+		return err
+	}
+
+	// A concurrent build can wait for long-running transactions. Leave
+	// even a one-connection application pool free for other requests.
+	connectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	conn, err := pgx.ConnectConfig(connectCtx, m.pool.Config().ConnConfig.Copy())
+	cancel()
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
 	lock := "silo:partition-index:public:" + name
+	var acquired bool
 	defer func() {
+		// Release the lock before closing so a retry needn't wait for
+		// PostgreSQL to notice the disconnect.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, lock); err != nil {
-			// Never return a session holding the maintenance lock to the shared pool.
-			_ = conn.Conn().Close(cleanup)
+		if acquired {
+			_, _ = conn.Exec(cleanup, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, lock)
 		}
+		_ = conn.Close(cleanup)
 	}()
 	// A blocking advisory-lock query holds a snapshot while waiting, which
 	// can deadlock the holder's concurrent index build during its snapshot wait.
 	// Finish every try-lock query before waiting for another startup to finish.
 	wait := 50 * time.Millisecond
 	for {
-		var acquired bool
 		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, lock).Scan(&acquired); err != nil {
 			return err
 		}
@@ -115,7 +145,7 @@ func (m *Manager) ensureIndex(ctx context.Context, name string) error {
 	return nil
 }
 
-func buildLeafIndex(ctx context.Context, conn *pgxpool.Conn, parent, tail, schema, table string, tableOID uint32) error {
+func buildLeafIndex(ctx context.Context, conn *pgx.Conn, parent, tail, schema, table string, tableOID uint32) error {
 	name := fmt.Sprintf("%s_p_%d", parent, tableOID)
 	qualified := pgx.Identifier{schema, name}.Sanitize()
 	var exists, valid bool
@@ -143,6 +173,13 @@ func buildLeafIndex(ctx context.Context, conn *pgxpool.Conn, parent, tail, schem
 			return err
 		}
 	}
-	_, err := conn.Exec(ctx, "ALTER INDEX "+pgx.Identifier{indexPublicSchema, parent}.Sanitize()+" ATTACH PARTITION "+qualified)
-	return err
+	// A query can start using the leaf before we attach it. On timeout
+	// keep the valid leaf so the next attempt only has to attach it.
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, indexLockTimeout); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "ALTER INDEX "+pgx.Identifier{indexPublicSchema, parent}.Sanitize()+" ATTACH PARTITION "+qualified)
+		return markBusy(err)
+	})
 }

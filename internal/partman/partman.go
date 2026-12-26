@@ -320,6 +320,18 @@ func (m *Manager) dropPartition(ctx context.Context, name string) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// A concurrent index build holds SHARE UPDATE EXCLUSIVE on its
+	// partition. DROP also needs the default partition to change its
+	// bounds. Don't pin a pooled connection waiting for either build.
+	lock := "LOCK TABLE ONLY public." + quoteIdent(name)
+	if exists, err := partitionExists(ctx, tx, m.defaultPartitionName()); err != nil {
+		return err
+	} else if exists {
+		lock += ", ONLY public." + quoteIdent(m.defaultPartitionName())
+	}
+	if _, err := tx.Exec(ctx, lock+" IN SHARE UPDATE EXCLUSIVE MODE NOWAIT"); err != nil {
+		return markBusy(err)
+	}
 	if _, err := tx.Exec(ctx, "DROP TABLE public."+quoteIdent(name)); err != nil {
 		return markBusy(err)
 	}

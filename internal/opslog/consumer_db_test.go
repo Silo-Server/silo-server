@@ -8,9 +8,8 @@ import (
 )
 
 // A shipped node batch is filed under the node the core authenticated,
-// whatever node id an entry carries, and a client_ip that is not an address
-// is cleared before the insert, so the row is stored with the rest of its
-// batch instead of being rejected.
+// whatever node id an entry carries. Absent IDs stay out of the partial
+// indexes. A malformed client address is cleared so the batch still lands.
 func TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB(t *testing.T) {
 	ctx := t.Context()
 	pool := testPool(t)
@@ -26,7 +25,8 @@ func TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB(t *testing.T) {
 	if err := NewConsumer(pool, nil).InsertNodeBatch(ctx, "gpu-1#7", entries); err != nil {
 		t.Fatalf("InsertNodeBatch: %v", err)
 	}
-	rows, err := pool.Query(ctx, `SELECT message, node_id, COALESCE(host(client_ip), '-') FROM operational_logs WHERE request_id = $1 ORDER BY message`, requestID)
+	rows, err := pool.Query(ctx, `SELECT message, node_id, COALESCE(host(client_ip), '-') FROM operational_logs WHERE request_id = $1
+		AND session_id IS NULL AND playback_session_id IS NULL ORDER BY message`, requestID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +43,6 @@ func TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(got) != "[a@gpu-1#7/- b@gpu-1#7/- c@gpu-1#7/192.0.2.7]" {
-		t.Fatalf("stored %v, want every row under gpu-1#7 with the bad address cleared", got)
+		t.Fatalf("stored %v, want every row under gpu-1#7 with null session IDs and the bad address cleared", got)
 	}
 }
