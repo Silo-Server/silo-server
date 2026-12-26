@@ -405,6 +405,8 @@ interface VideoPlayerProps {
    * auto-skipped, once: the viewer asked to hear that line.
    */
   lineSeconds?: number;
+  /** The file that line is in: in another version or part it names nothing. */
+  lineFileId?: number;
   /** The way back from a cited line; the top bar offers it while set. */
   returnTarget?: PlayerReturnTarget;
   onDropReturnTarget?: () => void;
@@ -651,6 +653,7 @@ export function VideoPlayer({
   recap = null,
   autoSkipRecap = false,
   lineSeconds,
+  lineFileId,
   returnTarget,
   onDropReturnTarget,
   onStartPlayback,
@@ -3050,11 +3053,12 @@ export function VideoPlayer({
   // -- Intro/recap skip --
   // The viewer asked to hear the line a jump was started for, and the line Ask's Replay plays
   // until their next seek. An intro or recap that holds one is not skipped on its own.
+  const jumpedLine = lineFileId === activeFileId ? lineSeconds : undefined;
   const replayedLine = viewerSeek?.fileId === activeFileId ? viewerSeek?.line : undefined;
   const askedLineIn = (region: PlayerTimeRange | null) =>
     region === null
       ? undefined
-      : [lineSeconds, replayedLine].find(
+      : [jumpedLine, replayedLine].find(
           (line) => line !== undefined && line >= region.start && line < region.end,
         );
   const recapHeld = askedLineIn(activeRecap) !== undefined;

@@ -1396,15 +1396,21 @@ describe("VideoPlayer recap auto-skip", () => {
   it("does not skip the recap a jumped-to line is in, though the jump starts before it", async () => {
     // The jump starts two seconds before the line, as Play does, and the line
     // is in the recap: playback runs into the recap and stays in it.
-    const video = await playTo(98, { initialPosition: 98, lineSeconds: 100.5 });
+    const video = await playTo(98, { initialPosition: 98, lineSeconds: 100.5, lineFileId: 7 });
     video.currentTime = 101;
     fireFrameTimeUpdate(video);
 
     expect(onSeek).not.toHaveBeenCalled();
   });
 
+  it("skips the recap of another version than the one the jumped-to line is in", async () => {
+    await playTo(101, { lineSeconds: 100.5, lineFileId: 1, activeFileId: 2 });
+
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
+  });
+
   it("still skips a recap that the jumped-to line is not in", async () => {
-    await playTo(101, { initialPosition: 20, lineSeconds: 22 });
+    await playTo(101, { initialPosition: 20, lineSeconds: 22, lineFileId: 7 });
 
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
   });
@@ -1451,7 +1457,7 @@ describe("VideoPlayer intro auto-skip", () => {
   });
 
   it("does not skip the intro a jumped-to line is in", async () => {
-    await playTo(101, { lineSeconds: 100.5 });
+    await playTo(101, { lineSeconds: 100.5, lineFileId: 7 });
 
     expect(onSeek).not.toHaveBeenCalled();
   });

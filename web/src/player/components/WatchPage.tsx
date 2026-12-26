@@ -657,6 +657,7 @@ function WatchPagePlayer({
       recap={activeMarkers.recap}
       autoSkipRecap={live ? false : autoSkipRecap}
       lineSeconds={lineSeconds}
+      lineFileId={fileId}
       returnTarget={returnTarget}
       onDropReturnTarget={onDropReturnTarget}
       onStartPlayback={onStartPlayback}
