@@ -600,6 +600,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     programTitle: string;
     item: WatchDetail;
   } | null>(null);
+  const tuneRef = useRef<OnAirTune | null>(null);
+  tuneRef.current = onAir?.tune ?? null;
   const preferredQuality = quality.qualityPreference ?? currentProfile?.quality_preference;
   const readyItem = item.data && item.data.content_id === mediaItemId ? item.data : null;
   const playKey = onAir?.playKey;
@@ -625,6 +627,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           readyItem.versions,
           readyItem.playback_variants,
           preferredQuality,
+          tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0,
         ),
         programTitle: onAirTitle,
         item: readyItem,
@@ -633,8 +636,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, [channelId, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
 
   // -- A play that did not start --
-  const tuneRef = useRef<OnAirTune | null>(null);
-  tuneRef.current = onAir?.tune ?? null;
   const [startFailure, setStartFailure] = useState<StartFailure | null>(null);
   // Bumped for each new try of the same play, so the player starts over.
   const [startAttempt, setStartAttempt] = useState(0);
@@ -654,11 +655,23 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, []);
   const handleStartFailed = useCallback(
     (failure: PlayerStartFailure) => {
-      const failedKey = playingRef.current?.playKey;
-      if (failedKey === undefined) return;
+      const failed = playingRef.current;
+      if (!failed) return;
+      const failedKey = failed.playKey;
+      // The server looks for another version only after it refuses a plan. A
+      // chosen file that is gone gets no plan, and the scheduled one may be there.
+      if (
+        !failure.transient &&
+        failure.reason === undefined &&
+        failed.fileId !== failed.scheduledFileId
+      ) {
+        setPlaying({ ...failed, fileId: failed.scheduledFileId });
+        setStartAttempt((attempt) => attempt + 1);
+        return;
+      }
       const only4K =
         failure.reason === "no_alternate_version" &&
-        playingRef.current?.item.versions.every((v) => resolutionScore(v.resolution) >= FOUR_K);
+        failed.item.versions.every((v) => resolutionScore(v.resolution) >= FOUR_K);
       setStartFailure({
         playKey: failedKey,
         transient: failure.transient,

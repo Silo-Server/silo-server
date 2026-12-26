@@ -255,13 +255,15 @@ const SLOT_LENGTH_TOLERANCE_SECONDS = 5;
  * The file a channel starts for the program on air: what Version Auto plays of
  * the scheduled file's edition, among the versions as long as that file. The
  * slot was laid out for its length, so a longer or shorter one is left for the
- * server to fall back to.
+ * server to fall back to. A version that is over at `position`, where the
+ * channel is, has nothing to show.
  */
 export function selectChannelVersion(
   scheduledFileId: number,
   versions: FileVersion[],
   playbackVariants?: PlaybackVariant[],
   qualityPreference?: string | null,
+  position = 0,
 ): number {
   const holds = (version: FileVersion) => version.file_id === scheduledFileId;
   const edition = playbackEditions(versions, playbackVariants).find((e) => e.versions.some(holds));
@@ -270,6 +272,7 @@ export function selectChannelVersion(
   const sameLength = edition.versions.filter(
     (version) =>
       (version.presentation_part_total ?? 0) <= 1 &&
+      version.duration > position &&
       Math.abs(version.duration - scheduled.duration) <= SLOT_LENGTH_TOLERANCE_SECONDS,
   );
   return selectDefaultVersion(sameLength, qualityPreference)?.file_id ?? scheduledFileId;

@@ -437,6 +437,18 @@ describe("a play that does not start", () => {
     expect(allPlayers()).toHaveLength(2);
   });
 
+  it("starts the scheduled file when the version chosen in its place is gone", async () => {
+    server.versions = [
+      { file_id: 4300, resolution: "2160p", duration: 7200 },
+      { file_id: 4217, resolution: "1080p", duration: 7200 },
+    ];
+    // A 404 for the file: the server made no plan, so it names no reason.
+    const failed = await failStart({ transient: false, message: "Gone." });
+
+    await waitFor(() => expect(allPlayers()).toHaveLength(2));
+    expect([failed.props.fileId, (await playerFor("a")).props.fileId]).toEqual([4300, 4217]);
+  });
+
   it.each([
     ["only 4K versions", ["2160p", "2160p"], /only available in 4K/],
     ["a smaller version too", ["2160p", "1080p"], /^The server’s reason\.$/],

@@ -78,4 +78,6 @@ it("starts a channel on Auto's version of the scheduled cut, among those that fi
 
   expect(selectChannelVersion(2, versions, undefined, "auto")).toBe(1);
   expect(selectChannelVersion(2, versions, undefined, "720p")).toBe(3);
+  // The scheduled file is a few seconds shorter, and over.
+  expect(selectChannelVersion(1, versions, undefined, "1080p", 731)).toBe(3);
 });

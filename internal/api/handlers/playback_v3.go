@@ -2374,9 +2374,14 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	if planned.request.FollowsSchedule() {
 		// A version of another length ends the program early or cuts it off,
 		// so it is tried after those that fill the slot.
+		// A replan knows only the ID of a requested file that is gone.
+		scheduled := f.planning.plannerRequestedFile
+		if scheduled.Duration <= 0 {
+			scheduled = planned.file
+		}
 		alternates = slices.Clone(alternates)
 		slices.SortStableFunc(alternates, func(a, b *models.MediaFile) int {
-			return cmp.Compare(slotRankV3(planned.request, f.planning.plannerRequestedFile, a), slotRankV3(planned.request, f.planning.plannerRequestedFile, b))
+			return cmp.Compare(slotRankV3(planned.request, scheduled, a), slotRankV3(planned.request, scheduled, b))
 		})
 	}
 	for _, alternate := range alternates {
