@@ -99,6 +99,9 @@ func (s *MetadataService) reapplyLocalItem(
 	if err := s.enrichLocalPeople(ctx, item.ContentID, accumulator.People); err != nil {
 		return localReapplyNone, nil, err
 	}
+	if err := s.keepUnlistedLocalCredits(ctx, item.ContentID, accumulator); err != nil {
+		return localReapplyNone, nil, err
+	}
 	if _, err := s.mergeAndPersist(ctx, ProcessRequest{
 		ContentID:    item.ContentID,
 		FolderID:     formatFolderID(folderID),

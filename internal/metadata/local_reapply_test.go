@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -17,6 +18,52 @@ type peopleItemRepo struct {
 
 func (r *peopleItemRepo) GetPeople(context.Context, string) ([]models.ItemPerson, error) {
 	return r.people, r.err
+}
+
+// Cast and crew count as two lists: a changed NFO replaces the ones it lists
+// and leaves the other as stored, since a re-apply asks no provider for it.
+func TestReapplyLocalItemKeepsTheCreditsTheFileLeavesOut(t *testing.T) {
+	const contentID = "series-tvdb-100"
+	newActor, newDirector := actor("New Actor", "Hero"), crewMember("New Director", models.PersonKindDirector)
+	for _, tc := range []struct {
+		name   string
+		listed []models.ItemPerson
+		want   []string
+	}{
+		{"actors only", []models.ItemPerson{newActor}, []string{"New Actor", "Stored Creator", "Stored Writer"}},
+		{"crew only", []models.ItemPerson{newDirector}, []string{"Stored Actor", "New Director"}},
+		{"both", []models.ItemPerson{newActor, newDirector}, []string{"New Actor", "New Director"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, repo := newLocalPipelineHarness()
+			h.service.personRepo = stubPersonRepo{ids: []int64{1, 2, 3}}
+			item := &models.MediaItem{
+				ContentID: contentID, Type: "series", Title: "Show", Status: "matched", DefaultMetadataLanguage: "en",
+				Studios: []string{}, Networks: []string{}, Countries: []string{}, Genres: []string{},
+			}
+			if err := h.itemRepo.Upsert(context.Background(), item); err != nil {
+				t.Fatalf("seed item: %v", err)
+			}
+			repo.people[contentID] = []models.ItemPerson{
+				actor("Stored Actor", "Lead"),
+				crewMember("Stored Creator", models.PersonKindCreator),
+				crewMember("Stored Writer", models.PersonKindWriter),
+			}
+			file := struct {
+				*localHintStubProvider
+				LocalSidecarProvider
+			}{localHintStubProvider: &localHintStubProvider{metadata: &MetadataResult{HasMetadata: true, Title: "Show", People: tc.listed}}}
+
+			outcome, _, err := h.service.reapplyLocalItem(context.Background(), 1, item, localSources{file},
+				MetadataRequest{ContentType: "series", Language: "en"}, ImageRequest{}, nil)
+			if err != nil || outcome != localReapplyMerged {
+				t.Fatalf("reapplyLocalItem = %v, %v, want merged", outcome, err)
+			}
+			if got := personNames(h.itemRepo.replacedPeople[contentID]); !slices.Equal(got, tc.want) {
+				t.Errorf("stored credits = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestEnrichLocalPeopleKeepsStoredCreditDetails(t *testing.T) {
