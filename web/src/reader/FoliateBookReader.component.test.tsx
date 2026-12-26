@@ -45,6 +45,7 @@ vi.mock("@/reader/readest/libs/document", async () => {
 });
 
 vi.mock("foliate-js/view.js", () => ({}));
+vi.mock("foliate-js/overlayer.js", () => ({ Overlayer: { highlight: "highlight" } }));
 
 import FoliateBookReader, { ebookReaderProgressQueryKey } from "@/reader/FoliateBookReader";
 

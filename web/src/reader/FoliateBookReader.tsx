@@ -548,22 +548,26 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       void renderer.render?.();
     }, []);
 
+    const format = readerFileFormat(file);
     const drawAnnotations = useCallback(() => {
       const view = viewRef.current;
       if (!view?.addAnnotation) return;
-      const activeCfis = new Set(
-        annotationsRef.current
-          .filter((annotation) => annotation.kind !== "bookmark" && annotation.cfi_range)
-          .map((annotation) => annotation.cfi_range || ""),
+      // A book's highlights come from all its files, and in another format the same
+      // position holds other words. Highlights saved before the format was recorded
+      // are drawn in every format.
+      const drawable = annotationsRef.current.filter(
+        ({ kind, cfi_range, metadata }) =>
+          kind !== "bookmark" && cfi_range && (!metadata?.format || metadata.format === format),
       );
+      const activeCfis = new Set(drawable.map((annotation) => annotation.cfi_range || ""));
       for (const cfi of drawnCfisRef.current) {
         if (!activeCfis.has(cfi)) {
           view.addAnnotation({ value: cfi }, true);
           drawnCfisRef.current.delete(cfi);
         }
       }
-      for (const annotation of annotationsRef.current) {
-        if (annotation.kind === "bookmark" || !annotation.cfi_range) continue;
+      for (const annotation of drawable) {
+        if (!annotation.cfi_range) continue;
         if (drawnCfisRef.current.has(annotation.cfi_range)) continue;
         view.addAnnotation({
           value: annotation.cfi_range,
@@ -573,7 +577,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         });
         drawnCfisRef.current.add(annotation.cfi_range);
       }
-    }, []);
+    }, [format]);
 
     const createSelectionAnnotation = useCallback((): ReaderSelection | null => {
       const view = viewRef.current;
@@ -792,7 +796,6 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
 
       async function open() {
         try {
-          const format = readerFileFormat(file);
           const [blob, savedProgress] = await Promise.all([
             readEbookBlob(contentID, file.file_id, progressAuthority),
             fetchEbookReaderProgress(contentID),
@@ -812,7 +815,10 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             return;
           }
 
-          await import("foliate-js/view.js");
+          const [{ Overlayer }] = await Promise.all([
+            import("foliate-js/overlayer.js"),
+            import("foliate-js/view.js"),
+          ]);
           if (cancelled) {
             disposeOpenArtifacts();
             return;
@@ -821,8 +827,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           openedView = view;
           viewRef.current = view;
           containerRef.current?.replaceChildren(view);
-          view.addEventListener("draw-annotation", async (event: Event) => {
-            const { Overlayer } = await import("foliate-js/overlayer.js");
+          // foliate has already removed the old mark, so draw before returning or a
+          // highlight on screen blinks each time it is sent again.
+          view.addEventListener("draw-annotation", (event: Event) => {
             const detail = (
               event as CustomEvent<{
                 annotation: { color?: string; style?: string };
@@ -859,6 +866,9 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           });
           view.addEventListener("create-overlay", () => {
             attachSelectionListeners();
+            // foliate draws only into loaded sections, so a highlight sent before
+            // this one loaded has not been drawn here. Send them all again.
+            drawnCfisRef.current.clear();
             drawAnnotations();
           });
           view.addEventListener("relocate", (event: Event) => {
@@ -931,6 +941,8 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         drawnCfis.clear();
         onFileLoaded?.(null);
         onProgressChange?.(null);
+        // A selection left from this file must not be saved as the next one's.
+        onSelectionChange?.(null);
       };
     }, [
       applyReaderSettings,
@@ -938,9 +950,11 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       contentID,
       drawAnnotations,
       file,
+      format,
       onFileLoaded,
       onProgressChange,
       onReady,
+      onSelectionChange,
       queryClient,
       title,
     ]);
