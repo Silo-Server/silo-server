@@ -133,11 +133,11 @@ func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioI
 // sharedAudioDecodeProbe. The cache holds an answer under it only for a track
 // FFmpeg cannot decode. It is empty for a file that cannot be stat'd.
 func audioTrackProbeKey(ctx context.Context, bin, inputPath string, audioIndex int) string {
-	info, err := fspath.StatContext(ctx, inputPath)
-	if err != nil {
+	key, ok := sourceProbeKey(ctx, bin, inputPath)
+	if !ok {
 		return ""
 	}
-	return sourceProbeKeyOf(bin, inputPath, info) + "|" + strconv.Itoa(audioIndex)
+	return key + "|" + strconv.Itoa(audioIndex)
 }
 
 // knownUndecodable reports whether a sample or a conversion already found that

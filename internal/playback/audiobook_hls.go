@@ -78,10 +78,15 @@ func writeAudiobookConcatList(opts TranscodeOpts) error {
 		if err != nil {
 			return fmt.Errorf("audiobook file: %w", err)
 		}
-		duration := strconv.FormatFloat(f.Duration, 'f', 6, 64)
+		duration := formatConcatDuration(f.Duration)
 		b.WriteString(entry + "duration " + duration + "\noutpoint " + duration + "\n")
 	}
 	return os.WriteFile(filepath.Join(opts.OutputDir, audiobookConcatListName), []byte(b.String()), 0o600)
+}
+
+// formatConcatDuration is a file's length as the list states it.
+func formatConcatDuration(seconds float64) string {
+	return strconv.FormatFloat(seconds, 'f', 6, 64)
 }
 
 // audiobookConcatEntry is the file directive of one input of the list, with

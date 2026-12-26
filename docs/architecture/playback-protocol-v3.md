@@ -1996,7 +1996,8 @@ FFmpeg's message wait for the outcome. The server that ran the conversion
 remembers the track as it was when FFmpeg opened it: a repeated request fails
 at once without another conversion, its next plan gives this refusal, and a
 file that replaces it is checked afresh. For an Audiobookshelf book that joins
-several files, it remembers that list of files and refuses none of them alone.
+several files, it remembers that list and the length played of each file, and
+refuses none of them alone.
 `source_metadata_incomplete` is retryable:
 the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,

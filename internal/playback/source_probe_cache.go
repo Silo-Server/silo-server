@@ -2,7 +2,6 @@ package playback
 
 import (
 	"context"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,24 +104,28 @@ func (c *sourceProbeCache) rememberLocked(key string, ok bool) {
 	}
 }
 
-// sourceProbeKey identifies a probe result. Keyed on size and modification
-// time as well as path so a file replaced in place is re-probed rather than
-// inheriting the old verdict, and on the binary because a different ffmpeg
-// build can read a different set of files. It reports false for a file that
-// cannot be stat'd.
-func sourceProbeKey(bin, inputPath string) (string, bool) {
-	info, err := fspath.Stat(inputPath)
+// sourceProbeKey identifies a probe result. Keyed on the file's revision as
+// well as its path so a file replaced in place is re-probed rather than
+// inheriting the old verdict, even when a copy kept the size and modification
+// time, and on the binary because a different ffmpeg build can read a
+// different set of files. It reports false for a file that cannot be stat'd.
+func sourceProbeKey(ctx context.Context, bin, inputPath string) (string, bool) {
+	info, err := fspath.StatContext(ctx, inputPath)
 	if err != nil {
 		return "", false
 	}
-	return sourceProbeKeyOf(bin, inputPath, info), true
-}
-
-func sourceProbeKeyOf(bin, inputPath string, info os.FileInfo) string {
+	revision, _, ok := fspath.FileRevision(nil, info)
+	if !ok && !fspath.IsRelayed(inputPath) { // a relay URL serves one revision only
+		// Windows needs an open file for it.
+		if revision, err = fspath.CurrentFileRevision(ctx, inputPath); err != nil {
+			return "", false
+		}
+	}
 	return strings.Join([]string{
 		bin,
 		inputPath,
 		strconv.FormatInt(info.Size(), 10),
 		strconv.FormatInt(info.ModTime().UnixNano(), 10),
-	}, "|")
+		revision, // empty on a platform without one
+	}, "|"), true
 }

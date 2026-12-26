@@ -93,7 +93,7 @@ func (p *DVRPUProbe) CanStrip(ctx context.Context, bin, inputPath string) bool {
 	if p == nil || strings.TrimSpace(inputPath) == "" {
 		return true
 	}
-	key, ok := sourceProbeKey(bin, inputPath)
+	key, ok := sourceProbeKey(ctx, bin, inputPath)
 	if !ok {
 		// The file cannot even be stat'd; leave the verdict to whatever
 		// actually tries to open it.

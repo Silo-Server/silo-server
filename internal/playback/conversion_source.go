@@ -32,11 +32,12 @@ type conversionSource struct {
 	bin        string
 	audioIndex int
 	files      []conversionFile
-	// key names the whole source in sharedAudioDecodeProbe. For one file it is
-	// the file's own audioTrackProbeKey, which AudioTrackDecodes asks for. For
-	// a joined book it names the list: FFmpeg decodes every file with the first
-	// one's setup, so a file can fail there and still decode on its own. It is
-	// empty when a file could not be stat'd.
+	// key names the whole source in sharedAudioDecodeProbe. For a whole file it
+	// is the file's own audioTrackProbeKey, which AudioTrackDecodes asks for.
+	// For an audiobook it names the list with the length played of each file:
+	// FFmpeg decodes every file with the first one's setup, so a file can fail
+	// there and still decode on its own, and a shorter length can leave out
+	// the part that failed. It is empty when a file could not be stat'd.
 	key string
 
 	// Where a joined run started and writes, to tell which files it has read.
@@ -45,11 +46,12 @@ type conversionSource struct {
 	outputDir                   string
 }
 
-// conversionFile is one file of a conversionSource. start and end place it on a
-// joined book's timeline.
+// conversionFile is one file of a conversionSource. start and duration place it
+// on an audiobook's timeline, and FFmpeg reads no further than duration. Both
+// are zero for a whole file.
 type conversionFile struct {
-	path, key  string
-	start, end float64
+	path, key       string
+	start, duration float64
 }
 
 // newConversionSource describes a run over a single file.
@@ -77,7 +79,7 @@ func transcodeConversionSource(ctx context.Context, opts TranscodeOpts) *convers
 	}
 	at := 0.0
 	for _, file := range opts.AudiobookFiles {
-		c.files = append(c.files, conversionFile{path: file.Path, start: at, end: at + file.Duration})
+		c.files = append(c.files, conversionFile{path: file.Path, start: at, duration: file.Duration})
 		at += file.Duration
 	}
 	c.identify(ctx)
@@ -93,14 +95,14 @@ func (c *conversionSource) identify(ctx context.Context) {
 		file := &c.files[i]
 		file.key = audioTrackProbeKey(ctx, c.bin, file.path, c.audioIndex)
 		complete = complete && file.key != ""
-		_, _ = list.Write([]byte(file.key + "\n"))
+		_, _ = list.Write([]byte(file.key + "|" + formatConcatDuration(file.duration) + "\n"))
 	}
 	switch {
 	case !complete:
-	case len(c.files) == 1:
+	case c.files[0].duration == 0:
 		c.key = c.files[0].key
 	default:
-		c.key = "joined|" + hex.EncodeToString(list.Sum(nil))
+		c.key = "list|" + hex.EncodeToString(list.Sum(nil))
 	}
 }
 
@@ -136,6 +138,10 @@ func (c *conversionSource) confirmUndecodable(ctx context.Context) bool {
 		if err == nil && strings.EqualFold(profile, audioProfileXHEAAC) {
 			if c.key != "" {
 				sharedAudioDecodeProbe.remember(c.key, false)
+				if len(c.files) == 1 {
+					// Decoded with its own setup, so the whole file fails too.
+					sharedAudioDecodeProbe.remember(file.key, false)
+				}
 			}
 			return true
 		}
@@ -160,7 +166,7 @@ func (c *conversionSource) filesRead() []conversionFile {
 	reached := max(c.seekSeconds, float64(head+1)*c.segmentSeconds) + joinedReadAheadSegments*c.segmentSeconds
 	var read []conversionFile
 	for _, file := range c.files {
-		if file.end > c.seekSeconds && file.start < reached {
+		if file.start+file.duration > c.seekSeconds && file.start < reached {
 			read = append(read, file)
 		}
 	}

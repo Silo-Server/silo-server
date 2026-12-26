@@ -305,14 +305,51 @@ func TestJoinedConversionChecksTheFilesItRead(t *testing.T) {
 	}
 }
 
+// An audiobook is converted up to the length the catalog gives each file. Once
+// that leaves out the audio that failed, the book can be converted.
+func TestAudiobookFailureHoldsForTheLengthsPlayed(t *testing.T) {
+	for _, files := range [][]string{{"xHE-AAC"}, {"LC", "xHE-AAC"}} {
+		t.Run(strings.Join(files, " and "), func(t *testing.T) {
+			ffmpeg, _ := standInConverter(t, "grep -q 'outpoint 45' audiobook.ffconcat && exit 0\necho late >seg_00010.ts\n"+ffmpegMissingAACDecoder)
+			opts := standInHLSOpts(t, ffmpeg, 0)
+			for _, profile := range files {
+				opts.AudiobookFiles = append(opts.AudiobookFiles, AudiobookFile{Path: writeProbeFile(t, profile), Duration: 60})
+			}
+			last := len(files) - 1
+			for _, test := range []struct {
+				length float64
+				want   error
+			}{{60, errAudioUndecodable}, {45, nil}, {60, errAudioUndecodable}} {
+				opts.OutputDir = t.TempDir()
+				opts.AudiobookFiles[last].Duration = test.length
+				s, err := StartTranscode(t.Context(), opts)
+				if err == nil {
+					err = awaitExit(t, s)
+					_ = s.Close()
+				}
+				if !errors.Is(err, test.want) {
+					t.Errorf("converting the last file up to %v s: %v, want %v", test.length, err, test.want)
+				}
+			}
+		})
+	}
+}
+
 // FFmpeg keeps reading the file it opened when another one takes its place, so
-// what it reports says nothing about the new file.
+// what it reports says nothing about the new file, even one that a copy tool
+// gave the old one's size and modification time.
 func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	ffmpeg, _ := standInConverter(t, "until [ -e replaced.ts ]; do sleep 0.01; done\n"+ffmpegMissingAACDecoder+"exec sleep 60\n")
-	source := writeProbeFile(t, "xHE-AAC")
+	source, replacement := writeProbeFile(t, "xHE-AAC"), writeProbeFile(t, "xHE-AAC")
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
 	s := startStandInHLS(t, ffmpeg, 0, source)
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(source, later, later); err != nil {
+	if err := os.Rename(replacement, source); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(s.Opts().OutputDir, "replaced.ts"), nil, 0o600); err != nil {
