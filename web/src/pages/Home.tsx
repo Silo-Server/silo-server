@@ -74,10 +74,8 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
-  // Home mounted while the sidebar is still collapsed for a title's details,
-  // so it opens again as Home appears. Only then do cached rows wait out
-  // Home's first commit (see DeferredHomeSection): rows another screen loaded
-  // a moment ago, such as the profile picker, draw at once.
+  // DeferredHomeSection delays cached rows only while the sidebar reopens
+  // after a title's details. Rows loaded by the profile picker draw at once.
   const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 

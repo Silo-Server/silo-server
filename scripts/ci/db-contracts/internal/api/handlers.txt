@@ -190,4 +190,5 @@
 ./internal/api/handlers TestShowingTimeWithoutAListingDropsCachedLineupsDB
 
 # A private recap must exclude removed, restricted and other profiles’ viewing.
+./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB

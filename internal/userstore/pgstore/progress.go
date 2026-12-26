@@ -2210,9 +2210,23 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 	// A concurrent file split can move a session while we wait for its row.
 	// Recheck the owner and session ID on update, not the now-changed item ID.
 	// Finish marking sessions before taking cutoff locks, as a merge does.
+	// A play still in progress has no log row yet. Remember its requested
+	// file in this snapshot too, using the actual removal time so a future
+	// import cannot hide later plays of a different title after a split.
 	rows, err := tx.Query(ctx, `
 		WITH target(media_item_id) AS (
 			SELECT unnest($3::text[])
+		),
+		removed_files AS (
+			INSERT INTO user_history_removed_files (user_id, profile_id, media_file_id, removed_before)
+			SELECT $1, $2, id, $4 FROM (
+				SELECT f.id FROM target t JOIN media_files f ON f.episode_id = t.media_item_id
+				UNION ALL
+				SELECT f.id FROM target t JOIN media_files f ON f.content_id = t.media_item_id
+				WHERE NULLIF(f.episode_id, '') IS NULL
+			) files WHERE $5::boolean
+			ON CONFLICT (user_id, profile_id, media_file_id) DO UPDATE SET
+				removed_before = GREATEST(user_history_removed_files.removed_before, EXCLUDED.removed_before)
 		),
 		watermark AS (
 			SELECT

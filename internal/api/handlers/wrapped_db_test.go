@@ -1,21 +1,137 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/filesplit"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
+
+// A stop can resolve its file on either side of a catalog move. No session
+// has reached the retained log yet when the viewer removes the source.
+func TestWrappedLateStopDB(t *testing.T) {
+	ctx, pool, userID := lifecycleTestDB(t)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	from, to := uuid.NewString(), uuid.NewString()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title)
+		VALUES ($1, 'movie', 'Source'), ($2, 'movie', 'Destination')`, from, to); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, from, to)
+	})
+	file := lifecycleTestFile(t, ctx, pool)
+	var folder int
+	if err := pool.QueryRow(ctx, `UPDATE media_files SET content_id = $1 WHERE id = $2 RETURNING media_folder_id`, from, file).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_profiles (user_id, id, name, created_at)
+		VALUES ($1, 'viewer', 'Viewer', '2023-01-01Z'), ($1, 'other', 'Other', '2023-01-01Z')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	svc := &WrappedService{Pool: pool, Stores: pgstore.NewPostgresProvider(pool)}
+	store, err := svc.Stores.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
+	if err := store.RemoveHistoryItems(ctx, "viewer", []string{from}, cutoff); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := filesplit.Move(ctx, tx, filesplit.Options{
+		FromContentID: from, ToContentID: to, ItemType: "movie", HistoryMode: reattribute.HistoryModeKeep,
+		Files: []filesplit.File{{ID: file, MediaFolderID: folder}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	admin := NewPGPlaybackAdminStore(pool, nil)
+	stop := func(profile, resolved string, start time.Time) error {
+		return admin.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+			SessionID: uuid.NewString(), UserID: userID, ProfileID: profile, PlayMethod: "direct_play",
+			MediaFileID: file, MediaItemID: resolved, StartedAt: start.Format(time.RFC3339),
+			EndedAt: start.Add(time.Hour).Format(time.RFC3339), Watch: playback.WatchTime{Measured: true, PlayedSeconds: 60},
+		})
+	}
+	// The other profile's stop has already read the old file. Let it reach
+	// the history insert after the move's sweep but before commit.
+	earlier := cutoff.Add(-time.Minute)
+	done := make(chan error, 1)
+	go func() { done <- stop("other", from, earlier) }()
+	for waiting := false; !waiting; {
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+				AND $1 = ANY(pg_blocking_pids(pid)))`, tx.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("stop finished before the split committed: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	viewer := PersonalListViewer{UserID: userID, ProfileID: "viewer"}
+	if err := stop("viewer", to, earlier); err != nil {
+		t.Fatal(err)
+	}
+	win, err := wrappedYear(time.Now(), 2024, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eligible, err := svc.invitationEligible(ctx, viewer, win, false); err != nil || eligible {
+		t.Errorf("removed play triggered an invitation: eligible=%v err=%v", eligible, err)
+	}
+	later := cutoff.Add(time.Minute)
+	if err := stop("viewer", to, later); err != nil {
+		t.Fatal(err)
+	}
+	for profile, first := range map[string]time.Time{"viewer": later, "other": earlier} {
+		viewer.ProfileID = profile
+		got, err := svc.Read(ctx, viewer, 2024, "UTC")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.WatchSeconds != 60 || got.FirstWatchedAt == nil || !got.FirstWatchedAt.Equal(first) ||
+			got.FirstTitle == nil || got.FirstTitle.Title != "Destination" {
+			t.Errorf("%s: got %v seconds since %v, first title %+v, want only the visible play at %v", profile, got.WatchSeconds, got.FirstWatchedAt, got.FirstTitle, first)
+		}
+	}
+	var total int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM admin_playback_history WHERE user_id = $1 AND media_item_id = $2`, userID, to).Scan(&total); err != nil || total != 3 {
+		t.Errorf("destination server log: %d sessions, want 3, err=%v", total, err)
+	}
+}
 
 func TestWrappedProfileHistoryDB(t *testing.T) {
 	ctx := t.Context()
 	pool := insightsTestPool(t)
 	_, err := pool.Exec(ctx, `
 		CREATE TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
+		CREATE TABLE user_history_removed_files (LIKE public.user_history_removed_files INCLUDING ALL);
 		CREATE TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
 		CREATE TABLE history_import_runs (LIKE public.history_import_runs INCLUDING ALL);
 		CREATE TABLE item_people (LIKE public.item_people INCLUDING ALL);

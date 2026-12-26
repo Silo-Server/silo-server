@@ -176,6 +176,11 @@ func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string 
 		  AND h.ended_at >= p.created_at
 		  AND (mi.type = 'movie' OR (mi.type = 'series' AND ep.content_id IS NOT NULL))
 		  AND NOT EXISTS (
+		    SELECT 1 FROM user_history_removed_files rf
+		    WHERE rf.user_id = h.user_id AND rf.profile_id = h.profile_id
+		      AND rf.media_file_id = h.media_file_id AND h.started_at <= rf.removed_before
+		  )
+		  AND NOT EXISTS (
 		    SELECT 1 FROM user_history_hidden_items hi
 		    WHERE hi.user_id = h.user_id AND hi.profile_id = h.profile_id
 		      AND hi.media_item_id = h.media_item_id
