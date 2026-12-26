@@ -6138,6 +6138,7 @@ export function VideoPlayer({
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
     paused: !playing,
     pauseId: companionPlay.pauseId,
+    ended: hasEnded,
     pauseReceipt: companionPlay.pauseReceipt,
     splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
     laterPart:

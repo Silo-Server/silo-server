@@ -49,6 +49,8 @@ interface UseCompanionOptions {
   paused?: boolean;
   /** The number of the pause the player began last; a pause is numbered before its progress report is sent. */
   pauseId?: number;
+  /** Whether playback stands at the end of the media, where the video pauses itself. */
+  ended?: boolean;
   /** The last progress report the server accepted, when it said the video was paused. */
   pauseReceipt?: PauseReceipt | null;
   /** True while the file playing is one part of a film split across files. */
@@ -99,6 +101,7 @@ export function useCompanion({
   overlayShowing = false,
   paused = false,
   pauseId = 0,
+  ended = false,
   pauseReceipt = null,
   splitFilm = false,
   laterPart = false,
@@ -195,7 +198,7 @@ export function useCompanion({
     onSeek: onReplay,
   });
 
-  const pause = usePausePoint({ resetKey: fileKey, paused, pauseId, receipt: pauseReceipt });
+  const pause = usePausePoint({ resetKey: fileKey, paused, pauseId, ended, receipt: pauseReceipt });
   const soFar = useSoFar({ contentId, fileId, attemptId, point: pause.point, recaps });
   const [openedFor, setOpenedFor] = useState(fileKey);
   if (openedFor !== fileKey) {

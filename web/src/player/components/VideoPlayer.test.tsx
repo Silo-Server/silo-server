@@ -1880,6 +1880,34 @@ describe("VideoPlayer Watch Companion", () => {
         ],
       ]);
     });
+
+    it("sends no request for So far when the episode ends on the Next Up screen", async () => {
+      const { container, rerenderPlayer } = renderPlayer({
+        companionContentId: "episode:1",
+        playbackAttemptId: "attempt-1",
+      });
+      const video = container.querySelector("video")!;
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      setPaused(video, false);
+      rerenderPlayer({ displayMode: "postroll" });
+      // At the end a browser pauses the video, then fires `ended`.
+      Object.defineProperty(video, "ended", { configurable: true, value: true });
+      setPaused(video, true);
+      act(() => pauseBegan.current?.(1));
+      fireEvent.ended(video);
+      act(() =>
+        reportAccepted.current?.({
+          sessionId: "session-1",
+          position: 1298,
+          isPaused: true,
+          pauseId: 1,
+        }),
+      );
+
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+      expect(soFarRequests()).toEqual([]);
+    });
   });
 });
 
