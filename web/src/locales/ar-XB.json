@@ -191446,12 +191446,6 @@
       "value": "\u200F\u202EMove subtitles\u202C"
     }
   ],
-  "web.subtitles.move.tvHint": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EArrows move, Select when done\u202C"
-    }
-  ],
   "web.subtitles.move.unavailableOutput": [
     {
       "type": 0,

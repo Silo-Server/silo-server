@@ -182666,12 +182666,6 @@
       "value": "Move subtitles"
     }
   ],
-  "web.subtitles.move.tvHint": [
-    {
-      "type": 0,
-      "value": "Arrows move, Select when done"
-    }
-  ],
   "web.subtitles.move.unavailableOutput": [
     {
       "type": 0,
