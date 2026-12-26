@@ -325,7 +325,7 @@ func (s *Service) waitsForListRemoval(
 		}
 	}
 	for _, pendingID := range superseded {
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, pendingID, s.now()); err != nil {
+		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, pendingID, s.now()); err != nil {
 			return false, err
 		}
 		delete(removalsPending, pendingID)
@@ -412,7 +412,7 @@ func (s *Service) listTitlesSince(ctx context.Context, conn Connection, b listBi
 func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, state ListItemState) error {
 	title, ok := watchlistTitleFromListItemID(state.MediaItemID)
 	if !ok {
-		return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
+		return b.localRemove(ctx, store, conn, state.MediaItemID)
 	}
 	titles := s.watchlistTitles(b)
 	if titles == nil {
@@ -436,7 +436,7 @@ func (s *Service) removePromotedListTitle(ctx context.Context, store userstore.U
 	if err != nil || len(promoted) != 1 {
 		return false, err
 	}
-	return true, b.localRemove(ctx, store, conn.ProfileID, promoted[0])
+	return true, b.localRemove(ctx, store, conn, promoted[0])
 }
 
 // heldTitleIDs returns every ID ("tmdb:550", "imdb:tt0137523") the titles
@@ -487,7 +487,7 @@ func (s *Service) heldTitleIDs(ctx context.Context, conn Connection, b listBindi
 // joins the watchlist: the removal was recorded while no such item was on
 // it, so the item is a re-add, which the removal must not take off the
 // provider whichever key each row carries (#4286).
-func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection, b listBinding) error {
+func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection, b listBinding, observedVersions importListVersions) error {
 	titles := s.watchlistTitles(b)
 	if titles == nil {
 		return nil
@@ -513,7 +513,7 @@ func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection,
 		}
 	}
 	for _, state := range removed {
-		if err := s.retireReAddedListTitle(ctx, conn, b, titles, state, tracked); err != nil {
+		if err := s.retireReAddedListTitle(ctx, conn, b, titles, state, tracked, observedVersions); err != nil {
 			return err
 		}
 	}
@@ -545,7 +545,7 @@ func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection,
 		}
 		if len(promoted) == 1 {
 			existing, ok := tracked[promoted[0]]
-			item, err := s.handOverListTitle(ctx, b, state, promoted[0], existing, ok)
+			item, err := s.handOverListTitle(ctx, conn, state, promoted[0], existing, ok, observedVersions)
 			if err != nil {
 				return err
 			}
@@ -554,11 +554,11 @@ func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection,
 		// The remote side goes first: a row left local-removed but remote
 		// present would send the provider a removal.
 		if len(promoted) > 0 {
-			if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+			if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 				return err
 			}
 		}
-		if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 			return err
 		}
 	}
@@ -568,7 +568,7 @@ func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection,
 // retireReAddedListTitle retires the row of a removed entry whose removal
 // waits when a library item with the title's IDs is on the watchlist, and
 // hands its place on the provider's list to the item when there is one.
-func (s *Service) retireReAddedListTitle(ctx context.Context, conn Connection, b listBinding, titles WatchlistTitles, state ListItemState, tracked map[string]ListItemState) error {
+func (s *Service) retireReAddedListTitle(ctx context.Context, conn Connection, b listBinding, titles WatchlistTitles, state ListItemState, tracked map[string]ListItemState, observedVersions importListVersions) error {
 	title, _ := watchlistTitleFromListItemID(state.MediaItemID)
 	promoted, err := titles.PromotedWatchlistItems(ctx, conn.UserID, conn.ProfileID, title, state.keptTitleIDs())
 	if err != nil || len(promoted) == 0 {
@@ -576,13 +576,13 @@ func (s *Service) retireReAddedListTitle(ctx context.Context, conn Connection, b
 	}
 	if len(promoted) == 1 {
 		existing, ok := tracked[promoted[0]]
-		item, err := s.handOverListTitle(ctx, b, state, promoted[0], existing, ok)
+		item, err := s.handOverListTitle(ctx, conn, state, promoted[0], existing, ok, observedVersions)
 		if err != nil {
 			return err
 		}
 		tracked[promoted[0]] = item
 	}
-	return s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, state.MediaItemID, s.now())
+	return s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, s.now())
 }
 
 // boolRank orders false before true.
@@ -616,24 +616,34 @@ func (s *Service) keepListTitleIDs(ctx context.Context, conn Connection, b listB
 // of them keeps it. It takes the title row's provider key unless it has a row
 // whose key the provider lists, or that this row can't improve on. It returns
 // the item's row as stored.
-func (s *Service) handOverListTitle(ctx context.Context, b listBinding, state ListItemState, contentID string, existing ListItemState, tracked bool) (ListItemState, error) {
+func (s *Service) handOverListTitle(ctx context.Context, conn Connection, state ListItemState, contentID string, existing ListItemState, tracked bool, observedVersions importListVersions) (ListItemState, error) {
 	item := ListItemState{
 		ConnectionID:  state.ConnectionID,
-		ListKind:      b.kind,
+		ListKind:      state.ListKind,
 		MediaItemID:   contentID,
 		Kind:          state.Kind,
 		RemotePresent: state.RemotePresent,
 		LocalPresent:  true,
 		TitleIDs:      state.keptTitleIDs(),
+		RowVersion:    existing.RowVersion,
 	}
 	if !tracked || (!existing.RemotePresent && state.RemotePresent) {
 		item.ProviderItemKey, item.Title, item.Year = state.ProviderItemKey, state.Title, state.Year
 	}
-	if err := s.repo.UpsertListItemStates(ctx, []ListItemState{item}); err != nil {
+	moved, version, err := s.repo.TryHandOverListTitle(ctx, conn, item)
+	if err != nil {
 		return ListItemState{}, err
+	}
+	if !moved {
+		// Keep the title's provider listing for the next run. Continuing
+		// this import could treat that listing as a new library-item add.
+		return ListItemState{}, errors.New("watchlist item removed during title handoff")
 	}
 	item.RemotePresent = item.RemotePresent || existing.RemotePresent
 	item.ProviderItemKey = cmp.Or(item.ProviderItemKey, existing.ProviderItemKey)
+	item.LastRemovedLocalAt = existing.LastRemovedLocalAt
+	observedVersions.advance(item.MediaItemID, item.RowVersion, version)
+	item.RowVersion = version
 	return item, nil
 }
 

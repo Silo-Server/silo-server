@@ -68,7 +68,8 @@ func (r *PostgresRepository) UpdateConnectionTokens(ctx context.Context, expecte
 func connectionCredentialsMatch(current, expected Connection) bool {
 	expiryMatches := current.TokenExpiresAt == nil && expected.TokenExpiresAt == nil ||
 		current.TokenExpiresAt != nil && expected.TokenExpiresAt != nil && current.TokenExpiresAt.Equal(*expected.TokenExpiresAt)
-	return current.Provider == expected.Provider && current.UserID == expected.UserID && current.ProfileID == expected.ProfileID &&
-		current.ProviderAccountID == expected.ProviderAccountID && current.AccessToken == expected.AccessToken && current.RefreshToken == expected.RefreshToken &&
+	return sameListBinding(current, expected) &&
+		current.Provider == expected.Provider && current.UserID == expected.UserID && current.ProfileID == expected.ProfileID &&
+		current.AccessToken == expected.AccessToken && current.RefreshToken == expected.RefreshToken &&
 		current.TokenType == expected.TokenType && expiryMatches && slices.Equal(current.Scopes, expected.Scopes) && maps.Equal(current.SecretAttributes, expected.SecretAttributes)
 }

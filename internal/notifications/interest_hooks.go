@@ -442,6 +442,11 @@ func (s *interestTrackingStore) RemoveFromWatchlist(ctx context.Context, profile
 	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
 }
 
+func (s *interestTrackingStore) RemoveSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID, connectionID string) (bool, error) {
+	removed, err := s.UserStore.RemoveSyncedWatchlistEntry(ctx, profileID, mediaItemID, connectionID)
+	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
+}
+
 func (s *interestTrackingStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
 	removed, err := s.UserStore.RemoveObservedWatchlistEntry(ctx, profileID, mediaItemID, version)
 	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)

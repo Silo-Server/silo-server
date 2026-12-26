@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +60,7 @@ type serviceFakeRepo struct {
 	historyLookupLimit     int
 	historyPageSizes       []int
 	listItemStates         []ListItemState
+	listItemVersion        int
 	ratingStates           []RatingSyncState
 	droppedStates          []DroppedSyncState
 	listMedia              map[string]LocalFavorite
@@ -144,14 +146,36 @@ func (r *serviceFakeRepo) GetAuthSession(_ context.Context, id string) (DeviceAu
 }
 
 func (r *serviceFakeRepo) UpsertConnection(
-	_ context.Context,
+	ctx context.Context,
 	conn Connection,
 ) (Connection, error) {
 	if conn.ID == "" {
 		conn.ID = "conn-1"
 	}
+	key := connectionKey(conn.Provider, conn.UserID, conn.ProfileID)
+	if old, ok := r.connections[key]; ok {
+		conn.ListBindingGeneration = old.ListBindingGeneration
+		if old.ProviderAccountID != conn.ProviderAccountID {
+			conn.ListBindingGeneration++
+			conn.SyncCursors = signInSyncCursors(maps.Clone(old.SyncCursors), old.ProviderAccountID, conn.ProviderAccountID)
+			_, err := r.WithRatingSyncLock(ctx, old.ID, true, func(context.Context) error {
+				r.ratingStates = slices.DeleteFunc(r.ratingStates, func(state RatingSyncState) bool {
+					return state.ConnectionID == conn.ID && state.ProviderAccountID != conn.ProviderAccountID
+				})
+				r.droppedStates = slices.DeleteFunc(r.droppedStates, func(state DroppedSyncState) bool {
+					return state.ConnectionID == conn.ID && state.ProviderAccountID != conn.ProviderAccountID
+				})
+				r.connections[key] = cloneConnectionForTest(conn)
+				return nil
+			})
+			if err != nil {
+				return Connection{}, err
+			}
+			return cloneConnectionForTest(conn), nil
+		}
+	}
 	conn = cloneConnectionForTest(conn)
-	r.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
+	r.connections[key] = conn
 	return cloneConnectionForTest(conn), nil
 }
 
@@ -237,17 +261,17 @@ func applyConnectionSyncUpdateForTest(conn Connection, update ConnectionSyncUpda
 
 func (r *serviceFakeRepo) DeferConnectionsForAccount(
 	_ context.Context,
-	provider string,
-	providerAccountID string,
+	origin Connection,
 	until time.Time,
 	lastError string,
 ) (int, error) {
-	if providerAccountID == "" {
+	current, ok := r.connections[connectionKey(origin.Provider, origin.UserID, origin.ProfileID)]
+	if !ok || origin.ProviderAccountID == "" || !sameListBinding(current, origin) {
 		return 0, nil
 	}
 	deferred := 0
 	for key, conn := range r.connections {
-		if conn.Provider != provider || conn.ProviderAccountID != providerAccountID {
+		if conn.Provider != origin.Provider || conn.ProviderAccountID != origin.ProviderAccountID {
 			continue
 		}
 		untilCopy := until
@@ -516,6 +540,10 @@ func (r *serviceFakeRepo) MarkHistoryExportSatisfiedByScrobble(_ context.Context
 }
 
 func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListItemState) error {
+	return r.upsertListItemStates(states, false)
+}
+
+func (r *serviceFakeRepo) upsertListItemStates(states []ListItemState, handoff bool) error {
 	if r.upsertListItemErr != nil {
 		return r.upsertListItemErr
 	}
@@ -523,6 +551,8 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 		if state.ListKind == "" {
 			state.ListKind = ListKindFavorites
 		}
+		r.listItemVersion++
+		version := strconv.Itoa(r.listItemVersion)
 		replaced := false
 		for i := range r.listItemStates {
 			if r.listItemStates[i].ConnectionID == state.ConnectionID &&
@@ -540,7 +570,17 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				state.Title = cmp.Or(state.Title, old.Title)
 				state.Year = cmp.Or(state.Year, old.Year)
 				state.TitleIDs = mergeTitleIDsForTest(old.TitleIDs, state.TitleIDs)
+				sameVersion := state.RowVersion != "" && old.RowVersion == state.RowVersion
+				confirmedListing := state.RemotePresent && state.LastSeenRemoteAt != nil
 				state.RemotePresent = state.RemotePresent || old.RemotePresent
+				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameVersion || (confirmedListing && old.LastRemovedLocalAt == nil))
+				switch {
+				case state.LocalPresent && confirmedListing && !handoff && (!state.KeepRemoval || sameVersion):
+					state.LastRemovedLocalAt = nil
+				case state.KeepRemoval || state.LastRemovedLocalAt == nil:
+					state.LastRemovedLocalAt = old.LastRemovedLocalAt
+				}
+				state.RowVersion = version
 				r.listItemStates[i] = state
 				replaced = true
 				break
@@ -553,10 +593,31 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 			if state.CreatedAt.IsZero() {
 				state.CreatedAt = time.Now()
 			}
+			state.RowVersion = version
 			r.listItemStates = append(r.listItemStates, state)
 		}
 	}
 	return nil
+}
+
+func (r *serviceFakeRepo) TryHandOverListTitle(_ context.Context, _ Connection, state ListItemState) (bool, string, error) {
+	var matched bool
+	for _, current := range r.listItemStates {
+		if current.ConnectionID == state.ConnectionID && current.ListKind == state.ListKind && current.MediaItemID == state.MediaItemID {
+			matched = state.RowVersion != "" && current.RowVersion == state.RowVersion
+			if !current.LocalPresent && !matched {
+				return false, "", nil
+			}
+		}
+	}
+	state.KeepRemoval = true
+	if err := r.upsertListItemStates([]ListItemState{state}, true); err != nil {
+		return false, "", err
+	}
+	if matched {
+		return true, strconv.Itoa(r.listItemVersion), nil
+	}
+	return true, "", nil
 }
 
 func (r *serviceFakeRepo) WatchlistTitlesSince(_ context.Context, connectionID string) (*time.Time, error) {
@@ -590,26 +651,57 @@ func mergeTitleIDsForTest(a, b []string) []string {
 
 func (r *serviceFakeRepo) ListListItemStates(_ context.Context, connectionID string, kind ListKind) ([]ListItemState, error) {
 	var states []ListItemState
-	for _, state := range r.listItemStates {
+	for i := range r.listItemStates {
+		state := &r.listItemStates[i]
 		if state.ConnectionID == connectionID && state.ListKind == kind {
-			states = append(states, state)
+			if state.RowVersion == "" {
+				r.listItemVersion++
+				state.RowVersion = strconv.Itoa(r.listItemVersion)
+			}
+			states = append(states, *state)
 		}
 	}
 	return states, nil
 }
 
-func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
+func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connectionID string, kind ListKind, after *ListItemState, limit int) ([]ListItemState, error) {
 	var states []ListItemState
 	for _, state := range r.listItemStates {
 		if state.ConnectionID == connectionID && state.ListKind == kind && !state.LocalPresent && state.RemotePresent && state.LastError == "" &&
-			!r.listItemKeyHeldElsewhere(state) {
+			!r.listItemKeyHeldElsewhere(state) && (after == nil || comparePendingListRemovals(state, *after) > 0) {
 			states = append(states, state)
-			if limit > 0 && len(states) >= limit {
-				break
-			}
 		}
 	}
+	slices.SortFunc(states, comparePendingListRemovals)
+	if limit > 0 && len(states) > limit {
+		states = states[:limit]
+	}
 	return states, nil
+}
+
+func comparePendingListRemovals(a, b ListItemState) int {
+	if order := cmp.Compare(boolRank(a.LastRemovedLocalAt == nil), boolRank(b.LastRemovedLocalAt == nil)); order != 0 {
+		return order
+	}
+	if a.LastRemovedLocalAt != nil {
+		if order := a.LastRemovedLocalAt.Compare(*b.LastRemovedLocalAt); order != 0 {
+			return order
+		}
+	}
+	if order := a.UpdatedAt.Compare(b.UpdatedAt); order != 0 {
+		return order
+	}
+	return cmp.Compare(a.MediaItemID, b.MediaItemID)
+}
+
+func (r *serviceFakeRepo) ListListItemAliases(_ context.Context, connectionID string, kind ListKind, keys []string) ([]LocalFavorite, error) {
+	var items []LocalFavorite
+	for _, state := range r.listItemStates {
+		if state.ConnectionID == connectionID && state.ListKind == kind && containsString(keys, state.ProviderItemKey) {
+			items = append(items, LocalFavorite{MediaItemID: state.MediaItemID, Kind: state.Kind, ProviderItemKey: state.ProviderItemKey})
+		}
+	}
+	return items, nil
 }
 
 func (r *serviceFakeRepo) listItemKeyHeldElsewhere(state ListItemState) bool {
@@ -635,12 +727,29 @@ func (r *serviceFakeRepo) markListItem(connectionID string, kind ListKind, media
 	for i := range r.listItemStates {
 		if r.listItemStates[i].ConnectionID == connectionID && r.listItemStates[i].ListKind == kind && r.listItemStates[i].MediaItemID == mediaItemID {
 			apply(&r.listItemStates[i])
+			r.listItemVersion++
+			r.listItemStates[i].RowVersion = strconv.Itoa(r.listItemVersion)
 		}
 	}
 }
 
-func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error {
+	// Mirror Postgres: successful transitions clear last_error.
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
+		s.RemotePresent = true
+		if s.LocalPresent {
+			s.LastRemovedLocalAt = nil
+		} else if s.LastRemovedLocalAt == nil || s.LastRemovedLocalAt.Before(exportedAt) {
+			s.LastRemovedLocalAt = &exportedAt
+		}
+		s.LastExportedAt = &exportedAt
+		s.LastError = ""
+	})
+	return nil
+}
+
+func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = false
 		s.LastRemovedRemoteAt = &removedAt
 		s.LastError = ""
@@ -648,16 +757,79 @@ func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, connectio
 	return nil
 }
 
-func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
+func (r *serviceFakeRepo) MarkListItemImportedRemoval(_ context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error) {
+	var matched bool
+	r.markListItem(conn.ID, state.ListKind, state.MediaItemID, func(s *ListItemState) {
+		matched = (removedLocally || state.LastRemovedLocalAt != nil) && s.RowVersion == state.RowVersion
+		if removedLocally {
+			s.LocalPresent = false
+		}
+		s.RemotePresent = false
+		s.LastRemovedRemoteAt = &removedAt
+		s.LastError = ""
+	})
+	if matched {
+		return strconv.Itoa(r.listItemVersion), nil
+	}
+	return "", nil
+}
+
+func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	return r.markListItemLocalRemoved(conn.ID, kind, mediaItemID, removedAt)
+}
+
+func (r *serviceFakeRepo) markListItemLocalRemoved(connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
 	if r.markLocalRemovedErr != nil {
 		return r.markLocalRemovedErr
 	}
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		if !s.LocalPresent {
+			return
+		}
 		s.LocalPresent = false
 		s.LastRemovedLocalAt = &removedAt
 		s.LastError = ""
 	})
 	return nil
+}
+
+func (r *serviceFakeRepo) MarkListItemError(_ context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error {
+	return r.markListItemError(conn.ID, kind, mediaItemID, lastError)
+}
+
+func (r *serviceFakeRepo) markListItemError(connectionID string, kind ListKind, mediaItemID, lastError string) error {
+	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		if s.LocalPresent && !s.RemotePresent {
+			s.LastError = lastError
+		}
+	})
+	return nil
+}
+
+func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
+		if s.LastRemovedLocalAt != nil && s.LastRemovedLocalAt.Equal(removedAt) {
+			s.LocalPresent = true
+		}
+	})
+	return nil
+}
+
+func (r *serviceFakeRepo) SettleUnsendableListItemExport(_ context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
+	if listed {
+		return r.markListItemError(connectionID, kind, mediaItemID, reason)
+	}
+	return r.markListItemLocalRemoved(connectionID, kind, mediaItemID, at)
+}
+
+func (r *serviceFakeRepo) ListRatingEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
+	var conns []Connection
+	for _, conn := range r.connections {
+		if conn.UserID == userID && conn.ProfileID == profileID && conn.ExportRatingsEnabled {
+			conns = append(conns, cloneConnectionForTest(conn))
+		}
+	}
+	return conns, nil
 }
 
 func (r *serviceFakeRepo) ListRatingSyncStates(_ context.Context, connectionID, providerAccountID string, mediaItemIDs []string) ([]RatingSyncState, error) {
@@ -716,6 +888,17 @@ func (r *serviceFakeRepo) WithRatingSyncLock(ctx context.Context, connectionID s
 	return true, fn(ctx)
 }
 
+func (r *serviceFakeRepo) WithListSyncLock(ctx context.Context, _ string, _ ListKind, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+func (r *serviceFakeRepo) WithListBinding(ctx context.Context, conn Connection, fn func(context.Context) error) error {
+	if current, ok, _ := r.GetConnectionByID(ctx, conn.ID); ok && !sameListBinding(current, conn) {
+		return errListAccountChanged
+	}
+	return fn(ctx)
+}
+
 func (r *serviceFakeRepo) WithTokenRefreshLock(ctx context.Context, _ string, fn func(context.Context) error) error {
 	if r.onTokenRefreshWait != nil {
 		r.onTokenRefreshWait()
@@ -740,15 +923,14 @@ func (r *serviceFakeRepo) DeleteRatingSyncStates(_ context.Context, connectionID
 	return nil
 }
 
-func (r *serviceFakeRepo) ClearRatingSyncStates(_ context.Context, connectionID, keepAccountID string) error {
-	kept := r.ratingStates[:0]
-	for _, state := range r.ratingStates {
-		if state.ConnectionID != connectionID || state.ProviderAccountID == keepAccountID {
-			kept = append(kept, state)
+func (r *serviceFakeRepo) ListDroppedEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
+	var conns []Connection
+	for _, conn := range r.connections {
+		if conn.UserID == userID && conn.ProfileID == profileID && conn.SyncDroppedEnabled {
+			conns = append(conns, cloneConnectionForTest(conn))
 		}
 	}
-	r.ratingStates = kept
-	return nil
+	return conns, nil
 }
 
 func (r *serviceFakeRepo) ListDroppedSyncStates(_ context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error) {
@@ -794,17 +976,6 @@ func (r *serviceFakeRepo) DeleteDroppedSyncStates(_ context.Context, connectionI
 			continue
 		}
 		kept = append(kept, state)
-	}
-	r.droppedStates = kept
-	return nil
-}
-
-func (r *serviceFakeRepo) ClearDroppedSyncStates(_ context.Context, connectionID, keepAccountID string) error {
-	kept := r.droppedStates[:0]
-	for _, state := range r.droppedStates {
-		if state.ConnectionID != connectionID || state.ProviderAccountID == keepAccountID {
-			kept = append(kept, state)
-		}
 	}
 	r.droppedStates = kept
 	return nil

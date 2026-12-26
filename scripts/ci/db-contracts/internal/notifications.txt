@@ -1,0 +1,2 @@
+# A provider removal clears the promoted title for this profile.
+./internal/notifications TestInterestTrackingStoreSyncedRemovalForgetsPromotionDB

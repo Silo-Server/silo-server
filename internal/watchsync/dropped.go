@@ -788,7 +788,7 @@ func (s *Service) sendLocalDropped(ctx context.Context, conn Connection, cfg Ser
 }
 
 // withoutDroppedCursors drops the dropped-show read cursors, used together
-// with ClearDroppedSyncStates when a connection changes provider account.
+// with clearing agreed drops when a connection changes provider account.
 func withoutDroppedCursors(cursors map[string]string) map[string]string {
 	kept := make(map[string]string, len(cursors))
 	for key, value := range cursors {

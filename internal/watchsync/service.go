@@ -709,11 +709,6 @@ func (s *Service) persistConnection(
 			SyncDroppedEnabled:        true,
 		}
 	}
-	rebound := ok && conn.ProviderAccountID != "" && account.ID != "" && account.ID != conn.ProviderAccountID
-	if rebound {
-		// Rating and dropped-show read cursors belong to the previous account.
-		conn.SyncCursors = withoutDroppedCursors(withoutRatingCursors(conn.SyncCursors))
-	}
 	conn.Provider = providerKey
 	conn.UserID = userID
 	conn.ProfileID = profileID
@@ -722,31 +717,7 @@ func (s *Service) persistConnection(
 	conn.ProviderUsername = account.Username
 	conn.LastError = ""
 
-	if !rebound {
-		return s.repo.UpsertConnection(ctx, conn)
-	}
-	// A switch waits for any rating reconciliation of the connection to end,
-	// so no run applies the previous account's ratings after the switch.
-	var saved Connection
-	_, err = s.repo.WithRatingSyncLock(ctx, conn.ID, true, func(ctx context.Context) error {
-		var err error
-		saved, err = s.repo.UpsertConnection(ctx, conn)
-		if err != nil {
-			return err
-		}
-		// Agreed ratings are scoped to their account, so the previous
-		// account's rows are already ignored; dropping them only after the
-		// new binding is saved means a failed save never leaves the old
-		// account without them.
-		if err := s.repo.ClearRatingSyncStates(ctx, saved.ID, saved.ProviderAccountID); err != nil {
-			slog.WarnContext(ctx, "failed to clear agreed ratings of a previous provider account", "component", "watchsync", "provider", providerKey, "connection_id", saved.ID, "error", err)
-		}
-		if err := s.repo.ClearDroppedSyncStates(ctx, saved.ID, saved.ProviderAccountID); err != nil {
-			slog.WarnContext(ctx, "failed to clear agreed drops of a previous provider account", "component", "watchsync", "provider", providerKey, "connection_id", saved.ID, "error", err)
-		}
-		return nil
-	})
-	return saved, err
+	return s.repo.UpsertConnection(ctx, conn)
 }
 
 func (s *Service) SyncDueConnections(ctx context.Context) error {
@@ -818,6 +789,7 @@ func (s *Service) tryLock(connectionID string) (func(), bool) {
 }
 
 func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncRun) (SyncRun, error) {
+	listConnection := conn
 	// Imports commit as they go, so a run that fails partway still reports
 	// the signal changes it made, once, when it ends.
 	signalsChanged := false
@@ -885,9 +857,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		}
 	}
 	// After a flow succeeds, the next one starts from the stored connection.
-	// A connection disconnected meanwhile ends the run, whether the flow
-	// succeeded or failed on the missing connection: nothing is left to sync
-	// it for.
+	// A connection disconnected or rebound meanwhile ends the old run.
 	disconnected := false
 	reload := func(label string) {
 		refreshed, err := s.reloadConnection(ctx, conn)
@@ -899,6 +869,10 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		conn = refreshed
 	}
 	afterFlow := func(label string, err error) {
+		if errors.Is(err, errListAccountChanged) {
+			disconnected = true
+			return
+		}
 		if err != nil {
 			recordFlowError(label, err)
 			disconnected = disconnected || errors.Is(err, ErrConnectionNotFound)
@@ -959,30 +933,55 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			break
 		}
 		caps := provider.Capabilities()
-		importFailed := false
-		if b.importEnabled(conn) && b.capImport(caps) {
-			result, err := s.importList(ctx, conn, cfg, provider, b)
-			b.setImportCounts(&run, result.Found, result.Imported)
-			signalsChanged = signalsChanged || result.changedLocalList()
-			run.Warning = appendWarning(run.Warning, result.Warnings)
-			importFailed = err != nil
-			afterFlow(string(b.kind)+" import", err)
+		enabled := func(conn Connection) bool {
+			return b.importEnabled(conn) && b.capImport(caps) || b.exportEnabled(conn) && b.capExport(caps) ||
+				b.removalsEnabled(conn) && b.capRemove(caps)
 		}
-		if !halted() && b.exportEnabled(conn) && b.capExport(caps) {
-			result, err := s.exportList(ctx, conn, cfg, provider, b)
-			b.setExportCounts(&run, result.LocalFound, result.Sent)
-			run.Warning = appendWarning(run.Warning, result.Warnings)
-			afterFlow(string(b.kind)+" export", err)
+		if !enabled(conn) {
+			continue
 		}
-		// The import decides which pending removals a newer provider listing
-		// supersedes. One that failed partway may not have reached that
-		// listing, so the removals wait for a run whose import completes.
-		if !halted() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
-			removed, err := s.removePendingListItems(ctx, conn, cfg, provider, b)
-			b.setRemovalCount(&run, removed)
-			if err != nil {
-				recordFlowError(string(b.kind)+" removal", err)
+		if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
+			current, cfg, err := s.prepareLockedListConnection(ctx, listConnection, provider, enabled)
+			if err != nil || current.ID == "" {
+				return err
 			}
+			conn = current
+			canContinue := func() bool {
+				return !halted() && sameListBinding(conn, listConnection) &&
+					(conn.RateLimitedUntil == nil || !conn.RateLimitedUntil.After(s.now()))
+			}
+			importFailed := false
+			if b.importEnabled(conn) && b.capImport(caps) {
+				result, err := s.importList(ctx, conn, cfg, provider, b)
+				b.setImportCounts(&run, result.Found, result.Imported)
+				signalsChanged = signalsChanged || result.changedLocalList()
+				run.Warning = appendWarning(run.Warning, result.Warnings)
+				importFailed = err != nil
+				afterFlow(string(b.kind)+" import", err)
+			}
+			if canContinue() && b.exportEnabled(conn) && b.capExport(caps) {
+				result, err := s.exportList(ctx, conn, cfg, provider, b)
+				b.setExportCounts(&run, result.LocalFound, result.Sent)
+				run.Warning = appendWarning(run.Warning, result.Warnings)
+				afterFlow(string(b.kind)+" export", err)
+			}
+			// The import decides which pending removals a newer provider listing
+			// supersedes. One that failed partway may not have reached that
+			// listing, so the removals wait for a run whose import completes.
+			if canContinue() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
+				removed, err := s.removePendingListItems(ctx, conn, cfg, provider, b)
+				b.setRemovalCount(&run, removed)
+				if errors.Is(err, errListAccountChanged) {
+					disconnected = true
+				} else if err != nil {
+					recordFlowError(string(b.kind)+" removal", err)
+				}
+			}
+			return nil
+		}); errors.Is(err, errListAccountChanged) {
+			disconnected = true
+		} else if err != nil {
+			recordFlowError(string(b.kind)+" lock", err)
 		}
 	}
 	if !halted() && (conn.ImportRatingsEnabled || conn.ExportRatingsEnabled) &&
@@ -1033,8 +1032,7 @@ func (s *Service) notifySignalsChanged(ctx context.Context, userID int, profileI
 // account. The pending export/removal rows are left untouched and picked up
 // by the first run after the deferral expires.
 func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connection, rle RateLimitedError) error {
-	// A reconnect can reuse the row while the RPC is in flight. Apply the
-	// throttle to the account that actually received the request.
+	// The response applies only while the originating binding still matches.
 	retryAfter := rle.RetryAfter
 	switch {
 	case retryAfter <= 0:
@@ -1050,7 +1048,7 @@ func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connectio
 	deferred := 1
 	if strings.TrimSpace(conn.ProviderAccountID) != "" {
 		var err error
-		deferred, err = s.repo.DeferConnectionsForAccount(ctx, conn.Provider, conn.ProviderAccountID, until, lastError)
+		deferred, err = s.repo.DeferConnectionsForAccount(ctx, conn, until, lastError)
 		if err != nil {
 			return err
 		}
@@ -1058,6 +1056,7 @@ func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connectio
 		update := connectionError(lastError)
 		update.RateLimitedUntil = &until
 		update.ExpectedProviderAccountID = &conn.ProviderAccountID
+		update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
 		if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 			return err
 		}

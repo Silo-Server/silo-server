@@ -10,3 +10,40 @@
 ./internal/watchsync TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 ./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB
+# A provider import preserves another provider's pending removal and won't overwrite a newer local removal.
+./internal/watchsync TestImportedListProvenanceDB
+# A removal imported from one provider does not reach another provider. A Silo removal reaches each of them.
+./internal/watchsync TestImportedListRemovalStaysOnItsConnectionDB
+# Account switches and list imports work with a single database connection.
+./internal/watchsync TestListApplyAndRebindUseOneConnectionPoolDB
+# Simultaneous sign-ins leave reconciliation attached to the correct provider account.
+./internal/watchsync TestListConcurrentSignInDB
+# A late provider reply cannot confirm a change on a rebound connection.
+./internal/watchsync TestListConfirmationDoesNotCrossRebindDB
+# Waiting syncs use the current connection settings when they contact the provider.
+./internal/watchsync TestListConnectionChangesWhileWaitingDB
+# A listing confirms a re-add only when it observed it, including after a tombstone or title handoff.
+# An export-only provider can send restored items.
+./internal/watchsync TestListImportConfirmationDB
+# Canceling a list lock wait cannot disrupt the holder or strand the lock.
+./internal/watchsync TestListLockCanceledWaitDB
+# Switching accounts clears the previous account's list and reconciliation state.
+./internal/watchsync TestListRebindStateDB
+# A local removal remains durable while a provider operation holds the binding guard.
+./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
+# Reconciliation preserves newer local intent through interrupted writes, title handoff, and retries.
+./internal/watchsync TestListReviewRegressionsDB
+# An old call cannot change the current binding's state after switching away and back.
+./internal/watchsync TestListSideEffectsDoNotCrossRebindBackDB
+# Account switches wait for queued reconciliation writes to finish.
+./internal/watchsync TestListSignInWaitsForCurrentReconciliationDB
+# Local mutations keep the shadow current through concurrent list writes and canceled provider calls.
+./internal/watchsync TestMissedLocalListRemovalDB
+# Concurrent export, removal, and import operations keep provider confirmations in order.
+./internal/watchsync TestOverlappingListOperationsDB
+# A SQLite removal event records intent on each connection before calling any provider.
+./internal/watchsync TestSQLiteListRemovalRecordsAllConnectionsDB
+# A scheduled delete respects shared provider keys and advances past rows it cannot send.
+./internal/watchsync TestScheduledListRemovalPagingDB
+# A row that cannot be sent does not block the rest of an export and can be retried later.
+./internal/watchsync TestUnsendableListExportEndsAndRecoversDB

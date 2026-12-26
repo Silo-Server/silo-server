@@ -81,9 +81,45 @@ func (s *PostgresUserStore) ApplyJellycompatProgress(ctx context.Context, profil
 func (s *PostgresUserStore) setJellycompatFavorite(ctx context.Context, tx pgx.Tx, profileID, itemID string, favorite bool) error {
 	var err error
 	if favorite {
-		_, err = tx.Exec(ctx, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, s.userID, profileID, itemID, time.Now().UTC())
+		at := time.Now().UTC()
+		_, err = tx.Exec(ctx, `
+			WITH inserted AS (
+				INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at)
+				VALUES ($1, $2, $3, $4)
+				ON CONFLICT DO NOTHING
+				RETURNING media_item_id
+			)
+			UPDATE watch_provider_list_items w
+			SET local_present = true,
+				last_seen_local_at = GREATEST(COALESCE(w.last_seen_local_at, $4), $4),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, inserted i
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'favorites'
+			  AND w.media_item_id = i.media_item_id`,
+			s.userID, profileID, itemID, at)
 	} else {
-		_, err = tx.Exec(ctx, `DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, s.userID, profileID, itemID)
+		_, err = tx.Exec(ctx, `
+			WITH deleted AS (
+				DELETE FROM user_favorites
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+				RETURNING media_item_id
+			)
+			UPDATE watch_provider_list_items w
+			SET local_present = false,
+				last_removed_local_at = GREATEST(now(), w.last_exported_at),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, deleted d
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'favorites'
+			  AND w.media_item_id = d.media_item_id`,
+			s.userID, profileID, itemID)
 	}
 	return err
 }
