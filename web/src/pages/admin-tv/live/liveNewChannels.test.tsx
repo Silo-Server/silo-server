@@ -76,7 +76,7 @@ describe("what a source does with new channels", () => {
       [GET_SOURCE]: () => source(),
       [PATCH_SOURCE]: () => source({ new_channels: "on", etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await choose("Add enabled");
     expect(screen.queryByRole("group", { name: "Followed groups" })).toBeNull();
@@ -93,7 +93,7 @@ describe("what a source does with new channels", () => {
       [PATCH_SOURCE]: () =>
         source({ new_channels: "groups", followed_groups: ["Sports"], etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     await choose("Enable in followed groups");
@@ -124,7 +124,7 @@ describe("what a source does with new channels", () => {
       },
       [LOOKUP]: () => ({ groups: [group("Sports", sports, 0)] }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     await choose("Enable in followed groups");
@@ -156,7 +156,7 @@ describe("what a source does with new channels", () => {
         return page([group("News", 4, 4)]);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const list = await screen.findByRole("group", { name: "Followed groups" });
@@ -177,7 +177,7 @@ describe("what a source does with new channels", () => {
           ),
         ),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const list = await screen.findByRole("group", { name: "Followed groups" });
     await within(list).findByText("Unlisted");
@@ -194,7 +194,7 @@ describe("what a source does with new channels", () => {
       // A refresh marks a group's channels absent; the groups read still counts them.
       [GROUPS]: () => page([{ ...group("Events", 3, 3), present_count: 0 }, group("News", 4, 4)]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const list = await screen.findByRole("group", { name: "Followed groups" });
@@ -217,7 +217,7 @@ describe("what a source does with new channels", () => {
       [PATCH_SOURCE]: () =>
         source({ new_channels: "groups", followed_groups: ["News"], etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const list = await screen.findByRole("group", { name: "Followed groups" });
@@ -250,7 +250,7 @@ describe("what a source does with new channels", () => {
       [LOOKUP]: () => ({ groups: [group("", 2, 0)] }),
       [PATCH_SOURCE]: () => source({ new_channels: "groups", followed_groups: [""], etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     await choose("Enable in followed groups");
@@ -270,7 +270,7 @@ describe("what a source does with new channels", () => {
       [PATCH_SOURCE]: () =>
         source({ new_channels: "groups", followed_groups: ["Sports"], etag: '"s2"', turned_on: 5 }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await choose("Enable in followed groups");
     const list = await screen.findByRole("group", { name: "Followed groups" });
@@ -288,7 +288,7 @@ describe("what a source does with new channels", () => {
       [LOOKUP]: () => ({ groups: [group("Sports", 3, 0)] }),
       [PATCH_SOURCE]: () => source({ etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await choose("Enable in followed groups");
     const list = await screen.findByRole("group", { name: "Followed groups" });
@@ -307,7 +307,7 @@ describe("what a source does with new channels", () => {
       [GET_SOURCE]: () => source({ new_channels: "groups", followed_groups: names.slice(0, 500) }),
       [GROUPS]: () => page([group("G000", 1, 1), group("G500", 1, 0)]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     const list = await screen.findByRole("group", { name: "Followed groups" });
