@@ -265,6 +265,9 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 
 // adminTVRuleNulls refuses a null where a rule body takes a value.
 func adminTVRuleNulls(raw []byte, at string) *Problem {
+	if p := rejectNullsAt(raw, at, nil); p != nil {
+		return p
+	}
 	var members map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &members) // the framework already judged the shape
 	for _, name := range []string{"selector", "sources", "filter", "episodes", "rotation"} {
