@@ -102187,6 +102187,12 @@
       "value": "Neteja d’imatges de contingut eliminat"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Neteja d’execucions d’escaneig"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102214,7 +102220,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
+      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les execucions d’escaneig, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

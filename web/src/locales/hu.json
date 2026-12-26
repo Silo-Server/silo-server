@@ -93902,6 +93902,12 @@
       "value": "Eltávolított média képeinek tisztítása"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Beolvasási futtatások tisztítása"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93929,7 +93935,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
+      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, beolvasási futtatásokat, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

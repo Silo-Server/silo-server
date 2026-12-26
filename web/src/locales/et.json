@@ -94818,6 +94818,12 @@
       "value": "Eemaldatud meedia piltide puhastamine"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skannimiskäivituste puhastamine"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94845,7 +94851,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Eemaldab aegunud tegevus- ja poliitikalogid, ülesannete ajaloo, Autoscani sündmused, sisselogimisseansid, seadmete sisselogimistaotlused, OAuth-sisselogimisvood, otsinguindeksi sündmused ja teavitused ning valmistab ette tulevased logipartitsioonid"
+      "value": "Eemaldab aegunud tegevus- ja poliitikalogid, ülesannete ajaloo, Autoscani sündmused, skannimiskäivitused, sisselogimisseansid, seadmete sisselogimistaotlused, OAuth-sisselogimisvood, otsinguindeksi sündmused ja teavitused ning valmistab ette tulevased logipartitsioonid"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

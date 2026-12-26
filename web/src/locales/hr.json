@@ -102208,6 +102208,12 @@
       "value": "Čišćenje slika uklonjenih medija"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Čišćenje izvođenja skeniranja"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102235,7 +102241,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Briše istekle zapisnike aktivnosti i pravila, povijest zadataka, Autoscan događaje, sesije prijave, zahtjeve za prijavu uređaja, OAuth tokove prijave, događaje indeksa pretraživanja i obavijesti te priprema nadolazeće particije zapisnika"
+      "value": "Briše istekle zapisnike aktivnosti i pravila, povijest zadataka, Autoscan događaje, izvođenja skeniranja, sesije prijave, zahtjeve za prijavu uređaja, OAuth tokove prijave, događaje indeksa pretraživanja i obavijesti te priprema nadolazeće particije zapisnika"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

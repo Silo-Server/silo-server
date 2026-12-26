@@ -48558,7 +48558,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "回顧此伺服器上所有個人檔案今年的觀看活動。"
+      "value": "回顧此伺服器上所有個人檔案的年度觀看活動。"
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -87072,6 +87072,12 @@
       "value": "清理已移除媒體的圖片"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "清理掃描執行記錄"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -87099,7 +87105,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "清除過期的活動與原則記錄、任務歷史記錄、Autoscan 事件、登入工作階段、裝置登入請求、OAuth 登入流程、搜尋索引事件和通知，並準備即將使用的記錄分割區"
+      "value": "清除過期的活動與原則記錄、任務歷史記錄、Autoscan 事件、掃描執行記錄、登入工作階段、裝置登入請求、OAuth 登入流程、搜尋索引事件和通知，並準備即將使用的記錄分割區"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

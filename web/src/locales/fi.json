@@ -94186,6 +94186,12 @@
       "value": "Poistetun median kuvien siivous"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skannausajojen siivous"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94213,7 +94219,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
+      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, skannausajot, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

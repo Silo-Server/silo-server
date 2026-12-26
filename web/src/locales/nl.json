@@ -53708,7 +53708,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Blik terug op de kijkactiviteit van dit jaar van alle profielen op deze server."
+      "value": "Blik terug op een jaar kijkactiviteit van alle profielen op deze server."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -93746,6 +93746,12 @@
       "value": "Afbeeldingen van verwijderde media opschonen"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Scanruns opschonen"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93773,7 +93779,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
+      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, scanruns, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

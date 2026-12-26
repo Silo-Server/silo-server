@@ -94102,6 +94102,12 @@
       "value": "Clean Removed Media Images"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Cleanup Scan Runs"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94129,7 +94135,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Prunes expired activity and policy logs, task history, autoscan events, login sessions, device sign-in requests, OAuth sign-in flows, search index events, and notifications, and prepares upcoming log partitions"
+      "value": "Prunes expired activity and policy logs, task history, autoscan events, scan runs, login sessions, device sign-in requests, OAuth sign-in flows, search index events, and notifications, and prepares upcoming log partitions"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

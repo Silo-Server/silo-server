@@ -102415,6 +102415,12 @@
       "value": "Limpar imagens de multimédia removida"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Limpar execuções de análise"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102442,7 +102448,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Remove registos de atividade e de políticas expirados, histórico de tarefas, eventos do Autoscan, sessões iniciadas, pedidos de início de sessão de dispositivos, fluxos de início de sessão OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições dos registos"
+      "value": "Remove registos de atividade e de políticas expirados, histórico de tarefas, eventos do Autoscan, execuções de análise, sessões iniciadas, pedidos de início de sessão de dispositivos, fluxos de início de sessão OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições dos registos"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

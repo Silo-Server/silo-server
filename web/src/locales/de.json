@@ -93938,6 +93938,12 @@
       "value": "Bilder entfernter Medien bereinigen"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Scan-Durchläufe bereinigen"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93965,7 +93971,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Entfernt abgelaufene Aktivitäts- und Richtlinienprotokolle, Aufgabenverlauf, Autoscan-Ereignisse, Anmeldesitzungen, Geräte-Anmeldeanfragen, OAuth-Anmeldevorgänge, Suchindex-Ereignisse und Benachrichtigungen und bereitet anstehende Protokollpartitionen vor"
+      "value": "Entfernt abgelaufene Aktivitäts- und Richtlinienprotokolle, Aufgabenverlauf, Autoscan-Ereignisse, Scan-Durchläufe, Anmeldesitzungen, Geräte-Anmeldeanfragen, OAuth-Anmeldevorgänge, Suchindex-Ereignisse und Benachrichtigungen und bereitet anstehende Protokollpartitionen vor"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

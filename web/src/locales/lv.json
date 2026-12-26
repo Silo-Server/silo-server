@@ -60962,7 +60962,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Atskatieties uz šī gada skatīšanās aktivitāti visos šī servera profilos."
+      "value": "Atskatieties uz visu šī servera profilu skatīšanās aktivitāti gada garumā."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -103404,6 +103404,12 @@
       "value": "Noņemtās multivides attēlu tīrīšana"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skenēšanas izpilžu tīrīšana"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -103431,7 +103437,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
+      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, skenēšanas izpildes, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

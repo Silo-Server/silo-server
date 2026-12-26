@@ -101313,6 +101313,12 @@
       "value": "ניקוי תמונות של מדיה שהוסרה"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "ניקוי הרצות סריקה"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101340,7 +101346,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "מחיקת יומני פעילות ומדיניות שפג תוקפם, היסטוריית משימות, אירועי Autoscan, סשנים של התחברות, בקשות התחברות ממכשירים, תהליכי התחברות OAuth, אירועי אינדקס החיפוש והתראות, והכנת מחיצות יומן עתידיות"
+      "value": "מחיקת יומני פעילות ומדיניות שפג תוקפם, היסטוריית משימות, אירועי Autoscan, הרצות סריקה, סשנים של התחברות, בקשות התחברות ממכשירים, תהליכי התחברות OAuth, אירועי אינדקס החיפוש והתראות, והכנת מחיצות יומן עתידיות"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

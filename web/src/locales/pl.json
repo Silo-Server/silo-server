@@ -66756,7 +66756,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Wróć do aktywności oglądania z tego roku we wszystkich profilach na tym serwerze."
+      "value": "Wróć do aktywności oglądania z całego roku we wszystkich profilach na tym serwerze."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -111054,6 +111054,12 @@
       "value": "Czyszczenie obrazów usuniętych multimediów"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Czyszczenie przebiegów skanowania"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -111081,7 +111087,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Usuwa wygasłe logi aktywności i zasad, historię zadań, zdarzenia Autoscan, sesje logowania, żądania logowania z urządzeń, przepływy logowania OAuth, zdarzenia indeksu wyszukiwania i powiadomienia oraz przygotowuje nadchodzące partycje logów"
+      "value": "Usuwa wygasłe logi aktywności i zasad, historię zadań, zdarzenia Autoscan, przebiegi skanowania, sesje logowania, żądania logowania z urządzeń, przepływy logowania OAuth, zdarzenia indeksu wyszukiwania i powiadomienia oraz przygotowuje nadchodzące partycje logów"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

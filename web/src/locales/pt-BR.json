@@ -102103,6 +102103,12 @@
       "value": "Limpar imagens de mídia removida"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Limpar execuções de verificação"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102130,7 +102136,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Remove logs de atividades e de políticas expirados, histórico de tarefas, eventos do Autoscan, sessões de login, solicitações de login de dispositivos, fluxos de login OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições de log"
+      "value": "Remove logs de atividades e de políticas expirados, histórico de tarefas, eventos do Autoscan, execuções de verificação, sessões de login, solicitações de login de dispositivos, fluxos de login OAuth, eventos do índice de pesquisa e notificações, e prepara as próximas partições de log"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

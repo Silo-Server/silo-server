@@ -60035,7 +60035,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Revedeți activitatea de vizionare din acest an pentru toate profilurile de pe acest server."
+      "value": "Revedeți activitatea de vizionare a anului pentru toate profilurile de pe acest server."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -102231,6 +102231,12 @@
       "value": "Curățare imagini media eliminate"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Curățare rulări de scanare"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102258,7 +102264,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
+      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, rulările de scanare, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

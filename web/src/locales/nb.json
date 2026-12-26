@@ -94090,6 +94090,12 @@
       "value": "Rydd opp i bilder for fjernede medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Rydd opp i skannekjøringer"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94117,7 +94123,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
+      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, skannekjøringer, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

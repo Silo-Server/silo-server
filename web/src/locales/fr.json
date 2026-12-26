@@ -101747,6 +101747,12 @@
       "value": "Nettoyer les images des médias retirés"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Nettoyer les exécutions d’analyse"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101774,7 +101780,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Supprime les journaux d’activité et de stratégie expirés, l’historique des tâches, les événements Autoscan, les sessions de connexion, les demandes de connexion d’appareil, les flux de connexion OAuth, les événements de l’index de recherche et les notifications, et prépare les prochaines partitions de journal"
+      "value": "Supprime les journaux d’activité et de stratégie expirés, l’historique des tâches, les événements Autoscan, les exécutions d’analyse, les sessions de connexion, les demandes de connexion d’appareil, les flux de connexion OAuth, les événements de l’index de recherche et les notifications, et prépare les prochaines partitions de journal"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

@@ -93978,6 +93978,12 @@
       "value": "Rensa bilder för borttagna medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Rensa skanningskörningar"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94005,7 +94011,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Rensar utgångna aktivitets- och policyloggar, uppgiftshistorik, Autoscan-händelser, inloggningssessioner, inloggningsförfrågningar från enheter, OAuth-inloggningsflöden, sökindexhändelser och aviseringar, och förbereder kommande loggpartitioner"
+      "value": "Rensar utgångna aktivitets- och policyloggar, uppgiftshistorik, Autoscan-händelser, skanningskörningar, inloggningssessioner, inloggningsförfrågningar från enheter, OAuth-inloggningsflöden, sökindexhändelser och aviseringar, och förbereder kommande loggpartitioner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

@@ -66270,7 +66270,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Pripomeňte si tohtoročnú aktivitu sledovania vo všetkých profiloch na tomto serveri."
+      "value": "Pripomeňte si celoročnú aktivitu sledovania vo všetkých profiloch na tomto serveri."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -110568,6 +110568,12 @@
       "value": "Vyčistenie obrázkov odstránených médií"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Vyčistenie spustení skenovania"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110595,7 +110601,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstraňuje expirované denníky aktivity a pravidiel, históriu úloh, udalosti Autoscan, prihlasovacie relácie, žiadosti o prihlásenie zariadení, prihlasovacie toky OAuth, udalosti indexu vyhľadávania a upozornenia a pripravuje nadchádzajúce partície denníkov"
+      "value": "Odstraňuje expirované denníky aktivity a pravidiel, históriu úloh, udalosti Autoscan, spustenia skenovania, prihlasovacie relácie, žiadosti o prihlásenie zariadení, prihlasovacie toky OAuth, udalosti indexu vyhľadávania a upozornenia a pripravuje nadchádzajúce partície denníkov"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

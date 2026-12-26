@@ -53580,7 +53580,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "इस सर्वर की सभी प्रोफ़ाइलों में इस साल की देखने की गतिविधि पर फिर से नज़र डालें।"
+      "value": "इस सर्वर की सभी प्रोफ़ाइलों में साल भर की देखने की गतिविधि पर फिर से नज़र डालें।"
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -93750,6 +93750,12 @@
       "value": "हटाए गए मीडिया की इमेज की सफ़ाई"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "स्कैन रन की सफ़ाई"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93777,7 +93783,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
+      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, स्कैन रन, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

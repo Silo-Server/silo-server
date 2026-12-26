@@ -66278,7 +66278,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Připomeňte si letošní aktivitu sledování ve všech profilech na tomto serveru."
+      "value": "Připomeňte si aktivitu sledování za celý rok ve všech profilech na tomto serveru."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -110444,6 +110444,12 @@
       "value": "Vyčistit obrázky odebraných médií"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Vyčištění běhů skenování"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110471,7 +110477,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
+      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, běhy skenování, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

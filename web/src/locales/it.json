@@ -101935,6 +101935,12 @@
       "value": "Pulizia immagini dei contenuti rimossi"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Pulizia esecuzioni di scansione"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101962,7 +101968,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimina log di attività e criteri scaduti, cronologia delle attività, eventi Autoscan, sessioni di accesso, richieste di accesso dei dispositivi, flussi di accesso OAuth, eventi dell’indice di ricerca e notifiche, e prepara le prossime partizioni dei log"
+      "value": "Elimina log di attività e criteri scaduti, cronologia delle attività, eventi Autoscan, esecuzioni di scansione, sessioni di accesso, richieste di accesso dei dispositivi, flussi di accesso OAuth, eventi dell’indice di ricerca e notifiche, e prepara le prossime partizioni dei log"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

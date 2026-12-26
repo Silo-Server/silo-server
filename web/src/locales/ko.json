@@ -48580,7 +48580,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "이 서버의 모든 프로필에서 올해 시청한 활동을 다시 돌아보세요."
+      "value": "이 서버의 모든 프로필에서 한 해 동안 시청한 활동을 돌아보세요."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -86882,6 +86882,12 @@
       "value": "제거된 미디어 이미지 정리"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "스캔 실행 기록 정리"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86909,7 +86915,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
+      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 스캔 실행 기록, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

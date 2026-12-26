@@ -48056,7 +48056,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Lihat kembali aktivitas menonton tahun ini di semua profil di server ini."
+      "value": "Lihat kembali aktivitas menonton selama setahun dari semua profil di server ini."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -86218,6 +86218,12 @@
       "value": "Bersihkan gambar media yang dihapus"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Bersihkan eksekusi pemindaian"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86245,7 +86251,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Memangkas log aktivitas dan kebijakan, riwayat tugas, peristiwa Autoscan, sesi login, permintaan masuk perangkat, alur masuk OAuth, peristiwa indeks pencarian, dan notifikasi yang kedaluwarsa, serta menyiapkan partisi log mendatang"
+      "value": "Memangkas log aktivitas dan kebijakan, riwayat tugas, peristiwa Autoscan, eksekusi pemindaian, sesi login, permintaan masuk perangkat, alur masuk OAuth, peristiwa indeks pencarian, dan notifikasi yang kedaluwarsa, serta menyiapkan partisi log mendatang"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

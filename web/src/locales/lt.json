@@ -66765,7 +66765,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Prisiminkite šių metų žiūrėjimo veiklą visuose šio serverio profiliuose."
+      "value": "Prisiminkite metų žiūrėjimo veiklą visuose šio serverio profiliuose."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -111281,6 +111281,12 @@
       "value": "Pašalintos medijos paveikslėlių išvalymas"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Nuskaitymų vykdymų išvalymas"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -111308,7 +111314,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Išvalo pasibaigusio galiojimo veiklos ir politikos žurnalus, užduočių istoriją, „Autoscan“ įvykius, prisijungimo seansus, įrenginių prisijungimo užklausas, OAuth prisijungimo procesus, paieškos indekso įvykius ir pranešimus bei paruošia būsimus žurnalų skaidinius"
+      "value": "Išvalo pasibaigusio galiojimo veiklos ir politikos žurnalus, užduočių istoriją, „Autoscan“ įvykius, nuskaitymų vykdymus, prisijungimo seansus, įrenginių prisijungimo užklausas, OAuth prisijungimo procesus, paieškos indekso įvykius ir pranešimus bei paruošia būsimus žurnalų skaidinius"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

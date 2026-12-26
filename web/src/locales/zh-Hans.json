@@ -86878,6 +86878,12 @@
       "value": "清理已移除媒体的图片"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "清理扫描运行记录"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86905,7 +86911,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "清理已过期的活动和策略日志、任务历史、Autoscan事件、登录会话、设备登录请求、OAuth登录流程、搜索索引事件和通知，并准备即将使用的日志分区"
+      "value": "清理已过期的活动和策略日志、任务历史、Autoscan事件、扫描运行记录、登录会话、设备登录请求、OAuth登录流程、搜索索引事件和通知，并准备即将使用的日志分区"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

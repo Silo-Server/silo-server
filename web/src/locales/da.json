@@ -94038,6 +94038,12 @@
       "value": "Ryd billeder fra fjernede medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Ryd op i scanningskørsler"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94065,7 +94071,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Rydder udløbne aktivitets- og politiklogge, opgavehistorik, Autoscan-hændelser, loginsessioner, loginanmodninger fra enheder, OAuth-loginforløb, hændelser for søgeindeks og notifikationer og forbereder kommende logpartitioner"
+      "value": "Rydder udløbne aktivitets- og politiklogge, opgavehistorik, Autoscan-hændelser, scanningskørsler, loginsessioner, loginanmodninger fra enheder, OAuth-loginforløb, hændelser for søgeindeks og notifikationer og forbereder kommende logpartitioner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

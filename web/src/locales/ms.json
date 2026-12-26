@@ -48044,7 +48044,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Imbas kembali aktiviti tontonan tahun ini merentasi semua profil di pelayan ini."
+      "value": "Imbas kembali aktiviti tontonan sepanjang tahun merentasi semua profil di pelayan ini."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -86194,6 +86194,12 @@
       "value": "Bersihkan imej media yang dialih keluar"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Bersihkan larian imbasan"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86221,7 +86227,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
+      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, larian imbasan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

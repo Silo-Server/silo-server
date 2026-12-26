@@ -102059,6 +102059,12 @@
       "value": "Limpiar imágenes de contenido quitado"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Limpiar ejecuciones de análisis"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -102086,7 +102092,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimina registros de actividad y de políticas caducados, historial de tareas, eventos de Autoscan, sesiones de inicio de sesión, solicitudes de inicio de sesión de dispositivos, flujos de inicio de sesión OAuth, eventos del índice de búsqueda y notificaciones, y prepara las próximas particiones de registro"
+      "value": "Elimina registros de actividad y de políticas caducados, historial de tareas, eventos de Autoscan, ejecuciones de análisis, sesiones de inicio de sesión, solicitudes de inicio de sesión de dispositivos, flujos de inicio de sesión OAuth, eventos del índice de búsqueda y notificaciones, y prepara las próximas particiones de registro"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

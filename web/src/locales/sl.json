@@ -65985,7 +65985,7 @@
   "web.admin.insights.wrapped.inviteDescription": [
     {
       "type": 0,
-      "value": "Ponovno si oglejte dejavnost ogledovanja v tem letu za vse profile na tem strežniku."
+      "value": "Ponovno si oglejte letno dejavnost ogledovanja vseh profilov na tem strežniku."
     }
   ],
   "web.admin.insights.wrapped.inviteTitle": [
@@ -110272,6 +110272,12 @@
       "value": "Čiščenje slik odstranjenih medijev"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Čiščenje zagonov pregledov"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110299,7 +110305,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
+      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, zagone pregledov, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

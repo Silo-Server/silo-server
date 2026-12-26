@@ -93406,6 +93406,12 @@
       "value": "Kaldırılan medya görsellerini temizle"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Tarama çalıştırmalarını temizle"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93433,7 +93439,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Süresi dolmuş etkinlik ve ilke günlüklerini, görev geçmişini, Autoscan olaylarını, giriş oturumlarını, cihaz oturum açma isteklerini, OAuth oturum açma süreçlerini, arama dizini olaylarını ve bildirimleri temizler; yaklaşan günlük bölümlemelerini hazırlar"
+      "value": "Süresi dolmuş etkinlik ve ilke günlüklerini, görev geçmişini, Autoscan olaylarını, tarama çalıştırmalarını, giriş oturumlarını, cihaz oturum açma isteklerini, OAuth oturum açma süreçlerini, arama dizini olaylarını ve bildirimleri temizler; yaklaşan günlük bölümlemelerini hazırlar"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
