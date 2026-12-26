@@ -3,6 +3,9 @@ package dovirpu
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"io"
+	"os"
 	"testing"
 )
 
@@ -64,6 +67,97 @@ func TestConvertInitAndSegment(t *testing.T) {
 	}
 }
 
+type segmentFile struct {
+	*os.File
+	read   int
+	failAt int64
+	size   int64
+}
+
+func (f *segmentFile) ReadAt(b []byte, off int64) (int, error) {
+	if f.failAt > 0 && off <= f.failAt && off+int64(len(b)) > f.failAt {
+		return 0, io.ErrUnexpectedEOF
+	}
+	n, err := f.File.ReadAt(b, off)
+	f.read += n
+	// ReaderAt may return EOF alongside a complete final read.
+	if err == nil && off+int64(n) == f.size {
+		return n, io.EOF
+	}
+	return n, err
+}
+
+// Only the NAL headers and RPUs are needed for conversion. A late read
+// failure must leave even the first fragment ready to retry.
+func TestConvertSegmentFileSkipsVideo(t *testing.T) {
+	track := Track{ID: 1, NALLength: 4}
+	rpu := nal(append([]byte{0x7c, 1}, fixture(t, "mel_orig.bin")...))
+	video := nal(append([]byte{2, 1}, make([]byte, 1<<20)...))
+	padded := nal(append([]byte{0x7C, 1}, escape(append(unescape(rpu[6:]), make([]byte, 8192)...))...))
+	sample := bytes.Join([][]byte{rpu, video, padded}, nil)
+	trun := []byte{0, 0, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0}
+	trun = binary.BigEndian.AppendUint32(trun, uint32(len(sample)))
+	traf := mp4Box("traf", mp4Box("tfhd", []byte{0, 2, 0, 0, 0, 0, 0, 1}), mp4Box("trun", trun))
+	moof := append(binary.BigEndian.AppendUint64([]byte{0, 0, 0, 1, 'm', 'o', 'o', 'f'}, uint64(16+len(traf))), traf...)
+	binary.BigEndian.PutUint32(moof[len(moof)-8:], uint32(len(moof)+8))
+	fragment := append(moof, mp4Box("mdat", sample)...)
+	original := append(fragment, fragment...)
+	fd, err := os.CreateTemp(t.TempDir(), "*.m4s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fd.Close() }()
+	if _, err = fd.Write(original); err != nil {
+		t.Fatal(err)
+	}
+	f := &segmentFile{File: fd, failAt: int64(len(original) - 1), size: int64(len(original))}
+	if stats, err := ConvertSegmentFile(f, track); !errors.Is(err, io.ErrUnexpectedEOF) || stats != (SegmentStats{}) {
+		t.Fatalf("late read: %+v, %v", stats, err)
+	}
+	got := make([]byte, len(original))
+	if _, err = fd.ReadAt(got, 0); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("file changed before retry: %v", err)
+	}
+
+	f.failAt, f.read = 0, 0
+	stats, err := ConvertSegmentFile(f, track)
+	if err != nil || stats != (SegmentStats{Converted: 4}) {
+		t.Fatalf("conversion = %+v, %v", stats, err)
+	}
+	if f.read >= len(video) {
+		t.Errorf("read %d bytes for four RPUs and two large video NALs", f.read)
+	}
+	if _, _, err = ConvertSegment(original, track); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fd.ReadAt(got, 0); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("file differs from in-memory conversion: %v", err)
+	}
+}
+
+func TestConvertSegmentFileRejectsOverlappingRuns(t *testing.T) {
+	sample := nal(append([]byte{0x7c, 1}, fixture(t, "mel_orig.bin")...))
+	trun := mp4Box("trun", []byte{0, 0, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0}, binary.BigEndian.AppendUint32(nil, uint32(len(sample))))
+	tfhd := mp4Box("tfhd", []byte{0, 2, 0, 0, 0, 0, 0, 1})
+	binary.BigEndian.PutUint32(trun[16:], uint32(8+8+len(tfhd)+2*len(trun)+8))
+	seg := append(mp4Box("moof", mp4Box("traf", tfhd, trun, trun)), mp4Box("mdat", sample)...)
+	f, err := os.CreateTemp(t.TempDir(), "*.m4s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err = f.Write(seg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ConvertSegmentFile(f, Track{ID: 1, NALLength: 4}); err == nil {
+		t.Fatal("accepted two runs sharing a sample")
+	}
+	got := make([]byte, len(seg))
+	if _, err = f.ReadAt(got, 0); err != nil || !bytes.Equal(got, seg) {
+		t.Fatalf("overlap changed the segment: %v", err)
+	}
+}
+
 // An RPU that reuses the previous mapping keeps its length when converted,
 // so it is rewritten in place with no filler rather than dropped.
 func TestConvertSampleKeepsSameLengthRPU(t *testing.T) {
@@ -100,7 +194,9 @@ func TestConvertSampleKeepsSameLengthRPU(t *testing.T) {
 	}
 	sample := nal(append([]byte{0x7C, 0x01}, rpu...))
 	var stats SegmentStats
-	if _, err := convertSample(sample, 4, &stats); err != nil || stats != (SegmentStats{Converted: 1}) || sample[4]>>1 != 62 {
+	r := segmentReader{window: sample, size: len(sample)}
+	var changes []change
+	if err := r.convertSample(0, len(sample), 4, &stats, &changes); err != nil || stats != (SegmentStats{Converted: 1}) || sample[4]>>1 != 62 {
 		t.Fatalf("convertSample = %+v, %v, NAL type %d", stats, err, sample[4]>>1)
 	}
 }
