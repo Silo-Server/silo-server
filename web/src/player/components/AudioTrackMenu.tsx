@@ -3,6 +3,7 @@ import { AudioLines, Check } from "lucide-react";
 import type { PlayerAudioTrack } from "../types";
 import { audioTrackLabel, formatChannels, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatLanguageName } from "@/pages/ItemDetail/components/versionFormatUtils";
+import { ClampedText } from "@/components/ClampedText";
 import { useT, type Translate } from "@/i18n";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
 
@@ -143,9 +144,13 @@ export function AudioTrackMenu({
                     {isActive ? <Check /> : null}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="line-clamp-2" title={descriptor.title}>
-                      {descriptor.title}
-                    </span>
+                    <ClampedText
+                      as="span"
+                      kind="metadata"
+                      text={descriptor.title}
+                      className="line-clamp-2"
+                      title={descriptor.title}
+                    />
                     {descriptor.meta || descriptor.isDefault ? (
                       <span className="hud-item-secondary flex flex-wrap items-center gap-x-2 gap-y-1">
                         {descriptor.meta ? <span>{descriptor.meta}</span> : null}
