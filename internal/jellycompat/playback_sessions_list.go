@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -76,15 +75,6 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	if d.pool == nil {
 		return d.mem.TouchActiveForToken(ctx, id, token)
 	}
-	// Serialize the queue check with Update. A failed concurrent write must
-	// not slip between checking the queue and advancing the cached timestamp.
-	unlock := d.lockSessionMutation(id)
-	defer unlock()
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	if d.hasPendingUpdates(id) {
-		return d.touchWithPendingUpdates(ctx, id, token)
-	}
 	now := d.now()
 	stamp, err := json.Marshal(now)
 	if err != nil {
@@ -103,13 +93,39 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	return nil
 }
 
+func (s *PlaybackSessionStore) RefreshStreamGrant(ctx context.Context, id, token string) error {
+	return s.TouchActiveForToken(ctx, id, token)
+}
+
+// Only progress on a started play retries queued changes. An explicit ping can
+// also name a negotiation whose failed attachment stopped the native session.
+func (d *DurableCompatPlaybackStore) RefreshStreamGrant(ctx context.Context, id, token string) error {
+	if d.pool == nil {
+		return d.mem.RefreshStreamGrant(ctx, id, token)
+	}
+	unlock := d.lockSessionMutation(id)
+	defer unlock()
+	d.cacheMutationMu.RLock()
+	defer d.cacheMutationMu.RUnlock()
+
+	var err error
+	if d.hasPendingUpdates(id) {
+		err = d.touchWithPendingUpdates(ctx, id, token)
+	} else {
+		err = d.TouchActiveForToken(ctx, id, token)
+	}
+	// Discard older snapshots only after a successful write. A rejected
+	// refresh must still accept a concurrent read of another server's stop.
+	if err == nil {
+		d.bumpCacheGenerations(id, token)
+	}
+	return err
+}
+
 // Commit the refresh and the owed writes together. Advancing either timestamp
 // before replay succeeds would suppress retries for the next ten minutes.
-// The caller holds the session mutation lock.
+// The caller holds the session and cache mutation locks.
 func (d *DurableCompatPlaybackStore) touchWithPendingUpdates(ctx context.Context, id, token string) error {
-	d.cacheMutationMu.RLock()
-	defer d.finishCacheMutation(id, token)
-
 	// A failed retirement can leave writes queued for a hidden play. Only
 	// the retirement retry may replay those writes.
 	if play, ok := d.mem.Get(id); !ok || play.CompatToken != token {

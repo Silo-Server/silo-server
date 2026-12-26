@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -422,9 +423,16 @@ func TestProgressReportsKeepDurableAddressGrantDB(t *testing.T) {
 	if !ok {
 		t.Fatal("the reported play is gone")
 	}
+	generation := store.tokenGenerationSnapshot(id)
 	touchStaticStreamGrant(store, play, false)
 
+	// A token read started before the refresh finishes afterwards. If the
+	// database then goes away, the local grant must still reflect the report.
+	store.applyCompatTokenSnapshot(id, []PlaybackSession{*play}, generation)
 	clock = reported.Add(staticStreamGrantIdle - time.Minute)
+	if grants := store.mem.FindStreamGrants(id, "source", client, client, staticStreamGrantIdle); len(grants) != 1 {
+		t.Error("an older snapshot undid the refresh during database fallback")
+	}
 	if grants := store.FindStreamGrants(id, "source", client, client, staticStreamGrantIdle); len(grants) != 1 {
 		t.Fatalf("grants = %d, want the play reported on within the last two hours", len(grants))
 	}
@@ -490,6 +498,27 @@ func TestFailedGrantRefreshKeepsFollowingThePlayDB(t *testing.T) {
 	if play, ok = there.Get(id); !ok || play.ClientName != "owed" {
 		t.Fatalf("play = %+v, want the write refused earlier", play)
 	}
+
+	// A stop on the other server invalidates the queued write. A report
+	// rejected by that row must not invalidate the in-flight read of the stop.
+	refused(func() {
+		if err := here.Update(id, func(s *PlaybackSession) error { s.ClientName = "later"; return nil }); err == nil {
+			t.Fatal("the write was not refused")
+		}
+	})
+	if _, err := there.StageTerminal(id, id, watchsync.ScrobbleEvent{}, true); err != nil {
+		t.Fatal(err)
+	}
+	generation := here.tokenGenerationSnapshot(id)
+	stopped, ok, err := here.load(id)
+	if err != nil || !ok || !stopped.Terminal {
+		t.Fatal("the other server did not stop the play")
+	}
+	touchStaticStreamGrant(here, &stale, false)
+	here.applyCompatTokenSnapshot(id, []PlaybackSession{*stopped}, generation)
+	if _, ok := here.mem.Get(id); ok {
+		t.Fatal("a rejected refresh hid the other server's stop")
+	}
 }
 
 // Reject the queued change but allow a timestamp-only write. A failed replay
@@ -538,6 +567,36 @@ func TestGrantRefreshRetriesFailedReplayDB(t *testing.T) {
 	row, ok, err := store.load(id)
 	if err != nil || !ok || row.ClientName != "owed" || row.UpdatedAt.Before(clock) {
 		t.Fatalf("the next report did not persist the queued change and activity: found=%v err=%v", ok, err)
+	}
+}
+
+// An attach that fails to persist stops its native session. An explicit ping
+// after recovery must not make that session appear in /Sessions.
+func TestPingDoesNotPublishFailedAttachmentDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, nil)
+	id := t.Name()
+	store.Put(PlaybackSession{ID: id, CompatToken: id})
+	t.Cleanup(func() { store.Delete(id) })
+	manager := &testCompatSessionManager{}
+	h := &PlaybackHandler{playbackStore: store, sessionMgr: manager}
+	caller := &Session{Token: id, StreamAppUserID: 1}
+	store.pool = newUnreachableCompatPool(t)
+	_, err := h.ensureUpstreamPlayback(t.Context(), caller, id, PlaybackMediaSource{FileID: 1}, "direct")
+	store.pool = pool
+	if err == nil || len(manager.stopCalls) != 1 {
+		t.Fatal("the failed attachment did not stop its native session")
+	}
+
+	rec := httptest.NewRecorder()
+	h.HandleSessionPlayingPing(rec, viewerRequest("POST", "/?playSessionId="+id, "", "", "", caller))
+	if rec.Code != 204 {
+		t.Fatalf("ping returned %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.HandleSessions(rec, viewerRequest("GET", "/Sessions", "", "", "", caller))
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("sessions after ping = %d %s, want no active play", rec.Code, rec.Body)
 	}
 }
 
