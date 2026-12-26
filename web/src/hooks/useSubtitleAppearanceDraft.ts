@@ -37,5 +37,12 @@ export function useSubtitleAppearanceDraft(
       draft.edit(patch, save);
     }
   };
-  return { ...draft, value, edit };
+  return {
+    ...draft,
+    value,
+    edit,
+    reset: (stored: unknown) => draft.reset(storedSubtitleAppearance(stored)),
+    clear: (request: () => Promise<unknown>, cleared: () => unknown) =>
+      draft.clear(request, () => storedSubtitleAppearance(cleared())),
+  };
 }

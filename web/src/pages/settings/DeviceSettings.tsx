@@ -51,7 +51,7 @@ import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
-import { storedSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
+import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { cn } from "@/lib/utils";
 
 import { DeviceNameEditor } from "./DeviceNameEditor";
@@ -632,7 +632,7 @@ function DeviceDetail({
               setBrightnessOpen(true);
             }
             if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
-              appearance.reset(storedSubtitleAppearance(appearanceSetting?.value));
+              appearance.reset(appearanceSetting?.value);
               setAppearanceOpen(true);
             }
           }}
@@ -736,11 +736,9 @@ function DeviceDetail({
               }
             },
             () =>
-              storedSubtitleAppearance(
-                queryClient.getQueryData<EffectiveSettingsMap>(effective)?.[
-                  SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
-                ]?.value,
-              ),
+              queryClient.getQueryData<EffectiveSettingsMap>(effective)?.[
+                SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+              ]?.value,
           );
         }}
         resetLabel={

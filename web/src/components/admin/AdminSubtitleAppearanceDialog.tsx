@@ -1,7 +1,7 @@
 import { useT } from "@/i18n";
 import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
-import { storedSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
+import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
 import type { AdminDeviceSetting } from "@/hooks/queries/admin/users";
 
@@ -78,7 +78,7 @@ export function AdminSubtitleAppearanceDialog({
   const handleReset = () => {
     draft.clear(
       () => Promise.resolve(onReset(setting)),
-      () => storedSubtitleAppearance(inherited),
+      () => inherited,
     );
     onClose();
   };
