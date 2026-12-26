@@ -17,10 +17,13 @@ export type {
   PlayerPictureInPictureChange,
   PlayerPlaybackStateChange,
   PlayerPlaybackTransport,
+  PlayerLiveMode,
+  PlayerStartFailure,
   PlaybackStartTrigger,
   SeriesContext,
   EpisodeRef,
   IntroSkipMode,
   SubtitleMode,
   ResumeHints,
+  PlayerReturnTarget,
 } from "./types";

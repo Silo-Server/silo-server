@@ -1,10 +1,15 @@
 package playback
 
 import (
+	"bytes"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -82,6 +87,55 @@ func TestDetectHWAccelSkipsConfiguredDevicesItCannotOpen(t *testing.T) {
 	}
 }
 
+// Only a missing default falls back. One that is installed and cannot run is
+// kept, so its failure shows instead of another FFmpeg hiding it.
+func TestResolveFFmpegPathKeepsADefaultThatCannotRun(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{{fs.ErrNotExist, "found"}, {fs.ErrPermission, siloFFmpegPath}} {
+		lookPath := func(string) (string, error) { return "", &exec.Error{Name: "ffmpeg", Err: tc.err} }
+		got := resolveFFmpegPath(siloFFmpegPath, lookPath, func() string { return "found" }, func(string, string) {})
+		if got != tc.want {
+			t.Errorf("stored default with %v resolved to %q, want %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+// The warning names the stored path and the path used, once per pair: the
+// resolver runs on every playback start.
+func TestFFmpegFallbackWarningIsLoggedOncePerPair(t *testing.T) {
+	var out bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&out, nil))
+	warned := &sync.Map{}
+	warnFFmpegFallback(logger, warned, jellyfinFFmpegPath, siloFFmpegPath)
+	warnFFmpegFallback(logger, warned, jellyfinFFmpegPath, siloFFmpegPath)
+	warnFFmpegFallback(logger, warned, jellyfinFFmpegPath, "ffmpeg")
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("logged %d lines, want 2:\n%s", len(lines), out.String())
+	}
+	for _, want := range []string{"level=WARN", "stored=" + jellyfinFFmpegPath, "using=" + siloFFmpegPath} {
+		if !strings.Contains(lines[0], want) {
+			t.Fatalf("warning %q lacks %q", lines[0], want)
+		}
+	}
+}
+
+// Hardware detection probes the binary playback runs: a stored default that
+// is not installed must not send the probes to a missing file.
+func TestHardwareProbesResolveTheStoredDefault(t *testing.T) {
+	if _, err := os.Stat(jellyfinFFmpegPath); err == nil {
+		t.Skip("the older package is installed on this host")
+	}
+	want := ResolveFFmpegPath(jellyfinFFmpegPath)
+	if got := probeExecFFmpegPath(jellyfinFFmpegPath); got != want {
+		t.Fatalf("probeExecFFmpegPath = %q, want %q", got, want)
+	}
+	if got := normalizeFFmpegPath(jellyfinFFmpegPath); got != want {
+		t.Fatalf("normalizeFFmpegPath = %q, want %q", got, want)
+	}
+}
 func successfulNVENCProbe() fakeFFmpegProbe {
 	return fakeFFmpegProbe{
 		cuda:       true,

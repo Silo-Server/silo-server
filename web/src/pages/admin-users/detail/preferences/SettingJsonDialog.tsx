@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
@@ -17,6 +19,7 @@ export function SettingJsonDialog({
   value,
   description,
   saveLabel,
+  error,
   onValueChange,
   onCancel,
   onSave,
@@ -26,11 +29,14 @@ export function SettingJsonDialog({
   value: string;
   description: string;
   saveLabel: string;
+  /** Why the last save was refused; the dialog stays open on it. */
+  error?: string;
   onValueChange: (value: string) => void;
   onCancel: () => void;
   onSave: () => void;
 }) {
   const t = useT();
+  const errorId = useId();
   return (
     <Dialog
       open={settingKey !== null}
@@ -49,10 +55,18 @@ export function SettingJsonDialog({
           <textarea
             spellCheck={false}
             aria-label={t("web.admin.users.detail.preferences.json.rawValueAria")}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             className="border-input bg-background focus:border-foreground/40 min-h-[260px] w-full rounded-md border px-3 py-2 font-mono text-[0.8125rem] leading-relaxed transition-colors outline-none max-sm:text-base"
             value={value}
             onChange={(event) => onValueChange(event.target.value)}
           />
+          {/* A toast would sit behind this modal's overlay, so the refusal is said here. */}
+          {error ? (
+            <p id={errorId} role="alert" className="text-destructive text-sm wrap-anywhere">
+              {error}
+            </p>
+          ) : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={onCancel}>
               {t("common.cancel")}

@@ -316,6 +316,9 @@ export interface ClientPlaybackContextV3 {
 // Requests
 // ---------------------------------------------------------------------------
 
+/** `tv`: a play a client started from a TV channel after tuning it. */
+export type PlayOriginV3 = "library" | "tv";
+
 export interface StartRequestV3 {
   watch_party_preparation?: { room_id: string; transition_id: string };
   protocol_version: number;
@@ -328,6 +331,8 @@ export interface StartRequestV3 {
   subtitle_fidelity_preference: SubtitleFidelityV3;
   start_position?: number;
   progress_persistence?: ProgressPersistenceV3;
+  /** What the play came from; omitted means `library`. `tv` needs client-owned progress. */
+  origin?: PlayOriginV3;
   audio_track_id?: string;
   audio_track_index?: number;
   subtitle_track_id?: string;

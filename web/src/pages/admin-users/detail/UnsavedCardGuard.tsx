@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useHasPendingSave } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
@@ -36,15 +37,19 @@ export function UnsavedCardGuard() {
         tabOf(currentLocation.search) !== tabOf(nextLocation.search)),
   );
   const [saving, setSaving] = useState(false);
+  // Save and Continue owns its navigation. A save started on the card
+  // must finish before another navigation can offer Discard.
+  const cardSaving = useHasPendingSave() && !saving;
   // Set once the navigation is on its way, so closing the dialog does not
   // reset the blocker and keep the admin here.
   const proceeding = useRef(false);
 
   useEffect(() => {
     if (blocker.state !== "blocked") proceeding.current = false;
-  }, [blocker.state]);
+    else if (cardSaving) blocker.reset();
+  }, [blocker, cardSaving]);
 
-  const open = blocker.state === "blocked" && active !== null;
+  const open = blocker.state === "blocked" && active !== null && !cardSaving;
   const count = active?.changeCount ?? 0;
 
   function stay() {

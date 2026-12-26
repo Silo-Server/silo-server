@@ -30,6 +30,11 @@ interface SeekBarProps {
   trickplayUpdatedAt?: number;
   /** A preview sheet failed to load, as when its URL expired. */
   onTrickplayError?: () => void;
+  /**
+   * Where a tuned channel is, in seconds. The track past it is dimmed and a
+   * tick marks it: nothing seeks beyond.
+   */
+  liveEdge?: number;
 }
 
 /** Half the width of the preview bubble when it shows an image (w-48). */
@@ -141,6 +146,7 @@ export function SeekBar({
   trickplay = null,
   trickplayUpdatedAt,
   onTrickplayError,
+  liveEdge,
 }: SeekBarProps) {
   const t = useT();
   const barRef = useRef<HTMLDivElement>(null);
@@ -569,6 +575,23 @@ export function SeekBar({
               style={{ width: `${playedPercent}%` }}
             />
           </div>
+          {/* The channel's position: the track beyond it is out of reach. */}
+          {liveEdge !== undefined && duration > 0 ? (
+            <>
+              <div
+                aria-hidden="true"
+                data-testid="seek-live-beyond"
+                className="pointer-events-none absolute inset-y-0 right-0 z-[1] rounded-e-full bg-black/60"
+                style={{ left: `${trackPercent(liveEdge, duration)}%` }}
+              />
+              <div
+                aria-hidden="true"
+                data-testid="seek-live-edge"
+                className="pointer-events-none absolute top-1/2 z-[2] h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--hud-lamp)]"
+                style={{ left: `${trackPercent(liveEdge, duration)}%` }}
+              />
+            </>
+          ) : null}
           {/* Hover position: a hairline the preview's caret points at. */}
           {previewTime !== null && !dragging && duration > 0 ? (
             <div

@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "The list changed since it was shown: a different number of channels would be changed now. Nothing was changed. Read the list again.",
+  "instance": "urn:silo:request:0000000000000000000003d5",
+  "errors": [
+    {
+      "location": "body.expected_matched",
+      "code": "count_changed",
+      "detail": "The list changed since it was shown: a different number of channels would be changed now. Nothing was changed. Read the list again."
+    }
+  ]
+}

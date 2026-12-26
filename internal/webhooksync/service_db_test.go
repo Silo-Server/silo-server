@@ -99,6 +99,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, mediaItemID)
 	})
+	folder := seedWebhookLibrary(t, pool, suffix)
 	connectionID := uuid.NewString()
 	for _, stmt := range []struct {
 		sql  string
@@ -106,6 +107,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 	}{
 		{`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, []any{profileID, userID}},
 		{`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$2)`, []any{mediaItemID, tmdbID}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, []any{mediaItemID, folder}},
 		{`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, []any{connectionID, userID, ProviderJellyfin, suffix}},
 		{`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, []any{connectionID, profileID}},
 	} {

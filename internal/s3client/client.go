@@ -171,7 +171,8 @@ func (c *Client) Endpoint() string { return c.endpoint }
 func (c *Client) KeyPrefix() string { return c.keyPrefix }
 
 // BeginMutationFence waits for active object mutations and blocks new ones
-// until the returned function is called. Reads and presigning remain available.
+// until the returned function is called. Reads and presigning remain available,
+// except ObjectMatches.
 func (c *Client) BeginMutationFence(ctx context.Context) (func(), error) {
 	if err := c.mutations.Acquire(ctx, mutationFenceWeight); err != nil {
 		return nil, err
@@ -778,7 +779,14 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 // credential lacks s3:ListBucket) or access is denied. The caller's rewrite
 // settles it: a credential that may write succeeds, and a real denial fails
 // the PUT with the backend's error code.
+//
+// It waits for the mutation fence like the PUT it can replace, so an object is
+// not reused from storage that is being moved away.
 func (c *Client) ObjectMatches(ctx context.Context, bucket, key string, data []byte) (bool, error) {
+	if err := c.mutations.Acquire(ctx, 1); err != nil {
+		return false, err
+	}
+	defer c.mutations.Release(1)
 	objectKey := c.prefixedKey(key)
 	out, err := c.s3Client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(bucket),

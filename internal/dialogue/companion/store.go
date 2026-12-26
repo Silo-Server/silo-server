@@ -462,6 +462,46 @@ func (s *Store) Read(ctx context.Context, key Key) (Row, error) {
 	return row, nil
 }
 
+// ReadDigests returns the events of each key's digest, by file ID, in one
+// query. A digest is returned only while it is complete and its fingerprint
+// equals the key's, as Read serves it.
+func (s *Store) ReadDigests(ctx context.Context, keys []DigestKey) (map[int][]DigestEvent, error) {
+	ids := make([]int, len(keys))
+	languages := make([]string, len(keys))
+	fingerprints := make([]string, len(keys))
+	for i, k := range keys {
+		ids[i], languages[i], fingerprints[i] = k.MediaFileID, k.Language, k.Fingerprint
+	}
+	rows, err := s.pool.Query(ctx, `SELECT d.media_file_id, d.events
+		FROM unnest($1::bigint[], $2::text[], $3::text[]) AS k(media_file_id, language, fingerprint)
+		JOIN dialogue_digests d
+		  ON d.media_file_id = k.media_file_id AND d.language = k.language AND d.fingerprint = k.fingerprint
+		WHERE d.status = 'complete'`, ids, languages, fingerprints)
+	if err != nil {
+		return nil, fmt.Errorf("read dialogue digests: %w", err)
+	}
+	defer rows.Close()
+	out := map[int][]DigestEvent{}
+	for rows.Next() {
+		var (
+			id      int
+			payload []byte
+		)
+		if err := rows.Scan(&id, &payload); err != nil {
+			return nil, fmt.Errorf("scan dialogue digest: %w", err)
+		}
+		var events []DigestEvent
+		if err := json.Unmarshal(payload, &events); err != nil {
+			return nil, fmt.Errorf("decode stored digest of file %d: %w", id, err)
+		}
+		out[id] = events
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read dialogue digests: %w", err)
+	}
+	return out, nil
+}
+
 // NearestSoFar returns the complete "so far" recap of key's file, language and
 // source key whose fingerprint equals key's and whose point is the latest one
 // at or before key.PointSeconds. It reports false when there is none.

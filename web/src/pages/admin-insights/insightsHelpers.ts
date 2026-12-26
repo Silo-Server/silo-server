@@ -3,7 +3,7 @@ import type { MouseEvent } from "react";
 import type { WidgetRange } from "@/components/admin/dashboard/types";
 import type { Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
-import { formatDateTime, preferredDateLocale } from "@/lib/datetime";
+import { formatDate, formatDateTime, formatTime, preferredDateLocale } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
@@ -16,7 +16,9 @@ export const INSIGHTS_TABS = [
   "people",
   "devices",
   "bandwidth",
+  "downloads",
   "ai",
+  "livetv",
 ] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];
 /** The live streams tab, which the page opens on when the URL names no tab. */
@@ -246,6 +248,17 @@ export function formatShortTimestamp(iso: string | null | undefined): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return formatDateTime(parsed);
+}
+
+/** formatShortTimestamp on the clock of `tz`, the time zone the window's days are counted in. */
+export function formatShortTimestampInTz(iso: string, tz: string): string {
+  const day = isoCalendarDateInTz(iso, tz);
+  if (!day) return iso;
+  try {
+    return `${formatDate(day)}, ${formatTime(iso, { second: "2-digit", timeZone: tz })}`;
+  } catch {
+    return formatShortTimestamp(iso); // The URL names a time zone the browser does not know.
+  }
 }
 
 /** Enumerates every UTC calendar day YYYY-MM-DD between `firstDate` and `lastDate` inclusive. */

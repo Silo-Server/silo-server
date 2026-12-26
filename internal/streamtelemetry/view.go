@@ -63,13 +63,18 @@ type SessionView struct {
 }
 
 type TransferView struct {
-	ID                 string
-	Subject            Subject
-	ProfileID          string
-	MediaFileID        int
-	Method             string
-	Pattern            string
-	Role               Role
+	ID          string
+	Subject     Subject
+	ProfileID   string
+	MediaFileID int
+	Method      string
+	Pattern     string
+	Role        Role
+	// StartedAt is when the first request of this record arrived. A transfer
+	// that telemetry forgot and saw again has a new one, so with ID and the
+	// publisher it names one run of BytesAccepted. It is zero from a node that
+	// predates it.
+	StartedAt          time.Time
 	BytesAccepted      int64
 	LastByteAccepted   time.Time
 	LastObservationEnd time.Time
@@ -164,7 +169,7 @@ func sessionViewOf(s *logicalSession) SessionView {
 
 func transferViewOf(t *transfer) TransferView {
 	return TransferView{ID: t.id, Subject: t.subject, ProfileID: t.profileID, MediaFileID: t.mediaFileID,
-		Method: t.capture.Method, Pattern: t.capture.Pattern, Role: t.route.Role,
+		Method: t.capture.Method, Pattern: t.capture.Pattern, Role: t.route.Role, StartedAt: t.startedAt,
 		BytesAccepted: t.lastSweptBytes, LastByteAccepted: t.lastByteAccepted,
 		LastObservationEnd: t.lastObservationEnd, OpenObservations: t.openObservations,
 		RequestCount: t.requestCount, ViewerIP: t.capture.ViewerIP, DeviceID: t.capture.DeviceID,

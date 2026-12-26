@@ -56,5 +56,6 @@ func describeWorkerProtocols() workerProtocolRegistry {
 	operations = append(operations, proxy.ProtocolStreaming()...)
 	operations = append(operations, transcodenode.ProtocolStreaming()...)
 	operations = append(operations, nodecontrol.Protocol(schemas)...)
+	operations = append(operations, transcodenode.ProtocolLive(schemas)...)
 	return workerProtocolRegistry{Operations: operations, Schemas: schemas.Map()}
 }

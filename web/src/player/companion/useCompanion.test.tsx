@@ -55,6 +55,8 @@ function Harness({ canReplay, onReplay }: { canReplay: boolean; onReplay: (s: nu
     canReplay,
     onReplay,
     enabled: true,
+    profileId: "profile-1",
+    reportCurrentProgress: () => Promise.reject(new Error("no progress report")),
   });
   return (
     <>

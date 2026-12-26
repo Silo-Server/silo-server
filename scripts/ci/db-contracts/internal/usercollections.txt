@@ -1,0 +1,2 @@
+# A movie retained for History must not displace a synced collection member.
+./internal/usercollections TestSyncSkipsRemovedTitlesBeforeLimitDB

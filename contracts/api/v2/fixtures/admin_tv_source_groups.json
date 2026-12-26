@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "name": "News",
+      "channel_count": 2,
+      "present_count": 2,
+      "enabled_count": 0
+    },
+    {
+      "name": "Sports",
+      "channel_count": 1,
+      "present_count": 1,
+      "enabled_count": 0
+    }
+  ],
+  "page": {
+    "has_more": false
+  }
+}

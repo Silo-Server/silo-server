@@ -21,6 +21,7 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 		TranscodeAllowed:         false,
 		AudioTranscodeAllowed:    true,
 		MaxStreams:               4,
+		ConditionalLiveStreams:   1,
 		MaxTranscodes:            1,
 		AllowedPermissions:       nil,
 		RequestsAllowed:          false,
@@ -33,6 +34,7 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 		TranscodeAllowed:         false,
 		AudioTranscodeAllowed:    true,
 		MaxStreams:               4,
+		ConditionalLiveStreams:   1,
 		MaxTranscodes:            1,
 		Permissions:              nil,
 		RequestsAllowed:          false,
@@ -100,6 +102,16 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 			want: func() EffectiveUserPolicy {
 				want := inherited
 				want.MaxStreams = 0
+				return want
+			}(),
+		},
+		{
+			name:  "live streams follow the group until the account sets them, reserved ones and the priority are its own",
+			user:  &models.User{ReservedLiveStreams: 2, ConditionalLiveStreams: ptr(0), LiveStreamPriority: 90},
+			group: restrictive,
+			want: func() EffectiveUserPolicy {
+				want := inherited
+				want.ReservedLiveStreams, want.ConditionalLiveStreams, want.LiveStreamPriority = 2, 0, 90
 				return want
 			}(),
 		},
@@ -219,6 +231,7 @@ func adminFullAccess() EffectiveUserPolicy {
 		TranscodeAllowed:         true,
 		AudioTranscodeAllowed:    true,
 		RequestsAllowed:          true,
+		ConditionalLiveStreams:   models.UnlimitedLiveStreams,
 		MaxProfiles:              DefaultMaxProfiles,
 	}
 }

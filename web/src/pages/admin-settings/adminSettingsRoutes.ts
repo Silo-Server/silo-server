@@ -22,6 +22,7 @@ export const ADMIN_SETTINGS_IMPORTS: Record<string, AdminSettingsPageImport> = {
   search: () => import("./SearchSettings"),
   logging: () => import("./LoggingSettings"),
   email: () => import("./EmailSettings"),
+  "live-tv": () => import("./LiveTvSettings"),
 };
 
 /** Preloads one admin settings page chunk on nav intent. */

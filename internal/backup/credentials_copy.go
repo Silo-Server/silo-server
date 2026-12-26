@@ -45,18 +45,16 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 		result.Limited = append(result.Limited, limited...)
 		set = append(set, fmt.Sprintf("%s = CASE WHEN %s THEN false ELSE t.%s END", s.off, missing, s.off))
 	}
-	if len(set) > 0 {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,
-			t.name, strings.Join(set, ", "), rows, s.key, s.key), live); err != nil {
-			return err
-		}
-	}
+	fromLive := set
 	absent := fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %s WHERE r.%s = t.%s)`, rows, s.key, s.key)
-	var holds []string
-	set = set[:0]
+	var holds, vacate []string
+	set = nil
 	for _, col := range slices.Sorted(maps.Keys(s.cleared)) {
 		if has(col) {
 			set = append(set, fmt.Sprintf("%s = %s", col, s.cleared[col]))
+			if slices.Contains(s.fromLive, col) {
+				vacate = append(vacate, fmt.Sprintf("%s = %s", col, s.cleared[col]))
+			}
 			holds = append(holds, fmt.Sprintf("t.%s IS DISTINCT FROM %s", col, s.cleared[col]))
 		}
 	}
@@ -71,10 +69,27 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 	if s.off != "" && has(s.off) {
 		set = append(set, s.off+" = false")
 	}
-	if len(set) == 0 {
+	// The rows the live server lacks are cleared first, and the rows it has
+	// give up what they are about to be given, before any live value is
+	// written: a value under a unique index (a tuner source's device) may
+	// have moved since the backup to a row that another restored row still
+	// names, and the index is checked row by row.
+	if len(set) > 0 {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s WHERE %s`, t.name, strings.Join(set, ", "), absent), live); err != nil {
+			return err
+		}
+	}
+	if len(fromLive) == 0 {
 		return nil
 	}
-	_, err = tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s WHERE %s`, t.name, strings.Join(set, ", "), absent), live)
+	if len(vacate) > 0 {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,
+			t.name, strings.Join(vacate, ", "), rows, s.key, s.key), live); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,
+		t.name, strings.Join(fromLive, ", "), rows, s.key, s.key), live)
 	return err
 }
 

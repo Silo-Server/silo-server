@@ -247,7 +247,7 @@ Blob keys come from the snapshot's references, never from listing the store:
 
 | Source | Store |
 |---|---|
-| Item, season, episode, and person artwork whose source is `upload://` (`metadata.UploadedArtworkColumns`) | assets |
+| Item, season, episode, and person artwork whose source is `upload://`, and posters uploaded for arranged seasons (`metadata.UploadedArtworkKeyQueries`) | assets |
 | Admin collection posters and backdrops, personal collection posters | assets |
 | Library posters (`media_folders.poster_path`) | assets |
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
@@ -270,7 +270,7 @@ referenced key itself is required.
 A backup carries only keys in these namespaces: `local/` (uploaded item
 artwork is cached as library artwork), `collection-images/`,
 `user-collection-images/`, `library-posters/`, `branding/`, `subtitles/`,
-and `overlay-images/` in the assets store, and `profile-avatars/` in the operational store. A
+`tv-channel-images/` (TV channel logos), and `overlay-images/` in the assets store, and `profile-avatars/` in the operational store. A
 reference outside them (provider artwork a collection borrows, for example)
 can be fetched again and is not copied. Nothing under `backups/` is ever a
 blob a backup carries.
@@ -760,25 +760,26 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
-added the users section; version 3 the home sections section, template
-collections in `collections.json`, and an omitted item's `cause` and
-`error`; version 4 a home section's `web_only`; version 5 no new field, but a
-server smart collection's rules now draw from their own `library_ids`, so a
-restore pins an older set's smart collection rules to the collection's
-libraries; version 6 a home section's `title_key` and `title_args`; version 7
-a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
-library's `episode_order_provider`, and an episode reference's `season` and
-`episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows), the source
-server id and name, Silo version, creation time, `SECRET_KEY` check value, and
-a section index: for each section its item count, each of its files with
-size and SHA-256, and the blob keys its documents reference. Plugin archive
-digests are computed in the snapshot (`sha256(archive_bytes)`), so the index
-is written before the archives; blob digests are not indexed, because blobs
-are copied after the snapshot closes. The manifest's checksum of the whole
-`restore-set.tar` is the restore set's digest, which a preview returns and a
-restore request must carry.
+`restore-set.json` has `format: "silo-restore-set"` and `version: 10`.
+Version 2 added the users section. Version 3 added home sections, template
+collections in `collections.json`, and `cause` and `error` for omitted items.
+Version 4 added `web_only` to home sections. From version 5, server smart
+collection rules draw from their own `library_ids`. A restore pins older
+rules to the collection's libraries. Version 6 added `title_key` and
+`title_args` to home sections. Version 7 records ratings as a `score` from
+1 to 10. Version 8 added `episode_order_provider` to libraries and records
+each episode's `season` and `episode` in its provider's default order.
+Version 9 adds `trickplay_generate` to libraries. Version 10 adds
+`live_tv_targets` to accounts.
+
+The index records the source server id and name, Silo version, creation
+time, and `SECRET_KEY` check value. Each section lists its item count,
+the size and SHA-256 of each file, and the blob keys its documents
+reference. Silo computes plugin archive digests in the snapshot with
+`sha256(archive_bytes)` and writes the index before the archives. It copies
+blobs after the snapshot closes, so the index omits their digests. The
+manifest's checksum of the whole `restore-set.tar` is the restore set's
+digest, which a preview returns and a restore request must carry.
 
 Sections are registered in one table in `internal/backup/restoreset.go`, in
 the order a restore applies them: libraries, plugins, settings, collections,
@@ -801,7 +802,8 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
+reports a section that differs only by its key as changed. This build reads
+versions 1 through 10 and writes version 10.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -1140,8 +1142,11 @@ content id, whose blob key is the same on every server, as an upload does,
 with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
-(the artwork's stored family, the branding blob) are in the assets store,
-checked with `Stat`, eight at a time. When any is missing it differs
+(the artwork's stored family, the branding blob) are in the assets store.
+Files are checked with `Stat`, eight at a time; a preview with 2,000 or more to
+check on an S3 store looks them up in the store's listing instead, 1,000 keys
+a request, and falls back to `Stat` where the listing fails, takes more than
+30 seconds, or leaves out a file `Stat` finds (`missingHere`). When any is missing it differs
 (`files_missing_here`), and restoring it writes the missing files back with
 the exclusive create every restore uses and changes nothing else; the next
 preview finds it the same. Library posters and collection images of a library
@@ -1394,9 +1399,11 @@ without ids.
 `local_password_login_enabled`, `password_change_required`, `enabled`, role,
 permissions, and every policy override `internal/access/groups.go` resolves
 (`library_ids`, with NULL kept distinct from an empty list,
-`max_playback_quality`, `max_streams`, `max_transcodes`, both stream bitrate
+`max_playback_quality`, `max_streams`, `conditional_live_streams`, `max_transcodes`, both stream bitrate
 caps, `transcode_allowed`, `audio_transcode_allowed`, `max_profiles`,
-`download_allowed`, `download_transcode_allowed`, `requests_allowed`); the
+`download_allowed`, `download_transcode_allowed`, `requests_allowed`), and its
+`reserved_live_streams` and `live_stream_priority`. A backup from before the two live stream counts has one
+`max_live_streams`, which restores as the conditional count, 0 as unlimited; the
 access group's name and policy; and the account's effective policy in the
 backup. `is_owner` and `break_glass` are never carried.
 
@@ -1476,8 +1483,9 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). A content id this catalog holds is the same
 item. Every other one the document lists is matched up front, before any
-data type reads it, by the history import matcher's rules
-(`historyimport.MatchAllOn`): its provider-id lookups are collected for all
+data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
+follows the history import matching rules and still matches retained items
+without library membership. Its provider-id lookups are collected for all
 items and read in batches, one query per lookup and provider column for up
 to 20,000 values, and a lookup that finds nothing is remembered, so a
 document's unknown items cost a few reads, not one each. The reads run in
@@ -1530,10 +1538,26 @@ administrator resolves against `AdminPolicy` on both sides and is marked
 with no group, compared against the no-group policy, and never given the
 default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
-otherwise); groups themselves are never restored. A new account keeps its
-password hash, so it signs in with its old password. A password or PIN hash
-in a format or cost this server does not accept is replaced, and the report
-notes that a new one must be set.
+otherwise). A restore never creates access groups.
+
+**Live TV access.** Each account in version 10 must have a `live_tv_targets`
+array. A missing or null array invalidates the set. An empty array means
+no access. Earlier formats omit the field and each account had access to
+all channels. In everyone mode or for an administrator the array holds
+`["all"]`. In restricted mode it lists the account and group allowances.
+Each specific target uses the lowercase hexadecimal SHA-256 of the UTF-8
+target key from `tvTargetKeysSQL`. This keeps even the longest escaped group
+names within the account document limits. The `all` allowance stays literal.
+
+A new account can join a group only if its backup allowed every target
+that group allows here. Otherwise the preview reports `live_tv_access`.
+Membership of a target can change between backup and restore. Only the
+`all` allowance carries across servers because their source and collection
+IDs belong to separate installations.
+
+A new account keeps its password hash, so it signs in with its old
+password. A password or PIN hash in a format or cost this server does
+not accept is replaced, and the report notes that a new one must be set.
 
 After an account's item or a profile import commits, the restore tells the
 notification system which items each profile's data now names
@@ -1655,6 +1679,15 @@ The export reads the data once to learn which items it names, keeping no
 row, and once to write it, and refuses (413) a document larger than an
 import accepts.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Exports and imports share one admission (`ProfileTransfer.admit`): one per
 account and two per server at a time, refused (409) rather than queued, and
 taken before either opens a transaction. An import's slot is taken before
@@ -1705,6 +1738,11 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
+
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
@@ -2559,7 +2597,11 @@ same second.
    locale) and `pg_restore --exit-on-error` into it.
 4. Verify it: schema version, applied migrations, and inventory match the
    manifest, no applied migration is one this binary does not carry, and the
-   restored settings record the storage location the live stores are. Then
+   restored settings record the storage location the live stores are. As at
+   startup ([Storage identity](blob-storage.md#storage-identity)), a local
+   artwork folder matches when the recorded and live paths resolve to the same
+   folder through links in parent folders, such as the omnibus image's
+   `/var/lib/silo`. A folder that is itself a link never matches. Then
    replace its credentials with the live ones ([Credentials](#credentials)),
    close it to connections, and end the command's sessions on it.
 5. Quiesce the live database: `ALLOW_CONNECTIONS false`. The carried

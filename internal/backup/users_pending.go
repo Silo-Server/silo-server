@@ -192,7 +192,7 @@ func (u *userPlanner) planPending(ctx context.Context, plan *accountPlan) error 
 	p := u.pending
 	p.accounts++
 	started := time.Now()
-	known, err := newItemResolver(ctx, p.tx, plan.doc.Items, documentItems(plan.doc))
+	known, err := newItemResolver(ctx, p.tx, plan.doc.Items, documentItems(plan.doc), includeRetainedItems)
 	p.time("known_items", started)
 	if err != nil {
 		return err

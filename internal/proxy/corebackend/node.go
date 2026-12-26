@@ -164,6 +164,7 @@ func NewNode(opts NodeOptions) (*Node, error) {
 
 	srv.SetArtifactMissCallback(NewArtifacts(opts.Core).Report)
 	srv.SetDownloadBandwidthManager(NewDownloadBandwidth(opts.Core))
+	srv.SetDownloadSlots(DownloadSlots(opts.Core))
 
 	relays := opts.Relays
 	if relays == nil {

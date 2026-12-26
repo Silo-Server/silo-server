@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "scheduled channels have no source: allow them through a collection or every channel",
+  "instance": "urn:silo:request:0000000000000000000003ae",
+  "errors": [
+    {
+      "location": "body.allowances[1]",
+      "code": "invalid",
+      "detail": "scheduled channels have no source: allow them through a collection or every channel"
+    }
+  ]
+}

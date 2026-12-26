@@ -112,9 +112,39 @@
         "direct"
       ],
       "description": "The transport the client asks the media to use. Omitted means regular."
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "library",
+        "tv"
+      ],
+      "description": "What the play came from: library, or tv for a play started from a TV channel. Omitted means library. A label for the admin session and history views; it changes nothing about what may be played or how. tv requires progress_persistence client."
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "tv"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "progress_persistence": {
+            "const": "client"
+          }
+        },
+        "required": [
+          "progress_persistence"
+        ]
+      }
+    },
     {
       "if": {
         "properties": {

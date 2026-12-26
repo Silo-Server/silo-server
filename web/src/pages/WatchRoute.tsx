@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
-import { createWatchRouteRequest } from "./watchRouteHelpers";
+import { createWatchRouteRequest, parseStartSeconds } from "./watchRouteHelpers";
 
 /**
  * WatchRoute is a route controller only.
@@ -46,6 +46,8 @@ export default function WatchRoute() {
       roomToken: searchParams.get("room_token") ?? undefined,
       shuffleId: searchParams.get("shuffle") ?? undefined,
       restart: searchParams.get("restart") === "1",
+      startSeconds: parseStartSeconds(searchParams.get("t")),
+      lineSeconds: parseStartSeconds(searchParams.get("line")),
       audioTrackIndex: locationState?.audioTrackIndex,
       prePlaySubtitleMode: locationState?.prePlaySubtitleMode,
       prePlaySubtitleSelection: locationState?.prePlaySubtitleSelection,

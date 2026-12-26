@@ -182,6 +182,8 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       cd / && \
       rm -rf "${runtime_dir}" /var/lib/apt/lists/*; \
     fi
+# Let oneVPL find the legacy Intel runtime shipped with silo-ffmpeg.
+ENV ONEVPL_SEARCH_PATH=/opt/silo-ffmpeg/lib
 RUN mkdir -p /tmp/silo-transcode /var/lib/silo/compat/jellyfin-web
 COPY --from=jellyfin_web_node /usr/local/bin/node /usr/local/bin/node
 COPY --from=jellyfin_web_node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

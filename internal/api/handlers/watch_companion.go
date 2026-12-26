@@ -10,6 +10,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
+	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
@@ -70,6 +74,30 @@ var watchRecapRate = ratelimit.Rate{
 
 func watchRecapLimiterKey(userID int) string { return "dialogue-recap:" + strconv.Itoa(userID) }
 
+// watchAskRate bounds the questions per account that reach Ask's AI calls, and
+// watchAskPollRate those answered "preparing", which reach none.
+var (
+	watchAskRate     = ratelimit.Rate{RequestsPerSecond: 2, RequestsPerMinute: 10, Burst: 3}
+	watchAskPollRate = ratelimit.Rate{RequestsPerSecond: 5, RequestsPerMinute: 30, Burst: 10}
+)
+
+func watchAskLimiterKey(userID int) string     { return "dialogue-ask:" + strconv.Itoa(userID) }
+func watchAskPollLimiterKey(userID int) string { return "dialogue-ask-poll:" + strconv.Itoa(userID) }
+
+const (
+	// askTimeout bounds one Ask, inside the server's write timeout.
+	askTimeout = 60 * time.Second
+	// askBehind is how far behind the last progress report a question's
+	// playhead may be. It may not be ahead of it at all.
+	askBehind = 30.0 // seconds
+)
+
+// askFailed is the message of an Ask's 500.
+const askFailed = "Failed to answer the question"
+
+// errAskDeadline is the cause of a context that askTimeout ended.
+var errAskDeadline = errors.New("the question took too long to answer")
+
 // bingeWindow is how recently the episode before the playing one must have
 // been finished for the Watch Companion's start chip to stay hidden.
 const bingeWindow = 12 * time.Hour
@@ -94,6 +122,9 @@ type WatchCompanionHandler struct {
 	Attempts PlaybackAttempts
 	// Limiter bounds each account's requests.
 	Limiter ratelimit.RateLimiter
+	// AskDeadline bounds one Ask, ending its context with cause; nil means
+	// askTimeout.
+	AskDeadline func(ctx context.Context, cause error) (context.Context, context.CancelFunc)
 }
 
 // WatchCompanionView is the getWatchCompanion read.
@@ -173,6 +204,26 @@ type WatchCompanionQuery struct {
 	AppLanguage string
 	// Original asks for every recap as written, with no translation.
 	Original bool
+}
+
+// WatchAskRequest is a question about the story up to a playhead.
+type WatchAskRequest struct {
+	FileID    int
+	AttemptID string
+	// At is the playhead in seconds, as the client sent it.
+	At float64
+	// Question is already trimmed and within its length bounds.
+	Question string
+}
+
+// WatchAskView is the askWatchCompanion answer. While PlayingSubtitles is
+// dialogue.FilePreparing nothing was asked and AskResult is zero.
+type WatchAskView struct {
+	PlayingSubtitles dialogue.FileStatus
+	// Movie is set when the playing file is a movie, whose lines have no season
+	// or episode.
+	Movie bool
+	companion.AskResult
 }
 
 // TextProvider reads the AI text provider once: whether one is selected, and
@@ -454,10 +505,8 @@ func (h *WatchCompanionHandler) RequestWatchRecap(ctx context.Context, v ItemVie
 	if err != nil {
 		return companion.Section{}, err
 	}
-	if res := h.Limiter.Allow(ctx, watchRecapLimiterKey(v.accountID(ctx)), watchRecapRate); !res.Allowed {
-		e := apiError(http.StatusTooManyRequests, "rate_limited", "Too many recap requests; try again shortly.")
-		e.RetryAfter = max(int(math.Ceil(res.RetryAfter.Seconds())), 1)
-		return companion.Section{}, e
+	if err := h.charge(ctx, watchRecapLimiterKey(v.accountID(ctx)), watchRecapRate, "Too many recap requests; try again shortly."); err != nil {
+		return companion.Section{}, err
 	}
 	if err := h.Recaps.Admit(ctx, playing.File.MediaFolderID); err != nil {
 		if errors.Is(err, companion.ErrLibraryOff) || errors.Is(err, companion.ErrNoProvider) {
@@ -520,32 +569,247 @@ func (h *WatchCompanionHandler) requestEpisode(ctx context.Context, plan compani
 	return sec, nil
 }
 
-// bindAttempt checks that the request's playback attempt is the viewer's own
-// live attempt at the file: the same account and profile, neither stopped nor
-// expired, playing this file, with an accepted progress sample. Expiry is the
-// store's call (the shared store compares with the database's clock, since
-// each node has its own), so an expired attempt is not found. Any failure
-// answers the same validation failure, so a caller learns nothing of another
-// viewer's attempts. A "So far" request must also name a position within
-// companion.PointBinding of that sample, so a point cannot be asked for where
-// the viewer is not.
-func (h *WatchCompanionHandler) bindAttempt(ctx context.Context, v ItemViewer, req WatchRecapRequest) error {
-	notYours := fieldError("playback_attempt_id", "expected a live playback attempt of this profile that is playing this file")
-	rec, err := h.Attempts.GetAttemptByPlaybackAttemptID(ctx, req.AttemptID)
-	if errors.Is(err, playback.ErrSessionNotFound) {
-		return notYours
+// charge takes one request from the allowance under key, answering 429 with
+// refusal once it is spent.
+func (h *WatchCompanionHandler) charge(ctx context.Context, key string, rate ratelimit.Rate, refusal string) error {
+	res := h.Limiter.Allow(ctx, key, rate)
+	if res.Allowed {
+		return nil
 	}
+	e := apiError(http.StatusTooManyRequests, "rate_limited", refusal)
+	e.RetryAfter = max(int(math.Ceil(res.RetryAfter.Seconds())), 1)
+	return e
+}
+
+// attemptPosition is the last reported position of the playback attempt
+// attemptID, when it is the viewer's own live attempt at file fileID: the same
+// account and profile, neither stopped nor expired, playing this file, with an
+// accepted progress sample. Expiry is the store's call (the shared store
+// compares with the database's clock, since each node has its own), so an
+// expired attempt is not found. ok is false for any attempt that fails; err is
+// a failed read.
+func (h *WatchCompanionHandler) attemptPosition(ctx context.Context, v ItemViewer, attemptID string, fileID int) (position float64, ok bool, err error) {
+	rec, err := h.Attempts.GetAttemptByPlaybackAttemptID(ctx, attemptID)
+	if errors.Is(err, playback.ErrSessionNotFound) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if rec.UserID != v.accountID(ctx) || rec.ProfileID != v.ProfileID ||
+		rec.StoppedAt != nil || rec.EffectiveMediaFileID != fileID || rec.LastSample == nil {
+		return 0, false, nil
+	}
+	return rec.LastSample.Position, true, nil
+}
+
+// attemptRefused is the one answer to a playback attempt that does not bind the
+// request, so a caller learns nothing of another viewer's attempts.
+func attemptRefused() error {
+	return fieldError("playback_attempt_id", "expected a live playback attempt of this profile that is playing this file")
+}
+
+// bindAttempt checks the request's playback attempt (attemptPosition). A "So
+// far" request must also name a position within companion.PointBinding of the
+// attempt's last sample, so a point cannot be asked for where the viewer is
+// not.
+func (h *WatchCompanionHandler) bindAttempt(ctx context.Context, v ItemViewer, req WatchRecapRequest) error {
+	position, ok, err := h.attemptPosition(ctx, v, req.AttemptID, req.FileID)
 	if err != nil {
 		return h.failure(ctx, "read playback attempt", err)
 	}
-	if rec.UserID != v.accountID(ctx) || rec.ProfileID != v.ProfileID ||
-		rec.StoppedAt != nil || rec.EffectiveMediaFileID != req.FileID || rec.LastSample == nil {
-		return notYours
+	if !ok {
+		return attemptRefused()
 	}
-	if req.Kind == companion.KindSoFar && math.Abs(req.At.Seconds()-rec.LastSample.Position) > companion.PointBinding.Seconds() {
+	if req.Kind == companion.KindSoFar && math.Abs(req.At.Seconds()-position) > companion.PointBinding.Seconds() {
 		return fieldError("at_seconds", "expected a position within 30 seconds of the playback attempt's last progress report")
 	}
 	return nil
+}
+
+// Ask answers a question about the story up to the viewer's playhead in file
+// req.FileID of title id. Under one askTimeout it applies, in this order: the
+// access rule (404), the library and provider (409), the playback attempt (a
+// validation failure), then one read of the playing file's transcript. A
+// transcript still being built is answered "preparing", charged to the poll
+// allowance. Anything else takes one of the node's Ask places (503 when all are
+// taken) and only then the paid allowance (429), before any other file is read.
+func (h *WatchCompanionHandler) Ask(ctx context.Context, v ItemViewer, id string, req WatchAskRequest) (WatchAskView, error) {
+	bound := h.AskDeadline
+	if bound == nil {
+		bound = func(ctx context.Context, cause error) (context.Context, context.CancelFunc) {
+			return context.WithTimeoutCause(ctx, askTimeout, cause)
+		}
+	}
+	ctx, cancel := bound(ctx, errAskDeadline)
+	defer cancel()
+	view, err := h.ask(ctx, v, id, req)
+	if err != nil {
+		return WatchAskView{}, askFailure(ctx, err)
+	}
+	return view, nil
+}
+
+func (h *WatchCompanionHandler) ask(ctx context.Context, v ItemViewer, id string, req WatchAskRequest) (WatchAskView, error) {
+	title, playing, err := h.playing(ctx, v, id, req.FileID)
+	if err != nil {
+		return WatchAskView{}, err
+	}
+	if err := h.Recaps.Admit(ctx, playing.File.MediaFolderID); err != nil {
+		if askNotAllowed(err) {
+			return WatchAskView{}, err
+		}
+		return WatchAskView{}, askUnread(ctx, "admit", err)
+	}
+	position, ok, err := h.attemptPosition(ctx, v, req.AttemptID, req.FileID)
+	if err != nil {
+		return WatchAskView{}, askUnread(ctx, "read playback attempt", err)
+	}
+	if !ok || req.At > position || req.At < position-askBehind {
+		return WatchAskView{}, attemptRefused()
+	}
+	languages, err := h.Lister.Languages(ctx, []*models.MediaFile{playing.File})
+	if err != nil {
+		return WatchAskView{}, askUnread(ctx, "list playing languages", err)
+	}
+	offered := languages[playing.File.ID]
+	read, err := h.Recaps.AskPlaying(ctx, playing.File, offered)
+	if err != nil {
+		return WatchAskView{}, err
+	}
+	view := WatchAskView{PlayingSubtitles: read.Status, Movie: playing.EpisodeID == ""}
+	if read.Status == dialogue.FilePreparing {
+		if err := h.charge(ctx, watchAskPollLimiterKey(v.accountID(ctx)), watchAskPollRate, "Too many questions; try again shortly."); err != nil {
+			return WatchAskView{}, err
+		}
+		return view, nil
+	}
+	release, err := h.Recaps.AdmitAsk()
+	if err != nil {
+		return WatchAskView{}, err
+	}
+	defer release()
+	if err := h.charge(ctx, watchAskLimiterKey(v.accountID(ctx)), watchAskRate, "Too many questions; try again shortly."); err != nil {
+		return WatchAskView{}, err
+	}
+	in, err := h.askInput(ctx, v, id, title, playing)
+	if err != nil {
+		return WatchAskView{}, askUnread(ctx, "load ask plan input", err)
+	}
+	// The plan reads in the language the playing file was just read in.
+	in.Languages[playing.File.ID] = offered
+	in.At = time.Duration(math.Round(req.At * float64(time.Second)))
+	plan, err := companion.BuildAskPlan(in)
+	if err != nil {
+		return WatchAskView{}, h.eligibility(err)
+	}
+	view.AskResult, err = h.Recaps.Ask(ctx, plan, read, req.Question)
+	if err != nil {
+		return WatchAskView{}, err
+	}
+	return view, nil
+}
+
+// askInput loads what an Ask's plan chooses from: for an episode, its series'
+// files the viewer may play and the episodes before it; for a movie, the
+// movie's own files.
+func (h *WatchCompanionHandler) askInput(ctx context.Context, v ItemViewer, id string, title catalog.DialogueTitle, playing catalog.DialogueFile) (companion.AskInput, error) {
+	in := companion.AskInput{Playing: playing, Access: v.Access}
+	episodes := h.items.episodeRepo
+	if playing.EpisodeID == "" {
+		in.Files, in.MovieID = title.Files, id
+	} else if err := h.askSeries(ctx, v, title, playing, &in); err != nil {
+		return companion.AskInput{}, err
+	}
+	files := []*models.MediaFile{playing.File}
+	for _, f := range in.Files {
+		files = append(files, f.File)
+	}
+	ids := make([]int, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
+	}
+	var err error
+	if in.Serves, err = episodes.ServedEpisodes(ctx, ids); err != nil {
+		return companion.AskInput{}, err
+	}
+	if in.Languages, err = h.Lister.Languages(ctx, files); err != nil {
+		return companion.AskInput{}, err
+	}
+	return in, nil
+}
+
+// askSeries adds to in what an episode's plan chooses from: its series' files
+// the viewer may play and the episodes before the playing one.
+func (h *WatchCompanionHandler) askSeries(ctx context.Context, v ItemViewer, title catalog.DialogueTitle, playing catalog.DialogueFile, in *companion.AskInput) error {
+	episodes := h.items.episodeRepo
+	episode, err := episodes.GetByID(ctx, playing.EpisodeID)
+	if err != nil {
+		return err
+	}
+	series, err := h.seriesOf(ctx, v, title, episode.SeriesID)
+	if err != nil {
+		return err
+	}
+	in.Files = series.Files
+	in.Earlier, err = episodes.EarlierSeriesEpisodes(ctx, episode.SeriesID, playing.Season, playing.Episode)
+	return err
+}
+
+// askNotAllowed reports whether err says Ask is off here: the library, no
+// provider, or a ChatGPT plan that cannot send now.
+func askNotAllowed(err error) bool {
+	for _, reason := range []error{companion.ErrLibraryOff, companion.ErrNoProvider,
+		chatgpt.ErrUsageLimited, chatgpt.ErrSignInRequired, llm.ErrPlanIneligible} {
+		if errors.Is(err, reason) {
+			return true
+		}
+	}
+	return false
+}
+
+// askUnread is a failed read of an Ask's own, answered as dialogueReadError
+// answers. Like the Ask's other log lines, its line holds no error text.
+func askUnread(ctx context.Context, step string, err error) error {
+	if ctx.Err() == nil {
+		slog.WarnContext(ctx, "dialogue ask could not read", "component", "dialogue", "step", step)
+	}
+	return dialogueReadError(err, askFailed)
+}
+
+// askFailure is the answer to an Ask that ended with err: a refusal or a failed
+// read's answer as it is, a database error of the companion's as
+// dialogueReadError answers it, a failure a later try may get past as 503 with
+// Retry-After, else 500. ctx is the Ask's: once its deadline passed it answers
+// 503, and once the client left ctx's error.
+func askFailure(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(context.Cause(ctx), errAskDeadline):
+		return askLater()
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case askNotAllowed(err):
+		return err
+	}
+	if _, ok := errors.AsType[*APIError](err); ok {
+		return err
+	}
+	if _, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return dialogueReadError(err, askFailed)
+	}
+	for _, temporary := range []error{companion.ErrAskUnavailable, companion.ErrQueueFull,
+		dialogue.ErrBusy, companion.ErrProviderChanged, companion.ErrSourceGone} {
+		if errors.Is(err, temporary) {
+			return askLater()
+		}
+	}
+	return apiError(http.StatusInternalServerError, "internal_error", askFailed)
+}
+
+func askLater() error {
+	e := apiError(http.StatusServiceUnavailable, "dependency_unavailable", "Silo cannot answer right now; try again shortly.")
+	e.RetryAfter = dialogueRetryAfter
+	return e
 }
 
 // buildPlan plans in, answering 404 for a playing file the viewer may not

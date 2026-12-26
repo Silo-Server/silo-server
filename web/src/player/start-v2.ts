@@ -20,6 +20,7 @@ import {
   isTransientPlayerRequestError,
   playerFetchResponse,
   PlayerFetchError,
+  retryAfterSecondsOf,
 } from "./player-fetch";
 import { playerV2Origin } from "./player-v2";
 import {
@@ -221,7 +222,13 @@ async function requestPlaybackStartV2(
             // A non-problem body keeps the generic message.
           }
           if (code === "installation_changed") resetPlaybackCapabilitiesV2();
-          throw new PlayerFetchError(response.status, message, code, text);
+          throw new PlayerFetchError(
+            response.status,
+            message,
+            code,
+            text,
+            retryAfterSecondsOf(response),
+          );
         }
         const decision = decisionFromWireV2(
           JSON.parse(text) as components["schemas"]["PlaybackDecision"],
@@ -240,7 +247,18 @@ async function requestPlaybackStartV2(
       if (!isTransientPlayerRequestError(error) || Date.now() >= deadline) throw error;
       if (error instanceof PlayerFetchError && error.status === 500) serverFailures++;
       if (serverFailures >= START_MAX_SERVER_FAILURES) throw error;
-      await pause(Math.min(5_000, 500 * 2 ** attempt, deadline - Date.now()), options.signal);
+      // The server said when to come back (storage that is away answers 503
+      // with `Retry-After`). Asking sooner cannot help, and when that moment
+      // is past this start's budget the caller decides what to do meanwhile.
+      const askedWaitMs =
+        error instanceof PlayerFetchError && error.retryAfterSeconds !== undefined
+          ? error.retryAfterSeconds * 1000
+          : 0;
+      if (askedWaitMs > deadline - Date.now()) throw error;
+      await pause(
+        Math.max(askedWaitMs, Math.min(5_000, 500 * 2 ** attempt, deadline - Date.now())),
+        options.signal,
+      );
       if (Date.now() >= deadline) throw error;
     }
   }

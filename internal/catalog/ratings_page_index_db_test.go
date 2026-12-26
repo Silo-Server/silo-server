@@ -82,4 +82,13 @@ func TestRatingsPageFollowsAccessDB(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}
+
+	// Another profile's progress keeps the movie in media_items after removal.
+	// It must not take the first slot on the unrestricted profile's page.
+	batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed)
+		VALUES ($1, 'p2', $2, 10, 100, false)`, userID, m1)
+	batchEquivExec(t, pool, `DELETE FROM media_item_libraries WHERE content_id = $1`, m1)
+	if got := ids(AccessFilter{}, nil, 1); len(got) != 1 || got[0] != s1 {
+		t.Errorf("after movie removal: got %v, want [%s]", got, s1)
+	}
 }
