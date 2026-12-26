@@ -49,10 +49,9 @@ a profile switch.
 - `state` is `available` when the administrator enables TV channels and
   `disabled` when the switch is off, including on a new server. A server
   without a configured TV service returns `not_configured`.
-- `allowed` is false unless TV is available. A child profile must have at
-  least one visible channel. In `restricted` mode the same requirement
-  applies to every profile on an account without administrator privileges.
-  Other profiles can use TV even when their lineup is empty.
+- `allowed` is false unless TV is available and the profile sees at least one
+  channel. This applies to every profile in both access modes, administrators
+  included.
 - `supported_modes` lists `scheduled` on a configured server. It also lists
   `live` when `live_enabled` is true and the live playback service is ready.
   The list describes support independently of the main TV switch and the
@@ -1812,7 +1811,7 @@ its own [live sessions](#heartbeat-state-and-the-end) ended.
 | Frame | What the client does |
 | --- | --- |
 | Subscribe snapshot, a reconnect included | Compare the revision (reload on `null`). Drop cached guide pages and re-tune whatever the revision: it does not say whether a schedule changed while the client was away. |
-| `tv.guide_changed` | If the revision differs or is `null`, reload channels and collections and drop guide cursors. Drop cached guide pages, read on-now again and re-tune even when it is the same. |
+| `tv.guide_changed` | Read the [capability](#capability) again: the profile may have gained its first channel or lost its last. If the revision differs or is `null`, reload channels and collections and drop guide cursors. Drop cached guide pages, read on-now again and re-tune even when it is the same. |
 | `tv.collections_changed` | If the revision differs, reload channels and collections, read on-now again and drop guide pages and cursors. |
 | `tv.session_ended` | If `session_id` is the session this player holds, stop it and act on `reason` as on `end_reason`. Otherwise ignore it. |
 
