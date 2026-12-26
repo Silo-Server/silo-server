@@ -5524,6 +5524,97 @@ func (s *TranscodeSession) OutputBoundsClient() bool {
 	return progress.ProducedHead-progress.LastCompletedSegment <= 1
 }
 
+// ProducedRange is the source time a growing HLS stream holds: from where its
+// playlist begins to where the playlist ends, or to the position FFmpeg was
+// started to play from while it has yet to get there.
+type ProducedRange struct {
+	StartSeconds float64 `json:"start_seconds"`
+	EndSeconds   float64 `json:"end_seconds"`
+	// AvailableFromSeconds is where the segments still on disk begin once
+	// segment retention has deleted earlier ones the playlist still lists.
+	// Zero when none are gone.
+	AvailableFromSeconds float64 `json:"available_from_seconds,omitempty"`
+}
+
+// ProducedRange reports the source time s holds so far. It is false when that
+// is not known or will not grow as it should: a restart is replacing FFmpeg,
+// FFmpeg failed, it ended without listing anything, or the playlist does not
+// begin at the segment the running FFmpeg started on. It is also false for a
+// keyframe-planned session, whose playlist is complete from the start.
+func (s *TranscodeSession) ProducedRange() (ProducedRange, bool) {
+	s.mu.Lock()
+	opts, generation, restarting, inherited := s.opts, s.segmentGeneration, s.restarting != nil, s.inheritedManifest
+	s.mu.Unlock()
+	if restarting || s.copyPlan != nil {
+		return ProducedRange{}, false
+	}
+	// A playlist an earlier FFmpeg left behind counts as nothing listed yet.
+	var entries []manifestSegmentEntry
+	manifest, _, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), inherited)
+	if err == nil {
+		timeline, parseErr := s.fileTimeline(manifest)
+		if parseErr != nil {
+			return ProducedRange{}, false
+		}
+		entries = timeline.entries
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ProducedRange{}, false
+	}
+	if len(entries) > 0 && entries[0].number != opts.StartSegmentNumber {
+		return ProducedRange{}, false
+	}
+
+	start := opts.SeekSeconds
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") && opts.CopySeekAnchorResolved {
+		start = opts.StreamOriginSeconds
+	}
+	produced := ProducedRange{StartSeconds: start, EndSeconds: start}
+	for _, entry := range entries {
+		produced.EndSeconds += entry.duration
+	}
+	if opts.SegmentRetentionSeconds > 0 && len(entries) > 0 {
+		produced.AvailableFromSeconds, err = s.availableFrom(opts, entries, produced)
+		if err != nil {
+			return ProducedRange{}, false
+		}
+	}
+
+	s.mu.Lock()
+	running := s.running
+	unusable := generation != s.segmentGeneration || s.restarting != nil || (!running && s.waitErr != nil)
+	s.mu.Unlock()
+	if unusable || (!running && len(entries) == 0) {
+		return ProducedRange{}, false
+	}
+	if running {
+		produced.EndSeconds = max(produced.EndSeconds, opts.SeekSeconds)
+	}
+	return produced, true
+}
+
+// availableFrom returns the source time from which every segment in entries is
+// still on disk, or zero when none are gone. It reads the directory rather
+// than the pruner's cursor, which stays behind a segment the pruner has to
+// retry while later ones are already deleted.
+func (s *TranscodeSession) availableFrom(opts TranscodeOpts, entries []manifestSegmentEntry, produced ProducedRange) (float64, error) {
+	files, err := os.ReadDir(s.outputDir)
+	if err != nil {
+		return 0, err
+	}
+	onDisk := make(map[string]struct{}, len(files))
+	for _, file := range files {
+		onDisk[file.Name()] = struct{}{}
+	}
+	from := produced.EndSeconds
+	for _, entry := range slices.Backward(entries) {
+		if _, ok := onDisk[segmentFilename(entry.number, opts)]; !ok {
+			return from, nil
+		}
+		from -= entry.duration
+	}
+	return 0, nil
+}
+
 // SegmentRecoveryDecision determines whether a missing segment should briefly
 // wait for ffmpeg or immediately use the seek-restart path.
 // Register the request with awaitSegment first so a duplicate sees both waiters.
