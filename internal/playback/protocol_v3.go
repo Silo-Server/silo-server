@@ -1009,8 +1009,8 @@ func (r StartRequestV3) FollowsSchedule() bool {
 // PlayOriginV3 is what a client says a play came from. It labels the session
 // for an administrator. No access, concurrency, quality or transcode decision
 // reads it. The search for another version does, only to prefer versions as
-// long as the requested one and to end the others when it would, so a client
-// that claims tv for any file gains nothing by it.
+// long as the requested one and to move the position so that the others end when
+// it would. A client that claims tv for any file gains nothing by it.
 //
 // The value is declared by the client and never verified: the server does
 // not check that a tune preceded a start that says tv, or that none preceded

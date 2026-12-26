@@ -286,6 +286,28 @@ describe("a tuned channel", () => {
     expect(position()).toBe(1800);
   });
 
+  it("moves on with a shorter version that started before its beginning was due", async () => {
+    server.versions = [
+      { file_id: 4217, resolution: "2160p", duration: 3600 },
+      { file_id: 4300, resolution: "1080p", duration: 3000 },
+    ];
+    server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 58 * MINUTE, 100)]);
+    renderPage("/live/watch/ch-2");
+    const player = await playerFor("a");
+    await act(async () =>
+      player.props.onPlaybackStateChange?.({
+        currentTime: 0,
+        duration: 3000,
+        playing: true,
+        fileId: 4300,
+      }),
+    );
+    expect(player.props.live!.livePosition()).toBeLessThan(5);
+
+    await advance(60_000);
+    expect(player.props.live!.livePosition()).toBeGreaterThanOrEqual(60);
+  });
+
   it("starts one new player for the next program, and ignores the old file's late end", async () => {
     const slotEnd = Date.now() + 10_000;
     server.tunes.set("ch-2", [

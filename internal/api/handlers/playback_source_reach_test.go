@@ -127,25 +127,43 @@ func TestStartPlaybackV2ChannelPlaysVersionThatFillsItsSlot(t *testing.T) {
 
 			response := startPlaybackDecisionV2(t, handler, marshalV3StartRequest(t, request))
 
-			check := func(response playback.DecisionResponseV3, start float64) {
+			check := func(response playback.DecisionResponseV3, id int, start float64) {
 				t.Helper()
 				plan := response.PlaybackPlan
 				if plan == nil {
 					t.Fatalf("nothing played; terminal = %#v", response.Terminal)
 				}
-				if got := plan.Timeline.SourceStartSeconds; plan.EffectiveMediaFileID != tc.want || got != start {
-					t.Fatalf("played version %d at %v, want %d at %v", plan.EffectiveMediaFileID, got, tc.want, start)
+				if got := plan.Timeline.SourceStartSeconds; plan.EffectiveMediaFileID != id || got != start {
+					t.Fatalf("played version %d at %v, want %d at %v", plan.EffectiveMediaFileID, got, id, start)
 				}
 			}
-			check(response, tc.start)
-			plan := response.PlaybackPlan
-			check(replanPlaybackDecisionV2(t, handler, response.SessionID, playback.ReplanRequestV3{
-				Operation: playback.ReplanOperationQualityChangeV3, PositionSeconds: tc.start + 60, QualityPreference: playback.QualityAutoV3,
-				ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: request.PlaybackAttemptID, ClientFeatures: request.ClientFeatures,
-				ReplanRequestID: "channel-quality", FailedPlanID: plan.PlanID, PlanAttemptID: "channel-quality-attempt",
-				PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
-				Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
-			}), tc.start+60)
+			check(response, tc.want, tc.start)
+			sessionID := response.SessionID
+			replan := func(id string, operation playback.ReplanOperationV3, position float64, failure playback.FailureV3) playback.DecisionResponseV3 {
+				plan := response.PlaybackPlan
+				response = replanPlaybackDecisionV2(t, handler, sessionID, playback.ReplanRequestV3{
+					Operation: operation, PositionSeconds: position, QualityPreference: playback.QualityAutoV3,
+					ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: request.PlaybackAttemptID, ClientFeatures: request.ClientFeatures,
+					ReplanRequestID: id, FailedPlanID: plan.PlanID, PlanAttemptID: id + "-attempt",
+					PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
+					Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+					Failure: failure,
+				})
+				return response
+			}
+			// Rewound to before the scheduled file's start, it stays there.
+			check(replan("channel-quality", playback.ReplanOperationQualityChangeV3, 100, playback.FailureV3{}), tc.want, 100)
+			if tc.origin != playback.PlayOriginTVV3 {
+				return
+			}
+			// The version playing leaves the catalog, and the scheduled file plays
+			// from the same moment of the slot.
+			delete(byID, tc.want)
+			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{}
+			request.Capabilities.MaxResolution = "2160p"
+			request.Capabilities.VideoDecode[0].MaxWidth, request.Capabilities.VideoDecode[0].MaxHeight = 3840, 2160
+			request.Capabilities.VideoDecode[0].Levels = []int{41, 51}
+			check(replan("channel-gone", playback.ReplanOperationFailureRecoveryV3, tc.start+60, playback.FailureV3{Classification: "network_error"}), scheduled.ID, 1860)
 		})
 	}
 }

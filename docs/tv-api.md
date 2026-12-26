@@ -1672,7 +1672,8 @@ changes it, the server moves the position the same way:
 `timeline.source_start_seconds` in the plan is where it starts. Move your own
 channel position with it, for "go to live" and the seek limit. `slot_end_at` and
 the next tune don't change. A shorter version joined before its beginning is due
-starts at 0 and ends early. Then wait for `slot_end_at`.
+starts at 0 and ends early. Keep your channel position that far ahead while it
+plays, and wait for `slot_end_at` when it ends.
 
 When the start is refused, show the reason in `terminal` as for a library play.
 `no_alternate_version` means 4K transcoding is off and no version plays without it.
@@ -1693,12 +1694,12 @@ slot reads as unavailable for every profile, and the next tune answers
 `no_program`.
 
 `origin` is a label the client declares; the server does not verify it. It shows
-in the admin session rows and playback history. Beyond that it only orders and
-leaves out versions, and allows the `503`, as described above. Omitted, it is
-`library`. `origin: "tv"` without `progress_persistence: "client"` answers `422
-validation_failed`, and so does a value other than `library` or `tv`. With
-client-owned progress the play writes no resume point and no profile history, so
-a channel never moves where a title resumes.
+in the admin session rows and playback history. Beyond that it orders versions,
+moves the position when their lengths differ, and allows the `503`, as described
+above. Omitted, it is `library`. `origin: "tv"` without `progress_persistence:
+"client"` answers `422 validation_failed`, and so does a value other than
+`library` or `tv`. With client-owned progress the play writes no resume point
+and no profile history, so a channel never moves where a title resumes.
 
 Tune again at `slot_end_at`, after the device slept, and after the events
 socket reconnected. While the answer is `unavailable`, wait

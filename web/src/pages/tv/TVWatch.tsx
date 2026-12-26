@@ -723,18 +723,22 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // Every version ends with the slot, as the server starts them, so one of
   // another length than the scheduled file is at another position.
   const scheduledLength = versionOf(playing?.scheduledFileId)?.duration;
-  const shiftRef = useRef(0);
-  shiftRef.current =
+  const shift =
     playedVersion?.duration && scheduledLength ? playedVersion.duration - scheduledLength : 0;
+  // A shorter version joined before its beginning is due starts at once, and
+  // stays that far ahead (`lead`) for as long as it plays.
+  const clockRef = useRef({ play, shift, lead: 0 });
+  if (clockRef.current.play !== play) clockRef.current = { play, shift, lead: 0 };
+  clockRef.current.shift = shift;
 
   // -- The channel's position, for the player's seek limit and "behind live" --
-  const livePosition = useCallback(
-    () =>
-      tuneRef.current
-        ? Math.max(0, livePositionSeconds(tuneRef.current, Date.now()) + shiftRef.current)
-        : 0,
-    [],
-  );
+  const livePosition = useCallback(() => {
+    if (!tuneRef.current) return 0;
+    const clock = clockRef.current;
+    const position = livePositionSeconds(tuneRef.current, Date.now()) + clock.shift;
+    clock.lead = Math.max(clock.lead, -position);
+    return position + clock.lead;
+  }, []);
   const transportRef = useRef<PlayerPlaybackTransport | null>(null);
   // What the player last reported; null until this player reports.
   const playbackRef = useRef<{ position: number; duration: number; playing: boolean } | null>(null);

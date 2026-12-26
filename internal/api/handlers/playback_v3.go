@@ -2285,6 +2285,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
+				alignEndV3(candidateReq, effectiveFile, candidate)
 				if p.desired != nil {
 					// As in lowerBufferedVersion, a server-chosen track is
 					// refined again on the copy being tried.
@@ -2324,8 +2325,9 @@ type alternateFallbackV3 struct {
 	accessFilter catalog.AccessFilter
 	// alternates are the versions to try, in order.
 	alternates []*models.MediaFile
-	// mapTracks moves the viewer's audio and subtitle selection onto candidate
-	// by editing request. A start and a replan move it from different files.
+	// mapTracks moves the viewer's audio and subtitle selection, and a
+	// channel's position, onto candidate by editing request. A start and a
+	// replan move them from different files.
 	// It returns the audio track to play, whether the subtitle was dropped,
 	// and an error when the selection cannot move.
 	mapTracks func(candidate *models.MediaFile, request *playback.StartRequestV3) (audioIndex int, subtitleDropped bool, err error)
@@ -2391,7 +2393,7 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
 			continue
 		}
-		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned, alternate)
+		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned.request, alternate)
 		if !ok {
 			continue
 		}
@@ -2436,17 +2438,16 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	return planned, false, false
 }
 
-// planAlternateCandidateV3 plans alternate with planned's selection and position
-// moved onto it. Skip versions that are missing, inaccessible or cannot carry the selection.
-func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3, alternate *models.MediaFile) (candidate alternateCandidateV3, subtitleDropped, ok bool) {
+// planAlternateCandidateV3 plans alternate with request's selection moved onto
+// it. Skip versions that are missing, inaccessible or cannot carry the selection.
+func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f alternateFallbackV3, request playback.StartRequestV3, alternate *models.MediaFile) (candidate alternateCandidateV3, subtitleDropped, ok bool) {
 	file := h.ensurePlaybackProbe(ctx, alternate)
 	// The sibling was authorized on its stored resolution, which its first
 	// probe can fill in above the viewer's ceiling.
-	if !catalog.FileAllowedByAccess(file, f.accessFilter) || multipartSeekPastEnd(file, planned.request.StartPosition) {
+	if !catalog.FileAllowedByAccess(file, f.accessFilter) || multipartSeekPastEnd(file, request.StartPosition) {
 		return alternateCandidateV3{}, false, false
 	}
-	candidate = alternateCandidateV3{file: file, request: planned.request}
-	alignEndV3(&candidate.request, planned.file, file)
+	candidate = alternateCandidateV3{file: file, request: request}
 	var err error
 	candidate.audioIndex, subtitleDropped, err = f.mapTracks(file, &candidate.request)
 	if err != nil {
@@ -6535,6 +6536,9 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	chosen, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 		planning: p.planningV3, accessFilter: accessFilter, alternates: alternates,
 		mapTracks: func(candidate *models.MediaFile, candidateStart *playback.StartRequestV3) (int, bool, error) {
+			// From where the viewer is: planned's position can be cut to its start.
+			candidateStart.StartPosition = p.currentEffectiveStart.StartPosition
+			alignEndV3(candidateStart, p.currentEffectiveFile, candidate)
 			var candidateAudioIndex int
 			var subtitleDropped bool
 			var err error
@@ -6895,6 +6899,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Downloaded subtitles are temporarily unavailable.", err)
 		}
 		subtitleDegraded = subtitleDegraded || dropped
+		if gone := record.CurrentPlan.Source.DurationSeconds; gone != nil {
+			alignEndV3(&start, &models.MediaFile{Duration: int(*gone)}, currentEffectiveFile)
+		}
 		currentEffectiveStart = start
 	}
 	if intentChange && !trackChange {

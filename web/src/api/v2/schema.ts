@@ -51950,7 +51950,7 @@ export interface components {
     };
     TVTune: {
       /**
-       * @description The library file the channel is playing. Start it, or a version of the same edition within 5 seconds of its length, with startPlayback, sending start_position_seconds plus any difference in length as start_position, progress_persistence client and origin tv. Playback start checks the profile's access to the file again
+       * @description The library file the channel is playing. Start it, or a version of the same edition within 5 seconds of its length, with startPlayback, sending start_position_seconds plus its length minus this file's, or 0 when that is negative, as start_position, progress_persistence client and origin tv. Playback start checks the profile's access to the file again
        * @example 1
        */
       file_id?: string;
