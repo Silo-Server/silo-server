@@ -5,6 +5,7 @@ import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
 import { t, type MessageKey } from "@/i18n";
 import { rowKindName } from "./catalog";
 import { canSaveCollectionRefs, collectionRefsOf } from "./collectionList";
+import { onNowSourceComplete } from "./onNowSource";
 import { collectionIdOf, withPickedCollection, withQueryDefinition } from "./payloads";
 import {
   customHolidayProblem,
@@ -184,6 +185,8 @@ export function canSaveDraft(draft: RowDraft, surface: Surface = "profile"): boo
       return collectionIdOf(config, surface) !== "";
     case "collection_posters":
       return canSaveCollectionRefs(collectionRefsOf(config), surface);
+    case "tv_on_now":
+      return onNowSourceComplete(config);
     case "admin_curated_list":
       return Array.isArray(config.item_ids) && config.item_ids.length > 0;
     default:
@@ -203,6 +206,8 @@ export function previewWaitText(draft: RowDraft, surface: Surface = "profile"): 
     return t("web.home.rows.draft.addTitles");
   if (draft.sectionType === "collection_posters" && collectionRefsOf(draft.config).length === 0)
     return t("web.home.rows.draft.addCollection");
+  // An On Now row's cards are the TV On Now read's, which the preview does not read.
+  if (draft.sectionType === "tv_on_now") return t("web.home.rows.draft.onNowPreview");
   return null;
 }
 

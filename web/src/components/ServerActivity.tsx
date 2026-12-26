@@ -17,6 +17,7 @@ import { useTasksIncludingHidden } from "@/hooks/queries/admin/tasks";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import { useAdminDownloadPreparations } from "@/hooks/queries/admin/downloadPreparations";
+import { useAdminTvLiveCounts } from "@/pages/admin-tv/live/liveQueries";
 import type { AdminDownloadPreparation } from "@/api/v2/adminDownloadPreparations";
 import {
   useRealtimeEvents,
@@ -107,8 +108,11 @@ function useServerActivityData() {
   // Queued jobs count as activity, as queued scans already do.
   const activePreparations = activePreparationCount(preparationCounts);
 
+  const live = useAdminTvLiveCounts();
+
   const totalActive =
     sessions.length +
+    live.viewers +
     runningTasks.length +
     activeScans.length +
     activePreparations +
@@ -120,6 +124,7 @@ function useServerActivityData() {
 
   return {
     sessions,
+    live,
     runningTasks,
     activeScans,
     streamCounts,
@@ -211,6 +216,7 @@ function ServerActivityContent({
 
   const {
     sessions,
+    live,
     runningTasks,
     activeScans,
     streamCounts,
@@ -333,6 +339,23 @@ function ServerActivityContent({
                     <EmptyRow>{t("web.admin.common.serverActivity.noStreams")}</EmptyRow>
                   )}
                 </ActivitySection>
+
+                {/* Live TV: only while someone is watching a live channel */}
+                {live.viewers > 0 ? (
+                  <ActivitySection
+                    title={t("web.tv.title")}
+                    count={live.viewers}
+                    href="/admin/tv/sources"
+                    onNavigate={() => setOpen(false)}
+                  >
+                    <p className="text-[0.75rem] font-medium">
+                      {t("web.admin.tv.live.streams.summary", {
+                        streams: live.streams.toLocaleString(formatLocale()),
+                        viewers: live.viewers.toLocaleString(formatLocale()),
+                      })}
+                    </p>
+                  </ActivitySection>
+                ) : null}
 
                 {/* Tasks */}
                 <ActivitySection

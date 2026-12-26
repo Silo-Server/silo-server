@@ -1,3 +1,5 @@
+# A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
+./internal/catalog TestEarlierSeriesEpisodes
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

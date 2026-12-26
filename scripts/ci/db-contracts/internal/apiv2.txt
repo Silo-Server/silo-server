@@ -40,9 +40,25 @@
 ./internal/apiv2 TestAnAttemptRequestMustNameItsFileDB
 # An unsupported or missing app language gets the recap as written with no request.
 ./internal/apiv2 TestAnUnsupportedAppLanguageGetsTheOriginalDB
+# A title or file the viewer may not play answers 404 to a question before any allowance, read or provider request, and a barred earlier file gives none of its lines.
+./internal/apiv2 TestAskAccessDB
+# Each question request is charged to at most one allowance, a preparing one to the poll allowance.
+./internal/apiv2 TestAskChargesOneAllowanceDB
+# A question with a missing or unusable provider, or in a library where the feature is off, is refused with nothing sent.
+./internal/apiv2 TestAskIsRefusedWithoutAProviderOrLibraryDB
+# A question needs the viewer's live playback attempt, with the playhead no further than 30 seconds behind its last sample.
+./internal/apiv2 TestAskNeedsTheViewersLiveAttemptDB
+# A question under 3 or over 300 code points, once trimmed, is refused with nothing spent.
+./internal/apiv2 TestAskQuestionLengthDB
+# A split movie's earlier part is cited with its part.
+./internal/apiv2 TestAskSplitMovieCitesTheEarlierPartDB
+# A provider that fails until the deadline, a store that cannot be read and an answer that does not parse each answer 503 with Retry-After.
+./internal/apiv2 TestAskTemporaryFailuresDB
 # An off library has no earlier items, and the earlier page skips an episode the profile may not play.
 ./internal/apiv2 TestEarlierIsOffWithTheLibraryDB
 ./internal/apiv2 TestEarlierListsOnlyTheViewersEligibleEpisodesDB
+# A granted app gets 403 for a question.
+./internal/apiv2 TestGrantedAppsCannotAskDB
 # A granted app cannot request a recap: it gets 403.
 ./internal/apiv2 TestGrantedAppsCannotRequestRecapsDB
 # A recap accepted while its library was on sends nothing once the library is off, whether the run waits for transcripts, waits for an AI slot or is between a failed attempt and its retry, and its claim is released with no cooldown.
@@ -72,3 +88,27 @@
 ./internal/apiv2 TestAnOpenedEpisodeIsTranslatedOnceDB
 # An episode's page offers to catch up a profile that finished the episode before or stopped in this one, not on a later episode's page, whose recap would spoil it.
 ./internal/apiv2 TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB
+
+# What is on now is the tune's answer and the guide's next program for every
+# kind of profile, at the same statement count for a channel of films and one
+# of one-minute clips. A program summary says to a profile only what the
+# catalog item read says, for any number of items at one statement count. A
+# channel's colour and logo are stored, move the lineup revision, and the
+# logo's objects follow the channel.
+./internal/apiv2 TestTVReadsRunAFixedNumberOfStatementsDB
+
+# A guide row's blocks of short programs are the same blocks through any
+# window, page and limit; they hold only programs the profile may play, and
+# a program it may not play parts the run; tune, on-now and the program read
+# still answer single programs at the guide page's statement count; a channel
+# written before the setting has the default; a day of a clips channel is a
+# block a half-hour.
+./internal/apiv2 TestTVGuideOfAClipsChannelDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/apiv2 TestHomeRowsIsAboutWhatTheProfileIsShownDB
+./internal/apiv2 TestOnNowRowWritesAreGuardedDB
+./internal/apiv2 TestOnNowRowsLiveApartFromSectionsDB
+./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
+./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
+./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB

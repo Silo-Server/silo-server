@@ -408,10 +408,15 @@ func (in PlanInput) sources(window []catalog.RecapEpisode, language string) []So
 // special, an unlisted one or one before the window).
 func (in PlanInput) usable(f *models.MediaFile, window []string) bool {
 	served := in.Serves[f.ID]
-	return eligible(f, in.Access) &&
-		f.MediaFolderID == in.Playing.File.MediaFolderID &&
+	return in.readable(f) &&
 		len(served) > 0 &&
 		!slices.ContainsFunc(served, func(id string) bool { return !slices.Contains(window, id) })
+}
+
+// readable reports whether f may be read beside the playing file: the viewer
+// may play it and it is in the playing file's library.
+func (in PlanInput) readable(f *models.MediaFile) bool {
+	return eligible(f, in.Access) && f.MediaFolderID == in.Playing.File.MediaFolderID
 }
 
 // prefers reports whether a beats b for one episode: a file with text in the

@@ -539,7 +539,8 @@ func restoredAccount(a AccountEntry, plan accountPlan) auth.RestoredAccount {
 	p := a.Policy
 	return auth.RestoredAccount{Email: a.Email, Username: a.Username, PasswordHash: a.PasswordHash, LocalPasswordLoginEnabled: a.LocalPasswordLoginEnabled,
 		PasswordChangeRequired: a.PasswordChangeRequired, Enabled: a.Enabled, Role: a.Role, Permissions: a.Permissions, LibraryIDs: plan.libraries,
-		MaxPlaybackQuality: p.MaxPlaybackQuality, MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes,
+		MaxPlaybackQuality: p.MaxPlaybackQuality, MaxStreams: p.MaxStreams, ReservedLiveStreams: a.ReservedLiveStreams,
+		ConditionalLiveStreams: p.conditionalLiveStreams(), LiveStreamPriority: liveStreamPriority(a.LiveStreamPriority), MaxTranscodes: p.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps,
 		TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed, MaxProfiles: p.MaxProfiles,
 		DownloadAllowed: p.DownloadAllowed, DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, RequestsAllowed: p.RequestsAllowed,

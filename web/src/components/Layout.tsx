@@ -10,7 +10,8 @@ import {
 } from "react";
 import { Link, useLocation } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Menu, Search, X } from "lucide-react";
+import { useLiveTVAvailable } from "@/hooks/queries/tv";
+import { Menu, Search, Tv, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sheet,
@@ -38,6 +39,7 @@ import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { useImmediateSidebarCollapse } from "@/hooks/useImmediateSidebarCollapse";
+import { useSidebarImmersionAsked } from "@/lib/sidebarImmersion";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import SidebarItemNavigationProvider from "@/components/SidebarItemNavigationProvider";
 import {
@@ -59,6 +61,7 @@ import { ShellGlow } from "@/components/ShellGlow";
 import { cn } from "@/lib/utils";
 import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
+import { LIVE_PATH } from "@/lib/tv/paths";
 
 // Only admins see the activity indicator, so everyone else skips downloading it.
 const ServerActivity = lazy(() => import("@/components/ServerActivity"));
@@ -134,6 +137,8 @@ export default function Layout({ children }: LayoutProps) {
   const hasBackgroundBar = isBackgroundBarVisible || audiobookPlayback?.isBackgroundBarVisible;
 
   const isHomePath = location.pathname === "/";
+  const isTVGuide = location.pathname === LIVE_PATH;
+  const { available: showLiveTV } = useLiveTVAvailable({ enabled: Boolean(profile) });
   // Only Home marks its own first content; every other page releases the
   // deferred widgets as soon as it mounts.
   useEffect(() => {
@@ -185,7 +190,10 @@ export default function Layout({ children }: LayoutProps) {
   // Cold item routes commit a lightweight shell while the sidebar collapses.
   // A detail already cached before navigation skips that gate and renders on
   // the destination's first frame.
-  const isDetailImmersion = isItemRoute || isPersonRoute || isTitleRoute || isBoxSetRoute;
+  // A page can ask for the same by what it shows (Live TV's Full Guide).
+  const pageWantsRoom = useSidebarImmersionAsked();
+  const isDetailImmersion =
+    isItemRoute || isPersonRoute || isTitleRoute || isBoxSetRoute || pageWantsRoom;
   const targetDetailImmersion = isDetailImmersion;
   const visualDetailImmersion = useImmediateSidebarCollapse(targetDetailImmersion);
   const {
@@ -475,11 +483,11 @@ export default function Layout({ children }: LayoutProps) {
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
+            className={`mobile-header glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-2 py-3 sm:px-4 ${isTVGuide ? "max-sm:mt-1 max-sm:py-1 [@media(max-height:500px)]:mt-1 [@media(max-height:500px)]:py-0.5" : ""} transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
               mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
             }`}
           >
-            <div className="flex items-center gap-3 @max-[18rem]:-ms-2 @max-[18rem]:gap-1">
+            <div className="flex min-w-0 items-center gap-1 sm:gap-3 sm:@max-[18rem]:-ms-2 sm:@max-[18rem]:gap-1">
               <SheetTrigger asChild>
                 <button
                   className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
@@ -488,12 +496,25 @@ export default function Layout({ children }: LayoutProps) {
                   <Menu className="h-5 w-5" />
                 </button>
               </SheetTrigger>
-              <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px] @max-[18rem]:w-20 @max-[15rem]:hidden" />
+              <ViewTransitionLink to="/" className="flex min-w-0 items-center gap-2.5">
+                <SiloBrand className="h-10 w-[94px] max-w-full @max-[18rem]:w-20 @max-[15rem]:hidden" />
                 <SiloBrand variant="mark" className="hidden h-10 w-6 @max-[15rem]:block" />
               </ViewTransitionLink>
             </div>
-            <div className="flex items-center gap-2 @max-[18rem]:-me-2 @max-[18rem]:gap-1">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2 sm:@max-[18rem]:-me-2 sm:@max-[18rem]:gap-1">
+              {showLiveTV && !isTVGuide && (
+                <ViewTransitionLink
+                  to={LIVE_PATH}
+                  aria-label={t("web.tv.title")}
+                  title={t("web.tv.title")}
+                  className="text-secondary-foreground hover:bg-accent flex h-10 min-w-10 items-center justify-center gap-2 rounded-xl min-[440px]:px-2"
+                >
+                  <Tv className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="max-w-28 truncate text-sm font-semibold max-[440px]:hidden">
+                    {t("web.tv.title")}
+                  </span>
+                </ViewTransitionLink>
+              )}
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}
@@ -594,7 +615,9 @@ export default function Layout({ children }: LayoutProps) {
           ) : (
             // `--page-gutter` is published so fixed page chrome (the collection
             // editor's save bar) can line up with this content column.
-            <div className="relative z-10 px-(--page-gutter) py-4 [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:py-8 lg:[--page-gutter:2.5rem] xl:[--page-gutter:3rem]">
+            <div
+              className={`relative z-10 px-(--page-gutter) py-4 ${isTVGuide ? "max-sm:py-1.5 [@media(max-height:500px)]:py-1.5" : ""} [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:py-8 lg:[--page-gutter:2.5rem] xl:[--page-gutter:3rem]`}
+            >
               {children}
             </div>
           )}

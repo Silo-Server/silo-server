@@ -13,6 +13,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
   buildAdminNavSections,
   buildAdminPluginNavItems,
+  isAdminNavItemActive,
   isAdminNavTopic,
   type AdminNavItem,
 } from "@/lib/adminNavigation";
@@ -20,10 +21,12 @@ import { adminSettingsHref } from "@/lib/adminSettingsSearch";
 import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { useSettingsAttention } from "@/hooks/admin/useSettingsHealth";
+import { useLiveTvAttention } from "@/hooks/admin/useLiveTvAttention";
+import { counted, SOURCES_HREF } from "@/pages/admin-tv/live/liveText";
+import { useStreamCount } from "@/pages/admin-insights/liveTvViewers";
 import { useAdminNavTopics } from "@/hooks/useAdminNavTopics";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
-import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
 import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
@@ -52,11 +55,6 @@ function preloadSettingsPage(href: string): Promise<unknown> {
   ]);
 }
 
-function useSessionCount() {
-  const { data: sessions = [] } = useAdminSessions();
-  return sessions.length;
-}
-
 /**
  * Pages whose settings are broken right now: a restart a saved setting is
  * waiting on, or a configured service that is failing. Setup the admin has not
@@ -67,7 +65,7 @@ function useBrokenSettingsBadges(): Record<string, ReactNode> {
   const t = useT();
   const badges: Record<string, ReactNode> = {};
   for (const item of useSettingsAttention()) {
-    if (item.state !== "warn" || !item.action) continue;
+    if (item.state !== "warn" || !item.action || !("page" in item.action)) continue;
     badges[adminSettingsHref(item.action.page)] = (
       <SideNavAttentionDot
         label={t("web.admin.shell.sidebar.settingAttention", {
@@ -88,7 +86,7 @@ export default function AdminSidebar({
   const t = useT();
   const location = useLocation();
   const prefetchSettings = usePrefetchAdminServerSettings();
-  const sessionCount = useSessionCount();
+  const streamCount = useStreamCount();
   const buildInfo = useBuildInfo();
   const policyCapability = usePolicyCapability();
   // Falls back to "dev build" when the binary carries no VCS/ldflags revision
@@ -106,11 +104,11 @@ export default function AdminSidebar({
   }
 
   const activityBadge =
-    sessionCount > 0 ? (
+    streamCount > 0 ? (
       <span className="live-badge">
         {t("web.admin.shell.sidebar.liveSessions", {
-          count: sessionCount,
-          count_text: sessionCount,
+          count: streamCount,
+          count_text: streamCount,
         })}
       </span>
     ) : undefined;
@@ -137,8 +135,15 @@ export default function AdminSidebar({
         </span>
       </span>
     ) : undefined;
+  const liveTv = useLiveTvAttention();
   const badges: Record<string, ReactNode> = {
     ...useBrokenSettingsBadges(),
+    [SOURCES_HREF]:
+      liveTv.length > 0 ? (
+        <SideNavAttentionDot
+          label={t("web.admin.tv.live.attention.menu", counted(liveTv.length))}
+        />
+      ) : undefined,
     "/admin/insights": activityBadge,
     "/admin/requests": requestsBadge,
     "/admin/issues": issuesBadge,
@@ -155,10 +160,7 @@ export default function AdminSidebar({
   const { data: adminInstallations } = useAdminPluginInstallations();
   const adminPluginItems = buildAdminPluginNavItems(adminInstallations);
 
-  function isActive(item: AdminNavItem) {
-    if (item.exact) return location.pathname === item.href;
-    return location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
-  }
+  const isActive = (item: AdminNavItem) => isAdminNavItemActive(item, location.pathname);
 
   const activeTopic = sections
     .flatMap((section) => section.entries)

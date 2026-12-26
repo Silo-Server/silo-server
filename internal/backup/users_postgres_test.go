@@ -241,6 +241,9 @@ func seedUserAuthored(t *testing.T, f *selectiveFixture, s *userSeed, main strin
 	library, _ := json.Marshal([]userstore.SectionOverride{{ID: "o2", ProfileID: main, Scope: libraryScope, LibraryID: strconv.Itoa(s.lib2), IsUserAdded: true, UserTitle: "Mine"}})
 	dbExec(t, pool, `INSERT INTO user_settings (user_id, key, value) VALUES ($1, 'section_overrides:home:', $2), ($1, $3, $4)`,
 		s.alice, string(home), "section_overrides:library:"+strconv.Itoa(s.lib2), string(library))
+	// An On Now row of her own on Home, after the admin section.
+	dbExec(t, pool, `INSERT INTO tv_home_rows (id, user_id, profile_id, title, source, item_limit, after_section) VALUES ($1, $2, $3, 'Now', 'favorites', 10, $4)`,
+		"seed-on-now-"+s.suffix, s.alice, main, s.section)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
