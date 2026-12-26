@@ -393,6 +393,9 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 			            WHERE m.content_id = o.content_id AND m.media_folder_id = o.media_folder_id))
 			  )
 			ORDER BY md5(mi.content_id || $2) LIMIT $3`
+	// The season and episode queries read their targets from members alone.
+	// Joining it back to scoped lets a plan that expects one scoped row run the
+	// aggregate once per scoped row, which grows with the square of the scope.
 	case RefreshTargetSeason:
 		query = `
 			WITH scoped AS (
@@ -401,24 +404,23 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 				WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND e.season_id IS NOT NULL
 				  AND (` + scope + `)
 			), members AS (
-				SELECT scoped.content_id, array_agg(DISTINCT el.media_folder_id) AS folders FROM scoped
+				SELECT scoped.content_id, scoped.item_id, array_agg(DISTINCT el.media_folder_id) AS folders FROM scoped
 				JOIN episodes e ON e.season_id = scoped.content_id
 				JOIN episode_libraries el ON el.episode_id = e.content_id
-				GROUP BY scoped.content_id
+				GROUP BY scoped.content_id, scoped.item_id
 			)
-			SELECT scoped.content_id, scoped.item_id FROM scoped
-			JOIN members ON members.content_id = scoped.content_id
-			JOIN media_items mi ON mi.content_id = scoped.item_id AND mi.status = 'matched'
+			SELECT members.content_id, members.item_id FROM members
+			JOIN media_items mi ON mi.content_id = members.item_id AND mi.status = 'matched'
 			WHERE $1 = ANY(members.folders)
 			  AND (
 			    (cardinality(members.folders) > 1
 			      AND NOT EXISTS (SELECT 1 FROM local_artwork_observations o
-			        WHERE o.content_id = scoped.content_id AND o.target_type = 'season' AND o.media_folder_id = $1))
+			        WHERE o.content_id = members.content_id AND o.target_type = 'season' AND o.media_folder_id = $1))
 			    OR EXISTS (SELECT 1 FROM local_artwork_observations o
-			        WHERE o.content_id = scoped.content_id AND o.target_type = 'season'
+			        WHERE o.content_id = members.content_id AND o.target_type = 'season'
 			          AND NOT (o.media_folder_id = ANY(members.folders)))
 			  )
-			ORDER BY md5(scoped.content_id || $2) LIMIT $3`
+			ORDER BY md5(members.content_id || $2) LIMIT $3`
 	case RefreshTargetEpisode:
 		query = `
 			WITH scoped AS (
@@ -427,23 +429,22 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 				WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 				  AND (` + scope + `)
 			), members AS (
-				SELECT scoped.content_id, array_agg(el.media_folder_id) AS folders FROM scoped
+				SELECT scoped.content_id, scoped.item_id, array_agg(el.media_folder_id) AS folders FROM scoped
 				JOIN episode_libraries el ON el.episode_id = scoped.content_id
-				GROUP BY scoped.content_id
+				GROUP BY scoped.content_id, scoped.item_id
 			)
-			SELECT scoped.content_id, scoped.item_id FROM scoped
-			JOIN members ON members.content_id = scoped.content_id
-			JOIN media_items mi ON mi.content_id = scoped.item_id AND mi.status = 'matched'
+			SELECT members.content_id, members.item_id FROM members
+			JOIN media_items mi ON mi.content_id = members.item_id AND mi.status = 'matched'
 			WHERE $1 = ANY(members.folders)
 			  AND (
 			    (cardinality(members.folders) > 1
 			      AND NOT EXISTS (SELECT 1 FROM local_artwork_observations o
-			        WHERE o.content_id = scoped.content_id AND o.target_type = 'episode' AND o.media_folder_id = $1))
+			        WHERE o.content_id = members.content_id AND o.target_type = 'episode' AND o.media_folder_id = $1))
 			    OR EXISTS (SELECT 1 FROM local_artwork_observations o
-			        WHERE o.content_id = scoped.content_id AND o.target_type = 'episode'
+			        WHERE o.content_id = members.content_id AND o.target_type = 'episode'
 			          AND NOT (o.media_folder_id = ANY(members.folders)))
 			  )
-			ORDER BY md5(scoped.content_id || $2) LIMIT $3`
+			ORDER BY md5(members.content_id || $2) LIMIT $3`
 	default:
 		return nil, fmt.Errorf("reconciling artwork: unknown target type %q", q.TargetType)
 	}

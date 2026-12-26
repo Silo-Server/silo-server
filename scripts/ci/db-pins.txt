@@ -234,6 +234,13 @@
 # a large import refreshes the planner statistics its matching depends on.
 ./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
 
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs. The season and episode queries join no rows pair by
+# pair, which made a scan of a long series take seconds.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
+
 # Smart collections matching any of several file rules count each rule as a join
 # the planner can choose an index for, not as a subplan of the OR, and the split
 # count equals the whole OR's for every viewer and item limit.
