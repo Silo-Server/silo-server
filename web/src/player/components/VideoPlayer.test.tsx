@@ -257,6 +257,8 @@ vi.mock("hls.js", () => ({
       FRAG_LOADED: "fragLoaded",
       FRAG_BUFFERED: "fragBuffered",
       BUFFER_EOS: "bufferEos",
+      BUFFER_FLUSHING: "bufferFlushing",
+      BUFFER_FLUSHED: "bufferFlushed",
       MEDIA_DETACHING: "mediaDetaching",
     };
     static ErrorTypes = { NETWORK_ERROR: "networkError", MEDIA_ERROR: "mediaError" };
@@ -1339,7 +1341,8 @@ describe("VideoPlayer session end", () => {
     await waitFor(() => expect(hlsJS.latest).not.toBeNull());
     const video = container.querySelector("video")!;
     const missing = { sn: 0, start: 0, end: 2, elementaryStreams: {} };
-    const last = { sn: 1, start: 2, end: 4, elementaryStreams: { video: {} } };
+    const elementaryStreams = { video: { startPTS: 2, endPTS: 4 } };
+    const last = { sn: 1, start: 2, end: 4, elementaryStreams };
     const empty = { sn: 2, start: 4, level: 0, type: "main", gap: true };
     hlsJS.latest!.levels = [
       { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
@@ -1362,10 +1365,16 @@ describe("VideoPlayer session end", () => {
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
 
+    hlsJS.latest!.emit("bufferFlushing", { type: "video", startOffset: 0, endOffset: 4 });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
+    hlsJS.latest!.emit("bufferFlushed", { type: "video" });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+
     unmount();
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     fireEvent.timeUpdate(video);
-    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
   });
 
   // The server ends the session while a minimize is still finishing: the

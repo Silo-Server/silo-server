@@ -3644,7 +3644,13 @@ export function VideoPlayer({
               currentMediaEnd()?.segmentBuffered(data.frag);
               endHoldOnceLoaded();
             });
-            hls.on(Hls.Events.MEDIA_DETACHING, () => mediaEnd?.mediaDetached());
+            hls.on(Hls.Events.BUFFER_FLUSHING, (_event, data) =>
+              currentMediaEnd()?.bufferFlushing(data),
+            );
+            hls.on(Hls.Events.BUFFER_FLUSHED, (_event, data) =>
+              currentMediaEnd()?.bufferFlushed(data),
+            );
+            hls.on(Hls.Events.MEDIA_DETACHING, () => currentMediaEnd()?.mediaDetached());
             hls.on(Hls.Events.BUFFER_EOS, endHoldOnceLoaded);
 
             hls.loadSource(effectiveStreamUrl);

@@ -1,5 +1,5 @@
 import type HlsType from "hls.js";
-import type { Fragment } from "hls.js";
+import type { BufferFlushedData, BufferFlushingData, Fragment } from "hls.js";
 import { expect, it, vi } from "vitest";
 import { createHlsMediaEnd } from "./hlsMediaEnd";
 
@@ -28,10 +28,16 @@ function stream({ listed, live = false }: { listed: number; live?: boolean }) {
     video,
     end,
     signalEnd,
-    load: (from: number, to: number, media: object = {}) => {
-      for (const frag of fragments.slice(from, to + 1))
-        end.segmentBuffered(Object.assign(frag, { elementaryStreams: { video: {} } }, media));
+    load: (from: number, to: number, media: object = {}, track = "video") => {
+      for (const frag of fragments.slice(from, to + 1)) {
+        const elementaryStreams = { [track]: { startPTS: frag.start, endPTS: frag.end } };
+        end.segmentBuffered(Object.assign(frag, { elementaryStreams }, media));
+      }
     },
+    flush: (type: BufferFlushingData["type"], startOffset: number) =>
+      end.bufferFlushing({ type, startOffset, endOffset: Infinity }),
+    flushed: (type: BufferFlushedData["type"]) =>
+      end.bufferFlushed({ type, start: 0, end: Infinity }),
     // hls.js forgets what a segment held when that leaves the buffer.
     evict: (from: number, to: number) => {
       for (const frag of fragments.slice(from, to + 1))
@@ -89,6 +95,64 @@ it.each([
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 
+it("waits for a tail that is being flushed, until it has loaded again", () => {
+  const { video, end, signalEnd, load, evict, empty, flush, flushed } = stream({ listed: 34 });
+  load(9, 14);
+  empty(15);
+  // hls.js removes the picture from the buffer only after this event.
+  flush("video", 20.05);
+  video.currentTime = 22.5;
+  end.check();
+  evict(10, 14);
+  flushed("video");
+  load(11, 13);
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(14, 14);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("does not wait for what a flush leaves in the buffer", () => {
+  const { video, end, signalEnd, load, empty, flush, flushed } = stream({ listed: 34 });
+  load(9, 12);
+  load(13, 14, {}, "audio");
+  empty(15);
+  video.currentTime = 27;
+  flush("video", 20.05);
+  end.check();
+  expect(signalEnd).toHaveBeenCalledOnce();
+
+  // A flush can fail. hls.js then keeps the segments and doesn't load them again.
+  flush("audio", 0);
+  end.check();
+  flushed("video");
+  expect(signalEnd).toHaveBeenCalledOnce();
+  flushed("audio");
+  expect(signalEnd).toHaveBeenCalledTimes(2);
+});
+
+it("has hls.js load a flushed gap at the end again", () => {
+  const { video, end, signalEnd, load, evict, empty, flush, flushed, lastListed } = stream({
+    listed: 34,
+  });
+  const gap = { gap: true, elementaryStreams: { audiovideo: null } };
+  video.currentTime = 20;
+  load(10, 13, {}, "audiovideo");
+  load(14, 14, gap);
+  empty(15);
+  flush(null, 0);
+  evict(10, 13);
+  flushed("audiovideo");
+  expect(lastListed()).toMatchObject({ sn: 14, gap: false, endList: true });
+  load(10, 13, {}, "audiovideo");
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(14, 14, gap);
+  expect(signalEnd).toHaveBeenCalledOnce();
+
+  end.mediaDetached();
+  expect(lastListed()).toMatchObject({ sn: 14, gap: false });
+});
+
 it("loads everything again after the buffer is gone", () => {
   const { end, signalEnd, load, empty } = stream({ listed: 6 });
   load(0, 1);
@@ -112,6 +176,21 @@ it("leaves the segment before an empty one to hls.js when it was not loaded", ()
   empty(151);
   end.check();
   expect(lastListed()).toMatchObject({ sn: 150, endList: true });
+  expect(signalEnd).not.toHaveBeenCalled();
+});
+
+it("does not end at an empty segment that it had to keep", () => {
+  const { details, video, end, signalEnd, load, empty } = stream({ listed: 130 });
+  load(0, 3);
+  // A seek into a tail of more than a minute finds it empty back to front.
+  video.currentTime = 80;
+  empty(35);
+  const kept = details.fragments[34]!;
+  empty(34);
+  end.segmentBuffered(kept);
+  expect(details.fragments.at(-1)).toBe(kept);
+  end.mediaDetached();
+  expect(details.fragments.at(-1)).toBe(kept);
   expect(signalEnd).not.toHaveBeenCalled();
 });
 
