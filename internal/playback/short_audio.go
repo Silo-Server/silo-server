@@ -3,7 +3,6 @@ package playback
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -39,9 +38,8 @@ const (
 // file's own clock, which -copyts keeps. Only track is set for a track that is
 // not short, or when that is unknown.
 type shortAudio struct {
-	track                int
-	fileStart, videoEnd  float64
-	sampleRate, channels int
+	track               int
+	fileStart, videoEnd float64
 }
 
 // resolveShortAudio finds out whether the selected audio track of an encoded
@@ -137,7 +135,7 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, false)
 	tail, err := probeShortAudio(ctx, opts, "-analyzeduration", analyzeDuration, "-probesize", probeSize,
 		"-read_intervals", fmt.Sprintf("%%+#8,+%.3f%%", max(opts.TotalDuration-shortAudioTailSeconds, 0)),
-		"-show_entries", "format=start_time:stream=index,codec_type,sample_rate,channels:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time")
+		"-show_entries", "format=start_time:stream=index,codec_type:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time")
 	if err != nil {
 		return none, err
 	}
@@ -155,11 +153,7 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 	if videoEnd < fileStart+opts.TotalDuration-shortAudioSeconds || videoEnd-max(tail.end(audio.Index), fileStart) < shortAudioSeconds {
 		return none, nil
 	}
-	sampleRate, err := strconv.Atoi(audio.SampleRate)
-	if err != nil || sampleRate <= 0 || audio.Channels <= 0 {
-		return none, errors.New("audio format unknown")
-	}
-	return shortAudio{track: track, fileStart: fileStart, videoEnd: videoEnd, sampleRate: sampleRate, channels: audio.Channels}, nil
+	return shortAudio{track: track, fileStart: fileStart, videoEnd: videoEnd}, nil
 }
 
 func probeShortAudio(ctx context.Context, opts TranscodeOpts, args ...string) (shortAudioReport, error) {
@@ -216,14 +210,14 @@ func appendShortAudioInputs(args []string, opts TranscodeOpts) []string {
 	if !fspath.IsRelayed(opts.InputPath) {
 		args = append(args, localMediaInputRestrictions()...)
 	}
-	short := opts.shortAudio
-	return append(args, "-i", opts.InputPath, "-f", ffmpegInputFormatLavfiV3,
-		"-i", fmt.Sprintf("anullsrc=sample_rate=%d:channel_layout=%dc", short.sampleRate, short.channels))
+	return append(args, "-i", opts.InputPath, "-f", ffmpegInputFormatLavfiV3, "-i", "anullsrc")
 }
 
 // appendShortAudioArgs joins the two inputs, after the audio filters that may
 // end args. One frame of silence on the track itself gives the rest its place
-// in a run that starts after the last sound.
+// in a run that starts after the last sound. The silence has its own aresample,
+// which takes on whatever format the sound has. Without it FFmpeg can settle on
+// the format of the silence instead, and mix surround sound down to that.
 func appendShortAudioArgs(args []string, opts TranscodeOpts) []string {
 	if !fillsShortAudio(opts) {
 		return args
@@ -240,7 +234,7 @@ func appendShortAudioArgs(args []string, opts TranscodeOpts) []string {
 	}
 	short := opts.shortAudio
 	return append(args,
-		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[sound][%d:a:0]concat=v=0:a=1,atrim=end=%.3f%s",
+		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[%d:a:0]aresample[silence];[sound][silence]concat=v=0:a=1,atrim=end=%.3f%s",
 			inputs-2, short.track, filters, short.fileStart+opts.SeekSeconds, inputs-1, short.videoEnd, shortAudioPad),
 		"-max_interleave_delta", strconv.Itoa(silenceInterleaveSeconds*1_000_000))
 }

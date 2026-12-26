@@ -57,6 +57,7 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 		sound             []span // of the second audio track; the first is as long as the video
 		stated            string // replaces the length the file states for it
 		muxer             []string
+		channels          int
 		switches          bool // start on the first track
 	}{
 		{name: "MKV, after a switch from a full track", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 5}}, switches: true},
@@ -65,6 +66,9 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 		{name: "MKV, full sound stated too short", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 30}}, stated: "00:00:10.000000000"},
 		{name: "MKV, short sound stated too long", file: "source.mkv", codec: audioCodecAACV3, sound: []span{{0, 5}}, stated: "00:00:07.000000000"},
 		{name: "MP4, sound that starts late", file: "source.mp4", codec: audioCodecAACV3, sound: []span{{6, 11}}},
+		{name: "MOV, nine channels", file: "source.mov", codec: audioCodecAACV3, sound: []span{{0, 5}}, channels: 9, muxer: []string{
+			"-filter:a:1", "aselect='between(t,0,5)',pan=FL+FR+FC+LFE+BL+BR+FLC+FRC+BC|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0|FLC=c0|FRC=c0|BC=c0", "-c:a", "pcm_s16le",
+		}},
 		{name: "MPEG-TS with a broadcast's clock", file: "source.ts", codec: audioCodecAACV3, sound: []span{{0, 5}}, muxer: []string{"-output_ts_offset", "60000"}},
 	}
 	for _, tc := range tests {
@@ -80,7 +84,7 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 
 			opts := TranscodeOpts{
 				InputPath: source, OutputDir: t.TempDir(), FFmpegPath: ffmpeg, HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video",
-				TargetCodecVideo: "h264", TargetCodecAudio: tc.codec, AudioTrackIndex: 1, TotalDuration: 30, SegmentDuration: 2,
+				TargetCodecVideo: "h264", TargetCodecAudio: tc.codec, AudioTrackIndex: 1, SourceAudioChannels: tc.channels, TotalDuration: 30, SegmentDuration: 2,
 			}
 			if tc.switches {
 				opts.AudioTrackIndex = 0
@@ -211,6 +215,44 @@ func realFFmpeg(t *testing.T) (ffmpeg, ffprobe string) {
 
 // soundSpan is when a track has sound, in seconds.
 type soundSpan [2]float64
+
+// The silence must not decide the format of the sound: every surround channel
+// has to reach the encoder. Here only the last one, back right, has any sound.
+func TestShortSurroundAudioKeepsItsChannels(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	source := filepath.Join(t.TempDir(), "source.mkv")
+	makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 5}}, "-filter:a:1", "aselect='between(t,0,5)',pan=5.1|BR=c0")
+	session, err := StartTranscode(ctx, TranscodeOpts{
+		InputPath: source, OutputDir: t.TempDir(), FFmpegPath: ffmpeg, HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video", TargetCodecVideo: "h264",
+		TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, SourceAudioChannels: 6, TargetAudioChannels: 6, TotalDuration: 30, SegmentDuration: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	select {
+	case <-session.Done():
+	case <-ctx.Done():
+		t.Fatal("transcode did not finish")
+	}
+	segment := filepath.Join(session.Opts().OutputDir, "seg_00001.ts")
+	for channel, want := range []bool{false, false, false, false, false, true} {
+		samples, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", segment, "-map", "0:a",
+			"-af", fmt.Sprintf("pan=mono|c0=c%d", channel), "-f", "s16le", "-").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		peak := 0
+		for ; len(samples) >= 2; samples = samples[2:] {
+			peak = max(peak, int(int16(binary.LittleEndian.Uint16(samples))))
+		}
+		if got := peak > 500; got != want {
+			t.Errorf("channel %d peaks at %d, want sound: %v", channel, peak, want)
+		}
+	}
+}
 
 // makeSoundSource writes a 30-second file with two audio tracks. The first is
 // as long as the video, the second holds only the given parts of its tone.
