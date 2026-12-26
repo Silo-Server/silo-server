@@ -14,11 +14,13 @@ pre-submission gate are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - PostgreSQL 18 with pgvector, and the PostgreSQL 18 client tools (`pg_dump`, `pg_restore`)
   for backups, including the one taken before startup migrations
 - Redis
-- FFmpeg (transcoding). On macOS, install Homebrew's keg-only full build so
-  text-subtitle burn-in and the complete filter set are available alongside
-  VideoToolbox: `brew install ffmpeg-full`. Silo discovers the Apple Silicon
-  and Intel keg paths automatically when the FFmpeg Path setting is blank; a
-  custom build can be selected explicitly in Admin Settings.
+- FFmpeg (transcoding). `Dockerfile` and `Dockerfile.dev` pin Silo FFmpeg
+  and list its Debian Trixie dependencies. When the FFmpeg Path setting is
+  blank, Silo looks for `/opt/silo-ffmpeg/bin/ffmpeg`, the older Jellyfin
+  install and finally `ffmpeg` on PATH. On macOS, a node checks for its
+  bundled Silo FFmpeg first. It also checks Homebrew's `ffmpeg-full` on
+  Apple Silicon and Intel Macs after the Silo installs. Use
+  `brew install ffmpeg-full` for subtitle and VideoToolbox support.
 - A C compiler and build toolchain (CGO dependencies)
 - pkg-config and the libvips development headers (image processing through bimg)
 

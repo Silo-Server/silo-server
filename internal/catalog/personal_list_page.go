@@ -93,7 +93,7 @@ func personalListPageSQL(list PersonalList, userID int, profileID string, filter
 	// library pages leave it out (see InSomeLibraryWhere).
 	visibleItemSQL := func(alias string) string {
 		var conds []string
-		appendListedLibraryAccessConditions(alias+".content_id", filter, &conds, &args, &argIdx)
+		ApplyListedLibraryAccessFilter(alias+".content_id", filter, &conds, &args, &argIdx)
 		applyAccessFilter(alias, AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conds, &args, &argIdx)
 		if len(conds) == 0 {
 			return ""

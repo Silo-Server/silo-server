@@ -30,3 +30,6 @@ export function formatDecimal(
   // more digits than the formatter keeps, so it only localizes.
   return formatter.format(Number(value.toFixed(maxFractionDigits)));
 }
+
+/** A count to show, in the app's format locale and with its separators: "15,579". */
+export const formatCount = (value: number): string => value.toLocaleString(formatLocale());

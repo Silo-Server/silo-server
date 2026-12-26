@@ -7,7 +7,7 @@ import { holdsCollections } from "@/lib/sectionTypes";
 import {
   collapsedRowText,
   rowSwitchLabel,
-  titleCount,
+  rowItemCount,
   type DescriptionPart,
 } from "@/lib/homeRows/describe";
 import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
@@ -127,7 +127,15 @@ export function RowLine({
           {!holdsCollections(row.sectionType) && row.itemLimit > 0 ? (
             <>
               <MetaDot />
-              {titleCount(row.itemLimit)}
+              {rowItemCount(row.sectionType, row.itemLimit)}
+            </>
+          ) : null}
+          {row.unavailable ? (
+            <>
+              <MetaDot />
+              <span className="text-warning font-medium">
+                {t("web.home.rows.onNow.unavailable")}
+              </span>
             </>
           ) : null}
         </>

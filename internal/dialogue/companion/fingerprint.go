@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // promptVersion names the prompts and limits a stored result was written
@@ -94,14 +95,20 @@ func (p RecapPlan) DigestFingerprint(fileID int, descriptor dialogue.Source) (st
 	if !ok || src.SynopsisOnly {
 		return "", fmt.Errorf("fingerprint: file %d is not a text source of the plan", fileID)
 	}
+	return digestFingerprint(src.File, src.Cuts, descriptor), nil
+}
+
+// digestFingerprint is DigestFingerprint of a file with the cut spans cuts,
+// for a reader that holds no recap plan.
+func digestFingerprint(file *models.MediaFile, cuts []Span, descriptor dialogue.Source) string {
 	doc := fingerprintDoc{Prompt: liveEnv.prompt, Payload: liveEnv.payload, Kind: "digest"}
-	ident := dialogue.IdentityOf(src.File)
-	sd := sourceDoc{File: fileID, Identity: &ident, Source: &descriptor}
-	for _, c := range src.Cuts {
+	ident := dialogue.IdentityOf(file)
+	sd := sourceDoc{File: file.ID, Identity: &ident, Source: &descriptor}
+	for _, c := range cuts {
 		sd.Cuts = append(sd.Cuts, [2]int64{c.Start.Milliseconds(), c.End.Milliseconds()})
 	}
 	doc.Sources = []sourceDoc{sd}
-	return hashDoc(doc), nil
+	return hashDoc(doc)
 }
 
 func hashDoc(doc fingerprintDoc) string {
