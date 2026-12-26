@@ -127,7 +127,8 @@ export function useSubtitleMove({
     /** `measured` is the height the text is drawn at while none is chosen. */
     nudge: (direction: SubtitleMoveDirection, measured?: number) =>
       move(nudgeSubtitlePlace(place, direction, measured)),
-    moveTo: (x: number, y: number) => move(moveSubtitlePlace(place, x, y)),
+    /** Without `y` the height stays as it is, chosen or not. */
+    moveTo: (x: number, y?: number) => move(moveSubtitlePlace(place, x, y)),
     resetPlace: () => move(DEFAULT_SUBTITLE_PLACE),
     row: offered ? ({ place, blocked, begin } satisfies SubtitleMoveRow) : undefined,
   };

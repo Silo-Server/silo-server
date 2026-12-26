@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SUBTITLE_APPEARANCE, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import type { SubtitlePlace } from "@/lib/subtitlePosition";
 import { useSubtitleMove } from "../hooks/useSubtitleMove";
@@ -119,6 +119,58 @@ describe("SubtitleOverlay", () => {
   it("offers no moving while subtitles are off", () => {
     render(<Harness startMoving={false} subtitlesOn={false} />);
     expect(screen.getByTestId("blocked")).toHaveTextContent("undefined");
+  });
+
+  describe("dragging in a 1000 by 600 player", () => {
+    const pointer = (type: "Down" | "Move" | "Up", x: number, y: number, pointerId = 1) =>
+      fireEvent[`pointer${type}`](screen.getByTestId("subtitle-stack"), {
+        button: 0,
+        clientX: x,
+        clientY: y,
+        pointerId,
+      });
+    const value = () => screen.getByRole("status").textContent;
+
+    beforeEach(() => {
+      const captured = new Set<number>();
+      // The text is 200 by 100 with its top at 450; jsdom lays nothing out.
+      Object.assign(HTMLElement.prototype, {
+        setPointerCapture: (id: number) => captured.add(id),
+        hasPointerCapture: (id: number) => captured.has(id),
+      });
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
+      vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(450);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.dataset.testid === "subtitle-stack"
+          ? new DOMRect(400, 450, 200, 100)
+          : new DOMRect(0, 0, 1000, 600);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Object.assign(HTMLElement.prototype, {
+        setPointerCapture: undefined,
+        hasPointerCapture: undefined,
+      });
+    });
+
+    it("leaves the height unset until the pointer goes up or down", () => {
+      render(<Harness appearance={{ position: "top" }} cues={["hello"]} />);
+      pointer("Down", 500, 500);
+      pointer("Move", 600, 500);
+      expect(value()).toBe("Height 10, right 10");
+      // Back near the centre line, where it snaps, with a hand's wobble.
+      pointer("Move", 515, 502);
+      expect(value()).toBe("Height 10");
+      pointer("Move", 600, 502);
+      pointer("Up", 600, 502);
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(save.mock.lastCall![0]).toEqual({ positionX: 10, positionY: undefined });
+    });
   });
 
   it("limits how fast a held arrow moves the text, and leaves media keys alone", () => {

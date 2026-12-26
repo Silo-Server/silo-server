@@ -48,14 +48,14 @@ export function isDefaultSubtitlePlace(place: SubtitlePlace): boolean {
 }
 
 /**
- * `place` moved to a side shift and height. Its `position` stays: older apps
- * go on drawing the text where it was.
+ * `place` moved to a side shift and, when given, a height. Its `position`
+ * stays: older apps go on drawing the text where it was.
  */
-export function moveSubtitlePlace(place: SubtitlePlace, x: number, y: number): SubtitlePlace {
+export function moveSubtitlePlace(place: SubtitlePlace, x: number, y?: number): SubtitlePlace {
   return {
     position: place.position,
     positionX: clamp(Math.round(x), -SUBTITLE_MAX_X, SUBTITLE_MAX_X) || undefined,
-    positionY: clamp(Math.round(y), 0, 100),
+    positionY: y === undefined ? place.positionY : clamp(Math.round(y), 0, 100),
   };
 }
 

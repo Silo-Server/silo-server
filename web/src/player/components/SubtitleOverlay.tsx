@@ -75,7 +75,15 @@ export function SubtitleOverlay({
   const { place, moving } = move;
   const paneRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
-  const grabRef = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean }>(null);
+  const grabRef = useRef<{
+    dx: number;
+    dy: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    /** The pointer went up or down, not only sideways. */
+    vertical: boolean;
+  }>(null);
   const [dragging, setDragging] = useState(false);
   const [measured, setMeasured] = useState<number>();
 
@@ -112,6 +120,7 @@ export function SubtitleOverlay({
       x: event.clientX,
       y: event.clientY,
       moved: false,
+      vertical: false,
     };
   };
   const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -130,6 +139,16 @@ export function SubtitleOverlay({
       event.clientX - grab.dx - box.left - safe.left,
       safe.width,
     );
+    if (!grab.vertical) {
+      // Sideways only: the height stays as chosen, or not chosen.
+      if (Math.abs(event.clientY - grab.y) < DRAG_START_PX) {
+        move.moveTo(nextX);
+        return;
+      }
+      grab.vertical = true;
+      // Rewrapping may have moved the top edge since the press.
+      grab.dy = grab.y - stack.getBoundingClientRect().top;
+    }
     // Lines wrap for the new shift before the height is worked out from them.
     stack.style.maxWidth = `${subtitleLineWidth(nextX)}cqw`;
     move.moveTo(
