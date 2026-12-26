@@ -199,7 +199,7 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, GroupByWork: req.GroupByWork, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
 	}
 	base := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
-	predicate, args, err := collectionDefinitionPredicate(base, def, baseAccess)
+	predicate, args, err := listedDefinitionPredicate(ctx, base, def, baseAccess)
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +290,20 @@ func collectionDefinitionPredicate(executor *QueryExecutor, def QueryDefinition,
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 	return "mi.content_id IN (" + query + ")", args, nil
+}
+
+// listedDefinitionPredicate is collectionDefinitionPredicate, listing def's
+// matches first where that reads less (listingMatches).
+func listedDefinitionPredicate(ctx context.Context, executor *QueryExecutor, def QueryDefinition, access AccessFilter) (string, []any, error) {
+	rows := maxListingRows
+	if def.Limit != nil {
+		rows = *def.Limit
+	}
+	executor, err := executor.listingMatches(ctx, def, access, rows, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	return collectionDefinitionPredicate(executor, def, access)
 }
 
 func (r *CatalogResolver) resolveManualCollectionCursor(ctx context.Context, req CatalogRequest, access AccessFilter, revision int64, read collectionPageReader, display string) (*CatalogResult, error) {

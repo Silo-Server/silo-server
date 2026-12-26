@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -69,4 +70,31 @@ func (*fakeAdminAccounts) ListAdminAccountProfiles(context.Context, int) ([]hand
 		{ID: "profile-1", Name: "Parent", Avatar: "preset:farm-pig", AvatarURL: "/profile-avatars/farm-pig.png", AvatarSource: "preset", HasPIN: true, IsPrimary: true, LastSeenAt: &seen},
 		{ID: "profile-2", Name: "Guest", AvatarSource: "none", IsChild: true},
 	}, nil
+}
+
+// A live stream allowance that did not reach the store would be dropped silently,
+// and an unlimited reserved count could claim every connection of a source.
+func TestAdminAccountUpdateKeepsLiveStreamAllowances(t *testing.T) {
+	f := fixtureAdminAccounts()
+	deps := requestDeps(fixtureRequests())
+	deps.AdminAccounts = f
+	h := NewHandler(deps)
+	path := Prefix + "/admin/users/7"
+	tag := do(t, h, http.MethodGet, path, "", actingRequestAdmin).Header().Get("ETag")
+	for _, body := range []string{
+		`{"reserved_live_streams":null}`,
+		`{"reserved_live_streams":-1}`,
+		// One more than the column holds.
+		`{"reserved_live_streams":2147483648}`,
+		`{"conditional_live_streams":2147483648}`,
+	} {
+		requireProblem(t, do(t, h, http.MethodPut, path, body, with(actingRequestAdmin, "If-Match", tag)), TypeValidationFailed)
+	}
+	saved := do(t, h, http.MethodPut, path, `{"reserved_live_streams":2,"conditional_live_streams":-1,"live_stream_priority":0}`, with(actingRequestAdmin, "If-Match", tag))
+	u := f.update
+	if saved.Code != http.StatusNoContent || u.ReservedLiveStreams == nil || *u.ReservedLiveStreams != 2 ||
+		!u.ConditionalLiveStreams.Set || u.ConditionalLiveStreams.Value == nil || *u.ConditionalLiveStreams.Value != -1 ||
+		u.LiveStreamPriority == nil || *u.LiveStreamPriority != 0 {
+		t.Fatalf("status %d, stored %+v", saved.Code, u)
+	}
 }

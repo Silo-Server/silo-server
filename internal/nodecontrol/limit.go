@@ -178,8 +178,9 @@ func (s *Server) LimitProxyAuthorize(next http.Handler) http.Handler {
 }
 
 // LimitProxyDownloadBudget answers 429 to a proxy that spends its
-// download-budget budget on this replica. The proxy waits for the
-// Retry-After and asks again.
+// download-budget budget on this replica. For download-budget the proxy waits
+// for the Retry-After and asks again. For download-transfers it answers a
+// starting client 503, or asks again at the next renewal.
 func (s *Server) LimitProxyDownloadBudget(next http.Handler) http.Handler {
 	return limitWith(s.budgetLimiter, next)
 }

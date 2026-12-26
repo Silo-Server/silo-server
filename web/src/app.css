@@ -612,6 +612,172 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --destructive-label: color-mix(in srgb, var(--contrast-boost) 25%, var(--destructive));
   }
 
+  /* ── TV channel colors ──────────────────────────────────────
+     A channel's color is one of eleven names the server stores
+     (docs/tv-api.md, "Channel branding"). This block is the one place a
+     name becomes a value; components set `data-channel-color` and read
+     the three properties at the end.
+
+       --tv-<name>          the tile's fill, under --tv-tile-foreground
+                            (4.5:1 or better against it)
+       --tv-<name>-accent   the same hue as a mark on the page's own
+                            surface: a progress bar, a ring
+
+     :root holds the values for a light page. A dark theme sets lighter
+     accents in its own block, and gives indigo, purple and slate an edge:
+     their tiles sit close to a dark page.
+     ───────────────────────────────────────────────────────── */
+  :root {
+    /* Grounds for a channel logo with transparent ground, by its art: a
+       light plate under dark art and a dark one under light art, the same
+       in both themes, since the art's tone does not change with the page. */
+    --tv-logo-plate-light: #f4f4f5;
+    --tv-logo-plate-dark: #27272a;
+    --tv-tile-foreground: #ffffff;
+    --tv-red: #dc2626;
+    --tv-orange: #c2410c;
+    --tv-amber: #b45309;
+    --tv-green: #15803d;
+    --tv-teal: #0f766e;
+    --tv-cyan: #0e7490;
+    --tv-blue: #2563eb;
+    --tv-indigo: #4f46e5;
+    --tv-purple: #7e22ce;
+    --tv-pink: #be185d;
+    --tv-slate: #475569;
+    --tv-red-accent: #b91c1c;
+    --tv-orange-accent: #c2410c;
+    --tv-amber-accent: #b45309;
+    --tv-green-accent: #15803d;
+    --tv-teal-accent: #0f766e;
+    --tv-cyan-accent: #0e7490;
+    --tv-blue-accent: #1d4ed8;
+    --tv-indigo-accent: #4338ca;
+    --tv-purple-accent: #7e22ce;
+    --tv-pink-accent: #be185d;
+    --tv-slate-accent: #475569;
+  }
+  [data-channel-color="red"] {
+    --channel-tile: var(--tv-red);
+    --channel-accent: var(--tv-red-accent);
+  }
+  [data-channel-color="orange"] {
+    --channel-tile: var(--tv-orange);
+    --channel-accent: var(--tv-orange-accent);
+  }
+  [data-channel-color="amber"] {
+    --channel-tile: var(--tv-amber);
+    --channel-accent: var(--tv-amber-accent);
+  }
+  [data-channel-color="green"] {
+    --channel-tile: var(--tv-green);
+    --channel-accent: var(--tv-green-accent);
+  }
+  [data-channel-color="teal"] {
+    --channel-tile: var(--tv-teal);
+    --channel-accent: var(--tv-teal-accent);
+  }
+  [data-channel-color="cyan"] {
+    --channel-tile: var(--tv-cyan);
+    --channel-accent: var(--tv-cyan-accent);
+  }
+  [data-channel-color="blue"] {
+    --channel-tile: var(--tv-blue);
+    --channel-accent: var(--tv-blue-accent);
+  }
+  [data-channel-color="indigo"] {
+    --channel-tile: var(--tv-indigo);
+    --channel-accent: var(--tv-indigo-accent);
+  }
+  [data-channel-color="purple"] {
+    --channel-tile: var(--tv-purple);
+    --channel-accent: var(--tv-purple-accent);
+  }
+  [data-channel-color="pink"] {
+    --channel-tile: var(--tv-pink);
+    --channel-accent: var(--tv-pink-accent);
+  }
+  [data-channel-color="slate"] {
+    --channel-tile: var(--tv-slate);
+    --channel-accent: var(--tv-slate-accent);
+  }
+  /* ── TV program kinds ───────────────────────────────────────
+     The guide can tint a program by what it is. Each kind takes one of
+     the channel colors above, so it is right on a light and a dark page
+     as they are: `--kind` is the fill it is mixed from, `--kind-accent`
+     the mark drawn on the page's own surface. A kind is never said by
+     color alone: the guide's menu and a program's details name it. */
+  [data-kind="movie"] {
+    --kind: var(--tv-purple);
+    --kind-accent: var(--tv-purple-accent);
+  }
+  [data-kind="series"] {
+    --kind: var(--tv-blue);
+    --kind-accent: var(--tv-blue-accent);
+  }
+  [data-kind="sports"] {
+    --kind: var(--tv-green);
+    --kind-accent: var(--tv-green-accent);
+  }
+  [data-kind="news"] {
+    --kind: var(--tv-amber);
+    --kind-accent: var(--tv-amber-accent);
+  }
+  [data-kind="kids"] {
+    --kind: var(--tv-pink);
+    --kind-accent: var(--tv-pink-accent);
+  }
+  [data-kind="music"] {
+    --kind: var(--tv-red);
+    --kind-accent: var(--tv-red-accent);
+  }
+  [data-kind="documentary"] {
+    --kind: var(--tv-teal);
+    --kind-accent: var(--tv-teal-accent);
+  }
+  [data-kind="shopping"] {
+    --kind: var(--tv-slate);
+    --kind-accent: var(--tv-slate-accent);
+  }
+  /* The guide kept to one kind: programs of any other step back until pointed at.
+     Only their surface and edge fade: the text stays the muted one, which reads on
+     the page. Important, over the cell's own utilities (guideCellClass). */
+  [data-guide-only="movie"] [role="gridcell"]:not([data-kind="movie"]),
+  [data-guide-only="series"] [role="gridcell"]:not([data-kind="series"]),
+  [data-guide-only="sports"] [role="gridcell"]:not([data-kind="sports"]),
+  [data-guide-only="news"] [role="gridcell"]:not([data-kind="news"]),
+  [data-guide-only="kids"] [role="gridcell"]:not([data-kind="kids"]),
+  [data-guide-only="music"] [role="gridcell"]:not([data-kind="music"]),
+  [data-guide-only="documentary"] [role="gridcell"]:not([data-kind="documentary"]),
+  [data-guide-only="shopping"] [role="gridcell"]:not([data-kind="shopping"]) {
+    &:not(:hover, :focus-visible, [aria-selected="true"]) {
+      color: var(--muted-foreground) !important;
+      background-color: transparent !important;
+      border-color: color-mix(in srgb, var(--border) 60%, transparent) !important;
+    }
+  }
+
+  .tv-kind-swatch {
+    width: 0.625rem;
+    height: 0.625rem;
+    flex: none;
+    border-radius: 0.1875rem;
+    background-color: var(--kind-accent, var(--muted-foreground));
+  }
+  /* Tinted by type or not at all, a cell takes nothing from its channel's color. */
+  [data-guide-color="type"] [role="gridcell"],
+  [data-guide-color="none"] [role="gridcell"] {
+    --channel-tile: initial;
+    --channel-accent: initial;
+  }
+  /* The wash and the edge of a cell tinted by type are utilities on the cell
+     itself (GuideRow), where they stand over its own surface utilities. */
+  [data-theme="midnight-cinema"] [data-channel-color="indigo"],
+  [data-theme="midnight-cinema"] [data-channel-color="purple"],
+  [data-theme="midnight-cinema"] [data-channel-color="slate"] {
+    --channel-edge: color-mix(in srgb, var(--channel-accent) 65%, transparent);
+  }
+
   /* ── Contrast-adjustable tokens ─────────────────────────────
      These eight tokens are the ones high contrast mode lightens.
      Themes define the literal under `--<token>-base`; the semantic
@@ -722,6 +888,20 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-raised-base: #28282e;
     --ambient: #e8e8ec;
     --ambient-glow-opacity: 0.08;
+
+    /* TV channel colors on a dark page: lighter accents than :root's
+       (see "TV channel colors" above). */
+    --tv-red-accent: #f87171;
+    --tv-orange-accent: #fb923c;
+    --tv-amber-accent: #fbbf24;
+    --tv-green-accent: #4ade80;
+    --tv-teal-accent: #2dd4bf;
+    --tv-cyan-accent: #22d3ee;
+    --tv-blue-accent: #60a5fa;
+    --tv-indigo-accent: #818cf8;
+    --tv-purple-accent: #c084fc;
+    --tv-pink-accent: #f472b6;
+    --tv-slate-accent: #94a3b8;
   }
 }
 
@@ -1258,6 +1438,21 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      used to animate `max-width` now just fade; the frame does the hiding. */
   .sidebar-fade {
     transition: opacity var(--duration-sidebar-collapse) var(--ease-sidebar-collapse);
+  }
+
+  /* Keep native scrollbars available with system high contrast. */
+  @media (forced-colors: none) {
+    .tv-guide-scroll {
+      scrollbar-width: none;
+    }
+    .tv-guide-scroll::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .tv-guide-scroll[data-panning],
+  .tv-guide-scroll[data-panning] * {
+    cursor: grabbing;
   }
 
   /* ── Sidebar Scrollbar ────────────────────────────────────── */
@@ -2667,6 +2862,74 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     background: rgba(255, 60, 60, 0.12);
     color: #fca5a5;
     border: 1px solid rgba(255, 60, 60, 0.2);
+  }
+
+  /* ── TV channel tile ─────────────────────────────────────── */
+  /* The square a channel is known by: its logo, or a monogram, on the
+     channel's color. Without a color it is a neutral surface. The values
+     come from "TV channel colors" above, through data-channel-color.   */
+  .tv-channel-tile {
+    background-color: var(--channel-tile, var(--secondary));
+    color: var(--secondary-foreground);
+    box-shadow: inset 0 0 0 1px var(--channel-edge, var(--border));
+  }
+  .tv-channel-tile[data-channel-color] {
+    color: var(--tv-tile-foreground);
+    box-shadow: inset 0 0 0 1px var(--channel-edge, transparent);
+  }
+  /* A logo's plate (ChannelBadge): set only on a tile without a color. */
+  .tv-channel-tile[data-logo-tone="dark"] {
+    background-color: var(--tv-logo-plate-light);
+  }
+  .tv-channel-tile[data-logo-tone="light"] {
+    background-color: var(--tv-logo-plate-dark);
+  }
+  /* A small control in Live's toolbars and lists: on a touch screen it
+     takes the presses around it as well, 44 px high where there is room, and
+     looks the same. Sideways it stops short of its neighbor. */
+  @media (pointer: coarse) {
+    .tv-touch {
+      position: relative;
+    }
+    .tv-touch::before {
+      content: "";
+      position: absolute;
+      inset-block: min(0px, calc((100% - 2.75rem) / 2));
+      inset-inline: clamp(-4px, calc((100% - 2.75rem) / 2), 0px);
+    }
+  }
+
+  /* A pane that fills the screen to its foot (useFillViewport) sits in a page
+     that must not be taller than the screen. The app's main area is a full
+     screen tall under the phone header, which alone makes a short page
+     scroll; it gives that up around such a pane. Set as an attribute by
+     useFillViewport instead of `main:has(...)` so DOM updates inside `main`
+     (virtualized grids/lists) do not trigger document-wide `:has()` style
+     invalidations on every scroll frame. */
+  main[data-has-fill-viewport] {
+    /* Over the layout's own min-h-screen utility, which a later layer sets. */
+    min-height: 0 !important;
+  }
+
+  /* A program with no picture: its box, washed in the channel's color under
+     the channel's initials. Decoration; the title is in text beside it. */
+  .tv-channel-wash {
+    background:
+      radial-gradient(
+        120% 90% at 50% 0%,
+        color-mix(
+          in srgb,
+          var(--channel-wash, var(--channel-tile, var(--muted-foreground))) 55%,
+          transparent
+        ),
+        transparent 70%
+      ),
+      color-mix(
+        in srgb,
+        var(--channel-wash, var(--channel-tile, var(--muted-foreground))) 22%,
+        var(--card)
+      );
+    color: color-mix(in srgb, var(--channel-accent, var(--muted-foreground)) 70%, transparent);
   }
 
   /* ── Progress Bar ────────────────────────────────────────── */

@@ -50,6 +50,8 @@ import {
   useUpdateRequestGroupLimit,
 } from "@/hooks/queries/admin/requests";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
+import { SubjectCard } from "@/pages/admin-tv/access/SubjectCard";
 import { useT } from "@/i18n";
 import {
   describeInheritedValue,
@@ -74,7 +76,7 @@ import {
 } from "@/lib/playback-quality";
 
 import { sameGroupBody, singleLine, storedGroupBody } from "./accessGroupDraft";
-import { LimitField, StreamBitrateLimitField, ToggleRow } from "./AccessGroupFields";
+import { StreamBitrateLimitField, StreamLimitFields, ToggleRow } from "./AccessGroupFields";
 import { AccessGroupMembers } from "./AccessGroupMembers";
 import { AccessGroupPermissionsSection } from "./AccessGroupPermissionsSection";
 import { AccessGroupSaveBar } from "./AccessGroupSaveBar";
@@ -131,6 +133,7 @@ export function AccessGroupEditor({
   const libraries = useAdminLibraries();
   const updateGroup = useUpdateAccessGroup();
   const deleteGroup = useDeleteAccessGroup();
+  const [allowancesDirty, setAllowancesDirty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Deleting a group moves its members into the default group (server-side,
   // in the same transaction), so the confirmation names where they go.
@@ -166,6 +169,7 @@ export function AccessGroupEditor({
   const [videoTranscodeAllowed, setVideoTranscodeAllowed] = useState(group.transcode_allowed);
   const [audioTranscodeAllowed, setAudioTranscodeAllowed] = useState(group.audio_transcode_allowed);
   const [maxStreams, setMaxStreams] = useState(group.max_streams);
+  const [liveStreams, setLiveStreams] = useState(group.conditional_live_streams);
   const [maxTranscodes, setMaxTranscodes] = useState(group.max_transcodes);
   // null while a custom bitrate box holds no valid value; Save stays disabled.
   const [maxRemoteStreamBitrateKbps, setMaxRemoteStreamBitrateKbps] = useState<number | null>(
@@ -230,6 +234,7 @@ export function AccessGroupEditor({
           transcode_allowed: videoTranscodeAllowed,
           audio_transcode_allowed: audioTranscodeAllowed,
           max_streams: maxStreams,
+          conditional_live_streams: liveStreams,
           max_transcodes: maxTranscodes,
           max_remote_stream_bitrate_kbps: maxRemoteStreamBitrateKbps,
           max_local_stream_bitrate_kbps: maxLocalStreamBitrateKbps,
@@ -301,6 +306,7 @@ export function AccessGroupEditor({
     setVideoTranscodeAllowed(group.transcode_allowed);
     setAudioTranscodeAllowed(group.audio_transcode_allowed);
     setMaxStreams(group.max_streams);
+    setLiveStreams(group.conditional_live_streams);
     setMaxTranscodes(group.max_transcodes);
     setMaxRemoteStreamBitrateKbps(group.max_remote_stream_bitrate_kbps);
     setMaxLocalStreamBitrateKbps(group.max_local_stream_bitrate_kbps);
@@ -318,7 +324,7 @@ export function AccessGroupEditor({
   }
 
   async function remove() {
-    if (busy.current || conflict) return;
+    if (busy.current || conflict || allowancesDirty) return;
     busy.current = true;
     setError("");
     try {
@@ -410,7 +416,7 @@ export function AccessGroupEditor({
               <DropdownMenuItem
                 className={cn(MENU_ITEM_CLASS, "flex-wrap")}
                 variant="destructive"
-                disabled={group.is_default}
+                disabled={group.is_default || allowancesDirty}
                 onSelect={() => setConfirmDelete(true)}
               >
                 <Trash2 aria-hidden="true" />
@@ -548,6 +554,16 @@ export function AccessGroupEditor({
           />
         </section>
 
+        {/* Saved on its own, with its own validator: the group's save leaves it alone. */}
+        <SubjectCard
+          noLiveStreams={liveStreams === 0}
+          subject={{ kind: "group", groupId: String(group.id) }}
+          headingLevel={2}
+          onDirtyChange={setAllowancesDirty}
+        />
+        {/* Unsaved allowances ask before the page is left; the group's own fields keep their save bar. */}
+        <UnsavedChangesGuard />
+
         <section
           className="surface-panel space-y-4 rounded-2xl border-0 p-5"
           aria-labelledby="group-requests-heading"
@@ -633,33 +649,18 @@ export function AccessGroupEditor({
 
         <section className="surface-panel space-y-4 rounded-2xl border-0 p-5">
           <h2 className="text-sm font-semibold">{t("web.admin.access.groups.streams.heading")}</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <LimitField
-              id="group-streams"
-              label={t("web.admin.access.groups.streams.max")}
-              hint={t("web.admin.access.groups.streams.zeroUnlimited")}
-              value={maxStreams}
-              onChange={setMaxStreams}
-            />
-            <LimitField
-              id="group-transcodes"
-              label={t("web.admin.access.groups.streams.maxTranscodes")}
-              hint={t("web.admin.access.groups.streams.zeroUnlimited")}
-              value={maxTranscodes}
-              onChange={setMaxTranscodes}
-            />
-          </div>
-          <ToggleRow
-            label={t("web.admin.access.groups.streams.videoTranscode")}
-            description={t("web.admin.access.groups.streams.videoTranscodeDescription")}
-            checked={videoTranscodeAllowed}
-            onCheckedChange={setVideoTranscodeAllowed}
-          />
-          <ToggleRow
-            label={t("web.admin.access.groups.streams.audioTranscode")}
-            description={t("web.admin.access.groups.streams.audioTranscodeDescription")}
-            checked={audioTranscodeAllowed}
-            onCheckedChange={setAudioTranscodeAllowed}
+          <StreamLimitFields
+            streams={{ value: maxStreams, onChange: setMaxStreams }}
+            live={{ value: liveStreams, onChange: setLiveStreams }}
+            transcodes={{ value: maxTranscodes, onChange: setMaxTranscodes }}
+            videoTranscoding={{
+              checked: videoTranscodeAllowed,
+              onCheckedChange: setVideoTranscodeAllowed,
+            }}
+            audioTranscoding={{
+              checked: audioTranscodeAllowed,
+              onCheckedChange: setAudioTranscodeAllowed,
+            }}
           />
         </section>
 
@@ -707,7 +708,7 @@ export function AccessGroupEditor({
               variant="ghost"
               className="text-destructive hover:text-destructive"
               onClick={() => setConfirmDelete(true)}
-              disabled={group.is_default}
+              disabled={group.is_default || allowancesDirty}
             >
               <Trash2 className="size-4" />
               {t("web.admin.access.groups.delete.button")}

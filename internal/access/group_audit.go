@@ -18,7 +18,7 @@ func groupAuditValues(group *Group) map[string]any {
 		"name": group.Name, "description": group.Description, "library_ids": group.LibraryIDs,
 		"max_playback_quality": group.MaxPlaybackQuality, "download_allowed": group.DownloadAllowed,
 		"download_transcode_allowed": group.DownloadTranscodeAllowed, "transcode_allowed": group.TranscodeAllowed,
-		"audio_transcode_allowed": group.AudioTranscodeAllowed, "max_streams": group.MaxStreams,
+		"audio_transcode_allowed": group.AudioTranscodeAllowed, "max_streams": group.MaxStreams, "conditional_live_streams": group.ConditionalLiveStreams,
 		"max_transcodes": group.MaxTranscodes, "max_remote_stream_bitrate_kbps": group.MaxRemoteStreamBitrateKbps,
 		"max_local_stream_bitrate_kbps": group.MaxLocalStreamBitrateKbps, "max_profiles": group.MaxProfiles,
 		"allowed_permissions": group.AllowedPermissions, "requests_allowed": group.RequestsAllowed,

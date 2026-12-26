@@ -51,19 +51,38 @@ type replyItem struct {
 	text string
 }
 
-// readItems decodes the list a reply holds, its "bullets" when bullets is set
-// and its "events" otherwise. It drops an item with no text or with text over
-// itemMaxChars.
-// The reply is read from its first '{' to its last '}', so a code fence
-// around it does not matter.
-func readItems(raw string, bullets bool) ([]replyItem, error) {
+// decodeReply reads the JSON object a reply holds into doc. The reply is read
+// from its first '{' to its last '}', so a code fence around it does not
+// matter, and a reply over maxReplyBytes is not read at all.
+func decodeReply(raw string, doc any) error {
 	if len(raw) > maxReplyBytes {
-		return nil, fmt.Errorf("parse reply: %d bytes, over %d", len(raw), maxReplyBytes)
+		return fmt.Errorf("parse reply: %d bytes, over %d", len(raw), maxReplyBytes)
 	}
 	start, end := strings.IndexByte(raw, '{'), strings.LastIndexByte(raw, '}')
 	if start < 0 || end < start {
-		return nil, errors.New("parse reply: no JSON object")
+		return errors.New("parse reply: no JSON object")
 	}
+	if err := json.Unmarshal([]byte(raw[start:end+1]), doc); err != nil {
+		return fmt.Errorf("parse reply: %w", err)
+	}
+	return nil
+}
+
+// itemText is an item's text on one line, or false when it has none or has over
+// itemMaxChars.
+func itemText(raw string) (string, bool) {
+	text := oneLine(raw)
+	return text, text != "" && utf8.RuneCountInString(text) <= itemMaxChars
+}
+
+// trimCite drops what a model may write around a citation: it may write a cue
+// as 7, "7" or "[7]".
+func trimCite(s string) string { return strings.Trim(s, "\"[]# \t\r\n") }
+
+// readItems decodes the list a reply holds, its "bullets" when bullets is set
+// and its "events" otherwise. It drops an item with no text or with text over
+// itemMaxChars.
+func readItems(raw string, bullets bool) ([]replyItem, error) {
 	type rawItem struct {
 		Cue  json.RawMessage `json:"cue"`
 		Ref  json.RawMessage `json:"ref"`
@@ -73,8 +92,8 @@ func readItems(raw string, bullets bool) ([]replyItem, error) {
 		Events  []rawItem `json:"events"`
 		Bullets []rawItem `json:"bullets"`
 	}
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &doc); err != nil {
-		return nil, fmt.Errorf("parse reply: %w", err)
+	if err := decodeReply(raw, &doc); err != nil {
+		return nil, err
 	}
 	list, citeOf := doc.Events, func(it rawItem) json.RawMessage { return it.Cue }
 	if bullets {
@@ -82,12 +101,11 @@ func readItems(raw string, bullets bool) ([]replyItem, error) {
 	}
 	out := make([]replyItem, 0, len(list))
 	for _, it := range list {
-		text := oneLine(it.Text)
-		if text == "" || utf8.RuneCountInString(text) > itemMaxChars {
+		text, ok := itemText(it.Text)
+		if !ok {
 			continue
 		}
-		// A model may write a cue as 7, "7" or "[7]".
-		out = append(out, replyItem{cite: strings.Trim(string(citeOf(it)), "\"[]# \t\r\n"), text: text})
+		out = append(out, replyItem{cite: trimCite(string(citeOf(it))), text: text})
 	}
 	return out, nil
 }

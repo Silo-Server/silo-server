@@ -158,6 +158,21 @@ func TestRecentlyAddedItemsKeepsTheViewersLibrariesDB(t *testing.T) {
 	if got := read(2); !slices.Equal(got, want[:2]) {
 		t.Fatalf("recently added with limit 2 = %v, want %v", got, want[:2])
 	}
+
+	// Removing the newer titles' last library leaves their metadata for
+	// history. They must not take a place for an unrestricted viewer either.
+	exec(`DELETE FROM media_item_libraries WHERE media_folder_id = $1`, adults)
+	cached, err := recommendations.NewRepo(pool).GetRecentlyAddedItems(t.Context(), 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := scoredIDs(cached); !slices.Equal(got, want[:2]) {
+		t.Errorf("global recently added = %v, want %v", got, want[:2])
+	}
+	filter.AllowedLibraryIDs = nil
+	if got := read(2); !slices.Equal(got, want[:2]) {
+		t.Fatalf("recently added after removal = %v, want %v", got, want[:2])
+	}
 }
 
 func TestAnchoredRecommendationsHonorTheViewerScope(t *testing.T) {
