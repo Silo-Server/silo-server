@@ -58,6 +58,35 @@ func (s *MetadataService) peopleLocksForMerge(ctx context.Context, contentID str
 	return locked, nil
 }
 
+// keepUnlistedLocalCredits prepares a local re-apply whose files list only
+// cast or only crew: the group they leave out is added as stored, since the
+// write replaces credits wholesale and a re-apply asks no provider that could
+// fill it. The group they list replaces the stored one. Files that list nobody
+// leave both alone in mergeAndPersist. It fails when the stored credits cannot
+// be read, so the next check applies the files again.
+func (s *MetadataService) keepUnlistedLocalCredits(ctx context.Context, contentID string, accumulator *MetadataResult) error {
+	cast, crew := splitPeopleByRole(accumulator.People)
+	if (len(cast) == 0) == (len(crew) == 0) {
+		return nil
+	}
+	repo, ok := s.itemRepo.(metadataItemPeopleRepo)
+	if !ok {
+		return nil
+	}
+	stored, err := repo.GetPeople(ctx, contentID)
+	if err != nil {
+		return fmt.Errorf("reading stored credits the local files leave out: %w", err)
+	}
+	storedCast, storedCrew := splitPeopleByRole(stored)
+	if len(cast) == 0 {
+		cast = storedCast
+	} else {
+		crew = storedCrew
+	}
+	accumulator.People = append(cast, crew...)
+	return nil
+}
+
 // keepStoredLocalCredits prepares a fill-empty write (scheduled refresh,
 // initial match of a stored item): the cast or crew the local provider
 // supplied fills an empty stored group but does not replace a stored one, as
