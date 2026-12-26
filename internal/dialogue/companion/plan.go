@@ -45,6 +45,7 @@ const (
 	ReasonNothingEarlier EmptyReason = "nothing_earlier"
 	ReasonNotAnEpisode   EmptyReason = "not_an_episode"
 	ReasonNotAPremiere   EmptyReason = "not_a_premiere"
+	ReasonNoSubtitles    EmptyReason = "no_subtitles"
 )
 
 // ErrNotEligible means the playing file is one a recap may not read: the
@@ -210,6 +211,12 @@ func BuildPlan(in PlanInput) (RecapPlan, error) {
 	case KindSoFar:
 		plan.anchor = anchor{episodeID: in.Playing.EpisodeID, fileID: playing.ID}
 		plan.point = soFarPoint(in.At, playing.Duration)
+		// So far needs dialogue from this file. A synopsis could give away
+		// what happens after the pause.
+		if len(in.Languages[playing.ID]) == 0 {
+			plan.reason = ReasonNoSubtitles
+			return plan, nil
+		}
 		plan.sources = []Source{{
 			Episode: catalog.RecapEpisode{ContentID: in.Playing.EpisodeID, Season: in.Playing.Season, Number: in.Playing.Episode},
 			File:    playing,
