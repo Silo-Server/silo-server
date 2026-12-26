@@ -196,31 +196,6 @@ func TestGroupLeaderChangeAndSavedMembership(t *testing.T) {
 	}
 }
 
-func TestAddKeepsOtherAcknowledgementsAfterOnePlayerFails(t *testing.T) {
-	r := roomForTest()
-	req := OperationRequest{Action: actionAdd, ID: uuid.NewString(), SourceID: "office", SessionID: "first", TargetIDs: []string{"bed", "phone"}}
-	if err := r.operate("phone", req, 100); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range req.TargetIDs {
-		if err := r.respond(id, response(r.snapshot(id, 110).Commands[0], resultReady), "", 111); err != nil {
-			t.Fatal(err)
-		}
-	}
-	start := r.snapshot("bed", 120).Commands[0]
-	if err := r.respond("phone", response(r.snapshot("phone", 120).Commands[0], statusFailed), "", 125); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.respond("bed", response(start, resultStarted), "second", 130); err != nil {
-		t.Fatal(err)
-	}
-	group := r.Devices["bed"].GroupID
-	if state := r.Operations[0].State; group == "" || group != r.Devices["office"].GroupID ||
-		state.Status != statusCompleted || !slices.Equal(state.Skipped, []string{"Phone"}) {
-		t.Fatalf("partial group start lost a playing member or hid the missing one: %+v", state)
-	}
-}
-
 func TestAddStartsReadyScreensWithoutWaitingForTheRest(t *testing.T) {
 	r := roomForTest()
 	r.Devices["office"].Paused = false

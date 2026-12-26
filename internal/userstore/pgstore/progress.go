@@ -1408,7 +1408,8 @@ var _ userstore.CatalogProgressRelationStore = (*PostgresUserStore)(nil)
 // applies only when catalog shares this account's database; separate databases
 // and other progress backends keep using ListProgressByMediaItems. updated_at
 // has the second precision ListProgressByMediaItems reports, so ordering ties
-// match the backend-neutral path.
+// match the backend-neutral path; written_at is the same time in full, which
+// ListProgress orders by, and event_at is the play date.
 func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
 	if s == nil || pool == nil || s.pool != pool || s.userID != userID {
 		return "", nil, false
@@ -1416,7 +1417,8 @@ func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID i
 	return fmt.Sprintf(`(
 		SELECT user_watch_progress.media_item_id, user_watch_progress.position_seconds,
 		       user_watch_progress.completed,
-		       date_trunc('second', user_watch_progress.updated_at) AS updated_at
+		       date_trunc('second', user_watch_progress.updated_at) AS updated_at,
+		       user_watch_progress.updated_at AS written_at, user_watch_progress.event_at
 		FROM user_watch_progress
 		WHERE user_watch_progress.user_id = $%d AND user_watch_progress.profile_id = $%d
 		  AND %s

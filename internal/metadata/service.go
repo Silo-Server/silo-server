@@ -283,6 +283,12 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
+	// refreshFailureRecordTimeout bounds recording the failure of a refresh
+	// that ran out of time, which cannot use the refresh's own context.
+	refreshFailureRecordTimeout = 10 * time.Second
+	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
+	// of time.
+	refreshTimeoutRetryDelay = 24 * time.Hour
 )
 
 // isProvider404 returns true if the error string indicates an HTTP 404 from a provider.
@@ -1985,6 +1991,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
+		// An episode-confirmed result with no TMDB, TVDB or IMDb ID, such as a
+		// Sportarr league. It waits until everything below has failed, so it
+		// can't replace a match one of those would make.
+		type providerOnlyMatch struct {
+			winner     *MatchCandidate
+			hints      *MatchHints
+			candidates []MatchCandidate
+		}
+		var providerOnly providerOnlyMatch
+		providerOnlyCheckFailed := false
 		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
@@ -1999,6 +2015,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
+			if len(validationErrors) > 0 {
+				contenders, _ := episodeValidationContenders(hints, selectionCandidates)
+				providerOnlyCheckFailed = providerOnlyCheckFailed || providerIDRichness(contenders[0].ProviderIDs) == 0
+			}
+			if episodeWinner != nil && providerIDRichness(episodeWinner.ProviderIDs) == 0 {
+				if providerOnly.winner == nil {
+					providerOnly = providerOnlyMatch{episodeWinner, hints, selectionCandidates}
+				}
+				return nil, false
+			}
 			if episodeWinner != nil {
 				return episodeWinner, true
 			}
@@ -2081,6 +2107,18 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
+		// Retry when the episodes of such a result could not be checked, or when a
+		// provider that failed may have the preferred match. Any error but a 404
+		// counts: plugins report an exhausted 5xx in words hasTransientMatchError
+		// misses.
+		retryProviderOnly := !matched && providerOnlyCheckFailed
+		if !matched && providerOnly.winner != nil {
+			retryProviderOnly = slices.ContainsFunc(providerMatchErrors, func(err error) bool { return !isProvider404(err) })
+			if !retryProviderOnly {
+				winner, matched = providerOnly.winner, true
+				effectiveHints, candidates = providerOnly.hints, providerOnly.candidates
+			}
+		}
 		trustedIDTypeMismatch := false
 		if !matched && len(candidates) == 0 && trustedHintIDsPresent(selectionHints) {
 			if mismatchCandidates := s.trustedIDTypeMismatchCandidates(
@@ -2092,6 +2130,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		matchDecision = buildMatchDecision(effectiveHints, candidates, winner, matched, providerMatchErrors)
+		if retryProviderOnly {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
+		}
 		if contentType == matchContentTypeMovie {
 			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
 		}
@@ -2917,7 +2958,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
 		}
-		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
+		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
 				"content_id", result.ContentID,
 				"error", syncErr)
@@ -3764,7 +3805,8 @@ func (s *MetadataService) mergeAndPersist(
 	// A book's work ids came from the match a reset or a correction replaces.
 	// corrected compares only TMDB, TVDB and IMDb ids, which books lack, so an
 	// Identify of a book, the admin naming the book, counts as one too; the
-	// answers it fetches supply the claims again.
+	// answers it fetches supply the claims again. Ids read from the book's own
+	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// Refresh attempts spent on the previous match must not park the new one.
 	// They go before the new identity is stored, because a retry afterwards is
@@ -3812,6 +3854,7 @@ func (s *MetadataService) mergeAndPersist(
 			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
 			clearWorkClaims:    clearsWorkClaims,
 			workClaims:         accumulator.WorkClaims,
+			preserveArtwork:    !handleArtwork,
 			rebound: func(ctx context.Context, reboundID string) error {
 				if !handleArtwork || !fence.eligible {
 					return nil
@@ -4169,6 +4212,10 @@ type itemWriteSteps struct {
 	clearCredits       bool
 	clearWorkClaims    bool
 	workClaims         []bookid.WorkClaims
+	// preserveArtwork leaves an existing row's artwork as stored, for a write
+	// that skipped the artwork pass. A retry on another row keeps it too: that
+	// row's artwork is its own.
+	preserveArtwork bool
 	// rebound, when set, runs after conflict recovery moved the write to
 	// another row and before it is retried there, so the artwork the retry
 	// stores is chosen for that row (see artworkFence).
@@ -4345,7 +4392,12 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 
-	upsertItem := func() error { return itemRepo.UpsertTx(ctx, tx, item) }
+	upsertItem := func() error {
+		if steps.preserveArtwork {
+			return itemRepo.UpsertPreservingArtworkTx(ctx, tx, item)
+		}
+		return itemRepo.UpsertTx(ctx, tx, item)
+	}
 	recorded := false
 	if steps.sidecar != nil {
 		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
@@ -4475,7 +4527,10 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			// its own: another worker may hold its claim, and its reasons and
 			// schedule aren't this refresh's to rewrite. The debt this refresh
 			// was working off belongs to the ID it started from.
-			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, result.ContentID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
+			recordCtx, cancel, _ := refreshFailureContext(ctx, err)
+			incErr := s.itemRepo.IncrementRefreshFailure(recordCtx, result.ContentID)
+			cancel()
+			if incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 					"content_id", result.ContentID,
 					"error", incErr)
@@ -4627,6 +4682,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 		return s.refreshItemTarget(ctx, contentID, folderID, mode, incrementDebtAttempt, reset)
 	case RefreshTargetSeason:
 		seriesID, err := s.refreshSeasonTarget(ctx, contentID, folderID, mode, reset)
+		if errors.Is(err, errSeasonListUnread) && mode != ModeScheduledRefresh {
+			// A manual refresh is done with what the other providers sent, but a
+			// season queued for this list stays queued.
+			return nil
+		}
 		if err != nil {
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
@@ -5155,7 +5215,7 @@ type onDemandRefreshHooks struct {
 func (s *MetadataService) runOnDemandMetadataRefresh(targetType, contentID string, hooks onDemandRefreshHooks) {
 	go func() {
 		defer s.releaseOnDemandMetadataRefresh(targetType, contentID)
-		ctx, cancel := context.WithTimeout(context.Background(), metadataOnDemandRefreshTimeout)
+		ctx, cancel := WithRefreshTimeLimit(context.Background(), metadataOnDemandRefreshTimeout)
 		defer cancel()
 		if hooks.decorateContext != nil {
 			ctx = hooks.decorateContext(ctx)
@@ -5222,23 +5282,80 @@ func refreshTargetKey(targetType, contentID string) string {
 	return targetType + ":" + contentID
 }
 
+// errRefreshTimeLimit is the cause of a context that reached the limit set by
+// WithRefreshTimeLimit. It wraps DeadlineExceeded because an HTTP client can
+// return the cause as its error.
+var errRefreshTimeLimit = fmt.Errorf("metadata refresh time limit reached: %w", context.DeadlineExceeded)
+
+// WithRefreshTimeLimit bounds the refresh of one target. A refresh that reaches
+// this limit, as one does when a provider hangs, is recorded as a failure. One
+// stopped from outside is not: a canceled task, a server shutdown, lost claims,
+// or a limit on the whole job, which also ends the refreshes of targets the job
+// never got to.
+func WithRefreshTimeLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, errRefreshTimeLimit)
+}
+
+// refreshTimedOut reports that the refresh on ctx reached its own time limit.
+func refreshTimedOut(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errRefreshTimeLimit)
+}
+
+// refreshFailureContext returns the context and the error to record a refresh's
+// failure with. A refresh that timed out has no usable context left, so its
+// failure gets a detached one with a short limit. Its error names the time
+// limit, because the refresh can end with another one: a provider that hangs
+// can look like one that found nothing.
+func refreshFailureContext(ctx context.Context, refreshErr error) (context.Context, context.CancelFunc, error) {
+	if !refreshTimedOut(ctx) {
+		return ctx, func() {}, refreshErr
+	}
+	if !errors.Is(refreshErr, errRefreshTimeLimit) {
+		refreshErr = fmt.Errorf("%w: %w", errRefreshTimeLimit, refreshErr)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshFailureRecordTimeout)
+	return ctx, cancel, refreshErr
+}
+
+// nextRefreshAtAfterFailure is nextRefreshAtForDebt for a refresh that failed
+// with refreshErr. A timeout says the provider or the server was busy, not that
+// the target has nothing to find, so its wait stops at refreshTimeoutRetryDelay
+// however many attempts the row has.
+func nextRefreshAtAfterFailure(refreshErr error, reasonMask int64, attemptCount int, now time.Time) time.Time {
+	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
+	if limit := now.Add(refreshTimeoutRetryDelay); errors.Is(refreshErr, errRefreshTimeLimit) && next.After(limit) {
+		return limit
+	}
+	return next
+}
+
 // refreshFailureLeavesNoDebt reports a refresh error that must not become
-// refresh debt. A canceled refresh is not a failure. A curation-scope refusal
-// means a delegated curator's refresh would have merged onto an item outside
-// their libraries: debt is retried as automatic work with no curator scope, so
-// recording it would let the retry perform that merge.
-func refreshFailureLeavesNoDebt(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, access.ErrMetadataCurationScope)
+// refresh debt. A refresh stopped from outside is not a failure, but one that
+// reached its own time limit is: left unrecorded, its row stays due and is
+// claimed again once its lease ends.
+// A curation-scope refusal means a delegated curator's refresh would have
+// merged onto an item outside their libraries: debt is retried as automatic
+// work with no curator scope, so recording it would let the retry perform that
+// merge.
+func refreshFailureLeavesNoDebt(ctx context.Context, err error) bool {
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		return true
+	}
+	if refreshTimedOut(ctx) {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
 		slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 			"content_id", contentID,
@@ -5262,9 +5379,11 @@ func (s *MetadataService) recordRefreshTargetFailure(ctx context.Context, target
 	if s == nil || s.refreshDebtRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.syncRefreshDebtTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after target refresh failure", "component", "metadata",
 			"target_type", targetType,
@@ -5487,7 +5606,7 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5523,7 +5642,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5729,8 +5848,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes; a failed lookup only skips that marking.
+	// provider's episodes. A refresh also needs that provider to notice new
+	// episodes and an unread list; a Reset to Provider only skips the marking.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil && reset == nil {
+		return err
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
 			"series_id", seriesID, "error", err)
@@ -5738,7 +5861,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
-	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	seriesLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
 	if reset != nil {
 		// Its lookups come first, so one that fails leaves the row as it was.
 		slices.SortStableFunc(languages, func(a, b string) int {
@@ -5771,6 +5894,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// earlier pass had to ask for it.
 	var ownAnswer *targetAnswer
 	resetApplied := false
+	seasonQueued := false
+	// listUnread reports that the provider that numbers the series failed or
+	// isn't in this library's chain. Its answer in the series' own language
+	// counts, when the refresh asks for that.
+	listUnread := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
@@ -5787,7 +5915,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		// empty, so a lookup that fails there can't empty anything and fails as
 		// softly, even after the reset committed.
 		ownText := reset != nil && ownsBaseText(reset.language, language)
-		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
+		resets := reset != nil && !resetApplied && (canonical || ownText || !seriesLanguageListed)
 
 		answer := ownAnswer
 		if answer == nil || !ownText {
@@ -5796,6 +5924,16 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
+		if scoped.preferred != "" && (canonical || !seriesLanguageListed) && !numberingProviderAnswered(answer.structures, scoped.preferred) {
+			listUnread = true
+		}
+		if episodeNumber > 0 && reset == nil && !seasonQueued {
+			// Before the write: once the episode is complete, nothing would
+			// retry a request that failed.
+			if seasonQueued, err = s.queueSeasonForNewEpisodes(ctx, seriesID, seasonNumber, scoped, answer.structures); err != nil {
+				return err
+			}
+		}
 		if len(seasons) == 0 && len(episodes) == 0 {
 			continue
 		}
@@ -5863,6 +6001,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	}
 	if !updated {
 		return ErrMetadataNotFound
+	}
+	if listUnread && episodeNumber == 0 && reset == nil {
+		return fmt.Errorf("season %d: %w from %s", seasonNumber, errSeasonListUnread, scoped.preferred)
 	}
 	// The providers listed nothing in the series' own language or the row's, but
 	// did in another, whose write leaves the base row alone: the target was not
@@ -7944,6 +8085,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
+			if awaitsFile(existingEpisode, dbEp) {
+				dbEp.MetadataSource = episodeSourceAwaitingFile
+			}
 			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
@@ -9058,6 +9202,7 @@ func (s *MetadataService) refreshSeriesEpisodeMetadataState(ctx context.Context,
 	}
 
 	s.syncVisibleEpisodeRefreshDebts(ctx, seriesID, actionableEpisodes, now)
+	s.queueSeasonsForArrivedEpisodes(ctx, seriesID, episodes)
 
 	// A by-date file has no episode number to build a scanner_fallback
 	// placeholder from, so the episode debt above never sees it. One that aired
@@ -10157,6 +10302,18 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
+	// A group override can force the ID of an item that is already matched.
+	// Upsert would reset that item to a skeleton, so keep its row. Except for a
+	// flat series file, the match still runs and adds a new season's episodes.
+	var alreadyMatched bool
+	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			return nil, fmt.Errorf("loading the item a group override names: %w", err)
+		}
+		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
+	}
+
 	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
 		// Another node may have created, and even matched, this group's item
 		// after the group check above. Upsert would reset it to a skeleton, so
@@ -10175,8 +10332,10 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			res.ContentID = contentID
 			return res, nil
 		}
-	} else if err := s.itemRepo.Upsert(ctx, item); err != nil {
-		return nil, fmt.Errorf("creating skeleton item: %w", err)
+	} else if !alreadyMatched {
+		if err := s.itemRepo.Upsert(ctx, item); err != nil {
+			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		}
 	}
 
 	// Link file, claim root, and create library membership.
@@ -10218,6 +10377,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	res.ContentID = contentID
 	res.IsNew = true
+	if alreadyMatched {
+		res.ItemStatus = string(MatchOutcomeMatched)
+	}
 	return res, nil
 }
 
@@ -10759,6 +10921,16 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 					  AND other.item_type = (SELECT type FROM media_items WHERE content_id = $2)
 				  )
 			`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "drop provider work ids a source file names",
+			sql:  catalog.DeleteOutrankedWorkClaimsSQL,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "move book info files",
+			sql:  `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`,
 			args: []any{fromContentID, toContentID},
 		},
 		{

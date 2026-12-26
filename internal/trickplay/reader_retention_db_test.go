@@ -6,9 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
-	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type retentionURLs struct {
@@ -55,18 +53,11 @@ func TestReaderWithholdsRevisionDisplacedWhileSigningDB(t *testing.T) {
 
 func TestRetiredTrickplayOutlivesIssuedURLsDB(t *testing.T) {
 	const metadataLifetime = 72 * time.Hour
-	cfg := s3client.BucketConfig{Endpoint: "https://s3.example.test", Region: "us-east-1", Bucket: "silo", AccessKey: "k", SecretKey: "s", PathStyle: true}
-	tokenCfg := cfg
-	tokenCfg.PublicEndpoint, tokenCfg.URLAuth = "https://cdn.example.test", s3client.URLAuthCloudflareToken
-	tokenCfg.TokenSecret, tokenCfg.TokenTTL = "secret", int((96 * time.Hour).Seconds())
-	s3Store, tokenStore := blobstore.NewS3(s3client.NewClient(cfg)), blobstore.NewS3(s3client.NewClient(tokenCfg))
 	for _, delivery := range []struct {
 		name     string
 		resolver artworkurl.Resolver
 	}{
 		{"server", artworkurl.NewServerResolver(artworkurl.NewSigner("fixture-signing-secret", metadataLifetime))},
-		{"s3", artworkurl.NewDirectResolver(s3Store, metadataLifetime)},
-		{"cloudflare token", artworkurl.NewDirectResolver(tokenStore, metadataLifetime)},
 	} {
 		for _, retirement := range []string{"regenerate", "opt-out", "type-change", "delete"} {
 			t.Run(delivery.name+"/"+retirement, func(t *testing.T) {

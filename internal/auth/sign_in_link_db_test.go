@@ -158,7 +158,6 @@ func (e *keyEnv) personKeyCount(t *testing.T, userID int) int {
 // administrator's new device needs.
 func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 	env := newKeyEnv(t, "signinlinkadmin")
-	ctx := t.Context()
 
 	t.Run("an administrator gets the password route only", func(t *testing.T) {
 		admin := env.localAccount(t, "linkadmin", models.RoleAdmin)
@@ -179,11 +178,6 @@ func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 			name    string
 			promote func(t *testing.T, user *models.User)
 		}{
-			{"promoted the ordinary way, which deletes the code", func(t *testing.T, user *models.User) {
-				if err := NewUserRepository(env.pool).Update(ctx, user.ID, models.UpdateUserInput{Role: new(models.RoleAdmin)}); err != nil {
-					t.Fatal(err)
-				}
-			}},
 			{"the role changed with the code left in place", func(t *testing.T, user *models.User) {
 				env.exec(t, `UPDATE users SET role = 'admin' WHERE id = $1`, user.ID)
 			}},

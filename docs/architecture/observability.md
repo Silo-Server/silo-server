@@ -179,7 +179,7 @@ Canonical component values (usually the first path segment under `internal/`; `a
 `progresssync`, `proxy`, `ratelimit`, `recommendations`, `requests`, `s3client`, `scanner`,
 `scanqueue`, `sections`, `settingsresolve`, `stream_telemetry`, `subsync`, `subtitles`,
 `taskmanager`, `tcpcongestion`, `telemetry`, `themedelivery`, `tonemap`, `transcodenode`,
-`trickplay`, `tuning`, `uploads`, `userdb`, `watchlist`, `watchsync`, `watchtogether`,
+`trickplay`, `tuning`, `tv`, `uploads`, `userdb`, `watchlist`, `watchsync`, `watchtogether`,
 `webhooksync`, `worker`.
 
 Two API-handler surfaces predate this rule and log a domain component instead of `api`:
@@ -261,8 +261,16 @@ layer that owns each sink, which is the intended cloud-native split:
   retention and is the recommended place to keep searchable history. Enable it (see above)
   and set retention on the backend.
 
-- **opslog (Postgres)** self-prunes: daily partitions with per-component retention and
-  size caps (`internal/opslog/cleanup.go`). No operator action needed.
+- **opslog (Postgres)** self-prunes: daily partitions with per-component retention and size
+  caps (`internal/opslog/cleanup.go`), with no operator action needed. When the whole log is
+  over its row or size cap, cleanup deletes three groups in order, oldest first in each:
+  `apiv2` info lines (failed requests included), other non-`auth` debug and info lines (`api`
+  and `jellycompat` request lines included), and warnings, errors, and `component=auth` lines.
+  A server whose other lines fill a cap keeps `apiv2` info lines only until the next pass. A
+  component and level cap deletes the oldest lines in it, and size caps add up every line in
+  scope. One server cleans at a time: a server that cannot take the lock deletes nothing and
+  tries again next pass, logging a warning if the lock attempt fails. Passes can still overlap
+  while servers on an earlier version run or if the lock's session ends.
 
 An in-process rotating file sink (e.g. lumberjack) was deliberately **not** added — it
 would re-introduce a custom sink the OTLP + runtime split already covers.
@@ -601,6 +609,24 @@ connected run outside that trace: each of their dependency spans starts a trace
 of its own, sampled on its own, so a socket left open all day does not grow one
 trace without bound. The native v2 sockets (events, playback control, admin
 logs and Watch Together) re-check their authority the same way.
+
+## TV channels
+
+`silo_tv_tunes_total{kind, outcome}` counts tune requests
+(`POST /api/v2/tv/channels/{channel_id}/tune`). `kind` is the channel's mode,
+`scheduled` or `live`, or `unknown` when the request named no channel the
+profile sees. `outcome` is `on_air`, `unavailable`, `not_found` or `error`.
+For a live channel, `on_air` means that the profile may watch it now, which the
+tune answers with `session_required`. No label names a channel. The owning
+package is `internal/tv`.
+
+`silo_tv_live_history_backlog` counts live history records waiting for a
+database write. A rising queue means writes are falling behind session
+ends. `silo_tv_live_history_dropped_total{reason}` counts records lost
+because the queue was full (`full`), a write failed after retries
+(`write`), or shutdown ran out of time (`shutdown`). A process crash can
+lose queued records before it reports them. The owning package is
+`internal/livetv/livehistory`.
 
 ## Trace trust, privacy and cost
 

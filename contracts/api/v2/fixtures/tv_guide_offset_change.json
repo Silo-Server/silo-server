@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "channel": {
+        "id": "ch-001",
+        "number": "2",
+        "name": "Cartoons",
+        "mode": "scheduled",
+        "tags": [],
+        "content_rating": "TV-Y7",
+        "favorite": false,
+        "listed": true
+      },
+      "cells": [
+        {
+          "start_at": "2026-03-28T23:00:00.000Z",
+          "end_at": "2026-03-29T03:00:00.000Z",
+          "status": "unavailable",
+          "reason": "no_program"
+        }
+      ]
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "start": "2026-03-28T23:00:00.000Z",
+  "end": "2026-03-29T03:00:00.000Z",
+  "server_time": "2026-01-02T18:04:05.000Z",
+  "timezone": "Europe/Berlin",
+  "utc_offsets": [
+    {
+      "from": "2026-03-28T23:00:00.000Z",
+      "utc_offset_seconds": 3600
+    },
+    {
+      "from": "2026-03-29T01:00:00.000Z",
+      "utc_offset_seconds": 7200
+    }
+  ],
+  "position": {
+    "offset": 0,
+    "total": 1
+  }
+}

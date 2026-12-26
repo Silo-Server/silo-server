@@ -245,6 +245,13 @@ func (s *Server) SetArtifactMissCallback(report func(ctx context.Context, downlo
 	s.artifactMiss = report
 }
 
+// SetDownloadSlots installs the slots of the account's download limits: slots
+// returns the one of the client's download token, as presented. Without it a
+// download under those limits answers 503.
+func (s *Server) SetDownloadSlots(slots func(downloadToken string) downloads.TransferSlots) {
+	s.downloadSlots = slots
+}
+
 // errNoRelayAuthority refuses a relay on a server that was given no
 // authority for it.
 var errNoRelayAuthority = errors.New("this proxy has no relay authority")

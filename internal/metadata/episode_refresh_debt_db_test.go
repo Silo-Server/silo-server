@@ -127,9 +127,9 @@ func TestRefreshSeriesEpisodeMetadataStateDebtQueries(t *testing.T) {
 	}
 }
 
-// A provider that never answers, or a server that stops, leaves the claim
-// unsettled. Claiming the row again must not use up another of its attempts,
-// or an outage of a day would park everything waiting for details (#5461).
+// A refresh stopped from outside, as when the server stops, leaves the claim
+// unsettled. Claiming the row again must not use up another of its attempts, or
+// a few restarts would park a title waiting for details (#5461).
 func TestUnsettledRefreshClaimIsCountedOnceDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()

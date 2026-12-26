@@ -1488,6 +1488,20 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		)
 	}
 
+	if skeleton.IsNew && skeleton.ItemStatus == string(MatchOutcomeMatched) {
+		// The queue does not retry a root whose item is matched. Link its
+		// episodes now, so a match cut short below cannot leave numbered ones
+		// missing. A file named only by date waits for the next refresh.
+		if err := w.service.ensureSeriesEpisodeLinks(ctx, skeleton.ContentID); err != nil {
+			slog.WarnContext(ctx, "metadata: failed to link episodes before matching a new series root", "component", "metadata",
+				"content_id", skeleton.ContentID,
+				"folder_id", job.MediaFolderID,
+				"observed_root_path", job.ObservedRootPath,
+				"error", err,
+			)
+		}
+	}
+
 	needsInitialMatch := skeleton.IsNew || job.RerunRequested
 	if !needsInitialMatch && strings.TrimSpace(skeleton.ContentID) != "" && w.service.itemRepo != nil {
 		item, loadErr := w.service.itemRepo.GetByID(ctx, skeleton.ContentID)

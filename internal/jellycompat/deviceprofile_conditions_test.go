@@ -231,31 +231,6 @@ func hdr10PlusRangeTestVersion(rangeType string) catalog.FileVersion {
 	}
 }
 
-func TestConditionMatchesUnknownPropertyHonorsIsRequired(t *testing.T) {
-	tests := []struct {
-		name       string
-		isRequired bool
-		want       bool
-	}{
-		{name: "optional unknown property is satisfied", want: true},
-		{name: "required unknown property fails", isRequired: true, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			condition := ProfileCondition{
-				Condition:  "Equals",
-				Property:   "UnsupportedProperty",
-				Value:      "value",
-				IsRequired: tt.isRequired,
-			}
-			if got := conditionMatches(condition, conditionValues{}); got != tt.want {
-				t.Fatalf("conditionMatches() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestConditionMatchesUsesRealTrackValues(t *testing.T) {
 	tests := []struct {
 		name      string

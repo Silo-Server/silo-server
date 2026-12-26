@@ -22,8 +22,8 @@ type loadedSeasons struct {
 	patchErr error
 }
 
-func (r *loadedSeasons) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
-	page, err := r.Repository.ListEligibleCandidatePage(ctx, after, seasons, rules)
+func (r *loadedSeasons) ListEligibleCandidatePage(ctx context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error) {
+	page, err := r.Repository.ListEligibleCandidatePage(ctx, seasonIDs, rules)
 	for _, candidate := range page.candidates {
 		r.seasons[candidate.SeasonID] = true
 	}
@@ -188,6 +188,25 @@ func TestPartNamedEpisodeIsComparedWithItsSeasonPostgres(t *testing.T) {
 	}
 }
 
+// An episode whose audio has no language is compared with its season, in the
+// scheduled run and on playback. In season 1 two episodes are Japanese and one
+// of them also English, so the untagged file joins the Japanese ones and the
+// English file stays alone.
+func TestUntaggedAudioIsComparedWithItsSeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.exec(t, addSeasonCheckFiles+` AND season_number = 1`, f.prefix, f.folderID, " jpn")
+	f.exec(t, `UPDATE media_files SET audio_tracks = jsonb_build_array(jsonb_build_object('language',
+			CASE WHEN file_path LIKE '% jpn.mkv' THEN 'jpn' WHEN episode_number = 1 THEN 'eng' ELSE '' END))
+		WHERE starts_with(episode_id, $1)`, f.prefix)
+	if _, summary := f.run(t, EpisodeMarkerKinds{Intro: true}); summary.SeasonGroupsConsidered != 2 {
+		t.Fatalf("scheduled run compared %d season groups, want the Japanese one and season 2", summary.SeasonGroupsConsidered)
+	}
+	summary, err := f.analyzer.AnalyzeEpisodeForPlayback(t.Context(), f.prefix+"2e2", EpisodeMarkerKinds{Intro: true})
+	if err != nil || summary.SeasonGroupsConsidered != 1 {
+		t.Fatalf("playing the untagged episode compared %d season groups (err %v), want its season", summary.SeasonGroupsConsidered, err)
+	}
+}
+
 // cancelingExtractor cancels the run that asks it for a fingerprint.
 type cancelingExtractor struct {
 	benchExtractor
@@ -197,6 +216,10 @@ type cancelingExtractor struct {
 func (e cancelingExtractor) Extract(ctx context.Context, _ Candidate) (Fingerprint, bool, error) {
 	e.cancel()
 	return Fingerprint{}, false, ctx.Err()
+}
+
+func (e cancelingExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
+	return e.Extract(ctx, candidate)
 }
 
 // Skipping unchanged seasons keeps every retry: a comparison that never ran, a
@@ -246,6 +269,32 @@ func TestScheduledRunKeepsSeasonRetriesPostgres(t *testing.T) {
 		t.Fatalf("summary after writes recovered = %+v, want the chapter intro written", summary)
 	}
 	f.settle(t, "a recovered chapter write")
+}
+
+// Runs that a restart always cuts off in their first analysis still get to
+// every season group: the intros and the credits of both seasons.
+func TestInterruptedRunsReachEverySeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.analyzer.repo, f.analyzer.workers = f.repo.Repository, 1
+	const groups = 4
+	for range groups {
+		ctx, cancel := context.WithCancel(t.Context())
+		f.analyzer.extractor = cancelingExtractor{cancel: cancel}
+		_, err := f.analyzer.RunEpisodes(ctx, allMarkerKinds, nil)
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("run canceled at its first extraction: %v", err)
+		}
+	}
+	var tried int
+	// An attempt must not replace the group's analysis, which can still count on
+	// a server with other capabilities.
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM intro_season_analysis_state WHERE starts_with(season_id, $1) AND starts_with(config_hash, 'attempt:')`, f.prefix).Scan(&tried); err != nil {
+		t.Fatal(err)
+	}
+	if tried != groups {
+		t.Errorf("%d interrupted runs got to %d season groups, want each to start another", groups, tried)
+	}
 }
 
 // A probe can change chapter evidence without invalidating the audio marker.

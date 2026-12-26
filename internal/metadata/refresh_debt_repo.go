@@ -291,8 +291,9 @@ func (r *RefreshDebtRepository) RequestDueMany(
 
 // ClaimDue claims the due rows with the highest priority and counts an attempt
 // on each. Settling a claim clears claimed_at, so a row that still has one was
-// never settled (its refresh timed out, or the server stopped). That attempt is
-// already counted, and an outage must not use up a row's attempts this way.
+// never settled (its refresh was stopped from outside, as when the server
+// stops). That attempt is already counted, and restarts must not use up a row's
+// attempts this way.
 func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*models.MetadataRefreshDebt, error) {
 	if err := r.requireConfigured(); err != nil {
 		return nil, err

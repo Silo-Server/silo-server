@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -39,6 +40,10 @@ func (s *countingContentService) GetItemDetail(_ context.Context, _ *Session, co
 	// content ID is requested that we did not pre-stage. Tests should still
 	// observe getItemDetailCalls to detect unexpected lookups.
 	return &upstreamItemDetail{ContentID: contentID}, nil
+}
+
+func (s *countingContentService) GetItemVersions(context.Context, *Session, string) ([]catalog.FileVersion, error) {
+	panic("unused")
 }
 
 func (s *countingContentService) GetItemDetailsByIDs(ctx context.Context, session *Session, contentIDs []string, libraryID *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {

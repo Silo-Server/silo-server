@@ -1,6 +1,11 @@
 package jellycompat
 
-import "context"
+import (
+	"context"
+	"math"
+	"net/http"
+	"strings"
+)
 
 func normalizeContentIDs(contentIDs []string) []string {
 	if len(contentIDs) == 0 {
@@ -72,4 +77,42 @@ func resolveUserStateForContentIDs(ctx context.Context, session *Session, userDa
 		return nil, nil, err
 	}
 	return favorites, progress, nil
+}
+
+// asksToExcludeFavorites reports whether the request sends IsFavorite=false,
+// which asks for everything but favorites. As in Jellyfin, Filters=IsFavorite
+// wins.
+func asksToExcludeFavorites(r *http.Request) bool {
+	q := newCaseInsensitiveQuery(r.URL.Query())
+	return strings.EqualFold(strings.TrimSpace(q.Get("IsFavorite")), "false") && !hasFilter(strings.Join(q.Values("Filters"), ","), "IsFavorite")
+}
+
+// favoriteIDs returns the content IDs of all the profile's favorites.
+func (h *ItemsHandler) favoriteIDs(ctx context.Context, session *Session) ([]string, error) {
+	if h.storeProvider == nil {
+		return nil, nil
+	}
+	store, err := h.storeProvider.ForUser(ctx, session.StreamAppUserID)
+	if err != nil {
+		return nil, err
+	}
+	favorites, err := store.ListFavorites(ctx, session.ProfileID, math.MaxInt32, 0)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(favorites))
+	for _, favorite := range favorites {
+		ids = append(ids, favorite.MediaItemID)
+	}
+	return ids, nil
+}
+
+// canExcludeFavorites reports whether /Items applies IsFavorite=false to this
+// request. Applying it sends the request to the catalog browse. There a resume
+// list would show titles dismissed from Continue Watching again, and a
+// collection, or a search or played list without a type filter, would lose its
+// episodes, so those ignore it.
+func (q itemsQuery) canExcludeFavorites() bool {
+	return q.parentCollectionID == "" && !q.isResumable &&
+		(q.hasItemTypeFilter || (q.searchTerm == "" && (q.isPlayed == nil || !*q.isPlayed)))
 }

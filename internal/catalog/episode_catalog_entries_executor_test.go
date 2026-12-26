@@ -1,8 +1,79 @@
 package catalog
 
 import (
+	"strings"
 	"testing"
 )
+
+// A cursor page of episodes sorted by date added in one library takes the
+// shows-first form when every test reads the show, and the single form when one
+// reads the episode. Counts, another sort and a two-library page keep the
+// general SQL.
+func TestEpisodeCursorPageFormByDateAddedInOneLibrary(t *testing.T) {
+	executor := &QueryExecutor{Scope: "episode"}
+	viewer := AccessFilter{DisabledLibraryIDs: []int{9}}
+	genre := QueryRule{Field: "genre", Op: "is_not", Value: "Drama"}
+	runtime := QueryRule{Field: "runtime", Op: "gt", Value: 30}
+	def := func(sort string, libraries []int, rules ...QueryRule) QueryDefinition {
+		d := QueryDefinition{MediaScope: "episode", LibraryIDs: libraries, Sort: QuerySort{Field: sort, Order: "desc"}}
+		if len(rules) > 0 {
+			d.Groups = []QueryGroup{{Match: "all", Rules: rules}}
+		}
+		return d
+	}
+	// The general SQL alone keeps the episode's own allowed-library test.
+	form := func(executor *QueryExecutor, def QueryDefinition, access AccessFilter) string {
+		t.Helper()
+		plan, err := executor.buildPreviewPagePlan(def, access, 20, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sql, _, err := plan.cursorSQL(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		general := strings.Contains(sql, "el_scope_in")
+		switch {
+		case plan.shows != nil && !general && strings.HasPrefix(sql, "WITH shows AS"):
+			return "shows-first"
+		case plan.shows == nil && !general:
+			return "single"
+		case plan.shows == nil && general:
+			return "general"
+		}
+		return "mixed up: " + sql
+	}
+
+	one := []int{5}
+	allowList, prefix := viewer, viewer
+	allowList.AllowedContentIDs = []string{"episode-1"}
+	prefix.NamePrefix = "a"
+	for _, tc := range []struct {
+		name   string
+		def    QueryDefinition
+		access AccessFilter
+		want   string
+	}{
+		{"no filter", def("added_at", one), viewer, "shows-first"},
+		{"a show rule", def("added_at", one, genre), viewer, "shows-first"},
+		{"an episode rule", def("added_at", one, runtime), viewer, "single"},
+		{"an episode allow-list", def("added_at", one), allowList, "single"},
+		{"a name prefix", def("added_at", one), prefix, "single"},
+		{"another sort", def("year", one), viewer, "general"},
+		{"two libraries", def("added_at", []int{5, 6}), viewer, "general"},
+	} {
+		if got := form(executor.forCursorPage(), tc.def, tc.access); got != tc.want {
+			t.Errorf("%s: form = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+	count, err := executor.buildPreviewPagePlan(def("added_at", one), viewer, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sql, _ := count.countSQL(); !strings.Contains(sql, "el_scope_in") {
+		t.Errorf("the count must keep the general SQL:\n%s", sql)
+	}
+}
 
 func TestBuildEpisodeCatalogEntryQueryWhereParenthesizesMatchAnyGroup(t *testing.T) {
 	// Both episode preview paths append this expression to an AND-joined

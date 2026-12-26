@@ -1038,12 +1038,7 @@ func (s *Service) copyTransitionData(ctx context.Context, staged stagedTarget, p
 			}
 		}
 	}
-	copyScope := func(scope string, source, destination blobstore.Store, prefix string, excluded ...string) error {
-		// Backups never move with storage: local ones hold unencrypted dumps
-		// that must not reach a bucket, and a bucket's are tied to their
-		// destination. Every pass, public or private, leaves them out.
-		excluded = append(excluded, blobstore.BackupNamespace)
-		copied, bytes, skipped, err := s.copyPrefixPass(ctx, staged.ID, scope, source, destination, prefix, progress, pass.objects, runID, sameRunListings, finalPass, excluded...)
+	record := func(copied int, bytes int64, skipped []string, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1052,26 +1047,43 @@ func (s *Service) copyTransitionData(ctx context.Context, staged stagedTarget, p
 		pass.skipped = append(pass.skipped, skipped...)
 		return nil
 	}
+	copyScope := func(scope string, source, destination blobstore.Store, prefix string, excluded ...string) error {
+		// Backups never move with storage: local ones hold unencrypted dumps
+		// that must not reach a bucket, and a bucket's are tied to their
+		// destination. Every pass, public or private, leaves them out.
+		excluded = append(excluded, blobstore.BackupNamespace)
+		return record(s.copyPrefixPass(ctx, staged.ID, scope, source, destination, prefix, progress, pass.objects, runID, sameRunListings, finalPass, excluded...))
+	}
 	if publicChanged {
 		prefixes := []string{""}
 		if policy == PolicyPreserveUploads {
 			prefixes = append([]string(nil), preservedAssetPrefixes...)
+		}
+		// Operational blobs follow the operational store, never the public
+		// tree. A local root and a legacy shared bucket hold both under one
+		// namespace, including when private storage is nested under a prefix.
+		excluded := append([]string(nil), operationalPrefixes...)
+		if sourcePrivateIsPublic {
+			if privatePrefix, nested := nestedS3Prefix(s.source.Identity(), storeIdentity(s.private)); nested && privatePrefix != "" {
+				excluded = append(excluded, privatePrefix)
+			}
 		}
 		for _, prefix := range prefixes {
 			scope := "public:"
 			if prefix != "" {
 				scope += prefix
 			}
-			// Operational blobs follow the operational store, never the public
-			// tree. A local root and a legacy shared bucket hold both under one
-			// namespace, including when private storage is nested under a prefix.
-			excluded := append([]string(nil), operationalPrefixes...)
-			if sourcePrivateIsPublic {
-				if privatePrefix, nested := nestedS3Prefix(s.source.Identity(), storeIdentity(s.private)); nested && privatePrefix != "" {
-					excluded = append(excluded, privatePrefix)
-				}
-			}
 			if err := copyScope(scope, s.source, target, prefix, excluded...); err != nil {
+				return pass, err
+			}
+		}
+		if policy == PolicyPreserveUploads {
+			directories, err := s.uploadedArtworkDirectories(ctx)
+			if err != nil {
+				return pass, err
+			}
+			excluded = append(excluded, blobstore.BackupNamespace)
+			if err := record(s.copyListedPass(ctx, staged.ID, uploadedArtworkScope, s.source, target, directoryLister(s.source, directories, s.copyWorkers), progress, pass.objects, runID, sameRunListings, finalPass, excluded...)); err != nil {
 				return pass, err
 			}
 		}
@@ -1128,9 +1140,11 @@ var operationalArtifactPrefixes = []string{"diagnostics", "catalog-seeds"}
 // operationalPrefixes are every namespace the operational store owns.
 var operationalPrefixes = append(append([]string(nil), operationalArtifactPrefixes...), avatarPrefix)
 
-// preservedAssetPrefixes are the assets preserve_uploads copies: uploads that
-// cannot be downloaded again from a provider.
-var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles"}
+// preservedAssetPrefixes are the prefixes preserve_uploads copies whole:
+// uploads that cannot be downloaded again from a provider. Artwork uploaded for
+// a title or person shares its prefix with sidecar copies, so the database
+// names it instead; see uploadedArtworkDirectories.
+var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles", "tv-channel-images"}
 
 // operationalStore mirrors blobstore.Open: a private bucket owns diagnostics,
 // job artifacts, and avatars whatever the backend is, a local backend without
@@ -1362,6 +1376,14 @@ func probeTargetStorage(ctx context.Context, target blobstore.Store) (resultErr 
 }
 
 func (s *Service) copyPrefixPass(ctx context.Context, transitionID, scope string, source, target blobstore.Store, prefix string, progress func(int, int, string), offset int, runID string, sameRunListings map[string]objectListing, finalPass bool, excludedPrefixes ...string) (int, int64, []string, error) {
+	list := func(ctx context.Context, cursor string) ([]blobstore.ObjectInfo, string, error) {
+		return source.List(ctx, prefix, cursor, 250)
+	}
+	return s.copyListedPass(ctx, transitionID, scope, source, target, list, progress, offset, runID, sameRunListings, finalPass, excludedPrefixes...)
+}
+
+// copyListedPass copies the source objects list returns, page by page.
+func (s *Service) copyListedPass(ctx context.Context, transitionID, scope string, source, target blobstore.Store, list objectLister, progress func(int, int, string), offset int, runID string, sameRunListings map[string]objectListing, finalPass bool, excludedPrefixes ...string) (int, int64, []string, error) {
 	state, err := s.loadCursor(ctx, transitionID, scope)
 	if err != nil {
 		return 0, 0, nil, err
@@ -1383,7 +1405,15 @@ func (s *Service) copyPrefixPass(ctx context.Context, transitionID, scope string
 		memorySeen = make(map[string]struct{})
 	}
 	for {
-		objects, next, err := source.List(ctx, prefix, cursor, 250)
+		objects, next, err := list(ctx, cursor)
+		for attempt := 0; errors.Is(err, blobstore.ErrThrottled) && !finalPass && attempt < throttleRetries; attempt++ {
+			delay := throttleDelay(attempt)
+			progress(offset+copied, 0, fmt.Sprintf("Storage provider is rate limiting requests; retrying in %s", delay.Round(time.Second)))
+			if err := sleepContext(ctx, delay); err != nil {
+				return copied, bytes, skipped, err
+			}
+			objects, next, err = list(ctx, cursor)
+		}
 		if err != nil {
 			return copied, bytes, skipped, fmt.Errorf("list source storage: %w", err)
 		}
@@ -2482,11 +2512,11 @@ func describe(current, target storageLocation, policy string) Preflight {
 		provider = "Provider cache is not copied; paths return to saved provider URLs and can be rebuilt with Backfill Metadata Images."
 		switch {
 		case operationalMoves:
-			uploads = "Branding, collection and library posters, profile avatars, and downloaded subtitles are copied."
+			uploads = "Branding, uploaded title and person images, collection and library posters, profile avatars, and downloaded subtitles are copied."
 		case current.operational == "":
-			uploads = "Branding, collection and library posters, and downloaded subtitles are copied."
+			uploads = "Branding, uploaded title and person images, collection and library posters, and downloaded subtitles are copied."
 		default:
-			uploads = "Branding, collection and library posters, and downloaded subtitles are copied; profile avatars stay in their current storage."
+			uploads = "Branding, uploaded title and person images, collection and library posters, and downloaded subtitles are copied; profile avatars stay in their current storage."
 		}
 	}
 	if !assetsMove {
