@@ -257,6 +257,7 @@ vi.mock("hls.js", () => ({
       FRAG_LOADED: "fragLoaded",
       FRAG_BUFFERED: "fragBuffered",
       BUFFER_EOS: "bufferEos",
+      MEDIA_DETACHING: "mediaDetaching",
     };
     static ErrorTypes = { NETWORK_ERROR: "networkError", MEDIA_ERROR: "mediaError" };
     static ErrorDetails = {
@@ -1337,27 +1338,34 @@ describe("VideoPlayer session end", () => {
     });
     await waitFor(() => expect(hlsJS.latest).not.toBeNull());
     const video = container.querySelector("video")!;
-    Object.defineProperty(video, "buffered", {
-      configurable: true,
-      value: { length: 1, start: () => 0.5, end: () => 2 },
-    });
-    const played = { sn: 0, start: 0, end: 2, endPTS: 2, elementaryStreams: { video: {} } };
-    const empty = { sn: 1, start: 2, level: 0, type: "main", gap: true };
-    hlsJS.latest!.levels = [{ details: { live: false, edge: 4, fragments: [played, empty] } }];
+    const missing = { sn: 0, start: 0, end: 2, elementaryStreams: {} };
+    const last = { sn: 1, start: 2, end: 4, elementaryStreams: { video: {} } };
+    const empty = { sn: 2, start: 4, level: 0, type: "main", gap: true };
+    hlsJS.latest!.levels = [
+      { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
+    ];
     act(() => {
+      hlsJS.latest!.emit("fragBuffered", { frag: last });
       hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
       hlsJS.latest!.emit("fragBuffered", { frag: empty });
     });
-    // Nothing more loads, so passing the hole at the start has to end it.
+    // A seek past the missing segment loads nothing more, so it has to end it.
     expect(hlsJS.trigger).not.toHaveBeenCalled();
-    Object.defineProperty(video, "currentTime", { configurable: true, value: 0.6 });
+    Object.defineProperty(video, "currentTime", { configurable: true, value: 2.5 });
     fireEvent.timeUpdate(video);
     expect(hlsJS.trigger).toHaveBeenCalledExactlyOnceWith("bufferEos", { type: null });
 
-    unmount();
-    hlsJS.latest!.emit("fragBuffered", { frag: empty });
+    // Recovery from a media error starts with an empty buffer.
+    hlsJS.latest!.emit("mediaDetaching", {});
     fireEvent.timeUpdate(video);
     expect(hlsJS.trigger).toHaveBeenCalledOnce();
+    hlsJS.latest!.emit("fragBuffered", { frag: last });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
+
+    unmount();
+    hlsJS.latest!.emit("fragBuffered", { frag: last });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
   });
 
   // The server ends the session while a minimize is still finishing: the

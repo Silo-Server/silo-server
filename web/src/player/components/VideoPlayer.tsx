@@ -3240,9 +3240,8 @@ export function VideoPlayer({
     video.addEventListener("canplay", endHoldOnceLoaded);
 
     let mediaEnd: ReturnType<typeof createHlsMediaEnd> | null = null;
-    const checkMediaEnd = () => {
-      if (!destroyed && hlsRef.current === hls) mediaEnd?.check();
-    };
+    const currentMediaEnd = () => (!destroyed && hlsRef.current === hls ? mediaEnd : null);
+    const checkMediaEnd = () => currentMediaEnd()?.check();
 
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
@@ -3463,13 +3462,8 @@ export function VideoPlayer({
             );
             video.addEventListener("timeupdate", checkMediaEnd);
             hls.on(Hls.Events.ERROR, (_event, data) => {
-              if (
-                !destroyed &&
-                hlsRef.current === hls &&
-                data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR
-              ) {
-                mediaEnd?.segmentEmpty(data.frag);
-              }
+              if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR)
+                currentMediaEnd()?.segmentEmpty(data.frag);
               // hls.js already moved the element past the hole. Follow that
               // landing only when the hole started at our outstanding seek.
               if (
@@ -3646,10 +3640,11 @@ export function VideoPlayer({
               }
               attemptAutoplayWhenReady();
             });
-            hls.on(Hls.Events.FRAG_BUFFERED, () => {
-              checkMediaEnd();
+            hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+              currentMediaEnd()?.segmentBuffered(data.frag);
               endHoldOnceLoaded();
             });
+            hls.on(Hls.Events.MEDIA_DETACHING, () => mediaEnd?.mediaDetached());
             hls.on(Hls.Events.BUFFER_EOS, endHoldOnceLoaded);
 
             hls.loadSource(effectiveStreamUrl);

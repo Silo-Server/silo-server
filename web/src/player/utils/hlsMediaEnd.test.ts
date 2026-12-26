@@ -18,25 +18,10 @@ function stream({ listed, live = false }: { listed: number; live?: boolean }) {
       }) as unknown as Fragment,
   );
   const details = { fragments, live, edge: listed, endSN: fragments.length - 1 };
-  const video = { currentTime: 0, ranges: [] as Array<[number, number]> };
+  const video = { currentTime: 0 };
   const signalEnd = vi.fn();
   const hls = { levels: [{ details }], bufferedToEnd: false };
-  const end = createHlsMediaEnd(
-    hls as unknown as HlsType,
-    {
-      get currentTime() {
-        return video.currentTime;
-      },
-      get buffered() {
-        return {
-          length: video.ranges.length,
-          start: (i: number) => video.ranges[i]![0],
-          end: (i: number) => video.ranges[i]![1],
-        };
-      },
-    },
-    signalEnd,
-  );
+  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd);
   return {
     details,
     hls,
@@ -45,7 +30,12 @@ function stream({ listed, live = false }: { listed: number; live?: boolean }) {
     signalEnd,
     load: (from: number, to: number, media: object = {}) => {
       for (const frag of fragments.slice(from, to + 1))
-        Object.assign(frag, { endPTS: frag.end, elementaryStreams: { video: {} } }, media);
+        end.segmentBuffered(Object.assign(frag, { elementaryStreams: { video: {} } }, media));
+    },
+    // hls.js forgets what a segment held when that leaves the buffer.
+    evict: (from: number, to: number) => {
+      for (const frag of fragments.slice(from, to + 1))
+        Object.assign(frag, { elementaryStreams: { audio: null, video: null, audiovideo: null } });
     },
     empty: (sn: number, gap = true) => end.segmentEmpty(Object.assign(fragments[sn]!, { gap })),
     lastListed: () => details.fragments.at(-1),
@@ -53,13 +43,11 @@ function stream({ listed, live = false }: { listed: number; live?: boolean }) {
 }
 
 it("ends at the last segment with media, and again after a seek back", () => {
-  const { details, hls, video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
-  // The video ends at 29 s in segment 14, whose audio runs on to 33 s.
-  load(6, 13);
-  load(14, 14, { end: 33, endPTS: 33, minEndPTS: 29 });
+  const { details, hls, video, end, signalEnd, load, evict, empty, lastListed } = stream({
+    listed: 34,
+  });
   video.currentTime = 20;
-  video.ranges = [[12, 29.02]];
-  end.check();
+  load(6, 14);
   expect(signalEnd).not.toHaveBeenCalled();
 
   empty(15);
@@ -72,73 +60,51 @@ it("ends at the last segment with media, and again after a seek back", () => {
   expect(signalEnd).toHaveBeenCalledOnce();
 
   // Loading what the viewer went back to reopens the stream. It has not ended
-  // while a segment before the end is missing or was flushed, which leaves the
-  // segment its times.
+  // while a segment before the end is missing or was evicted.
   hls.bufferedToEnd = false;
   video.currentTime = 2;
-  load(1, 2);
-  video.ranges = [
-    [2, 6],
-    [12, 29.02],
-  ];
-  end.check();
-  load(3, 6);
-  const flushed = { elementaryStreams: { audio: null, video: null, audiovideo: null } };
-  load(7, 14, flushed);
-  video.ranges = [[2, 14.02]];
-  end.check();
-  load(7, 13);
-  video.ranges = [[2, 28]];
-  end.check();
+  load(1, 4);
+  evict(7, 14);
+  load(5, 13);
   expect(signalEnd).toHaveBeenCalledOnce();
-  load(14, 14, { endPTS: 33, minEndPTS: 29 });
-  video.ranges = [[2, 29.02]];
-  end.check();
+  load(14, 14);
   expect(signalEnd).toHaveBeenCalledTimes(2);
 });
 
-it("ends once the playhead has passed a hole that was ahead of it", () => {
+it.each([
+  { why: "picture alone", media: { elementaryStreams: { video: {}, audio: null } } },
+  { why: "sound alone", media: { elementaryStreams: { video: null, audio: {} } } },
+  // hls.js marks an fMP4 segment as a gap when only one of its tracks has media.
+  {
+    why: "one track of an fMP4 stream",
+    media: { gap: true, elementaryStreams: { audiovideo: null } },
+  },
+])("ends when the last segment holds $why", ({ media }) => {
   const { video, end, signalEnd, load, empty } = stream({ listed: 34 });
-  load(0, 14, { minEndPTS: 29 });
-  video.ranges = [[0.22, 29.02]];
+  video.currentTime = 25;
+  load(12, 13);
+  load(14, 14, media);
   empty(15);
   end.check();
-  expect(signalEnd).not.toHaveBeenCalled();
-  video.currentTime = 0.25;
-  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 
-it("ends after a seek past the video into sound alone, and after a seek back from there", () => {
-  const { video, end, signalEnd, load, empty } = stream({ listed: 308 });
-  // The video ends at 299 s. FFmpeg restarted at 302 s writes sound only,
-  // which `buffered` never shows.
-  load(0, 3);
-  video.ranges = [[0, 8]];
-  video.currentTime = 304;
-  load(151, 151, { end: 307, endPTS: 307, elementaryStreams: { audio: {} } });
-  empty(152);
+it("loads everything again after the buffer is gone", () => {
+  const { end, signalEnd, load, empty } = stream({ listed: 6 });
+  load(0, 1);
+  empty(2);
+  // hls.js leaves the segments their streams here.
+  end.mediaDetached();
   end.check();
+  load(0, 0);
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(1, 1);
   expect(signalEnd).toHaveBeenCalledOnce();
-
-  video.currentTime = 290;
-  load(145, 148);
-  load(149, 149, { minEndPTS: 299 });
-  video.ranges = [
-    [0, 8],
-    [290, 299],
-  ];
-  end.check();
-  expect(signalEnd).toHaveBeenCalledOnce();
-  load(150, 150, { elementaryStreams: { audio: {} } });
-  end.check();
-  expect(signalEnd).toHaveBeenCalledTimes(2);
 });
 
 it("leaves the segment before an empty one to hls.js when it was not loaded", () => {
   const { video, end, signalEnd, load, empty, lastListed } = stream({ listed: 308 });
   load(0, 3);
-  video.ranges = [[0, 8]];
   video.currentTime = 305;
   empty(152);
   end.check();

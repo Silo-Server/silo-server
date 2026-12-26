@@ -1,21 +1,10 @@
 import type HlsType from "hls.js";
 import type { Fragment, LevelDetails } from "hls.js";
-import { bufferedAheadSeconds } from "./mediaTimeline";
 
 // How much of a playlist's end may turn out to hold no media. An empty segment
 // further from the end is left to hls.js: finishing there would skip a real
 // part of the title and mark it watched.
 const MAX_TAIL_SECONDS = 60;
-
-// Buffered ranges and segment times can differ by a frame.
-const END_TOLERANCE_SECONDS = 0.1;
-
-const hasPicture = ({ elementaryStreams: streams }: Fragment) =>
-  Boolean(streams.video ?? streams.audiovideo);
-
-// hls.js clears a segment's streams when its media leaves the buffer, and keeps
-// its times.
-const isLoaded = (frag: Fragment) => hasPicture(frag) || Boolean(frag.elementaryStreams.audio);
 
 /**
  * Ends an hls.js stream whose playlist outlasts its media.
@@ -27,11 +16,34 @@ const isLoaded = (frag: Fragment) => hasPicture(frag) || Boolean(frag.elementary
  */
 export function createHlsMediaEnd(
   hls: Pick<HlsType, "levels" | "bufferedToEnd">,
-  video: Pick<HTMLVideoElement, "buffered" | "currentTime">,
+  video: Pick<HTMLVideoElement, "currentTime">,
   signalEnd: () => void,
 ) {
   let listedEnd: number | null = null;
   let shortened: LevelDetails | null = null;
+  let appended = new WeakSet<Fragment>();
+
+  // The element's `buffered` can't answer this: it holds only what sound and
+  // picture both cover, and either can end first. hls.js clears a segment's
+  // streams when its media leaves the buffer. It also does that to a segment
+  // that added nothing to `buffered`, such as an fMP4 one with a picture and no
+  // sound, but marks that one as a gap and doesn't load it again.
+  const isLoaded = (frag: Fragment) =>
+    appended.has(frag) && (frag.gap || Object.values(frag.elementaryStreams).some(Boolean));
+
+  /**
+   * Signals the end when the last segment was buffered before it was known to be
+   * the last, which hls.js does not look at again. Call it as the playhead
+   * moves, since a seek can skip the segments that were still missing.
+   */
+  const check = (): void => {
+    if (!shortened || hls.bufferedToEnd) return;
+    const { fragments } = shortened;
+    const last = fragments.at(-1);
+    if (!last || !isLoaded(last)) return;
+    const position = video.currentTime;
+    if (fragments.every((frag) => frag.end <= position || isLoaded(frag))) signalEnd();
+  };
 
   return {
     /**
@@ -54,26 +66,17 @@ export function createHlsMediaEnd(
       shortened = details;
     },
 
-    /**
-     * Signals the end when the last segment was buffered before it was known to
-     * be the last, which hls.js does not look at again. Call it after every
-     * buffered segment, since a seek back can reopen the stream, and as the
-     * playhead moves, since it may have to pass a hole first.
-     */
-    check(): void {
-      if (!shortened || hls.bufferedToEnd) return;
-      const { fragments } = shortened;
-      const last = fragments.at(-1);
-      if (!last || !isLoaded(last)) return;
-      const position = video.currentTime;
-      const ahead = fragments.filter((frag) => frag.end > position);
-      if (!ahead.every(isLoaded)) return;
-      // Sound can run past the picture, in the same segment or, after a seek
-      // there, in segments of its own. `buffered` holds only what both cover.
-      const picture = ahead.filter(hasPicture).at(-1);
-      const pictureEnd = picture?.minEndPTS ?? picture?.endPTS ?? position;
-      const bufferedTo = position + bufferedAheadSeconds(video.buffered, position);
-      if (bufferedTo >= pictureEnd - END_TOLERANCE_SECONDS) signalEnd();
+    /** Call it for every buffered segment: a seek back can reopen the stream. */
+    segmentBuffered(frag: Fragment): void {
+      appended.add(frag);
+      check();
     },
+
+    /** The buffer is gone, as when hls.js recovers from a media error. */
+    mediaDetached(): void {
+      appended = new WeakSet();
+    },
+
+    check,
   };
 }
