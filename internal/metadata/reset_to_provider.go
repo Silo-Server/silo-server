@@ -9,6 +9,8 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/Silo-Server/silo-server/internal/scanbatch"
 )
 
 // ResetTargetForLibrary is Reset to Provider for an item, season or episode: a
@@ -132,5 +134,6 @@ func (s *MetadataService) RebuildItemForLibrary(ctx context.Context, contentID s
 		FolderID:     formatFolderID(folderID),
 		Mode:         ModeManualRefresh,
 		rebuildMatch: true,
+		rebuildJobID: scanbatch.RefreshJobID(ctx),
 	}, true)
 }

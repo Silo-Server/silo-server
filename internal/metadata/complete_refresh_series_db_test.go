@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -582,6 +583,159 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 			}
 			if tc.alreadyMatched && providerEpisodes != 2 {
 				t.Errorf("series kept %d of its 2 episodes", providerEpisodes)
+			}
+		})
+	}
+}
+
+// A channel keeps its series identity across providers, but each provider
+// numbers its uploads differently.
+type channelProvider struct {
+	slug, id string
+	episodes []metadata.EpisodeResult
+}
+
+func (p channelProvider) Slug() string { return p.slug }
+func (p channelProvider) Name() string { return p.slug }
+func (p channelProvider) ids() map[string]string {
+	return map[string]string{p.slug: p.id, "imdb": "tt" + p.id}
+}
+func (p channelProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
+	return []metadata.SearchResult{{Name: "Sample Channel", ProviderIDs: p.ids(), Provider: p.slug}}, nil
+}
+func (p channelProvider) GetMetadata(context.Context, metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	return &metadata.MetadataResult{HasMetadata: true, Title: "Sample Channel", ProviderIDs: p.ids()}, nil
+}
+func (p channelProvider) GetSeasons(context.Context, metadata.SeasonsRequest) ([]metadata.SeasonResult, error) {
+	return []metadata.SeasonResult{{SeasonNumber: p.episodes[0].SeasonNumber, Episodes: p.episodes}}, nil
+}
+func (p channelProvider) GetEpisodes(_ context.Context, req metadata.EpisodesRequest) ([]metadata.EpisodeResult, error) {
+	if req.SeasonNumber == p.episodes[0].SeasonNumber {
+		return p.episodes, nil
+	}
+	return nil, nil
+}
+
+// The real scan, match queue and final rebuild take a few seconds. On
+// the ordinary path the scan can link the new episode before the rebuild.
+// A tagged folder can reuse the stored series and link the old one.
+func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	for _, tagged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tagged=%t", tagged), func(t *testing.T) {
+			ctx := t.Context()
+			id := strconv.FormatInt(600_000_000+time.Now().UnixNano()%100_000_000, 10)
+			const title = "Building a weather station"
+			const date = "2020-01-02"
+			const file = date + " - " + title + " [a1BcD2Ef0Gh]"
+			old := channelProvider{"tvdb", id, []metadata.EpisodeResult{{
+				SeasonNumber: 2020, EpisodeNumber: 2, Title: title, AirDate: date,
+				ProviderIDs: map[string]string{"tvdb": id + "11"},
+			}}}
+			uploads := channelProvider{"uploads", id, []metadata.EpisodeResult{{
+				SeasonNumber: 1, EpisodeNumber: 2020010201, Title: title, AirDate: date, Overview: "Upload",
+			}}}
+			h := newSeriesRefreshHarness(t, dsn, old)
+			h.refreshed.live = h.service
+			root := t.TempDir()
+			dir := filepath.Join(root, "Sample Channel")
+			if tagged {
+				dir += " {tvdb-" + id + "}"
+			}
+			writeFixtureFile(t, filepath.Join(dir, file+".mkv"), "sample "+id)
+			writeFixtureFile(t, filepath.Join(dir, file+".nfo"), "<episodedetails><title>"+title+
+				"</title><season>2020</season><episode>3</episode><aired>"+date+"</aired></episodedetails>")
+			folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Channel " + id, Type: "series", Paths: []string{root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			seriesID := "series-tvdb-" + id
+			var userID int
+			t.Cleanup(func() {
+				bg := context.Background()
+				_, _ = h.pool.Exec(bg, "DELETE FROM user_watch_history WHERE user_id=$1", userID)
+				_, _ = h.pool.Exec(bg, "DELETE FROM user_watch_progress WHERE user_id=$1", userID)
+				_, _ = h.pool.Exec(bg, "DELETE FROM users WHERE id=$1", userID)
+				_, _ = h.pool.Exec(bg, "DELETE FROM media_items WHERE content_id=$2 OR content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1)", folder.ID, seriesID)
+				_, _ = h.pool.Exec(bg, "DELETE FROM media_folders WHERE id=$1", folder.ID)
+			})
+			if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.worker.FlushTVQuietWindow(ctx, folder.ID, root); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			from := h.links(t, folder.ID)[file+".mkv"]
+			if from[0] != seriesID || from[1] == "" {
+				t.Fatalf("initial link %v", from)
+			}
+			if err := h.pool.QueryRow(ctx, "INSERT INTO users(username,role) VALUES($1,'user') RETURNING id", "channel-"+id).Scan(&userID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.pool.Exec(ctx, `
+				WITH p AS (
+					INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds)
+					VALUES ($1, gen_random_uuid()::text, $2, 45, 120) RETURNING user_id, profile_id, media_item_id
+				)
+				INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
+				SELECT gen_random_uuid()::text, user_id, profile_id, media_item_id, true FROM p`, userID, from[1]); err != nil {
+				t.Fatal(err)
+			}
+			var installation int
+			if err := h.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id,version,install_path)
+				VALUES ($1,'1','fixture') RETURNING id`, "channel-"+id).Scan(&installation); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = h.pool.Exec(context.Background(), "DELETE FROM plugin_installations WHERE id=$1", installation)
+			})
+			if err := metadata.NewChainRepository(h.pool).SetChain(ctx, folder.ID, []metadata.ChainEntry{
+				{PluginInstallationID: installation, ContentLevel: "episode", CapabilityID: "uploads", Enabled: true},
+				{PluginInstallationID: installation, ContentLevel: "episode", CapabilityID: "tvdb", Priority: 1},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			h.service.SetStaticProviders("en", nfo.NewProvider(), uploads)
+			for _, mode := range []adminjob.ItemRefreshMode{adminjob.ItemRefreshModeQuick, adminjob.ItemRefreshModeComplete} {
+				req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, mode)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.JobID = "refresh-" + id
+				if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
+					t.Fatal(err)
+				}
+				got := h.links(t, folder.ID)[file+".mkv"]
+				if mode == adminjob.ItemRefreshModeQuick && got != from {
+					t.Fatalf("quick refresh moved file to %v", got)
+				}
+			}
+			var link, progress, history string
+			err = h.pool.QueryRow(ctx, `
+				SELECT f.episode_id, p.media_item_id, h.media_item_id
+				FROM media_files f JOIN episode_libraries el USING (episode_id, media_folder_id)
+				CROSS JOIN user_watch_progress p JOIN user_watch_history h USING (user_id, profile_id)
+				WHERE f.media_folder_id = $1 AND p.user_id = $2 AND p.position_seconds = 45 AND h.completed`,
+				folder.ID, userID).Scan(&link, &progress, &history)
+			if err != nil {
+				t.Fatal(err)
+			}
+			to, err := catalog.NewEpisodeRepository(h.pool).GetBySeriesAndNumber(ctx, seriesID, 1, 2020010201)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, err := catalog.NewEpisodeRepository(h.pool).GetByID(ctx, from[1])
+			if err != nil || !source.Unlisted || to.Unlisted {
+				t.Errorf("want only the replacement episode listed, lookup error %v", err)
+			}
+			if link != to.ContentID || progress != link || history != link {
+				t.Errorf("file %s, progress %s, history %s, want all on %s", link, progress, history, to.ContentID)
 			}
 		})
 	}

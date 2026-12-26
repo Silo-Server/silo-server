@@ -28,6 +28,7 @@ type defaultOrderListing struct {
 	listed        []EpisodeResult
 	loadedSeasons []int32
 	shownSeasons  []int32
+	rebuild       *datedEpisodeRebuild
 }
 
 // defaultOrderListingFor finds the provider that numbers a default-order
@@ -433,8 +434,15 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		}
 		return err
 	}
+	moved := false
+	if rebuild := listing.rebuild; rebuild != nil && rebuild.seriesID == seriesID {
+		moved, err = rebuild.relink(ctx, tx, listing)
+		if err != nil {
+			return fmt.Errorf("rebuilding dated episodes: %w", err)
+		}
+	}
 	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
-	if err != nil || marked == 0 {
+	if err != nil || (marked == 0 && !moved) {
 		return err
 	}
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {

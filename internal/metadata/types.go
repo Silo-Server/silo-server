@@ -100,6 +100,9 @@ type ProcessRequest struct {
 	// (RebuildItemForLibrary): like a reset, every unlocked field takes the
 	// providers' value, empty included, but the item keeps its locks.
 	rebuildMatch bool
+	// The job still owns its cleared links if an unanswered lookup
+	// downgrades the rebuild to a fill-only refresh.
+	rebuildJobID string
 	// enrichmentOnly marks a bulk enrichment write: one enrichment provider's
 	// fields merged into an item that is already matched. See
 	// persistEnrichment for how it differs from a scheduled refresh.
