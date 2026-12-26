@@ -20,6 +20,7 @@ export interface SubtitleMoveRow {
   blocked: SubtitleMoveBlock;
   /** Starts moving; focus returns to the element when it ends. */
   begin: (returnFocus: HTMLElement | null) => void;
+  reset: () => void;
 }
 
 /** How long presses stay off the player after Done, for the second click of a double. */
@@ -130,6 +131,8 @@ export function useSubtitleMove({
     wasMovingRef.current = moving;
   }, [moving]);
 
+  const resetPlace = () => move(DEFAULT_SUBTITLE_PLACE);
+
   return {
     place,
     moving: moving && !lost,
@@ -141,8 +144,10 @@ export function useSubtitleMove({
       move(nudgeSubtitlePlace(place, direction, measured)),
     /** Without `y` the height stays as it is, chosen or not. */
     moveTo: (x: number, y?: number) => move(moveSubtitlePlace(place, x, y)),
-    resetPlace: () => move(DEFAULT_SUBTITLE_PLACE),
-    row: offered ? ({ place, blocked, begin } satisfies SubtitleMoveRow) : undefined,
+    resetPlace,
+    row: offered
+      ? ({ place, blocked, begin, reset: resetPlace } satisfies SubtitleMoveRow)
+      : undefined,
   };
 }
 

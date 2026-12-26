@@ -8,10 +8,11 @@ import {
   Minus,
   Move,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
 import { useT, type MessageKey } from "@/i18n";
-import { subtitlePlaceText } from "@/lib/subtitlePosition";
+import { isDefaultSubtitlePlace, subtitlePlaceText } from "@/lib/subtitlePosition";
 import type { SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
@@ -436,6 +437,22 @@ export function SubtitleMenu({
                         : subtitlePlaceText(t, move.place)}
                   </span>
                 </span>
+              </button>
+            )}
+            {move && !isDefaultSubtitlePlace(move.place) && (
+              <button
+                role="menuitem"
+                type="button"
+                className="hud-item"
+                onClick={() => {
+                  setOpen(false);
+                  move.reset();
+                }}
+              >
+                <span aria-hidden="true" className="hud-item-icon">
+                  <RotateCcw />
+                </span>
+                {t("web.subtitles.move.reset")}
               </button>
             )}
             <button
