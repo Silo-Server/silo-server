@@ -36,7 +36,7 @@ import { useUnreadNotificationCount } from "@/hooks/queries/notifications";
 import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks";
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
-import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useRequestsEntryShown } from "@/hooks/useCanRequest";
 import { canReportIssues } from "@/api/v2/issues";
 import { useIssueStatus } from "@/hooks/queries/issues";
 import { useSidebarPins, useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
@@ -278,18 +278,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const { togglePin, canToggle } = useToggleSidebarPin();
   const { primaryMenu } = useUICustomization();
   const { data: pluginSettings } = usePluginSettingsList();
-  const requestStatus = useRequestFeatureStatus();
-  const requestsEnabled = requestStatus.data?.requests_enabled === true;
-  // A profile blocked from requests keeps the hub only to see and cancel the
-  // requests it made itself, so the link shows only when it has some. For
-  // such a profile the server lists only its own requests.
-  const profileRequestsBlocked = profile?.requests_allowed === false;
-  const ownRequests = useMyMediaRequests(
-    { limit: 1 },
-    { enabled: requestsEnabled && profileRequestsBlocked, pollDownloads: false },
-  );
-  const showRequestsNav =
-    requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
+  const showRequestsNav = useRequestsEntryShown();
   const showIssuesNav = canReportIssues(useIssueStatus().data);
   // Hidden until the capability says TV channels are on and this profile may
   // use them, so the entry never shows and then goes.

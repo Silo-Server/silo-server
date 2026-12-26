@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MediaRequest, RequestDiscoverySection } from "@/api/types";
 import {
+  HUB_REQUESTS,
   useCancelMediaRequest,
   useDiscoverGenres,
   useDiscoverNetworks,
@@ -26,8 +27,9 @@ import {
   useMyMediaRequests,
   useRemoveFailedMediaRequest,
   useRequestDiscovery,
+  useRequestFeatureStatus,
 } from "@/hooks/queries/useRequests";
-import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
+import { requestsAccess } from "@/hooks/useCanRequest";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -104,8 +106,8 @@ export default function Requests() {
 function RequestsHub() {
   const t = useT();
   useDocumentTitle(t("web.requests.title"));
-  const profileRequestsAllowed = useProfileRequestsAllowed();
-  if (!profileRequestsAllowed) return <BlockedProfileRequests />;
+  const status = useRequestFeatureStatus();
+  if (requestsAccess(status.data) === "blocked") return <BlockedProfileRequests />;
   return <RequestsTabs />;
 }
 
@@ -117,7 +119,7 @@ function RequestsHub() {
  */
 function BlockedProfileRequests() {
   const t = useT();
-  const mine = useMyMediaRequests({ limit: 100 });
+  const mine = useMyMediaRequests(HUB_REQUESTS);
   return (
     <div className="pb-10">
       <FullBleedPageHeader
@@ -138,7 +140,7 @@ function RequestsTabs() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = normalizeRequestTab(searchParams.get("tab"));
-  const mine = useMyMediaRequests({ limit: 100 });
+  const mine = useMyMediaRequests(HUB_REQUESTS);
   const totalMine = mine.data?.length ?? 0;
 
   function setActiveTab(value: string) {

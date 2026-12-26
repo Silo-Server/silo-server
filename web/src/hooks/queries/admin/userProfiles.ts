@@ -11,7 +11,7 @@ import {
 } from "@/api/v2/adminUsers";
 import type { components } from "@/api/v2/schema";
 import { V2ProblemError, v2, v2ErrorText } from "@/api/v2/request";
-import { adminKeys, profileKeys } from "@/hooks/queries/keys";
+import { adminKeys, profileKeys, requestKeys } from "@/hooks/queries/keys";
 import { profileFromV2, type ProfileCreate, type ProfileUpdate } from "@/hooks/queries/profiles";
 
 import { adminUsersKey } from "./users";
@@ -49,7 +49,7 @@ export function useAdminUserProfile(userId: number, profileId: string | null) {
 
 // Every view of the account's profiles refetches after a write: the profile
 // lists on the account page, the edited profile, and the admin's own household
-// list, since the account may be the admin's own.
+// list and requests, since the account may be the admin's own.
 function invalidateAccountProfiles(
   client: QueryClient,
   userId: number,
@@ -66,6 +66,7 @@ function invalidateAccountProfiles(
     }),
     client.invalidateQueries({ queryKey: adminKeys.userProfiles(userId) }),
     client.invalidateQueries({ queryKey: profileKeys.list() }),
+    client.invalidateQueries({ queryKey: requestKeys.all }),
   ]);
 }
 

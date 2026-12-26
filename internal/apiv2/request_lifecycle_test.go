@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -19,6 +20,8 @@ type fakeLifecycle struct {
 	requestsDisabled bool
 	// profileBlocked reports the viewer's profile blocked from requests.
 	profileBlocked bool
+	// accountRefused reports the viewer's account may not request.
+	accountRefused bool
 }
 
 func (f *fakeLifecycle) Cancel(_ context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
@@ -179,5 +182,42 @@ func (f *fakeWatchLifecycle) UpdateConnectionConditional(ctx context.Context, u 
 }
 
 func (f *fakeLifecycle) RequestCapabilityAllowed(context.Context, mediarequests.Viewer) (bool, error) {
-	return true, f.err
+	return !f.accountRefused && !f.profileBlocked, f.err
+}
+
+// The web app tells a blocked profile, which loses request discovery, from an
+// account that may not request, which keeps it, by watchlist_titles_supported:
+// both answer allowed: false.
+func TestRequestStatusTellsProfileBlockFromAccountRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		lifecycle       fakeLifecycle
+		allowed, titles bool
+	}{
+		{name: "allowed", allowed: true, titles: true},
+		{name: "account refused", lifecycle: fakeLifecycle{accountRefused: true}, titles: true},
+		{name: "profile blocked", lifecycle: fakeLifecycle{profileBlocked: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := requestDeps(fixtureRequests())
+			deps.RequestLifecycle = &tc.lifecycle
+			deps.WatchlistTitles = &fakeWatchlistTitles{}
+			deps.WatchlistRequests = &fakeWatchlistRequests{}
+			rec := do(t, NewHandler(deps), http.MethodGet, Prefix+"/requests/status", "", requestOwner)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			var status struct {
+				Enabled bool `json:"requests_enabled"`
+				Allowed bool `json:"allowed"`
+				Titles  bool `json:"watchlist_titles_supported"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+				t.Fatal(err)
+			}
+			if !status.Enabled || status.Allowed != tc.allowed || status.Titles != tc.titles {
+				t.Fatalf("status = %+v, want enabled, allowed %v, titles %v", status, tc.allowed, tc.titles)
+			}
+		})
+	}
 }

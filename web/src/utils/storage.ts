@@ -361,6 +361,25 @@ export const homeOnNowHint = {
   },
 };
 
+const REQUESTS_ENTRY_PREFIX = "silo-requests-entry:";
+
+/**
+ * Whether the sidebar last listed Requests for a person (see `personId`) in
+ * this browser, so it can keep the entry's place while the server is asked
+ * again. It says where to draw the entry and never grants access. A person
+ * with no record gets no entry until the server answers.
+ */
+export const requestsEntryHint = {
+  get(person: string | null): boolean {
+    return person !== null && getRaw(`${REQUESTS_ENTRY_PREFIX}${person}`) === "1";
+  },
+  set(person: string | null, shown: boolean): void {
+    if (person === null) return;
+    if (shown) setRaw(`${REQUESTS_ENTRY_PREFIX}${person}`, "1");
+    else removeRaw(`${REQUESTS_ENTRY_PREFIX}${person}`);
+  },
+};
+
 /**
  * Namespace used before anyone has ever signed in on this browser. Values
  * written here are the device's own defaults, not any account's.
