@@ -1546,8 +1546,9 @@ client reports `decoder_error` or `decoder_failure` on a plan that copied an xHE
 `seek_failure_recovery`, the server treats every delivery as if it sent
 `aac_without_xhe_v1`. That lasts for the rest of the attempt or until a replan
 sends a different `output_context_id`, when the new request's own features apply
-again. An `output_change` with the same ID, or with none before or after, keeps
-the restriction.
+again. A failure reported in the same request as a different ID belongs to the
+old output and does not restrict the new one. An `output_change` with the same
+ID, or with none before or after, keeps the restriction.
 
 Failure, seek, and quality replans may omit unchanged track identities. The
 server overlays only identities present in those requests and preserves the

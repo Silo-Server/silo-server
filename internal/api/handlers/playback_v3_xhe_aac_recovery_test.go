@@ -109,6 +109,14 @@ func TestReplanPlaybackV2DoesNotRepeatXHEAACAfterDecoderError(t *testing.T) {
 	}
 }
 
+// A failure on the old output can arrive with the request that names a new one.
+// It says nothing about the new output, which can still fail in its turn.
+func TestReplanPlaybackV2KeepsAnOldOutputsDecoderErrorOffTheNewOne(t *testing.T) {
+	attempt := startXHEAACAttempt(t)
+	attempt.replan(t, playback.ReplanOperationFailureRecoveryV3, "decoder_error", "route-2", audioCopiedV3)
+	attempt.replan(t, playback.ReplanOperationFailureRecoveryV3, "decoder_error", "route-2", audioConvertedV3)
+}
+
 // Each candidate start track gets its own decode check, not the one for the
 // track the viewer's preferences chose.
 func TestPlayableStartAudioV3ChecksTheTrackItPlans(t *testing.T) {

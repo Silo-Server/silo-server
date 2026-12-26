@@ -6831,12 +6831,13 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	// Keep a decoder that failed on xHE-AAC from getting it again in another
 	// container: the finding is stored with the normalized request, and a later
-	// replan resends the client's own lists. It holds until the client names
-	// another output, since the new one can decode differently and the request
-	// describes it. An output_change can also refresh the same output. A seek
-	// reanchor replays its frozen recipe and reports no failure.
+	// replan resends the client's own lists. A new or stored failure counts only
+	// for the output it happened on: another one can decode differently, and the
+	// request that names it describes it. An output_change can also refresh the
+	// same output. A seek reanchor replays its frozen recipe and reports no
+	// failure.
 	sameOutput := start.ClientPlaybackContext.Output.OutputContextID == record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID
-	if !seekReanchor && (sameOutput && playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
+	if !seekReanchor && sameOutput && (playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
 		playback.XHEAACDecodeFailedV3(record.CurrentPlan, currentEffectiveFile, req.Failure.Classification)) {
 		start.ClientPlaybackContext = playback.WithoutXHEAACV3(start.ClientPlaybackContext)
 	}
