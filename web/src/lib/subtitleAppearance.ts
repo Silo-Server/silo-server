@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { t } from "@/i18n";
 import type { VideoFitMode } from "@/player/types";
+import { SUBTITLE_MAX_X } from "./subtitlePosition";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -257,7 +258,7 @@ export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppear
  */
 export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
   const p = storedSubtitleAppearance(value) as Record<string, unknown>;
-  const positionX = integerIn(p.positionX, -20, 20);
+  const positionX = integerIn(p.positionX, -SUBTITLE_MAX_X, SUBTITLE_MAX_X);
   const positionY = integerIn(p.positionY, 0, 100);
   return {
     fontSize: VALID_FONT_SIZES.has(p.fontSize as string)

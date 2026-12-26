@@ -243,14 +243,6 @@ export function acceptsFreePosition(revision: number | undefined): boolean {
   return typeof revision === "number" && revision >= SUBTITLE_MOVE_REVISION;
 }
 
-/** What a server at `revision` accepts of an appearance. */
-export function subtitleAppearanceForWrite<T extends Partial<SubtitlePlace>>(
-  appearance: T,
-  revision: number | undefined,
-): T {
-  return acceptsFreePosition(revision) ? appearance : withoutFreePosition(appearance);
-}
-
 export const SUBTITLE_MOVE_LABELS: Record<SubtitleMoveDirection, MessageKey> = {
   up: "web.subtitles.move.up",
   down: "web.subtitles.move.down",
