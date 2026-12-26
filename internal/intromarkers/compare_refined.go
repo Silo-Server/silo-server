@@ -55,11 +55,6 @@ type pairMatcher struct {
 	distances []byte
 }
 
-func comparePairRefined(left, right []uint32, minPairSeconds, maxSeconds float64) []pairMatch {
-	var m pairMatcher
-	return m.compare(left, right, nil, nil, minPairSeconds, maxSeconds)
-}
-
 // compare refines each candidate alignment to a single point, retaining
 // distinct runs such as a logo and a theme at different offsets. Silence
 // masks keep long silent tails from crowding out the credits alignment.

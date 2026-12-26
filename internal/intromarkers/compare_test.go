@@ -182,4 +182,23 @@ func TestUnmatchedSeasonReusesComparisonBuffers(t *testing.T) {
 	if allocs >= 2*pairs {
 		t.Errorf("unmatched season took %.0f allocations for %d pairs, want fewer than two per pair", allocs, pairs)
 	}
+
+	// An unrelated target also exhausts the search through short intro anchors.
+	var anchors []introAnchor
+	for _, input := range inputs[:anchorMaximumAttempts] {
+		anchor, ok := newIntroAnchor(input, Segment{Start: 20, End: 30})
+		if !ok {
+			t.Fatal("anchor has no template")
+		}
+		anchors = append(anchors, anchor)
+	}
+	allocs = testing.AllocsPerRun(3, func() {
+		if placed := transferAnchorIntros(inputs, anchors, profile); len(placed) != 0 {
+			t.Fatal("unrelated fingerprints produced anchor placements")
+		}
+	})
+	attempts := len(anchors) * (files - len(anchors))
+	if allocs >= 2*float64(attempts) {
+		t.Errorf("anchor transfer took %.0f allocations for %d attempts, want fewer than two per attempt", allocs, attempts)
+	}
 }
