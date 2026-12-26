@@ -5,6 +5,7 @@ import type {
   BufferFlushingData,
   FragLoadedData,
   Fragment,
+  InitPTSFoundData,
   LevelDetails,
 } from "hls.js";
 
@@ -16,6 +17,9 @@ const STREAM_END_HEADER = "X-Silo-Stream-End";
 // end the server's mark is left alone: if it were ever wrong, finishing there
 // would skip a real part of the title and mark it watched.
 const MAX_TAIL_SECONDS = 60;
+
+type TimeOffset = InitPTSFoundData["timestampOffsets"][number];
+const seconds = ({ baseTime, timescale }: TimeOffset) => baseTime / timescale;
 
 interface Removal {
   type: string;
@@ -37,12 +41,17 @@ const isDone = (removal: Removal, { type, start, end, error }: BufferFlushedData
  * mark is a gap, which hls.js steps over.
  */
 export function createHlsMediaEnd(
-  hls: Pick<HlsType, "levels" | "bufferedToEnd">,
-  video: Pick<HTMLVideoElement, "currentTime">,
+  hls: Pick<
+    HlsType,
+    "levels" | "bufferedToEnd" | "hasEnoughToStart" | "startPosition" | "startLoad"
+  >,
+  video: Pick<HTMLVideoElement, "buffered" | "currentTime" | "seeking">,
   signalEnd: () => void,
-  removeFrom: (startOffset: number, type: BufferFlushingData["type"]) => void,
 ) {
   let listedEnd: number | null = null;
+  // Where the playlist had each segment before hls.js moved any.
+  let listedStarts: Map<Fragment["sn"], number> | null = null;
+  let timeOffset: TimeOffset | null = null;
   // The segment last loaded, if the server marked it as past the end.
   let markedEnd: Fragment | null = null;
   let shortened: LevelDetails | null = null;
@@ -57,6 +66,9 @@ export function createHlsMediaEnd(
   const empty = new WeakSet<Fragment>();
   // The numbers of the gaps before the end that hls.js was given once more.
   const retried = new Set<Fragment["sn"]>();
+  // The earlier segment being loaded so that playback can start at `to`, and
+  // where the playhead was left meanwhile.
+  let detour: { sn: Fragment["sn"]; from: number; to: number } | null = null;
 
   /** Forgets segments that left the buffer, given the range a flush removed. */
   const forget = (start = 0, end = 0) => {
@@ -86,6 +98,51 @@ export function createHlsMediaEnd(
     });
   };
 
+  // A gap that was empty again when hls.js last loaded it has nothing to wait for.
+  const isSettled = (frag: Fragment) => loaded.has(frag) || empty.has(frag);
+
+  /**
+   * Has hls.js load an earlier segment, for a start where only picture or only
+   * sound is left. With nothing of the other in an fMP4 stream's one source
+   * buffer, `buffered` stays empty and the element never starts. Once it holds
+   * any of both, the browser stretches the shorter one to the end.
+   */
+  const loadEarlier = (fragments: Fragment[]) => {
+    const last = fragments.length - 1;
+    let back = 1;
+    while (back < last && isSettled(fragments[last - back]!)) back *= 2;
+    const earlier = fragments[Math.max(0, last - back)]!;
+    if (isSettled(earlier) || detour?.sn === earlier.sn) return;
+    const from = video.currentTime;
+    // The playhead is at 0 until hls.js has made its first seek, also after it
+    // recovered from a media error.
+    const started = hls.hasEnoughToStart && from > 0;
+    const to = detour?.from === from ? detour.to : started ? from : hls.startPosition;
+    // hls.js then loads what is at the playhead. Before, it has to be told.
+    if (hls.hasEnoughToStart) video.currentTime = earlier.start;
+    else hls.startLoad(earlier.start, true);
+    detour = { sn: earlier.sn, from: video.currentTime, to };
+  };
+
+  /**
+   * Moves the playhead over a gap once the end is signalled. If only sound or
+   * only picture comes after the gap, Chromium doesn't stop in front of it, as
+   * hls.js needs to step over it: the clock runs on to the end with no picture,
+   * and the element never ends.
+   */
+  const skipGap = (fragments: Fragment[]) => {
+    const { buffered, currentTime, seeking } = video;
+    const inGap = fragments.some(
+      (frag) => empty.has(frag) && frag.start <= currentTime && currentTime < frag.end,
+    );
+    if (!inGap || seeking) return;
+    for (let index = 0; index < buffered.length; index++) {
+      if (buffered.end(index) < currentTime) continue;
+      if (buffered.start(index) > currentTime) video.currentTime = buffered.start(index);
+      return;
+    }
+  };
+
   /**
    * Signals the end once all from the playhead on is loaded. Call it as the
    * playhead moves, since a seek can skip the segments that were still missing.
@@ -93,12 +150,18 @@ export function createHlsMediaEnd(
   const check = (): void => {
     // A signal given before a queued removal would take effect after it, when
     // the buffer may have a hole.
-    if (!shortened || hls.bufferedToEnd || removals.length > 0) return;
+    if (!shortened || removals.length > 0) return;
     const { fragments } = shortened;
+    if (hls.bufferedToEnd) return skipGap(fragments);
     const last = fragments.at(-1);
     if (!last || !loaded.has(last)) return;
+    if (video.buffered.length === 0) return loadEarlier(fragments);
+    // Back to where playback was to go on, unless the viewer went elsewhere.
+    if (detour && Math.abs(video.currentTime - detour.from) < 1)
+      video.currentTime = Math.min(detour.to, last.end);
+    detour = null;
     const position = video.currentTime;
-    if (fragments.every((frag) => frag.end <= position || loaded.has(frag))) signalEnd();
+    if (fragments.every((frag) => frag.end <= position || isSettled(frag))) signalEnd();
   };
 
   return {
@@ -106,6 +169,26 @@ export function createHlsMediaEnd(
     buffersCreated({ tracks }: BufferCreatedData): void {
       buffers = Object.keys(tracks);
       removals = [];
+    },
+
+    /**
+     * Call it when hls.js takes a new time offset from an fMP4 segment, which it
+     * does when the segment's own times are a second or more off its place. But
+     * it moves what follows a short segment up to that one's end, so the place
+     * can be what is wrong. All that is loaded later would then be off as well.
+     */
+    timeOffsetFound({ frag, timestampOffsets }: InitPTSFoundData): void {
+      const found = timestampOffsets[frag.cc];
+      const details = hls.levels[frag.level]?.details;
+      if (frag.type !== "main" || !found || !details || details.live) return;
+      listedStarts ??= new Map(details.fragments.map(({ sn, start }) => [sn, start]));
+      const moved = (listedStarts.get(frag.sn) ?? frag.start) - frag.start;
+      if (timeOffset && moved >= 1) {
+        const change = seconds(found) - seconds(timeOffset);
+        // hls.js itself goes by this object.
+        if (Math.abs(change - moved) < 1) Object.assign(found, timeOffset);
+      }
+      timeOffset = found;
     },
 
     /** Call it for every loaded segment, before hls.js reports it as empty. */
@@ -187,11 +270,6 @@ export function createHlsMediaEnd(
         unmatched.delete(name);
         if (!report || !isDone(removal, report)) removals.push(removal);
       }
-      // After an empty fMP4 segment hls.js can place what it loads again more
-      // than a second early. What stayed behind the removal would then come
-      // after a hole, and Chromium never ends past one.
-      const ahead = endOffset > Math.max(startOffset, video.currentTime);
-      if (shortened && ahead && endOffset < Infinity) removeFrom(endOffset, type);
     },
 
     /**

@@ -257,6 +257,7 @@ vi.mock("hls.js", () => ({
       FRAG_LOADED: "fragLoaded",
       FRAG_BUFFERED: "fragBuffered",
       BUFFER_EOS: "bufferEos",
+      INIT_PTS_FOUND: "initPtsFound",
       BUFFER_CREATED: "bufferCreated",
       BUFFER_FLUSHING: "bufferFlushing",
       BUFFER_FLUSHED: "bufferFlushed",
@@ -1349,9 +1350,25 @@ describe("VideoPlayer session end", () => {
     hlsJS.latest!.levels = [
       { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
     ];
+    const setBuffered = (length: number) =>
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length, start: () => 2, end: () => 4 } as unknown as TimeRanges,
+      });
+    setBuffered(0);
+    const timeOffset = { baseTime: 0, timescale: 1, trackId: 1 };
+    const foundOffset = { ...timeOffset, baseTime: 2 };
     act(() => {
+      hlsJS.latest!.emit("initPtsFound", {
+        frag: { ...last, level: 0, type: "main", cc: 0 },
+        timestampOffsets: [timeOffset],
+      });
       hlsJS.latest!.emit("bufferCreated", { tracks: { video: {} } });
       hlsJS.latest!.emit("fragBuffered", { frag: last });
+      hlsJS.latest!.emit("initPtsFound", {
+        frag: { ...empty, start: 2, cc: 0 },
+        timestampOffsets: [foundOffset],
+      });
       const networkDetails = {
         getResponseHeader: (name: string) => (name === "X-Silo-Stream-End" ? "1" : null),
       };
@@ -1359,6 +1376,11 @@ describe("VideoPlayer session end", () => {
       hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
       hlsJS.latest!.emit("fragBuffered", { frag: empty });
     });
+    // hls.js had moved the empty segment, so what it took from it is undone.
+    expect(foundOffset).toEqual(timeOffset);
+    // The element can't start on the last segment alone.
+    expect(hlsJS.startLoad).toHaveBeenCalledExactlyOnceWith(0, true);
+    setBuffered(1);
     // A seek past the missing segment loads nothing more, so it has to end it.
     expect(hlsJS.trigger).not.toHaveBeenCalled();
     Object.defineProperty(video, "currentTime", { configurable: true, value: 2.5 });
@@ -1378,17 +1400,11 @@ describe("VideoPlayer session end", () => {
     expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
     hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
     expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
-    hlsJS.latest!.emit("bufferFlushing", { type: null, startOffset: 0, endOffset: 3 });
-    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferFlushing", {
-      startOffset: 3,
-      endOffset: Infinity,
-      type: null,
-    });
 
     unmount();
     hlsJS.latest!.emit("fragBuffered", { frag: last });
     fireEvent.timeUpdate(video);
-    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
   });
 
   // The server ends the session while a minimize is still finishing: the

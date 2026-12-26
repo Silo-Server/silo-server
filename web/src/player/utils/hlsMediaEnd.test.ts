@@ -5,8 +5,9 @@ import type {
   BufferFlushingData,
   FragLoadedData,
   Fragment,
+  InitPTSFoundData,
 } from "hls.js";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHlsMediaEnd } from "./hlsMediaEnd";
 
 const NO_STREAMS = { audio: null, video: null, audiovideo: null };
@@ -18,6 +19,13 @@ interface StreamOptions {
   live?: boolean;
   fmp4?: boolean;
 }
+
+const ranges = (...covered: [number, number][]) =>
+  ({
+    length: covered.length,
+    start: (index: number) => covered[index]![0],
+    end: (index: number) => covered[index]![1],
+  }) as TimeRanges;
 
 /** What hls.js reports for a loaded segment whose stream end header is `header`. */
 const response = (frag: Fragment, header: string | null) =>
@@ -43,12 +51,17 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
       }) as unknown as Fragment,
   );
   const details = { fragments, live, edge: listed, endSN: fragments.length - 1 };
-  const video = { currentTime: 0 };
+  const video = { currentTime: 0, seeking: false, buffered: ranges([0, listed]) };
   const signalEnd = vi.fn();
   const level = { details, fragmentError: 0 };
-  const hls = { levels: [level], bufferedToEnd: false };
-  const removeFrom = vi.fn();
-  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd, removeFrom);
+  const hls = {
+    levels: [level],
+    bufferedToEnd: false,
+    hasEnoughToStart: true,
+    startPosition: 0,
+    startLoad: vi.fn(),
+  };
+  const end = createHlsMediaEnd(hls as unknown as HlsType, video, signalEnd);
   const tracks = fmp4 ? { audiovideo: {} } : { audio: {}, video: {} };
   end.buffersCreated({ tracks } as BufferCreatedData);
   return {
@@ -58,7 +71,10 @@ function stream({ listed, live = false, fmp4 = false }: StreamOptions) {
     video,
     end,
     signalEnd,
-    removeFrom,
+    /** What sound and picture both cover. */
+    buffer: (...covered: [number, number][]) => {
+      video.buffered = ranges(...covered);
+    },
     load: (from: number, to: number, media: object = {}) => {
       for (const frag of details.fragments.slice(from, to + 1)) {
         const elementaryStreams = { ...NO_STREAMS, video: {}, audio: {} };
@@ -310,18 +326,149 @@ it("has hls.js load every flushed gap again as if for the first time", () => {
   }
 });
 
-it("keeps no tail behind a hole ahead of the playhead", () => {
-  const { video, removeFrom, load, empty, flush } = stream({ listed: 34 });
-  video.currentTime = 20;
-  load(0, 14);
-  flush(null, 0, 27);
-  expect(removeFrom).not.toHaveBeenCalled();
-  empty(15);
-  flush("video", 0, 18);
-  flush("video", 25);
-  expect(removeFrom).not.toHaveBeenCalled();
-  flush("video", 0, 27);
-  expect(removeFrom).toHaveBeenCalledExactlyOnceWith(27, "video");
+describe("the time offset that hls.js takes from a segment", () => {
+  /** hls.js reports `seconds` as taken from a segment, and goes on with what is returned. */
+  const offsetFrom = (
+    { details, end }: ReturnType<typeof stream>,
+    sn: number,
+    seconds: number,
+    type = "main",
+  ) => {
+    const offset = { baseTime: seconds * 1000, timescale: 1000, trackId: 1 };
+    const frag = { ...details.fragments[sn], type, cc: 0 };
+    end.timeOffsetFound({ frag, timestampOffsets: [offset] } as unknown as InitPTSFoundData);
+    return offset;
+  };
+  // hls.js puts a segment where the one before it ends.
+  const moveUp = ({ details }: ReturnType<typeof stream>, sn: number, start: number) =>
+    Object.assign(details.fragments[sn]!, { start });
+
+  it("stays as it was if hls.js had moved the segment", () => {
+    const player = stream({ listed: 34, fmp4: true });
+    offsetFrom(player, 10, 0.028);
+    moveUp(player, 15, 28.5);
+    expect(offsetFrom(player, 15, 1.5)).toEqual({ baseTime: 28, timescale: 1000, trackId: 1 });
+    expect(offsetFrom(player, 15, 1.5)).toMatchObject({ baseTime: 28 });
+  });
+
+  it("is a new one if the media's own times changed", () => {
+    const player = stream({ listed: 34, fmp4: true });
+    expect(offsetFrom(player, 10, 0)).toMatchObject({ baseTime: 0 });
+    expect(offsetFrom(player, 11, 5)).toMatchObject({ baseTime: 5000 });
+    moveUp(player, 15, 28.5);
+    expect(offsetFrom(player, 15, 6.5)).toMatchObject({ baseTime: 5000 });
+    // As off as this, it is not only the place that changed.
+    expect(offsetFrom(player, 15, 9)).toMatchObject({ baseTime: 9000 });
+    // Hardly moved, so hls.js had another reason.
+    moveUp(player, 13, 25.5);
+    expect(offsetFrom(player, 13, 9.4)).toMatchObject({ baseTime: 9400 });
+  });
+
+  it("is left alone for other tracks and live streams", () => {
+    const player = stream({ listed: 34, fmp4: true });
+    offsetFrom(player, 10, 0);
+    moveUp(player, 15, 28.5);
+    expect(offsetFrom(player, 15, 1.5, "audio")).toMatchObject({ baseTime: 1500 });
+    const live = stream({ listed: 34, fmp4: true, live: true });
+    offsetFrom(live, 10, 0);
+    moveUp(live, 15, 28.5);
+    expect(offsetFrom(live, 15, 1.5)).toMatchObject({ baseTime: 1500 });
+  });
+});
+
+describe("a start where only one track of an fMP4 stream is left", () => {
+  /** Loaded from 0:28 to the end, with nothing in `buffered`. */
+  const tail = ({ started = false, playhead = 0, startPosition = 28.2, from = 14 } = {}) => {
+    const player = stream({ listed: 34, fmp4: true });
+    player.buffer();
+    Object.assign(player.hls, { hasEnoughToStart: started, startPosition });
+    player.video.currentTime = playhead;
+    player.load(from, 14, ONE_TRACK_OF_FMP4);
+    player.empty(15);
+    player.end.check();
+    return player;
+  };
+
+  it("loads what is before it, until there is some of both, and starts where it should", () => {
+    const { hls, video, end, signalEnd, buffer, load } = tail();
+    expect(hls.startLoad).toHaveBeenCalledExactlyOnceWith(26, true);
+    // Once is enough while hls.js loads it.
+    end.check();
+    expect(hls.startLoad).toHaveBeenCalledOnce();
+    hls.startPosition = 26;
+    for (const [nth, sn] of [13, 12, 10, 6].entries()) {
+      load(sn, sn, ONE_TRACK_OF_FMP4);
+      expect(hls.startLoad).toHaveBeenLastCalledWith([24, 20, 12, 0][nth], true);
+    }
+    expect(video.currentTime).toBe(0);
+    expect(signalEnd).not.toHaveBeenCalled();
+    buffer([0, 2]);
+    load(0, 0);
+    expect(video.currentTime).toBe(28.2);
+    expect(hls.startLoad).toHaveBeenCalledTimes(5);
+    expect(signalEnd).toHaveBeenCalledOnce();
+    // From then on the playhead is the viewer's.
+    video.currentTime = 0.5;
+    end.check();
+    expect(video.currentTime).toBe(0.5);
+  });
+
+  it("steps over a gap", () => {
+    const { hls, signalEnd, load, empty, buffer } = tail();
+    empty(13, { header: null });
+    load(14, 14, ONE_TRACK_OF_FMP4);
+    expect(hls.startLoad).toHaveBeenLastCalledWith(24, true);
+    buffer([24, 26]);
+    load(12, 12);
+    expect(signalEnd).toHaveBeenCalledOnce();
+  });
+
+  it("goes by the playhead once playback has started", () => {
+    const { hls, video, signalEnd, buffer, load } = tail({
+      started: true,
+      playhead: 28.2,
+      startPosition: 20,
+    });
+    expect(hls.startLoad).not.toHaveBeenCalled();
+    expect(video.currentTime).toBe(26);
+    load(13, 13, ONE_TRACK_OF_FMP4);
+    expect(video.currentTime).toBe(24);
+    buffer([24, 26]);
+    // It may have played on a little already.
+    video.currentTime = 24.1;
+    load(12, 12);
+    expect(video.currentTime).toBe(28.2);
+    expect(signalEnd).toHaveBeenCalledOnce();
+  });
+
+  it("goes by the start position after hls.js recovered from a media error", () => {
+    const { video, buffer, load } = tail({ started: true });
+    expect(video.currentTime).toBe(26);
+    buffer([26, 28]);
+    load(13, 13);
+    expect(video.currentTime).toBe(28.2);
+  });
+
+  it("does not take the viewer back", () => {
+    const { video, buffer, load } = tail({ started: true, playhead: 28.2 });
+    video.currentTime = 5;
+    buffer([4, 6]);
+    load(13, 13);
+    expect(video.currentTime).toBe(5);
+  });
+
+  it("starts no later than the end", () => {
+    const { video, buffer, load } = tail({ startPosition: 33 });
+    buffer([26, 28]);
+    load(13, 13);
+    expect(video.currentTime).toBe(30);
+  });
+
+  it("gives up when there is nothing before it", () => {
+    const { hls, signalEnd } = tail({ from: 0 });
+    expect(hls.startLoad).not.toHaveBeenCalled();
+    expect(signalEnd).not.toHaveBeenCalled();
+  });
 });
 
 it("loads everything again after the buffer is gone", () => {
@@ -399,18 +546,49 @@ it("takes the server's mark only for the segment that it came with last", () => 
 });
 
 it("plays on past a gap, and ends at the segment the server marked", () => {
-  const { video, end, signalEnd, load, empty, lastListed } = stream({ listed: 34 });
+  const { hls, video, end, signalEnd, buffer, load, empty, lastListed } = stream({ listed: 34 });
   video.currentTime = 20;
   load(9, 11);
   empty(12, { header: null });
   load(13, 14);
   // hls.js marks no second gap so soon after the first.
   empty(15, { gap: false });
+  expect(signalEnd).not.toHaveBeenCalled();
   end.segmentBuffered(lastListed()!);
   expect(lastListed()).toMatchObject({ sn: 14 });
+  // The gap stays empty, so there is nothing to wait for.
+  expect(signalEnd).toHaveBeenCalledOnce();
+
+  hls.bufferedToEnd = true;
+  buffer([18, 24.02], [26, 28.5]);
+  const playheadAfter = (currentTime: number, seeking = false) => {
+    Object.assign(video, { currentTime, seeking });
+    end.check();
+    return video.currentTime;
+  };
+  expect(playheadAfter(23.9)).toBe(23.9);
+  expect(playheadAfter(24.01)).toBe(24.01);
+  expect(playheadAfter(24.2, true)).toBe(24.2);
+  expect(playheadAfter(24.2)).toBe(26);
+  // hls.js loads what is missing in other places.
+  buffer([18, 24.02], [27, 28.5]);
+  expect(playheadAfter(26.5)).toBe(26.5);
+  buffer([18, 24.02]);
+  expect(playheadAfter(24.2)).toBe(24.2);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("waits for a gap that hls.js loads once more", () => {
+  const { video, signalEnd, load, empty } = stream({ listed: 34, fmp4: true });
+  video.currentTime = 20;
+  load(9, 12);
+  empty(13, { header: null });
+  empty(14, { header: null });
+  empty(15);
+  load(14, 14, ONE_TRACK_OF_FMP4);
   expect(signalEnd).not.toHaveBeenCalled();
-  video.currentTime = 26.1;
-  end.check();
+  empty(13, { header: null });
+  load(14, 14, ONE_TRACK_OF_FMP4);
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 

@@ -1355,7 +1355,11 @@ gap. So the web player takes the first segment that carries
 (`web/src/player/utils/hlsMediaEnd.ts`): it drops that segment and all after it
 from hls.js's playlist, and signals the end once the segment before it is
 buffered. Gaps right before it are requested once more, and only those that are
-empty again are dropped too. It does this only in the last 60 s of a
+empty again are dropped too; it does not wait for a gap further back. When a
+stream starts where only the picture or only the sound is left, the element has
+nothing that both cover and stays at 0, so the player loads earlier segments,
+one, two, four and so on back, until there is some of both, and then starts at
+the requested time. It does this only in the last 60 s of a
 finished playlist, so a wrong answer earlier in the title does not finish it. An
 empty segment without the header stays a gap, which hls.js steps over; from a
 transcode node too old to send the header, the player therefore still waits at

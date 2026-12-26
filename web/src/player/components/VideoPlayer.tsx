@@ -3457,14 +3457,8 @@ export function VideoPlayer({
             // end, so the meter is told it is done; hls.js retries it as a
             // new load.
             const failedLoads = new WeakSet<object>();
-            mediaEnd = createHlsMediaEnd(
-              hls,
-              video,
-              () => hls?.trigger(Hls.Events.BUFFER_EOS, { type: null }),
-              (startOffset, type) => {
-                const removal = { startOffset, endOffset: Infinity, type };
-                hls?.trigger(Hls.Events.BUFFER_FLUSHING, removal);
-              },
+            mediaEnd = createHlsMediaEnd(hls, video, () =>
+              hls?.trigger(Hls.Events.BUFFER_EOS, { type: null }),
             );
             video.addEventListener("timeupdate", checkMediaEnd);
             hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -3652,6 +3646,9 @@ export function VideoPlayer({
               currentMediaEnd()?.segmentBuffered(data.frag);
               endHoldOnceLoaded();
             });
+            hls.on(Hls.Events.INIT_PTS_FOUND, (_event, data) =>
+              currentMediaEnd()?.timeOffsetFound(data),
+            );
             hls.on(Hls.Events.BUFFER_CREATED, (_event, data) =>
               currentMediaEnd()?.buffersCreated(data),
             );
