@@ -1,6 +1,7 @@
-// What an item page mounts while Edit Metadata is open: the Metadata
-// Manager's editor loads with the first Edit Metadata, not with the page.
-import { Suspense } from "react";
+// What an item page or a card's menu mounts while Edit Metadata is open: the
+// Metadata Manager's editor loads with the first Edit Metadata, not with the
+// page.
+import { Suspense, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { lazyWithExtraMessages, useAdminMessages, useT } from "@/i18n";
@@ -8,19 +9,27 @@ import type { ItemMetadataDialogProps } from "./ItemMetadataDialog";
 
 const ItemMetadataDialog = lazyWithExtraMessages(() => import("./ItemMetadataDialog"));
 
-export function ItemMetadataDialogLoader(props: ItemMetadataDialogProps) {
+interface ItemMetadataDialogLoaderProps extends ItemMetadataDialogProps {
+  /** Shown while the editor's code and text load. Defaults to nothing. */
+  loading?: ReactNode;
+}
+
+export function ItemMetadataDialogLoader({
+  loading = null,
+  ...props
+}: ItemMetadataDialogLoaderProps) {
   return (
     <LocalErrorBoundary fallback={<LoadFailed onClose={props.onClose} />}>
-      <MetadataEditor {...props} />
+      <MetadataEditor loading={loading} {...props} />
     </LocalErrorBoundary>
   );
 }
 
-function MetadataEditor(props: ItemMetadataDialogProps) {
+function MetadataEditor({ loading, ...props }: ItemMetadataDialogLoaderProps) {
   // Throws when the admin text failed to load, as a failed chunk does.
-  if (!useAdminMessages()) return null;
+  if (!useAdminMessages()) return loading;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={loading}>
       <ItemMetadataDialog {...props} />
     </Suspense>
   );

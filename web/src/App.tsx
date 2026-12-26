@@ -53,6 +53,7 @@ import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useTVRealtime } from "@/hooks/queries/tv";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
+import { MetadataActionProvider } from "@/components/MediaItemMenu";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
 import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
@@ -646,7 +647,9 @@ function ReactiveAppRoutes() {
 function UICustomizedLayout({ children }: { children: ReactNode }) {
   return (
     <UICustomizationProvider>
-      <Layout>{children}</Layout>
+      <MetadataActionProvider>
+        <Layout>{children}</Layout>
+      </MetadataActionProvider>
     </UICustomizationProvider>
   );
 }
