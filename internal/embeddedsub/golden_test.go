@@ -243,10 +243,11 @@ func cmp(s, def string) string {
 func TestFFmpegFilesIndexState(t *testing.T) {
 	ffmpeg := requireFFmpeg(t)
 	ctx := context.Background()
-	// FFmpeg writes stream metadata as Matroska tags, so the statistics
-	// tag can be set: right for one track, wrong for the other.
+	// The first count matches. The second is wrong with no known writer.
+	// The third simulates a count copied from mkvmerge after a cut.
 	tagged := ffmpegFixture(t, ffmpeg, "tagged.mkv", 0,
-		"-metadata:s:s:0", "NUMBER_OF_FRAMES=4", "-metadata:s:s:1", "NUMBER_OF_FRAMES=9")
+		"-metadata:s:s:0", "NUMBER_OF_FRAMES=4", "-metadata:s:s:1", "NUMBER_OF_FRAMES=9",
+		"-metadata:s:s:2", "NUMBER_OF_FRAMES=9", "-metadata:s:s:2", "_STATISTICS_WRITING_APP=mkvmerge v82.0")
 	idx, err := embeddedsub.ReadIndex(ctx, tagged)
 	if err != nil {
 		t.Fatal(err)
@@ -264,6 +265,9 @@ func TestFFmpegFilesIndexState(t *testing.T) {
 	}
 	if _, err := embeddedsub.ReadPackets(ctx, tagged, idx, 4, embeddedsub.WholeFrom, embeddedsub.WholeTo, embeddedsub.ReadOptions{}); !errors.Is(err, embeddedsub.ErrIncompleteCues) {
 		t.Errorf("incomplete track: err = %v", err)
+	}
+	if res, err := embeddedsub.ReadPackets(ctx, tagged, idx, 5, embeddedsub.WholeFrom, embeddedsub.WholeTo, embeddedsub.ReadOptions{}); err != nil || len(res.Packets) != 3 {
+		t.Errorf("remuxed track: want all three packets, got %v, err = %v", res, err)
 	}
 
 	// Written to a pipe, FFmpeg can't go back to write Cues.
