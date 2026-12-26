@@ -72,6 +72,13 @@ value no longer scans the table.
    - Merge: lock both titles in id order.
 
    So an add never attaches to a title that a concurrent remove is deleting.
+
+   A repoint and a merge also decide which requests cover the title. Before the
+   title rows, they take the request lock of every TMDB ID involved, in
+   ascending order (`internal/requests/titlelock`), then check under the row
+   locks that no title gained another ID meanwhile. If one did, they roll back
+   and try again (at most 3 attempts). See
+   [Requesting a title before its download reaches the library](media-requests.md#requesting-a-title-before-its-download-reaches-the-library).
 3. **Promotion side effects fire once, and only for a new library entry.**
    Only the caller whose `DELETE` removed the entry runs the side effects, and
    only when the library watchlist entry is the promotion's own: its

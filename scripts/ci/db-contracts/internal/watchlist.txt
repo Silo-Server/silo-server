@@ -1,0 +1,3 @@
+# A watchlist title gets another TMDB ID only at read committed and under the
+# request lock of every ID involved, which request creation relies on.
+./internal/watchlist TestTitleIDReplacementHoldsRequestLocksDB

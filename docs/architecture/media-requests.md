@@ -695,6 +695,38 @@ accounts' failed requests are left alone as those users' history. Retrying one
 of them after someone else has requested the title answers
 `ErrAlreadyRequested`, since only one active request per title may exist.
 
+## Requesting a title before its download reaches the library
+
+For a title missing from the library, a completed request blocks new requests
+across all accounts for up to 24 hours after completion. The block ends sooner
+if Requests records that the media reached the library. The title annotations
+report `requestable: false` and `reason: already_requested` while the block
+applies. Creation checks again inside the transaction, before consuming quota.
+Admin retry checks under the same title lock. A series already in the library
+can still be requested for its missing seasons, and an admin can retry a failed
+quality tier when the library already holds another copy. Requests records
+library confirmation before attempting to deliver fulfillment notifications.
+
+A watchlist title knows the TMDB IDs that TMDB replaced. Its request state and
+its automatic request check those former IDs too, so a download completed under
+the old ID still blocks a request under the new one. An open request under any
+of the IDs takes precedence over a completed one.
+
+Those IDs can be out of date by the time a request is created, so creation and
+admin retry read the stored aliases (`watchlist_title_aliases`) themselves. They
+lock every ID in ascending order, then read the aliases again. If an ID was
+added meanwhile, they release the locks and start over with the larger set. The
+watchlist takes the same locks (`internal/requests/titlelock`) for every ID
+involved when it gives a title another TMDB ID, by replacing a dead one or by
+merging two titles. So a title's IDs cannot grow between the duplicate check and
+the commit, and the replacement waits for a create that is under way.
+
+Every transaction takes these title locks first, before the quota lock and
+before any row, including the watchlist's title rows, which request creation
+never locks. A transaction waiting for a title lock therefore holds nothing
+another one waits for. A title no watchlist holds has no stored aliases, and its
+detail and search state check only the ID they were given.
+
 ## What a requester sees
 
 The v2 request operations a profile calls (`createRequest`, `listMyRequests`,

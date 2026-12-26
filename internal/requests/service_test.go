@@ -581,6 +581,14 @@ func (f *fakeStore) ListActiveByTMDB(_ context.Context, mediaType MediaType, ids
 	return out, nil
 }
 
+func (f *fakeStore) ListTitleTMDBIDs(_ context.Context, _ MediaType, ids []int) ([]int, error) {
+	return ids, nil
+}
+
+func (f *fakeStore) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, ids, _ []int) (map[int]*Request, error) {
+	return f.ListActiveByTMDB(ctx, mediaType, ids)
+}
+
 func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -647,7 +655,7 @@ func (f *fakeStore) ListLibraryWaitCandidates(context.Context, int) ([]*Request,
 	return f.waiting, nil
 }
 
-func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, error) {
+func (f *fakeStore) ListFulfilledUnnotified(context.Context, int, bool) ([]*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]*Request, 0, len(f.unnotified))
@@ -659,6 +667,8 @@ func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, e
 	}
 	return out, nil
 }
+
+func (f *fakeStore) RecordLibraryConfirmation(context.Context, string) error { return nil }
 
 func (f *fakeStore) MarkFulfilledNotified(_ context.Context, id string) (bool, error) {
 	f.mu.Lock()
@@ -792,7 +802,7 @@ func (f *fakeStore) DeleteFailed(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeStore) ReopenFailed(_ context.Context, id string, _ Viewer) (*Request, error) {
+func (f *fakeStore) ReopenFailed(_ context.Context, id string, _ Viewer, _ bool) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	req := f.lookupLocked(id)

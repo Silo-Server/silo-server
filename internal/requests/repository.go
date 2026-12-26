@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/requests/titlelock"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -198,18 +200,53 @@ func (r *Repository) CountUserRequestsSince(ctx context.Context, userID int, sin
 }
 
 func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]*Request, error) {
+	return r.listRequestsByTMDB(ctx, requestSelectSQL()+activeRequestsByTMDB, mediaType, tmdbIDs)
+}
+
+const activeRequestsByTMDB = `
+	WHERE media_type = $1
+	  AND provider = 'tmdb'
+	  AND tmdb_id = ANY($2)
+	  AND outcome = 'active'
+	  AND status <> 'completed'
+`
+
+// The completion guard expires so a download the library never finds can be
+// requested again. MarkAvailable records catalog presence directly, and the
+// fulfillment pass records it for requests completed by an integration.
+const requestsAwaitingLibraryByTMDB = `
+	WHERE media_type = $1
+	  AND provider = 'tmdb'
+	  AND tmdb_id = ANY($3)
+	  AND outcome = 'active'
+	  AND status = 'completed'
+	  AND ` + recentRequestCompletion + `
+	  AND fulfilled_notified_at IS NULL
+	  AND ` + noLibraryConfirmation
+
+const noLibraryConfirmation = `NOT EXISTS (
+		SELECT 1 FROM media_request_events e
+		WHERE e.request_id = media_requests.id AND e.event_type = 'available_in_library'
+	  )
+`
+
+const recentRequestCompletion = `completed_at > statement_timestamp() - interval '24 hours'`
+
+func (r *Repository) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs, missingIDs []int) (map[int]*Request, error) {
+	if len(missingIDs) == 0 {
+		return r.ListActiveByTMDB(ctx, mediaType, tmdbIDs)
+	}
+	return r.listRequestsByTMDB(ctx, requestSelectSQL()+activeRequestsByTMDB+
+		` UNION ALL `+requestSelectSQL()+requestsAwaitingLibraryByTMDB, mediaType, tmdbIDs, missingIDs)
+}
+
+func (r *Repository) listRequestsByTMDB(ctx context.Context, query string, mediaType MediaType, tmdbIDs []int, args ...any) (map[int]*Request, error) {
 	if len(tmdbIDs) == 0 {
 		return map[int]*Request{}, nil
 	}
-	rows, err := r.pool.Query(ctx, requestSelectSQL()+`
-		WHERE media_type = $1
-		  AND provider = 'tmdb'
-		  AND tmdb_id = ANY($2)
-		  AND outcome = 'active'
-		  AND status <> 'completed'
-	`, mediaType, tmdbIDs)
+	rows, err := r.pool.Query(ctx, query, append([]any{mediaType, tmdbIDs}, args...)...)
 	if err != nil {
-		return nil, fmt.Errorf("list active requests by tmdb: %w", err)
+		return nil, fmt.Errorf("list requests by tmdb: %w", err)
 	}
 	defer rows.Close()
 
@@ -219,10 +256,13 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		if err != nil {
 			return nil, err
 		}
-		out[req.TMDBID] = req
+		// An open request takes precedence over a completed one.
+		if out[req.TMDBID] == nil || out[req.TMDBID].Status == StatusCompleted && req.Status != StatusCompleted {
+			out[req.TMDBID] = req
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active requests by tmdb: %w", err)
+		return nil, fmt.Errorf("iterate requests by tmdb: %w", err)
 	}
 	return out, nil
 }
@@ -281,12 +321,111 @@ func (r *Repository) ListProfileWatchlistRequests(ctx context.Context, userID in
 // arbitrary; what matters is that it is stable.
 const quotaLockNamespace = 139
 
+// maxTitleLockAttempts bounds how often lockRequestTitles starts over because
+// the title gained a TMDB ID while it waited.
+const maxTitleLockAttempts = 5
+
+// lockRequestTitles locks every TMDB ID the title is known under and returns
+// them. Opens and reopens for a title serialize here before checking which
+// requests cover it; the unique index also protects the open-request
+// invariant.
+//
+// The caller's IDs can be older than a replacement TMDB made since, so the
+// stored ones are read again once the locks are held. The watchlist takes the
+// same locks to add an ID to a title, so the returned set cannot grow before
+// tx ends.
+//
+// An ID found late can sort before one already locked, so the attempt's locks
+// are released by rolling back to its savepoint before the full set is locked
+// in order.
+func lockRequestTitles(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int) ([]int, error) {
+	ids, err := titleTMDBIDs(ctx, tx, mediaType, ids)
+	if err != nil {
+		return nil, err
+	}
+	for range maxTitleLockAttempts {
+		attempt, err := tx.Begin(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("begin request title locks: %w", err)
+		}
+		if err := titlelock.Lock(ctx, attempt, string(mediaType), ids); err != nil {
+			return nil, err
+		}
+		current, err := titleTMDBIDs(ctx, attempt, mediaType, ids)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Equal(current, ids) {
+			if err := attempt.Commit(ctx); err != nil {
+				return nil, fmt.Errorf("keep request title locks: %w", err)
+			}
+			return ids, nil
+		}
+		if err := attempt.Rollback(ctx); err != nil {
+			return nil, fmt.Errorf("release request title locks: %w", err)
+		}
+		ids = current
+	}
+	return nil, errors.New("lock request title: its TMDB IDs kept changing")
+}
+
+// titleTMDBIDs returns the given TMDB IDs of a title with every other one the
+// watchlist stores for it, in ascending order.
+func titleTMDBIDs(ctx context.Context, db requestExecutor, mediaType MediaType, ids []int) ([]int, error) {
+	rows, err := db.Query(ctx, `
+		SELECT unnest($2::int[])
+		UNION
+		SELECT known.provider_id::int
+		FROM watchlist_title_aliases held
+		JOIN watchlist_title_aliases known ON known.title_id = held.title_id AND known.provider = 'tmdb'
+		WHERE held.media_type = $1 AND held.provider = 'tmdb' AND held.provider_id = ANY($2::int[]::text[])
+		ORDER BY 1`, mediaType, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read title tmdb ids: %w", err)
+	}
+	known, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("read title tmdb ids: %w", err)
+	}
+	return known, nil
+}
+
+func (r *Repository) ListTitleTMDBIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error) {
+	return titleTMDBIDs(ctx, r.pool, mediaType, tmdbIDs)
+}
+
+func checkRequestTitleConflict(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int, titleInLibrary bool) error {
+	var missing []int
+	if !titleInLibrary {
+		missing = ids
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_requests`+activeRequestsByTMDB+
+		` UNION ALL SELECT 1 FROM media_requests`+requestsAwaitingLibraryByTMDB+`)`,
+		mediaType, ids, missing).Scan(&exists); err != nil {
+		return fmt.Errorf("check for existing request: %w", err)
+	}
+	if exists {
+		return ErrAlreadyRequested
+	}
+	return nil
+}
+
 func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecord) (*Request, error) {
-	tx, err := r.pool.Begin(ctx)
+	// The duplicate check must read a fresh snapshot after taking the lock.
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("begin create request transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	titleIDs, err := lockRequestTitles(ctx, tx, input.Input.MediaType, input.Input.tmdbIDs())
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRequestTitleConflict(ctx, tx, input.Input.MediaType, titleIDs, input.TitleInLibrary); err != nil {
+		return nil, err
+	}
 
 	if input.Quota != nil {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`,
@@ -650,7 +789,7 @@ func (r *Repository) ListLibraryWaitCandidates(ctx context.Context, limit int) (
 // completed request keeps being presence-polled when its media never appears
 // in the catalog (requests completed before the feature shipped are stamped
 // by the migration backfill, so the horizon is defense in depth).
-func (r *Repository) ListFulfilledUnnotified(ctx context.Context, limit int) ([]*Request, error) {
+func (r *Repository) ListFulfilledUnnotified(ctx context.Context, limit int, includeConfirmed bool) ([]*Request, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -659,11 +798,12 @@ func (r *Repository) ListFulfilledUnnotified(ctx context.Context, limit int) ([]
 		  AND status = 'completed'
 		  AND fulfilled_notified_at IS NULL
 		  AND completed_at > now() - interval '30 days'
+		  AND ($2 OR (`+recentRequestCompletion+` AND `+noLibraryConfirmation+`))
 		-- A request still waiting on the library is stamped each pass, so it
 		-- moves behind the others and cannot starve newer completions.
 		ORDER BY last_reconciled_at ASC NULLS FIRST, completed_at ASC
 		LIMIT $1
-	`, limit)
+	`, limit, includeConfirmed)
 	if err != nil {
 		return nil, fmt.Errorf("list fulfilled unnotified requests: %w", err)
 	}
@@ -681,6 +821,29 @@ func (r *Repository) ListFulfilledUnnotified(ctx context.Context, limit int) ([]
 		return nil, fmt.Errorf("iterate fulfilled unnotified requests: %w", err)
 	}
 	return out, nil
+}
+
+// RecordLibraryConfirmation records the same presence proof as MarkAvailable
+// for a request that already completed downstream. Lock the parent row
+// before reading its events so concurrent confirmations write only one.
+func (r *Repository) RecordLibraryConfirmation(ctx context.Context, id string) error {
+	return pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var lockedID string
+		err := tx.QueryRow(ctx, `
+			SELECT id FROM media_requests WHERE id = $1 AND status = 'completed' AND outcome = 'active'
+			FOR NO KEY UPDATE
+		`, id).Scan(&lockedID)
+		if err != nil {
+			return fmt.Errorf("lock completed request for library confirmation: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO media_request_events (request_id, event_type)
+			SELECT id, 'available_in_library' FROM media_requests WHERE id = $1 AND `+noLibraryConfirmation,
+			lockedID); err != nil {
+			return fmt.Errorf("record request library confirmation: %w", err)
+		}
+		return nil
+	})
 }
 
 // MarkFulfilledNotified stamps the fulfillment-notification marker. Idempotent;
@@ -866,12 +1029,39 @@ func (r *Repository) SetOutcome(ctx context.Context, id string, from StateGuard,
 	return req, nil
 }
 
-func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error) {
-	tx, err := r.pool.Begin(ctx)
+func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer, titleInLibrary bool) (*Request, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("begin request reopen transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	var mediaType MediaType
+	var tmdbID int
+	if err := tx.QueryRow(ctx, `SELECT media_type, tmdb_id FROM media_requests
+		WHERE id = $1 AND outcome = 'failed'`, id).Scan(&mediaType, &tmdbID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, guardMiss(ctx, tx, id)
+		}
+		return nil, fmt.Errorf("read failed request title: %w", err)
+	}
+	titleIDs, err := lockRequestTitles(ctx, tx, mediaType, []int{tmdbID})
+	if err != nil {
+		return nil, err
+	}
+	// Recheck the failed row after waiting for the title lock. Another
+	// attempt may have reopened it while this one was waiting.
+	var lockedID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM media_requests
+		WHERE id = $1 AND outcome = 'failed' FOR NO KEY UPDATE`, id).Scan(&lockedID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, guardMiss(ctx, tx, id)
+		}
+		return nil, fmt.Errorf("lock failed request: %w", err)
+	}
+	if err := checkRequestTitleConflict(ctx, tx, mediaType, titleIDs, titleInLibrary); err != nil {
+		return nil, err
+	}
 
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
@@ -885,7 +1075,7 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 		    updated_at = now()
 		WHERE id = $1
 		  AND outcome = 'failed'
-		RETURNING `+requestColumns(), id))
+		RETURNING `+requestColumns(), lockedID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)

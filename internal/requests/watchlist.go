@@ -177,8 +177,8 @@ type WatchlistTitle struct {
 	PosterPath   string
 	BackdropPath string
 	Overview     string
-	// FormerTMDBIDs are IDs TMDB replaced; a request made under one of them
-	// is still the title's request.
+	// FormerTMDBIDs are the title's other TMDB IDs, normally ones TMDB
+	// replaced; a request made under one of them is still the title's request.
 	FormerTMDBIDs []int
 }
 
@@ -187,15 +187,21 @@ func (t WatchlistTitle) tmdbIDs() []int {
 	return append([]int{t.TMDBID}, t.FormerTMDBIDs...)
 }
 
-// requestOf returns the title's active request: the one under its current
-// TMDB ID, else one under a former ID.
+// requestOf returns the request covering the title. An open request wins over a
+// completed one, and the current TMDB ID wins over a former one.
 func (t WatchlistTitle) requestOf(active map[int]*Request) *Request {
+	var completed *Request
 	for _, id := range t.tmdbIDs() {
-		if req := active[id]; req != nil {
+		req := active[id]
+		switch {
+		case req == nil:
+		case req.Status != StatusCompleted:
 			return req
+		case completed == nil:
+			completed = req
 		}
 	}
-	return nil
+	return completed
 }
 
 func (t WatchlistTitle) presenceCandidate() PresenceCandidate {
@@ -245,7 +251,7 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer Viewer, title
 	refusal := ""
 	if enabled {
 		// A failure is logged and leaves the state as computed.
-		refusal, _ = s.applyWatchlistRequest(ctx, viewer, title)
+		refusal, _ = s.applyWatchlistRequest(ctx, viewer, &title)
 	}
 	states, err := s.WatchlistRequestStates(ctx, viewer, []WatchlistTitle{title})
 	if err != nil {
@@ -316,7 +322,7 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer Viewe
 			return nil
 		}
 		// applyWatchlistRequest logs a failure; the title waits for the next run.
-		refusal, _ := s.applyWatchlistRequest(ctx, viewer, title)
+		refusal, _ := s.applyWatchlistRequest(ctx, viewer, &title)
 		if refusal == reasonQuotaExceeded || refusal == reasonBlocked {
 			return nil
 		}
@@ -326,26 +332,28 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer Viewe
 
 // applyWatchlistRequest creates or follows the title's request. It returns the
 // reason a refused request gives, if any, and the error of a request that
-// failed for another reason; both are logged here.
-func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, title WatchlistTitle) (string, error) {
+// failed for another reason; both are logged here. When another request covers
+// the title, it adds the TMDB IDs stored since the title was read.
+func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, title *WatchlistTitle) (string, error) {
 	active, err := s.store.ListActiveByTMDB(ctx, title.MediaType, title.tmdbIDs())
 	if err != nil {
-		s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, title, err)
+		s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, *title, err)
 		return "", err
 	}
 	if req := title.requestOf(active); req != nil {
-		s.followFromWatchlist(ctx, viewer, title, req)
+		s.followFromWatchlist(ctx, viewer, *title, req)
 		return "", nil
 	}
 	input := CreateRequestInput{
-		MediaType:    title.MediaType,
-		TMDBID:       title.TMDBID,
-		IMDbID:       title.IMDbID,
-		Title:        title.Title,
-		Overview:     title.Overview,
-		PosterPath:   title.PosterPath,
-		BackdropPath: title.BackdropPath,
-		Source:       SourceWatchlist,
+		MediaType:     title.MediaType,
+		TMDBID:        title.TMDBID,
+		FormerTMDBIDs: title.FormerTMDBIDs,
+		IMDbID:        title.IMDbID,
+		Title:         title.Title,
+		Overview:      title.Overview,
+		PosterPath:    title.PosterPath,
+		BackdropPath:  title.BackdropPath,
+		Source:        SourceWatchlist,
 	}
 	if title.TVDBID > 0 {
 		tvdb := title.TVDBID
@@ -360,18 +368,25 @@ func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, titl
 	case err == nil:
 		return "", nil
 	case errors.Is(err, ErrAlreadyRequested):
-		// Another request landed between the read and the create.
+		// Another request landed between the read and the create, maybe under
+		// an ID that replaced this one meanwhile.
+		known, err := s.store.ListTitleTMDBIDs(ctx, title.MediaType, title.tmdbIDs())
+		if err != nil {
+			s.logWatchlistRequest(ctx, "reading the title's ids failed", viewer, *title, err)
+			return "", err
+		}
+		title.FormerTMDBIDs = slices.DeleteFunc(known, func(id int) bool { return id == title.TMDBID })
 		active, err := s.store.ListActiveByTMDB(ctx, title.MediaType, title.tmdbIDs())
 		if err != nil {
-			s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, title, err)
+			s.logWatchlistRequest(ctx, "reading the title's request failed", viewer, *title, err)
 			return "", err
 		}
 		if req := title.requestOf(active); req != nil {
-			s.followFromWatchlist(ctx, viewer, title, req)
+			s.followFromWatchlist(ctx, viewer, *title, req)
 		}
 		return "", nil
 	}
-	s.logWatchlistRequest(ctx, "watchlist request refused", viewer, title, err)
+	s.logWatchlistRequest(ctx, "watchlist request refused", viewer, *title, err)
 	refusal := watchlistRefusalReason(err)
 	if refusal == "" {
 		return "", err
@@ -513,7 +528,13 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		if err != nil {
 			return nil, err
 		}
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
+		var missing []int
+		for _, t := range group {
+			if !presence[t.TMDBID].Available {
+				missing = append(missing, t.tmdbIDs()...)
+			}
+		}
+		active, err := s.store.ListRequestBlockersByTMDB(ctx, mediaType, ids, missing)
 		if err != nil {
 			return nil, err
 		}
