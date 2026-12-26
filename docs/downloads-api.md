@@ -129,6 +129,13 @@ hold (FLAC), is served as it is; one that only needs a new container and keeps
 its audio is still remuxed.
 The row keeps the requested `quality`, with `effective_quality` `original`.
 
+Ebooks (EPUB, PDF, MOBI, AZW, AZW3, FB2, FBZ, CBZ, CBR, including manga
+chapters) have no audio or video, so a download never converts them.
+It delivers the source unchanged at every `quality`, whatever `caps` say, even
+with server or account transcoding off. The row keeps the requested `quality`,
+with `effective_quality` and `delivery_format` `original`. Account download
+permission and limits still apply.
+
 `remux` is **not** a public quality preset. It is an internal delivery format used
 when `original` is requested but device caps show the source only needs container
 or audio compatibility work. Rows expose both:
