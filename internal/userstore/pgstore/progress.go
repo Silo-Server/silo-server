@@ -2206,6 +2206,10 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 	if err := LockHistoryCutoff(ctx, tx, s.userID, profileID); err != nil {
 		return nil, err
 	}
+	// Snapshot the playback session IDs at the same time as the watermark.
+	// A concurrent file split can move a session while we wait for its row.
+	// Recheck the owner and session ID on update, not the now-changed item ID.
+	// Finish marking sessions before taking cutoff locks, as a merge does.
 	rows, err := tx.Query(ctx, `
 		WITH target(media_item_id) AS (
 			SELECT unnest($3::text[])
@@ -2220,11 +2224,24 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 			 AND h.profile_id = $2
 			 AND h.media_item_id = t.media_item_id
 			GROUP BY t.media_item_id
+		),
+		sessions AS MATERIALIZED (
+			SELECT h.session_id FROM admin_playback_history h
+			JOIN watermark w ON w.media_item_id = h.media_item_id
+			WHERE $5::boolean AND h.user_id = $1 AND h.profile_id = $2
+			  AND NOT h.history_removed AND h.started_at <= w.hidden_before
+		),
+		marked AS (
+			UPDATE admin_playback_history h SET history_removed = true
+			FROM sessions s
+			WHERE h.session_id = s.session_id AND h.user_id = $1 AND h.profile_id = $2
+			  AND NOT h.history_removed
+			RETURNING 1
 		)
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before, updated_at)
 		SELECT $1, $2, media_item_id, hidden_before,
 			CASE WHEN $5::boolean THEN hidden_before ELSE '-infinity'::timestamptz END, $4
-		FROM watermark
+		FROM watermark CROSS JOIN (SELECT count(*) FROM marked) finished
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
 			hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before),
 			removed_before = GREATEST(
@@ -2232,7 +2249,7 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 				EXCLUDED.removed_before),
 			updated_at = EXCLUDED.updated_at
 		RETURNING media_item_id, CASE WHEN $5::boolean THEN removed_before END
-	`, s.userID, profileID, mediaItemIDs, at.UTC(), removal)
+	`, profilePlanArgs(s.userID, profileID, mediaItemIDs, at.UTC(), removal)...)
 	if err != nil {
 		return nil, fmt.Errorf("upserting hidden history items: %w", err)
 	}
