@@ -1161,9 +1161,27 @@ func (d failingDestination) Put(ctx context.Context, key string, r io.Reader) er
 	return d.Destination.Put(ctx, key, r)
 }
 
+// fullWhileHeld is a destination with no free space while anything is under
+// prefix.
+type fullWhileHeld struct {
+	Destination
+	prefix string
+}
+
+func (d fullWhileHeld) FreeBytes(ctx context.Context) (uint64, bool, error) {
+	held, err := hasObjects(ctx, d.Destination, d.prefix)
+	if held || err != nil {
+		return 0, true, err
+	}
+	return 1 << 50, true, nil
+}
+
 // TestBackupWritesManifestLastDB: a backup that fails after the dump leaves a
-// folder with no manifest, which listing reports as incomplete and the sweep
-// deletes once it is a day old.
+// folder with no manifest, which listing reports as incomplete. Once it is a
+// day old the next backup deletes it before checking free space, so what
+// failed backups left cannot stop every later one, while a folder whose
+// manifest cannot be read stays. A destination that fails the delete still
+// takes the backup, with a warning.
 func TestBackupWritesManifestLastDB(t *testing.T) {
 	pool, dsn := backuptest.Database(t)
 	tools := testTools(t)
@@ -1206,19 +1224,36 @@ func TestBackupWritesManifestLastDB(t *testing.T) {
 		t.Fatalf("listing = %+v, want one incomplete folder", listing.Backups)
 	}
 
+	unreadable := objectKey(serverID, FolderName(now.Add(-time.Hour), KindNightly), ManifestName)
+	if err := store.Put(ctx, unreadable, []byte("not a manifest")); err != nil {
+		t.Fatal(err)
+	}
+
 	// The folder's own objects carry real modification times; the day has
 	// to pass for those too, so move the clock well past both.
-	opts.Destination = NewStoreDestination(store)
 	opts.Now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	opts.Destination = failingPrefixDelete{NewStoreDestination(store)}
 	result, err := backupUnderLock(t, New(opts), KindNightly)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("backup at a destination that fails deletes: %v", err)
+	}
+	if len(result.Swept) != 0 || !strings.Contains(strings.Join(result.Warnings, "\n"), failedID) {
+		t.Fatalf("swept %v, warnings %q; want a warning naming %s", result.Swept, result.Warnings, failedID)
+	}
+
+	opts.Destination = fullWhileHeld{Destination: NewStoreDestination(store), prefix: folderPrefix(serverID, failedID)}
+	result, err = backupUnderLock(t, New(opts), KindNightly)
+	if err != nil {
+		t.Fatalf("backup at a destination a failed backup filled: %v", err)
 	}
 	if !slices.Equal(result.Swept, []string{failedID}) {
 		t.Fatalf("swept %v, want [%s]", result.Swept, failedID)
 	}
 	if objects, _, _ := store.List(ctx, folderPrefix(serverID, failedID), "", 0); len(objects) != 0 {
 		t.Fatalf("swept folder still holds %d objects", len(objects))
+	}
+	if _, err := store.Stat(ctx, unreadable); err != nil {
+		t.Fatalf("the folder with an unreadable manifest is gone: %v", err)
 	}
 }
 
