@@ -52,7 +52,7 @@ Administration:
 - [backups-api.md](backups-api.md): backups and profile export and import; full
   restore is `silo backup restore` ([architecture/backups.md](architecture/backups.md)).
 - [api-keys-api.md](api-keys-api.md): API keys for scripts and integrations.
-- [architecture/api-contract.md](architecture/api-contract.md): operations no page above covers:
+- [architecture/api-contract.md](architecture/api-contract.md) covers
   [policy documents](architecture/api-contract.md#administrator-policy-transport),
   [request administration](architecture/api-contract.md#request-administration),
   [server collections](architecture/api-contract.md#administrator-collections-v2) and
