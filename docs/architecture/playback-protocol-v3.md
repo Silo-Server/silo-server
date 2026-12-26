@@ -1331,8 +1331,9 @@ end of the video. Until then the segment counts as not yet written.
 A run that ends without getting there, writes a segment that starts after the last
 sound it read, or logs `Error during demuxing` is stopped and its segments are
 deleted. The segment requests that wait for it restart FFmpeg, and the session
-plays on without the silent input. A seek that stops the run first deletes the
-segments that were not handed out.
+plays on without the silent input. That includes a request that restarted FFmpeg
+itself, for a seek, and got such a run: it restarts FFmpeg once more. A seek that
+stops the run first deletes the segments that were not handed out.
 
 A second input that cannot be opened, or that delivers nothing within ten seconds,
 ends the run the same way, before the first playlist. A start then runs once more

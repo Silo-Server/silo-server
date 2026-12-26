@@ -263,6 +263,7 @@ func appendShortAudioReport(args []string, opts TranscodeOpts) []string {
 func (s *TranscodeSession) dropCutShortAudio(ctx context.Context, run TranscodeOpts) {
 	s.cleanStaleSegments(run.StartSegmentNumber)
 	s.opts.shortAudio = &shortAudio{track: run.shortAudio.track}
+	s.shortAudioDrops++
 	slog.WarnContext(ctx, "audio track not read to its end; audio that ends before the video is no longer filled with silence",
 		"component", "playback", "playback_session_id", run.LogSessionID())
 }

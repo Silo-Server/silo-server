@@ -274,6 +274,14 @@ func (s *TranscodeSession) retryDroppedStart(ctx context.Context) bool {
 	return err == nil
 }
 
+// shortAudioDropCount lets a request that waits for a segment see that the run
+// it waited for was dropped, also when another request has replaced it since.
+func (s *TranscodeSession) shortAudioDropCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.shortAudioDrops
+}
+
 // isRetried reports whether the run was a start that is being made again.
 func (r *shortAudioRead) isRetried() bool {
 	if r == nil {

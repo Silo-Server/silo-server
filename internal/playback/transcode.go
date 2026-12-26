@@ -467,7 +467,9 @@ type TranscodeSession struct {
 	stderrWriter       *ffmpegStderrWriter
 	// shortAudioRead is the last run's, or nil when it fills no short audio.
 	shortAudioRead *shortAudioRead
-	restartHook    func(context.Context)
+	// shortAudioDrops counts the runs that dropCutShortAudio ended.
+	shortAudioDrops int
+	restartHook     func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
 	// spawned. Output in the shared directory older than this timestamp was
 	// written by a previous generation (or a previous session sharing the

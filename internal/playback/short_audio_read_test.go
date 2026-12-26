@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,7 +88,8 @@ func TestFailedReadDoesNotPreventStartup(t *testing.T) {
 	}
 }
 
-// The read can also begin to fail later, on a seek.
+// The read can also begin to fail later, on a seek. The player's first request
+// after it must get its segment, also when it fetches several at once.
 func TestFailedReadDoesNotPreventSeek(t *testing.T) {
 	ffmpeg, ffprobe := realFFmpeg(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
@@ -110,11 +112,23 @@ func TestFailedReadDoesNotPreventSeek(t *testing.T) {
 	t.Cleanup(func() { _ = session.Close() })
 	checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 4, 15), 7)
 	busy.Store(true)
-	if err := session.Restart(ctx, 4, 2); err != nil {
-		t.Fatal(err)
+	// The servers restart a session for one request at a time.
+	var lifecycle sync.Mutex
+	restart := func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
+		lifecycle.Lock()
+		defer lifecycle.Unlock()
+		return session.RestartSegmentSince(ctx, segNum, seenGeneration)
 	}
-	<-session.Done()
-	checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 2, 15), 11)
+	var fetches sync.WaitGroup
+	for number := 1; number < 4; number++ {
+		fetches.Go(func() {
+			if _, err := fetchSegment(ctx, session, number, restart); err != nil {
+				t.Errorf("segment %d: %v", number, err)
+			}
+		})
+	}
+	fetches.Wait()
+	checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 1, 15), 13)
 }
 
 // A seek stops the run before it is known to have failed. What it wrote stays
@@ -293,18 +307,24 @@ func playSegments(ctx context.Context, t *testing.T, session *TranscodeSession, 
 	t.Helper()
 	var stream []byte
 	for number := from; number < end; number++ {
-		segment, err := OpenSegmentWithRecovery(ctx, session, fmt.Sprintf("seg_%05d.ts", number), SegmentRecoveryOptions{Restart: session.RestartSegmentSince})
+		segment, err := fetchSegment(ctx, session, number, session.RestartSegmentSince)
 		if err != nil {
 			t.Fatalf("segment %d: %v", number, err)
 		}
-		data, err := io.ReadAll(segment.File)
-		_ = segment.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		stream = append(stream, data...)
+		stream = append(stream, segment...)
 	}
 	return stream
+}
+
+type segmentRestart = func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error)
+
+func fetchSegment(ctx context.Context, session *TranscodeSession, number int, restart segmentRestart) ([]byte, error) {
+	segment, err := OpenSegmentWithRecovery(ctx, session, fmt.Sprintf("seg_%05d.ts", number), SegmentRecoveryOptions{Restart: restart})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = segment.Close() }()
+	return io.ReadAll(segment.File)
 }
 
 func checkTone(ctx context.Context, t *testing.T, ffmpeg string, stream []byte, want float64) {
