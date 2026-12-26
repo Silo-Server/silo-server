@@ -129,10 +129,10 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 	if idx.Tracks, err = subtitleTracks(el.tracks, privateBudget); err != nil {
 		return nil, err
 	}
-	frames := make(map[uint64]int64, len(idx.Tracks))
+	frames := make(map[uint64]frameCount, len(idx.Tracks))
 	for _, t := range idx.Tracks {
 		if t.UID != 0 {
-			frames[t.UID] = -1
+			frames[t.UID] = frameCount{count: -1}
 		}
 	}
 	for _, tags := range el.tags {
@@ -155,7 +155,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 	for i := range idx.Tracks {
 		t := &idx.Tracks[i]
 		if n, ok := frames[t.UID]; ok && t.UID != 0 {
-			t.FrameCount = n
+			t.FrameCount, t.FrameCountCopied = n.count, n.copied
 		}
 		t.Completeness = completeness(t.Cues.Len(), t.FrameCount)
 	}
@@ -542,9 +542,14 @@ func decompressPrivate(t *Track, c *Compression, privateBudget *budget) error {
 	return nil
 }
 
+type frameCount struct {
+	count  int64
+	copied bool
+}
+
 // parseFrameCounts updates NUMBER_OF_FRAMES for the TrackUIDs already in
 // counts. Its caller seeds only indexed subtitle tracks, bounding the map.
-func parseFrameCounts(tags []byte, writingApp string, counts map[uint64]int64) {
+func parseFrameCounts(tags []byte, writingApp string, counts map[uint64]frameCount) {
 	matroska.Children(tags, func(id uint64, tag []byte) {
 		if id != matroska.IDTag {
 			return
@@ -576,11 +581,7 @@ func parseFrameCounts(tags []byte, writingApp string, counts map[uint64]int64) {
 		if frames < 0 {
 			return
 		}
-		// FFmpeg cues every subtitle packet but can copy another muxer's
-		// statistics unchanged when cutting or converting the track.
-		if strings.HasPrefix(writingApp, "Lavf") && statsApp != "" && statsApp != writingApp {
-			return
-		}
+		copied := strings.HasPrefix(writingApp, "Lavf") && statsApp != "" && statsApp != writingApp
 		// Targets may precede the statistic. Visit them after finding its
 		// value without retaining a list that a crafted tag could expand.
 		matroska.Children(tag, func(id uint64, v []byte) {
@@ -594,7 +595,7 @@ func parseFrameCounts(tags []byte, writingApp string, counts map[uint64]int64) {
 				uid := matroska.Uint(v)
 				// A zero TagTrackUID targets every track, not one.
 				if _, ok := counts[uid]; ok && uid != 0 {
-					counts[uid] = frames
+					counts[uid] = frameCount{count: frames, copied: copied}
 				}
 			})
 		})
