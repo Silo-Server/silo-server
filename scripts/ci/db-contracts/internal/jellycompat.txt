@@ -1,3 +1,7 @@
+# An episode in a Jellyfin app shows the wrong season, or the name of a season
+# from a series the viewer can't open.
+./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
+
 # Seek previews and skip buttons answer for the wrong file or the wrong part of
 # a split movie, or serve an audiobook the Jellyfin API refuses.
 ./internal/jellycompat TestItemVersionsMatchTheDetailDB
