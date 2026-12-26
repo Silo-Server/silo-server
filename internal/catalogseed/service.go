@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -869,8 +870,9 @@ func fileUpsertRow(file FileRecord) []any {
 func fileTracksJSON(file FileRecord) (video, audio, subtitles, external []byte) {
 	video, _ = json.Marshal(file.VideoTracks)
 	audio, _ = json.Marshal(file.AudioTracks)
-	subtitles, _ = json.Marshal(file.SubtitleTracks)
-	external, _ = json.Marshal(file.ExternalSubtitles)
+	// Match the scanner's storage format without changing the exported bundle.
+	subtitles, _ = jsonv2.Marshal(file.SubtitleTracks, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
+	external, _ = jsonv2.Marshal(file.ExternalSubtitles, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
 	return video, audio, subtitles, external
 }
 

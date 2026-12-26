@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -243,6 +244,9 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 		f.AudioTracks = []models.AudioTrack{}
 	}
 
+	// Unmarshal reuses slice elements. Start fresh so omitted subtitle
+	// fields cannot inherit a previous file's flags or stream index.
+	f.SubtitleTracks, f.ExternalSubtitles = nil, nil
 	if len(s.subtitleTracksJSON) > 0 {
 		if err := json.Unmarshal(s.subtitleTracksJSON, &f.SubtitleTracks); err != nil {
 			return fmt.Errorf("unmarshaling subtitle_tracks: %w", err)
@@ -417,9 +421,19 @@ func stringPtrValue(value *string) string {
 	return *value
 }
 
-// serializeJSONB marshals a value to JSON bytes, returning nil for empty slices.
+// serializeJSONB stores nil slices as SQL NULL and empty slices as [].
 func serializeJSONB(v any) ([]byte, error) {
-	data, err := json.Marshal(v)
+	var data []byte
+	var err error
+	switch v.(type) {
+	case []models.SubtitleTrack, []models.ExternalSubtitle:
+		// Missing subtitle fields decode to their zero values. Keep the
+		// model tags intact for playback fixtures and preserve explicit
+		// false values on video tracks, where absence means unchecked.
+		data, err = jsonv2.Marshal(v, json.DefaultOptionsV1(), jsonv2.OmitZeroStructFields(true))
+	default:
+		data, err = json.Marshal(v)
+	}
 	if err != nil {
 		return nil, err
 	}
