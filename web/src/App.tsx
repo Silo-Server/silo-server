@@ -50,6 +50,7 @@ import { loadStoredImpersonationAdminSession } from "@/lib/impersonationSession"
 import { Toaster } from "@/components/ui/sonner";
 import { RealtimeEventsProvider } from "@/components/RealtimeEventsProvider";
 import { useEventChannel } from "@/components/realtimeEventsContext";
+import { useTVRealtime } from "@/hooks/queries/tv";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
@@ -93,6 +94,7 @@ import {
   type RouteChunkImport,
 } from "@/lib/routeChunkPrefetch";
 import { speculationAllowed } from "@/lib/intentPrefetch";
+import { LIVE_PATH, LIVE_WATCH_PATH } from "@/lib/tv/paths";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { importCatalog } from "@/pages/catalogRoute";
@@ -174,6 +176,24 @@ const AdminPlugins = lazyWithExtraMessages(() => import("@/pages/AdminPlugins"))
 const AdminPluginDetail = lazyWithExtraMessages(() => import("@/pages/AdminPluginDetail"));
 const AdminHistoryImport = lazyWithExtraMessages(() => import("@/pages/AdminHistoryImport"));
 const AdminRecommendations = lazyWithExtraMessages(() => import("@/pages/AdminRecommendations"));
+const AdminTvChannels = lazyWithExtraMessages(() => import("@/pages/admin-tv/AdminTvChannels"));
+const AdminTvChannelEditor = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvChannelEditor"),
+);
+const AdminTvCollections = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvCollections"),
+);
+const AdminTvCollectionDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvCollectionDetail"),
+);
+const AdminTvSources = lazyWithExtraMessages(() => import("@/pages/admin-tv/live/AdminTvSources"));
+
+const AdminTvSourceDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/live/AdminTvSourceDetail"),
+);
+const AdminTvGuideSourceDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/live/AdminTvGuideSourceDetail"),
+);
 const AdminPolicyLayout = lazyWithExtraMessages(
   () => import("@/pages/admin-policy/AdminPolicyLayout"),
 );
@@ -231,6 +251,8 @@ const WatchTogetherRoomPage = lazyWithExtraMessages(
   () => import("@/pages/watchtogether/WatchTogetherRoomPage"),
 );
 const WatchRoute = lazyWithExtraMessages(importWatchRoute);
+const LiveTV = lazyWithExtraMessages(() => import("@/pages/tv/LiveTV"));
+const TVWatch = lazyWithExtraMessages(() => import("@/pages/tv/TVWatch"));
 
 /**
  * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
@@ -669,6 +691,16 @@ function AppRoutes() {
                     </RequireProfile>
                   }
                 />
+                {/* A tuned channel fills the screen, like /watch; with no id it
+                    opens the channel this device tuned last. */}
+                <Route
+                  path={`${LIVE_WATCH_PATH}/:channelId?`}
+                  element={
+                    <RequireProfile>
+                      <TVWatch />
+                    </RequireProfile>
+                  }
+                />
                 <Route
                   path="/reader/ebook/:contentId"
                   element={
@@ -729,6 +761,17 @@ function AppRoutes() {
                   <Route path="policy" element={<AdminPolicyLayout />} />
                   <Route path="recommendations" element={<AdminRecommendations />} />
                   <Route path="api-keys" element={<AdminApiKeys />} />
+                  <Route path="tv/channels" element={<AdminTvChannels />} />
+                  {/* One page from /new to /:id, so Create keeps the builder mounted. */}
+                  <Route element={<AdminTvChannelEditor />}>
+                    <Route path="tv/channels/new" />
+                    <Route path="tv/channels/:id" />
+                  </Route>
+                  <Route path="tv/collections" element={<AdminTvCollections />} />
+                  <Route path="tv/collections/:id" element={<AdminTvCollectionDetail />} />
+                  <Route path="tv/sources" element={<AdminTvSources />} />
+                  <Route path="tv/sources/:id" element={<AdminTvSourceDetail />} />
+                  <Route path="tv/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
                   <Route path="subtitles" element={<AdminSubtitles />} />
                   <Route path="tasks" element={<AdminTasks />} />
                   <Route path="tasks/:key" element={<AdminTaskDetail />} />
@@ -844,6 +887,7 @@ function AppRoutes() {
                           <Route path="/person/:id" element={<PersonDetail />} />
                           <Route path="/box-sets/:id" element={<BoxSetPage />} />
                           <Route path="/rooms" element={<WatchPartyHub />} />
+                          <Route path={LIVE_PATH} element={<LiveTV />} />
                           <Route path="/rooms/:roomId" element={<WatchTogetherRoomPage />} />
                           <Route
                             path="/favorites"
@@ -976,6 +1020,9 @@ function RealtimeEventChannels() {
   // Profile-scoped; the server rejects the subscription until the connection
   // is bound to a profile via the websocket ticket, which is harmless.
   useEventChannel("notifications");
+  // Profile-scoped too. Subscribed everywhere, so the Live TV entry follows
+  // an administrator turning TV channels on or off.
+  useTVRealtime();
 
   return actingAdmin ? <AdminRealtimeEventChannels /> : null;
 }

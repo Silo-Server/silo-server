@@ -28,6 +28,7 @@ var blobNamespaces = map[string][]string{
 	storeAssets: {
 		artworkkey.LocalPrefix, // uploaded item artwork is cached as library artwork
 		"collection-images/", "user-collection-images/", "library-posters/", "branding/", "subtitles/",
+		"tv-channel-images/", // channel logos; tv_channels.artwork_ref and on_screen_logo_ref name them
 		overlays.ImageKeyPrefix,
 	},
 	storeOperational: {"profile-avatars/"},

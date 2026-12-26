@@ -1,0 +1,2 @@
+# Reading the TV settings inside a transaction never waits for a connection.
+./internal/livetv/session TestCurrentInsideATransactionReturnsAtOnceDB

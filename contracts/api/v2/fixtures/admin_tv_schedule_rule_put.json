@@ -1,0 +1,54 @@
+{
+  "channel": {
+    "id": "ch-2",
+    "etag": "\"bbc844520bb69475d0a36726.2214fq2dvi9mn\"",
+    "number": "2",
+    "name": "Movies",
+    "mode": "scheduled",
+    "enabled": true,
+    "tags": [],
+    "schedule_rule": {
+      "sources": {
+        "match": "any",
+        "library_collection_ids": [],
+        "series_ids": []
+      },
+      "filter": {
+        "media_scope": "video",
+        "library_ids": [
+          "3"
+        ],
+        "match": "all",
+        "groups": [
+          {
+            "match": "any",
+            "rules": [
+              {
+                "field": "genre",
+                "op": "is",
+                "value": "Drama"
+              }
+            ]
+          }
+        ]
+      },
+      "selector": {
+        "library_ids": [
+          "3"
+        ],
+        "genres": [
+          "Drama"
+        ]
+      },
+      "ordering": "shuffle",
+      "seed": 42,
+      "anchor_at": "2026-01-02T09:00:00.000Z"
+    },
+    "schedule": {},
+    "collection_ids": [],
+    "guide_min_duration_seconds": 300,
+    "created_at": "2026-01-02T09:00:00.000Z",
+    "updated_at": "2026-01-02T09:00:00.000Z"
+  },
+  "warnings": []
+}

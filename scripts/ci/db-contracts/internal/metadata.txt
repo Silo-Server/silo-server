@@ -28,3 +28,6 @@
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
+
+# A live TV image missing from storage is fetched again.
+./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB

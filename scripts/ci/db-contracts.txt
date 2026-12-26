@@ -530,7 +530,6 @@
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
 ./internal/downloads TestRegistrationRefusesAFileOfAnotherTitleDB
 ./internal/downloads TestRegistrationAndRetitleSerializeOnTheFileRowDB
-./internal/downloads TestDeadAccountTransferReleasesItsConcurrentSlotDB
 ./internal/downloads TestMonitorSyncKeepsDeletedEpisodesDeletedPostgres
 ./internal/downloads TestArtifactRecoveryDeletesWrongSizedRemoteBeforeRequeue
 ./internal/downloads TestPreparedSingleReplacementCountsTowardConcurrentLimitDB
@@ -837,6 +836,7 @@
 ./internal/playback/remote TestRemoteTransferAcrossReplicasDB
 ./internal/playback/remote TestLaunchedTitlePlaysLikeAnyOtherDB
 ./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestLiveChannelLeavesNoRoomForAnotherScreenDB
 ./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
 ./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
 ./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB

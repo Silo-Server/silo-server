@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
@@ -75,7 +76,8 @@ func UserValues(user *models.User) map[string]any {
 		"username": user.Username, "email": user.Email, "role": user.Role,
 		"permissions": user.Permissions, "enabled": user.Enabled, "access_group_id": user.AccessGroupID,
 		auditFieldLibraryIDs: user.LibraryIDs, "max_playback_quality": user.MaxPlaybackQuality,
-		"max_streams": user.MaxStreams, "max_transcodes": user.MaxTranscodes,
+		"max_streams": user.MaxStreams, "reserved_live_streams": user.ReservedLiveStreams,
+		"conditional_live_streams": user.ConditionalLiveStreams, "live_stream_priority": user.LiveStreamPriority, "max_transcodes": user.MaxTranscodes,
 		"max_remote_stream_bitrate_kbps": user.MaxRemoteStreamBitrateKbps,
 		"max_local_stream_bitrate_kbps":  user.MaxLocalStreamBitrateKbps,
 		"transcode_allowed":              user.TranscodeAllowed, "audio_transcode_allowed": user.AudioTranscodeAllowed,
@@ -271,6 +273,9 @@ func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode A
 // to name it.
 func RedactSecretPath(route *chi.Context, path string) string {
 	path = streamtoken.RedactHLSReferencePath(path, "[redacted]")
+	for _, scrub := range *pathScrubbers.Load() {
+		path = scrub(path)
+	}
 	if route == nil {
 		return path
 	}
@@ -291,6 +296,27 @@ func RedactSecretPath(route *chi.Context, path string) string {
 		path = strings.Replace(path, "/"+value, "/[redacted]", 1)
 	}
 	return path
+}
+
+var pathScrubbers = func() *atomic.Pointer[[]func(string) string] {
+	var p atomic.Pointer[[]func(string) string]
+	p.Store(&[]func(string) string{})
+	return &p
+}()
+
+// AddPathScrubber adds a function that RedactSecretPath passes every path
+// through before anything else: the request log, the panic log, the
+// activity log and the audit log all go through RedactSecretPath, so one
+// scrubber covers all four. A package whose routes carry a credential in a
+// path of a fixed shape adds one from its init function.
+func AddPathScrubber(scrub func(path string) string) {
+	for {
+		old := pathScrubbers.Load()
+		next := append(append([]func(string) string{}, *old...), scrub)
+		if pathScrubbers.CompareAndSwap(old, &next) {
+			return
+		}
+	}
 }
 
 func RecordUserMutation(ctx context.Context, tx pgx.Tx, before, after *models.User, passwordChanged bool) (*Entry, error) {
@@ -361,6 +387,33 @@ const (
 	ActionProfileHiddenCleared     = "profile.hidden_cleared"
 	ActionProfileEditDismissed     = "profile.edit_dismissed"
 	ActionDirectConnectionEnrolled = "direct_connection.enrolled"
+	ActionTVChannelCreated         = "tv_channel.created"
+	ActionTVChannelUpdated         = "tv_channel.updated"
+	ActionTVChannelDeleted         = "tv_channel.deleted"
+	// ActionTVChannelsSwitched is one switch of every channel a filter
+	// keeps, on or off: its row says what the run did and left undone.
+	ActionTVChannelsSwitched = "tv_channel.switched"
+	// ActionTVChannelsNumbered is one numbering of many channels at once.
+	ActionTVChannelsNumbered   = "tv_channel.numbered"
+	ActionTVCollectionCreated  = "tv_collection.created"
+	ActionTVCollectionUpdated  = "tv_collection.updated"
+	ActionTVCollectionDeleted  = "tv_collection.deleted"
+	ActionTVSourceCreated      = "tv_source.created"
+	ActionTVSourceUpdated      = "tv_source.updated"
+	ActionTVSourceDeleted      = "tv_source.deleted"
+	ActionTVGuideSourceCreated = "tv_guide_source.created"
+	ActionTVGuideSourceUpdated = "tv_guide_source.updated"
+	ActionTVGuideSourceDeleted = "tv_guide_source.deleted"
+	// An administrator's word that a source's next refresh is applied past
+	// the shrink gate.
+	ActionTVSourceRefreshForced      = "tv_source.refresh_forced"
+	ActionTVGuideSourceRefreshForced = "tv_guide_source.refresh_forced"
+	// An administrator stopped a live stream: the target is its channel.
+	ActionTVStreamStopped = "tv_stream.stopped"
+	// A subject's Live TV allowances were replaced, or the access mode
+	// changed (target ID TVAccessModeTarget).
+	ActionTVAccessReplaced    = "tv_access.replaced"
+	ActionTVAccessModeChanged = "tv_access.mode_changed"
 )
 
 // Target types of domain actions.
@@ -371,6 +424,20 @@ const (
 	// TargetDirectConnection is a device enrolled for direct connections; its
 	// target ID is the device ID.
 	TargetDirectConnection = "direct_connection"
+	// TargetTVChannel and TargetTVCollection are a TV channel and a TV
+	// collection; the target ID is the row's id.
+	TargetTVChannel    = "tv_channel"
+	TargetTVCollection = "tv_collection"
+	// TargetTVSource and TargetTVGuideSource are a live TV source (a tuner
+	// or a playlist) and a guide source; the target ID is the row's id. Their
+	// rows never hold an address or a header: see livetv.RecordSource.
+	TargetTVSource      = "tv_source"
+	TargetTVGuideSource = "tv_guide_source"
+	// TargetTVAccess is Live TV access: the target ID is the subject whose
+	// allowances changed (group/<id>, user/<id>, profile/<user id>/<profile
+	// id>), or TVAccessModeTarget for the mode.
+	TargetTVAccess     = "tv_access"
+	TVAccessModeTarget = "mode"
 )
 
 // FieldPassword marks a password replacement. It never carries a value.
@@ -405,5 +472,11 @@ func Actions() []string {
 		ActionAPIKeyCreated, ActionAPIKeyUpdated, ActionAPIKeyDeleted,
 		ActionProfileCreated, ActionProfileUpdated, ActionProfileDeleted,
 		ActionProfileOverrideCleared, ActionProfileHiddenCleared, ActionProfileEditDismissed,
-		ActionDirectConnectionEnrolled}
+		ActionDirectConnectionEnrolled,
+		ActionTVChannelCreated, ActionTVChannelUpdated, ActionTVChannelDeleted, ActionTVChannelsSwitched, ActionTVChannelsNumbered,
+		ActionTVCollectionCreated, ActionTVCollectionUpdated, ActionTVCollectionDeleted,
+		ActionTVSourceCreated, ActionTVSourceUpdated, ActionTVSourceDeleted,
+		ActionTVGuideSourceCreated, ActionTVGuideSourceUpdated, ActionTVGuideSourceDeleted,
+		ActionTVSourceRefreshForced, ActionTVGuideSourceRefreshForced, ActionTVStreamStopped,
+		ActionTVAccessReplaced, ActionTVAccessModeChanged}
 }

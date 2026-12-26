@@ -38,6 +38,8 @@ import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
 import { SubtitleJobs } from "./SubtitleJobs";
 import { LiveActivityTab } from "./LiveActivityTab";
+import { LiveTvTab } from "./LiveTvTab";
+import { adminTvLiveKeys } from "@/pages/admin-tv/live/liveQueries";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
 import { PersonDetailSheet } from "./PersonDetailSheet";
@@ -170,6 +172,7 @@ export default function AdminInsights() {
           refetchSessions(),
           refreshSubtitleJobs(queryClient),
           capabilitiesFailed && refetchCapabilities(),
+          queryClient.invalidateQueries({ queryKey: adminTvLiveKeys.streams() }),
         ]);
       } else {
         markAdminInsightsRefresh();
@@ -216,8 +219,7 @@ export default function AdminInsights() {
       filters.libraryId !== undefined ||
       filters.userId !== undefined);
 
-  // The tabs don't fit a phone: the strip scrolls sideways there and keeps
-  // the active tab in view.
+  // Keep the active tab in view when the strip overflows on a phone.
   const {
     ref: tabStrip,
     edges: tabEdges,
@@ -225,13 +227,14 @@ export default function AdminInsights() {
   } = useScrollStrip<HTMLDivElement>(`[role="tab"][data-state="active"]`, activeTab);
   // Bandwidth and AI usage are kept per UTC day for the whole server.
   const utcServerTab = activeTab === "bandwidth" || activeTab === "ai";
-  const showLibraryFilter = !utcServerTab && activeTab !== "downloads";
+  const showLibraryFilter = !utcServerTab && activeTab !== "livetv" && activeTab !== "downloads";
   const showAccountFilter =
     activeTab === "playback" ||
     activeTab === "problems" ||
     activeTab === "titles" ||
     activeTab === "library" ||
     activeTab === "devices" ||
+    activeTab === "livetv" ||
     activeTab === "downloads";
   const showTimezoneFilter = !utcServerTab;
   // The detail panels honor only the filters this tab shows: an account or
@@ -330,6 +333,9 @@ export default function AdminInsights() {
               )}
               <TabsTrigger value="ai" className="flex-none">
                 {t("web.admin.insights.tabs.ai")}
+              </TabsTrigger>
+              <TabsTrigger value="livetv" className="flex-none">
+                {t("web.admin.insights.tabs.liveTv")}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -538,6 +544,9 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="ai" className="mt-0 space-y-5">
             {activeTab === "ai" ? <AiUsageTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="livetv" className="mt-0 space-y-5">
+            {activeTab === "livetv" ? <LiveTvTab filters={filters} /> : null}
           </TabsContent>
         </Tabs>
 

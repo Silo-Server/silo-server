@@ -1,0 +1,23 @@
+{
+  "subject": {
+    "kind": "profile",
+    "user_id": "7",
+    "profile_id": "p-child",
+    "name": "Robin",
+    "user_name": "sam",
+    "child": true
+  },
+  "mode": "restricted",
+  "allowances": [
+    {
+      "target": {
+        "kind": "collection",
+        "collection_id": "col-1"
+      },
+      "collection_name": "Cartoons",
+      "channels": 6,
+      "granted_by_user_id": "1",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    }
+  ]
+}

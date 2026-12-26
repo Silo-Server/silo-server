@@ -162,6 +162,9 @@ const (
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
 	columnBorrowedFrom  = "request_integration_id"
+	// columnConfigCiphertext is where a connection keeps its address and
+	// credentials, encrypted whole.
+	columnConfigCiphertext = "config_ciphertext"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -431,6 +434,17 @@ var secretTables = []secretTable{
 		cleared: map[string]string{"api_key": "''", paramPassword: "''", "extra_config": "'{}'"}, off: columnEnabled,
 		describe: `format('subtitle provider %L', t.provider_name)`,
 	}},
+	// The built-in scheduled source has no address and is on every server,
+	// so it is always taken from the live row.
+	{name: "tv_sources", handling: secretScrubbed, why: "TV sources' addresses and request headers", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnConfigCiphertext, "config_generation", "device_id"},
+		cleared: map[string]string{columnConfigCiphertext: "''", "device_id": "''"}, off: columnEnabled,
+		describe: `format('TV source %s %L', t.id, t.name)`,
+	}},
+	{name: "tv_epg_sources", handling: secretScrubbed, why: "TV guide sources' addresses and request headers", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnConfigCiphertext, "config_generation"}, cleared: map[string]string{columnConfigCiphertext: "''"}, off: columnEnabled,
+		describe: `format('TV guide source %s %L', t.id, t.name)`,
+	}},
 	{name: "autoscan_connections", handling: secretScrubbed, why: "autoscan targets' API keys", scrub: &scrubSpec{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
@@ -441,9 +455,9 @@ var secretTables = []secretTable{
 	// backup's borrow was replaced, so the connection borrows nothing and is
 	// turned off until an administrator points it somewhere again.
 	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", columnConfigCiphertext, "secrets_url", columnBorrowedFrom},
 		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
-		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		cleared:      map[string]string{"api_key_ciphertext": "''", columnConfigCiphertext: "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
 		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
 	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{

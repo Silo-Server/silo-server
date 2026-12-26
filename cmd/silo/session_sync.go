@@ -46,6 +46,7 @@ func buildLiveSessionSync(s *playback.Session, reportingNode string) worker.Sess
 		ClientUserAgent:         s.ClientUserAgent,
 		DeviceID:                s.DeviceID,
 		DevicePlatform:          s.DevicePlatform,
+		Origin:                  s.Origin,
 		AudioTrackIndex:         s.AudioTrackIndex,
 		TranscodeAudio:          s.TranscodeAudio,
 		StreamBitrateKbps:       s.StreamBitrateKbps,

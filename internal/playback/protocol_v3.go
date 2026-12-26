@@ -974,16 +974,20 @@ type StartRequestV3 struct {
 	SubtitleFidelityPreference SubtitleFidelityV3    `json:"subtitle_fidelity_preference"`
 	StartPosition              *float64              `json:"start_position,omitempty"`
 	ProgressPersistence        ProgressPersistenceV3 `json:"progress_persistence,omitempty"`
-	AudioTrackID               string                `json:"audio_track_id,omitempty"`
-	AudioTrackIndex            *int                  `json:"audio_track_index,omitempty"`
-	SubtitleTrackID            string                `json:"subtitle_track_id,omitempty"`
-	SubtitleTrackIndex         *int                  `json:"subtitle_track_index,omitempty"`
-	Metered                    bool                  `json:"metered"`
-	BandwidthEstimateKbps      *int                  `json:"bandwidth_estimate_kbps,omitempty"`
-	BandwidthEstimateSource    string                `json:"bandwidth_estimate_source,omitempty"`
-	ObservedThroughputKbps     *int                  `json:"observed_throughput_kbps,omitempty"`
-	LearnedLimit               string                `json:"learned_limit,omitempty"`
-	BandwidthCapKbps           *int                  `json:"bandwidth_cap_kbps,omitempty"`
+	// Origin says what the play came from: library, or tv for a play a
+	// client started from a TV channel. Omitted means library. It is a label
+	// for the admin session and history views and decides nothing.
+	Origin                  PlayOriginV3 `json:"origin,omitempty"`
+	AudioTrackID            string       `json:"audio_track_id,omitempty"`
+	AudioTrackIndex         *int         `json:"audio_track_index,omitempty"`
+	SubtitleTrackID         string       `json:"subtitle_track_id,omitempty"`
+	SubtitleTrackIndex      *int         `json:"subtitle_track_index,omitempty"`
+	Metered                 bool         `json:"metered"`
+	BandwidthEstimateKbps   *int         `json:"bandwidth_estimate_kbps,omitempty"`
+	BandwidthEstimateSource string       `json:"bandwidth_estimate_source,omitempty"`
+	ObservedThroughputKbps  *int         `json:"observed_throughput_kbps,omitempty"`
+	LearnedLimit            string       `json:"learned_limit,omitempty"`
+	BandwidthCapKbps        *int         `json:"bandwidth_cap_kbps,omitempty"`
 	// MediaTransport is the transport the client asks the media to use:
 	// regular or direct. Omitted means regular. Only /api/v2 honors it.
 	MediaTransport        string                    `json:"media_transport,omitempty"`
@@ -993,6 +997,36 @@ type StartRequestV3 struct {
 
 func (r StartRequestV3) AllowsAlternateVersions() bool {
 	return r.AllowAlternateVersions == nil || *r.AllowAlternateVersions
+}
+
+// PlayOriginV3 is what a client says a play came from. It labels the session
+// for an administrator. No access, concurrency, quality or transcode decision
+// reads it: a client that claims tv for any file gets what it would have got
+// without the claim.
+//
+// The value is declared by the client and never verified: the server does
+// not check that a tune preceded a start that says tv, or that none preceded
+// one that says library. So nothing may use it to leave a play out of a view
+// or a count, or to hide one: not Insights, not a parental view, not a
+// history filter that someone relies on. A client that wanted a play missing
+// from such a view would only have to send the other value. A feature that
+// needs to know a play came from a channel needs a source the server
+// verified, such as a tune it recorded.
+type PlayOriginV3 string
+
+const (
+	PlayOriginLibraryV3 PlayOriginV3 = "library"
+	PlayOriginTVV3      PlayOriginV3 = "tv"
+)
+
+// NormalizePlayOrigin reads a stored or declared origin: tv, and library
+// for everything else, which includes the empty origin of a play that
+// declared none.
+func NormalizePlayOrigin(origin string) PlayOriginV3 {
+	if origin == string(PlayOriginTVV3) {
+		return PlayOriginTVV3
+	}
+	return PlayOriginLibraryV3
 }
 
 // ProgressPersistenceV3 declares which side owns durable item resume/history.
@@ -1480,6 +1514,18 @@ func (r *StartRequestV3) NormalizeAndValidate() ([]DegradationWarningV3, error) 
 	}
 	if r.ProgressPersistence == ProgressPersistenceClientV3 && r.StartPosition == nil {
 		return nil, errors.New("start_position is required when progress_persistence is client")
+	}
+	// An omitted origin stays omitted: the stored request of a client that
+	// does not send one has no such member.
+	if r.Origin != "" && r.Origin != PlayOriginLibraryV3 && r.Origin != PlayOriginTVV3 {
+		return nil, errors.New("origin is invalid")
+	}
+	// A channel plays a file from wherever the schedule is, so its position
+	// is not a place the viewer chose to stop: a TV play must not write one
+	// as the title's resume point. The request has to say so itself, so a
+	// client that forgets learns it here and not from its Continue Watching.
+	if r.Origin == PlayOriginTVV3 && r.ProgressPersistence != ProgressPersistenceClientV3 {
+		return nil, errors.New("progress_persistence must be client when origin is tv")
 	}
 	if err := validateBufferingQualityV3(r.ClientFeatures, r.BandwidthEstimateSource, r.LearnedLimit, r.BandwidthEstimateKbps, r.ObservedThroughputKbps); err != nil {
 		return nil, err

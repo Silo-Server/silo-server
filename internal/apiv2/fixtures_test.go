@@ -1802,6 +1802,21 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, tvFixtureCases()...)
+	cases = append(cases, playbackOriginFixtureCases()...)
+	cases = append(cases, tvWriteFixtureCases(viewer)...)
+	cases = append(cases, adminTVFixtureCases()...)
+	cases = append(cases, adminTVAccessFixtureCases()...)
+	cases = append(cases, tvGuideChannelFixtureCases(viewer)...)
+	cases = append(cases, tvS13FixtureCases(viewer)...)
+	cases = append(cases, tvGuideBlockFixtureCases(viewer)...)
+	cases = append(cases, tvOnNowChannelFixtureCases(viewer)...)
+	cases = append(cases, adminTVBuilderFixtureCases()...)
+	cases = append(cases, tvLiveFixtureCases(viewer)...)
+	cases = append(cases, tvGroupFixtureCases(viewer)...)
+	cases = append(cases, tvSearchFixtureCases(viewer)...)
+	cases = append(cases, adminTVCollectionFollowFixtureCases()...)
+	cases = append(cases, adminTVChannelListFixtureCases()...)
 	cases = append(cases, fixtureCase{name: "get_avatar_catalog_ok", operationID: "getAvatarCatalog",
 		scenario: "The avatar picker discovers ordered presets before any profile is selected.",
 		method:   http.MethodGet, path: "/api/v2/profiles/avatar-catalog", headers: bearer(memberToken),
@@ -1819,6 +1834,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	cases = append(cases, bookLibraryFixtureCases()...)
 	cases = append(cases, catalogBooksFixtureCases()...)
+	cases = append(cases, tvClientReadFixtureCases(viewer)...)
 	return cases
 }
 
@@ -2368,6 +2384,7 @@ func fixtureDeps() Dependencies {
 	deps.EventsCapability = &handlers.EventsHandler{}
 	deps.WatchTogetherCapability = &fakeWatchTogetherCapability{available: true}
 	wireWatchTogetherCapabilityFakes(&deps)
+	wireTVFakes(&deps)
 	deps.EventsSocket = new(fakeEventsSocket)
 	deps.NotificationDiscordLinks = new(fakeNotificationDiscordLinks)
 	deps.NotificationRelay = new(fakeNotificationRelay)

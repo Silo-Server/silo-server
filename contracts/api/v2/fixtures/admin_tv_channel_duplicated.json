@@ -1,0 +1,17 @@
+{
+  "id": "ch-copy",
+  "etag": "\"2f26c90ee19fe3ef3604b9d2.3dbv8a3ym40lb\"",
+  "number": "6",
+  "name": "Movies (copy)",
+  "mode": "scheduled",
+  "enabled": false,
+  "tags": [],
+  "schedule": {},
+  "collection_ids": [],
+  "guide_min_duration_seconds": 300,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z",
+  "number_in_use": false,
+  "number_used_by": [],
+  "warnings": []
+}

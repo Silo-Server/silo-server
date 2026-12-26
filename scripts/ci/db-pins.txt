@@ -209,6 +209,11 @@
 ./internal/metadata TestScanCostNoopRescanDB
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
+
+# Live TV query budgets.
+./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
+./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
+./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
 ./internal/historyimport TestMatchAllEpisodeReadBudget
 
 # Playback progress: every player reports every few seconds, so one report has a

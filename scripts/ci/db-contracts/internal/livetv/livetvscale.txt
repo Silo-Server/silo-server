@@ -1,0 +1,2 @@
+# A daily change of a large source writes no guide rows for its missing channels.
+./internal/livetv/livetvscale TestDailyChurnWritesNoGuideRowsForAbsentChannelsDB

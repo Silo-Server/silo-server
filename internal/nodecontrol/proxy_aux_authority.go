@@ -49,23 +49,28 @@ func (a *ProxyArtifactMisses) ReportArtifactMissing(ctx context.Context, proxyID
 	if a == nil || a.tokens == nil || a.reporter == nil {
 		return errors.New("artifact-missing: authority not configured")
 	}
-	claims, err := a.tokens.Verify(req.DownloadToken)
-	if err != nil || claims == nil {
-		return &ProxyRouteError{Status: http.StatusForbidden, Reason: ProxyRefusalInvalidToken}
-	}
-	switch claims.PlayMethod {
-	case streamtoken.PlayMethodDownload, streamtoken.PlayMethodToneMapDownload:
-	default:
-		return &ProxyRouteError{Status: http.StatusForbidden, Reason: ProxyRefusalInvalidToken}
-	}
-	if downloadTokenProxy(claims) != proxyID || proxyID <= 0 {
-		return &ProxyRouteError{Status: http.StatusForbidden, Reason: ProxyRefusalWrongProxy}
+	claims, err := VerifyDownloadToken(a.tokens, proxyID, req.DownloadToken)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(claims.DownloadArtifactRowID) == "" || strings.TrimSpace(claims.TranscodeNode) == "" ||
 		!downloadprepare.ValidArtifactID(claims.DownloadArtifactID) {
 		return &ProxyRouteError{Status: http.StatusNotFound, Reason: ProxyRefusalNotFound}
 	}
 	return a.reporter.ReportRemoteArtifactMissing(ctx, claims.DownloadArtifactRowID, claims.TranscodeNode, claims.DownloadArtifactID) //nolint:wrapcheck // Answered as 503.
+}
+
+// VerifyDownloadToken returns the claims of a client's download token that is
+// bound to proxyID, or the refusal of any other.
+func VerifyDownloadToken(tokens streamtoken.Verifier, proxyID int, token string) (*streamtoken.Claims, error) {
+	claims, err := tokens.Verify(token)
+	if err != nil || !claims.AuthorizesDownload() {
+		return nil, &ProxyRouteError{Status: http.StatusForbidden, Reason: ProxyRefusalInvalidToken}
+	}
+	if downloadTokenProxy(claims) != proxyID || proxyID <= 0 {
+		return nil, &ProxyRouteError{Status: http.StatusForbidden, Reason: ProxyRefusalWrongProxy}
+	}
+	return claims, nil
 }
 
 // downloadTokenProxy is the proxy a download token is bound to: pxnid, or

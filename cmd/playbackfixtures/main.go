@@ -79,21 +79,18 @@ func main() {
 	write(*out, "hls-subtitle-rendition-decision_response.json", goldenHLSSubtitleRenditionDecisionResponse())
 	write(*out, "hls-subtitle-renditions-all-decision_response.json", goldenHLSSubtitleRenditionsAllDecisionResponse())
 	write(*out, "capability_response.json", goldenCapabilityResponse())
-	write(*out, "error_response.json", goldenErrorResponse())
+	write(*out, "error_response.json", playback.LegacyUpgradeErrorV3())
 	write(*out, "route_event.json", goldenRouteEvent())
 	write(*out, "buffering-start_request.json", goldenBufferingStartRequest())
 	write(*out, "buffering-replan_request.json", goldenBufferingReplanRequest())
 	write(*out, "learned-limit-decision_response.json", goldenLearnedLimitDecisionResponse())
 	write(*out, "plan-summary-route_event.json", goldenPlanSummaryRouteEvent())
 	write(*out, "direct-start_request.json", goldenDirectStartRequest())
+	write(*out, "tv-start_request.json", goldenTVStartRequest())
 	write(*out, "direct-decision_response.json", goldenDirectDecisionResponse())
 	write(*out, "subtitle_inventory.json", goldenSubtitleInventory())
 	write(*out, "attempt_keys.json", goldenAttemptKeys())
 	write(*out, "conformance_matrix.json", goldenConformanceMatrix())
-}
-
-func goldenErrorResponse() playback.ErrorResponseV3 {
-	return playback.LegacyUpgradeErrorV3()
 }
 
 func write(dir, name string, value any) {

@@ -21,8 +21,8 @@ import (
 //	users/<account id>.json           version 2 and later
 //	blobs/<object key>
 //
-// Readers accept every format version up to restoreSetVersion and refuse a
-// newer one with ErrRestoreSetTooNew. Version 2 added the users section;
+// Readers refuse unsupported formats with ErrRestoreSetTooNew.
+// Version 2 added the users section;
 // version 3 the home_sections section, template-bundle collections in
 // collections.json, and an omitted item's cause and error; version 4 a home
 // section's web_only; version 5 changed no field: a server smart
@@ -32,13 +32,13 @@ import (
 // in place of its whole stars; version 8 a library's episode_order_provider,
 // and an episode's season and episode numbers in the provider's default
 // order rather than the ones a series shown in another order shows; version
-// 9 a library's trickplay_generate; version 10 a library's book_formats, with
-// the type books in place of audiobooks and ebooks. A reader refuses an
-// unknown section and an unknown field, so any of those is a new version,
-// and an older set never holds them.
+// 9 a library's trickplay_generate; version 10 the account's Live TV targets;
+// version 11 a library's book_formats, with the type books in place of
+// audiobooks and ebooks. A reader refuses an unknown section and an unknown
+// field, so any of those is a new version, and an older set never holds them.
 const (
 	restoreSetFormat  = "silo-restore-set"
-	restoreSetVersion = 10
+	restoreSetVersion = 11
 	// restoreSetSmartRulesOwnLibraries is the first version whose smart
 	// collection rules keep their own libraries.
 	restoreSetSmartRulesOwnLibraries = 5
@@ -51,6 +51,9 @@ const (
 	// restoreSetTrickplayGenerate is the first version whose libraries may
 	// carry trickplay_generate.
 	restoreSetTrickplayGenerate = 9
+	// An empty list from version 10 on means no Live TV targets. Only older
+	// accounts may omit the field and inherit unrestricted access.
+	restoreSetLiveTVTargets = 10
 
 	restoreSetIndexName = "restore-set.json"
 	restoreSetBlobDir   = "blobs/"
@@ -269,7 +272,7 @@ type LibraryEntry struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	// BookFormats are the editions a books library holds. A restore set
-	// written before version 10 has none, and names an audiobooks or ebooks
+	// written before version 11 has none, and names an audiobooks or ebooks
 	// library by its old type; creating it converts both.
 	BookFormats              []string `json:"book_formats,omitempty"`
 	Paths                    []string `json:"paths"`

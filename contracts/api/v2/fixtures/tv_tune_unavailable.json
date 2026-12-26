@@ -1,0 +1,8 @@
+{
+  "status": "unavailable",
+  "mode": "scheduled",
+  "server_time": "2026-01-02T18:04:05.000Z",
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "reason": "no_program",
+  "retry_after_seconds": 300
+}

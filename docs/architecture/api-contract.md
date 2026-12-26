@@ -565,7 +565,8 @@ authentication `401`, authorization `403` (or hidden `404`), missing resources `
 idempotency conflicts `409`, unacceptable representation `406`, configured request-body timeout
 `408`, oversized bodies `413`, unsupported media `415`, typed/domain input validation `422`, rate
 limiting `429`, unexpected failures `500`, and temporary dependency unavailability `503`.
-`Retry-After` accompanies `429` and applicable `503` responses.
+`Retry-After` accompanies `429` and applicable `503` responses, and a `409
+tv_stream_limit_reached` for a conversion that rests (`conversion_too_slow`).
 
 ### Success responses
 
@@ -626,7 +627,9 @@ value it admits or emits has one shape; members that also accept language names,
 values older than canonicalization, carry none.
 
 Enums are lowercase strings, never numbers. Request enums are closed and reject unknown values
-with `422`; response enums are additive and clients retain an unknown/raw fallback. Existing
+with `422`; response enums are additive and clients retain an unknown/raw fallback. One request
+list is open on purpose: `client_capabilities.dynamic_ranges` of `startTVLiveSession` names what a
+player can show, so a value the server does not know is ignored and the player gets SDR. Existing
 values are never renamed or repurposed. A nullable enum lists `null` among its values, because
 JSON Schema applies `type` and `enum` separately: the generator adds it, and the spec lint fails a
 nullable enum anywhere in a component schema without it. Polymorphic objects use a required string
@@ -661,6 +664,15 @@ returns `503 dependency_unavailable` when encoding or verifying a cursor, after 
 Small naturally bounded collections return only `items`. Generic offset/page-number pagination
 is not part of stable v2; a specialized administrative/reporting exception requires its own
 section review. Exact totals remain opt-in when a real consumer justifies their cost.
+
+The TV lists are such an exception. A lineup can hold hundreds of thousands of channels, and a
+client draws it as one list it can jump about in, so `listTVChannels`, `getTVGuide` and
+`getTVOnNow` also open at an `offset`, around a channel or at a number, and always answer
+`position.offset` and `position.total`, which the server's in-memory lineup gives at no extra
+query. Their cursors carry the lineup revision, so paging on never reads into a changed list.
+Pages may be larger where a client needs the whole list at once: 500 channels, 1,000 groups, 1,000
+of a source's channels or groups, and 10,000 bare ids from `listAdminTVChannelIDs`, as many as a
+collection holds.
 
 ### HTTP representation and lifecycle conventions
 
@@ -698,8 +710,8 @@ domain behavior runs. Exceeding any body limit returns the payload-too-large pro
 
 The server generates an opaque canonical request ID for every request, returns it in
 `X-Request-ID`, and uses the same value in a problem's `instance`. An arbitrary client-supplied
-value never becomes the canonical ID. `Retry-After` uses delta-seconds on `429` and applicable
-`503` responses. V2 does not define legacy `X-RateLimit-*` fields or freeze a pre-RFC rate-limit
+value never becomes the canonical ID. `Retry-After` uses delta-seconds on `429`, applicable
+`503` responses and the `409` named under problem details. V2 does not define legacy `X-RateLimit-*` fields or freeze a pre-RFC rate-limit
 draft; standardized fields may be added after the IETF specification is final.
 
 An operation deprecation uses the RFC 9745 structured date form
@@ -1172,6 +1184,12 @@ Jobs remain retrievable for at least 24 hours after reaching a terminal state; a
 them longer for history or audit. After documented cleanup they may return `404`, so durable result
 resources—not job monitors—are permanent references. Retrying failed work creates or coalesces a
 new job under the operation's accepted retry strategy; a terminal job is never reset to `queued`.
+
+Live TV refresh jobs (`refreshAdminTVSource`, `refreshAdminTVGuideSource`, `getAdminTVJob`) are an
+exception. Each server keeps its own in memory for an hour after they end, and they cannot be
+canceled, so they carry no `cancelable`. A restart loses them. What a refresh did is stored with the
+source it read: a client that gets `404` for a job reads the source's `status`, `last_refresh_at`
+and `last_success_at` instead of refreshing again.
 
 ### Bulk operations and partial results
 

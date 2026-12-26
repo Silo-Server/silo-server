@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "ch-3",
+      "etag": "\"0cfb7faa8bb15a2aef2074ed.28vvfb8q8hrma\"",
+      "name": "Late Night",
+      "mode": "scheduled",
+      "enabled": false,
+      "tags": [],
+      "schedule": {},
+      "collection_ids": [],
+      "guide_min_duration_seconds": 300,
+      "created_at": "2026-01-02T09:00:00.000Z",
+      "updated_at": "2026-01-02T09:00:00.000Z"
+    }
+  ],
+  "page": {
+    "next_cursor": "0rcaR0q41E-6SCViyY76hlPDoXfOi1vze8w81XvfdhSeyTU-d0L0bDsuEskkSKE1LB6bsd6zPGwV1v2puHzh44wyhRXlpeKqqDGYlYQdUenFlW6v",
+    "has_more": true
+  },
+  "counts": {
+    "matching": 2,
+    "total": 3,
+    "enabled": 2,
+    "available": 2
+  }
+}

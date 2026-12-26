@@ -139,6 +139,18 @@ func (h *DownloadHandler) CreateDirectDownloadLink(ctx context.Context, fileID i
 	if _, err := resolver.ResolveDirectFile(ctx, claims.UserID, fileID, "", AccessFilterFromContext(ctx, "")); err != nil {
 		return "", time.Time{}, err
 	}
+	// A browser that opens a refused link shows an error page, so say it now.
+	// The link is opened without a device header, except that a connected app's
+	// requests get its enrolled key as their device.
+	if checker, ok := h.svc.(directTransferChecker); ok {
+		client := claims.SessionID
+		if claims.GrantedAppKeyID != "" {
+			client = GrantedDownloadDevicePrefix + claims.GrantedAppKeyID
+		}
+		if err := checker.CheckDirectTransfer(downloads.WithTransferClient(ctx, profileID, client), claims.UserID, fileID); err != nil {
+			return "", time.Time{}, err
+		}
+	}
 	return h.linkIssuer.GenerateDirectDownloadLinkToken(claims.UserID, claims.Role, claims.SessionID, profileID, claims.ImpersonatorUserID, fileID)
 }
 
@@ -160,6 +172,45 @@ func (h *DownloadHandler) withDownloadNaming(r *http.Request) *http.Request {
 type downloadFileResolver interface {
 	ResolveDirectFile(ctx context.Context, userID, fileID int, format string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
 	ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
+}
+
+// GrantedDownloadDevicePrefix starts the device ID that a connected app's
+// downloads get from its enrolled key.
+const GrantedDownloadDevicePrefix = "silo-app-"
+
+// directTransferChecker tells whether a direct download would be admitted.
+type directTransferChecker interface {
+	CheckDirectTransfer(ctx context.Context, userID, fileID int) error
+}
+
+// transferLimiter tells whether a proxy must hold a slot for what it sends.
+type transferLimiter interface {
+	LimitsTransfers(ctx context.Context) bool
+}
+
+var (
+	_ directTransferChecker = (*downloads.Service)(nil)
+	_ transferLimiter       = (*downloads.Service)(nil)
+)
+
+// withTransferClient names the client a direct or account-level download is
+// for: its device, or else its login session, which a download link carries.
+func withTransferClient(r *http.Request) context.Context {
+	return downloads.WithTransferClient(r.Context(), apimw.GetProfileID(r.Context()), transferClientKey(r))
+}
+
+func transferClientKey(r *http.Request) string {
+	if device := deviceMetadataFromRequest(r).DeviceID; device != "" {
+		return device
+	}
+	claims := apimw.GetClaims(r.Context())
+	if claims == nil {
+		return ""
+	}
+	if claims.SessionID == "" && claims.APIKeyID > 0 {
+		return "api-key-" + strconv.FormatInt(claims.APIKeyID, 10)
+	}
+	return claims.SessionID
 }
 
 const (
@@ -216,7 +267,7 @@ func (h *DownloadHandler) handleDirectDownload(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
-	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) {
+	serveCtx := downloads.WithServeAuthorized(withTransferClient(r), func(target downloads.FileTarget) {
 		attachTransfer(r.Context(), userID, apimw.GetProfileID(r.Context()), target.MediaFileID)
 	})
 	// A multi-gigabyte original outlives the API server's absolute WriteTimeout,
@@ -332,6 +383,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		}
 		playMethod = streamtoken.PlayMethodToneMapDownload
 	}
+	if limiter, ok := h.svc.(transferLimiter); ok && limiter.LimitsTransfers(r.Context()) {
+		playMethod = streamtoken.PlayMethodHeldDownload
+	}
 	// pxnid binds the HS256 token to the proxy; an Ed25519 token is bound by
 	// renid as well, which the signer sets for the same proxy.
 	token, err := auth.SignStreamTokenFor(h.streamTokens, secret, plan.ProxyNode, streamtoken.Claims{
@@ -344,6 +398,8 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		DownloadArtifactSize:         target.ExpectedArtifactSize,
 		DownloadExecutionFingerprint: target.ExpectedExecutionFingerprint,
 		DownloadFilename:             downloadFilename,
+		DownloadID:                   target.DownloadID,
+		DownloadClient:               transferClientKey(r),
 		UserID:                       userID,
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
@@ -374,7 +430,8 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		targetKey = target.OriginNodeURL + "\x00" + target.OriginArtifactID
 	}
 	backendBase := strings.TrimRight(plan.ProxyNode.URL, "/")
-	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + targetKey
+	// An older proxy refuses a held download's token and serves the other.
+	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + playMethod + "\x00" + targetKey
 	if !h.proxyCanServe(r.Context(), cacheKey, backendBase+tokenPath) {
 		releaseReservation()
 		return false, nil
@@ -444,6 +501,9 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 }
 
 func (h *DownloadHandler) writeDownloadError(w http.ResponseWriter, err error) {
+	if seconds := downloads.LimitRetryAfter(err); seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	}
 	switch {
 	case errors.Is(err, downloads.ErrFeatureDisabled):
 		writeError(w, http.StatusForbidden, "feature_disabled", "Downloads are disabled")

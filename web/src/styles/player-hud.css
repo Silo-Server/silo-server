@@ -41,6 +41,21 @@
   }
 }
 
+@keyframes hud-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hud-glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @keyframes hud-spin {
   to {
     transform: rotate(360deg);
@@ -770,6 +785,60 @@
     border-color: rgb(255 255 255 / 0.16);
     border-top-color: var(--hud-lamp);
   }
+  /* ── Live channel cover ─────────────────────────────────────
+     From the press to the first frame. The last channel's picture,
+     blurred and dimmed; or, on a first tune, the channel's own color
+     as a soft glow on black. */
+  .hud-cover-frame {
+    filter: blur(1.5rem) saturate(1.15) brightness(0.32);
+    transform: scale(1.12);
+  }
+  .hud-cover-ground {
+    background:
+      radial-gradient(
+        ellipse 70% 55% at 50% 42%,
+        color-mix(in srgb, var(--channel-tile, rgb(255 255 255 / 0.5)) 28%, transparent),
+        transparent 70%
+      ),
+      #000;
+  }
+  /* Progress with no figure: a short light gliding along a hairline. Held
+     still under reduced motion, where the status line alone says it. */
+  .hud-cover-progress-slot {
+    display: block;
+    width: 7.5rem;
+    height: 0.1875rem;
+  }
+  .hud-cover-progress {
+    position: relative;
+    display: block;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.16);
+    animation: hud-fade-in 400ms var(--hud-ease) both;
+  }
+  .hud-cover-progress > span {
+    position: absolute;
+    inset-block: 0;
+    /* Physical, not logical: the glide is the same in either reading direction. */
+    left: 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--hud-paper);
+    animation: hud-glide 1.6s var(--hud-ease) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hud-cover-progress,
+    .hud-cover-progress > span {
+      animation: none;
+    }
+    .hud-cover-progress > span {
+      transform: translateX(75%);
+      opacity: 0.6;
+    }
+  }
+
   /* Loading covers show the title's backdrop dimmed well under the spinner. */
   .hud-loading-backdrop {
     opacity: 0.22;
@@ -1045,5 +1114,30 @@
   :root[dir="rtl"] .player-controls[data-compact="true"] .player-menu-surface {
     right: auto;
     left: max(0.75rem, env(safe-area-inset-left));
+  }
+}
+
+/* Live TV uses the same six touch targets in both playback modes. */
+.hud-channel-action,
+.hud-channel-exit {
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+@media (width >= 48rem) {
+  .hud-channel-action,
+  .hud-channel-exit {
+    padding-inline: 0.875rem;
+  }
+  .hud-channel-action > span,
+  .hud-channel-exit > span {
+    max-width: 16vw;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@media (width < 20rem) {
+  .hud-channel-overlay > div:last-child {
+    top: max(4.5rem, calc(env(safe-area-inset-top) + 3.5rem));
   }
 }

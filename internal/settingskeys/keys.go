@@ -123,6 +123,14 @@ const (
 	SearchMediaScope = "search.media_scope"
 	// Match device caption settings
 	SubtitleMatchesDevice = "subtitle.matches_device"
+	// Last channel
+	TvLastChannel = "tv.last_channel"
+	// Live TV buffer
+	TvLiveBufferSeconds = "tv.live_buffer_seconds"
+	// Channel logos on screen
+	TvOnScreenLogos = "tv.on_screen_logos"
+	// TV time zone
+	TvTimezone = "tv.timezone"
 	// App language
 	UiAppLanguage = "ui.app_language"
 	// Poster badges
@@ -227,6 +235,10 @@ var Remote = []string{
 	PlayerVideoSkipForwardSeconds,
 	RequestsWatchlistAutoRequest,
 	SearchMediaScope,
+	TvLastChannel,
+	TvLiveBufferSeconds,
+	TvOnScreenLogos,
+	TvTimezone,
 	UiAppLanguage,
 	UiCardOverlays,
 	UiCardOverlaysEnabled,

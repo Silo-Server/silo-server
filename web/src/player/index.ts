@@ -17,6 +17,8 @@ export type {
   PlayerPictureInPictureChange,
   PlayerPlaybackStateChange,
   PlayerPlaybackTransport,
+  PlayerLiveMode,
+  PlayerStartFailure,
   PlaybackStartTrigger,
   SeriesContext,
   EpisodeRef,

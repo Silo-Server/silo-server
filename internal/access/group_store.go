@@ -26,6 +26,7 @@ type Group struct {
 	TranscodeAllowed           bool
 	AudioTranscodeAllowed      bool
 	MaxStreams                 int
+	ConditionalLiveStreams     int
 	MaxTranscodes              int
 	MaxRemoteStreamBitrateKbps int
 	MaxLocalStreamBitrateKbps  int
@@ -49,6 +50,7 @@ func (g Group) Policy() GroupPolicy {
 		TranscodeAllowed:           g.TranscodeAllowed,
 		AudioTranscodeAllowed:      g.AudioTranscodeAllowed,
 		MaxStreams:                 g.MaxStreams,
+		ConditionalLiveStreams:     g.ConditionalLiveStreams,
 		MaxTranscodes:              g.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps:  g.MaxLocalStreamBitrateKbps,
@@ -69,6 +71,7 @@ type CreateGroupInput struct {
 	TranscodeAllowed           bool
 	AudioTranscodeAllowed      bool
 	MaxStreams                 int
+	ConditionalLiveStreams     int
 	MaxTranscodes              int
 	MaxRemoteStreamBitrateKbps int
 	MaxLocalStreamBitrateKbps  int
@@ -89,6 +92,7 @@ type UpdateGroupInput struct {
 	TranscodeAllowed           *bool
 	AudioTranscodeAllowed      *bool
 	MaxStreams                 *int
+	ConditionalLiveStreams     *int
 	MaxTranscodes              *int
 	MaxRemoteStreamBitrateKbps *int
 	MaxLocalStreamBitrateKbps  *int
@@ -122,7 +126,7 @@ func NewGroupStore(pool *pgxpool.Pool) *GroupStore {
 
 const accessGroupSelectColumns = `g.id, g.name, g.description, g.library_ids, g.max_playback_quality,
 	g.download_allowed, g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-	g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+	g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 	g.max_profiles, g.allowed_permissions, g.requests_allowed, g.is_default, g.created_at, g.updated_at, g.configuration_revision`
 
 type groupScanner interface {
@@ -142,6 +146,7 @@ func scanGroup(row groupScanner) (*Group, error) {
 		&g.TranscodeAllowed,
 		&g.AudioTranscodeAllowed,
 		&g.MaxStreams,
+		&g.ConditionalLiveStreams,
 		&g.MaxTranscodes,
 		&g.MaxRemoteStreamBitrateKbps,
 		&g.MaxLocalStreamBitrateKbps,
@@ -170,6 +175,7 @@ func scanGroupPolicy(row groupScanner) (*GroupPolicy, error) {
 		&p.TranscodeAllowed,
 		&p.AudioTranscodeAllowed,
 		&p.MaxStreams,
+		&p.ConditionalLiveStreams,
 		&p.MaxTranscodes,
 		&p.MaxRemoteStreamBitrateKbps,
 		&p.MaxLocalStreamBitrateKbps,
@@ -259,10 +265,10 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 		INSERT INTO access_groups (
 			name, description, library_ids, max_playback_quality,
 			download_allowed, download_transcode_allowed, transcode_allowed, audio_transcode_allowed,
-			max_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
+			max_streams, conditional_live_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
 			max_profiles, allowed_permissions, requests_allowed, is_default
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING id`,
 		name,
 		input.Description,
@@ -273,6 +279,7 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 		input.TranscodeAllowed,
 		input.AudioTranscodeAllowed,
 		input.MaxStreams,
+		input.ConditionalLiveStreams,
 		input.MaxTranscodes,
 		input.MaxRemoteStreamBitrateKbps,
 		input.MaxLocalStreamBitrateKbps,
@@ -365,6 +372,11 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 	if input.MaxStreams != nil {
 		sets = append(sets, fmt.Sprintf("max_streams = $%d", arg))
 		args = append(args, *input.MaxStreams)
+		arg++
+	}
+	if input.ConditionalLiveStreams != nil {
+		sets = append(sets, fmt.Sprintf("conditional_live_streams = $%d", arg))
+		args = append(args, *input.ConditionalLiveStreams)
 		arg++
 	}
 	if input.MaxTranscodes != nil {
@@ -686,7 +698,7 @@ func QueueGroupPolicy(batch *pgx.Batch, userID int) func(pgx.BatchResults) (*Gro
 const groupPolicyForUserQuery = `
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-			g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 			g.max_profiles, g.allowed_permissions, g.requests_allowed
 		FROM users u
 		JOIN access_groups g ON g.id = u.access_group_id
@@ -720,7 +732,7 @@ func GroupPolicyByName(ctx context.Context, db interface {
 	policy, err := scanGroupPolicy(db.QueryRow(ctx, `
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-			g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 			g.max_profiles, g.allowed_permissions, g.requests_allowed
 		FROM access_groups g WHERE g.name = $1`, name))
 	if errors.Is(err, pgx.ErrNoRows) {
