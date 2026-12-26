@@ -1,118 +1,149 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   captureProfileRequestContext,
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
-import { useT } from "@/i18n";
+import { adminAuthorityScope } from "@/api/v2/adminAuthority";
+import { t } from "@/i18n";
 import { isDefaultSubtitlePlace, type SubtitlePlace } from "@/lib/subtitlePosition";
 
 /** How long the text must rest before its place is saved. */
-const SAVE_DELAY_MS = 400;
+export const SUBTITLE_PLACE_SAVE_DELAY_MS = 400;
 
-interface Machine {
-  draft: SubtitlePlace | null;
-  authority: ProfileRequestContextSnapshot | null;
-  /** The draft holds steps no save carries yet. */
-  unsent: boolean;
-  /** The text was put back in its normal place, which no save carries yet. */
-  resetting: boolean;
-  sending: boolean;
+type SavePlace = (
+  change: Partial<SubtitlePlace>,
+  authority: ProfileRequestContextSnapshot | null,
+) => Promise<unknown>;
+
+/**
+ * One profile's place while someone moves the text, shared by every surface
+ * that moves or draws it.
+ *
+ * idle      nothing here; the saved place shows
+ * moved     `unsent` waits for the text to rest, or for `sent` to settle
+ * saving    `sent` is on its way, perhaps with newer steps in `unsent`
+ *
+ * A save that fails returns to idle, unless newer steps wait: they go out next.
+ */
+interface Draft {
+  place: SubtitlePlace | null;
+  unsent: Partial<SubtitlePlace> | null;
+  sent: Partial<SubtitlePlace> | null;
   timer: ReturnType<typeof setTimeout> | undefined;
-  save: (
-    change: Partial<SubtitlePlace>,
-    authority: ProfileRequestContextSnapshot | null,
-  ) => Promise<unknown>;
-  /** The latest draft is stored, or was refused. */
-  settled: (error?: unknown) => void;
+  authority: ProfileRequestContextSnapshot | null;
+  save: SavePlace;
+  listeners: Set<() => void>;
+}
+
+const drafts = new Map<string, Draft>();
+
+function draftFor(scope: string): Draft {
+  let draft = drafts.get(scope);
+  if (!draft) {
+    draft = {
+      place: null,
+      unsent: null,
+      sent: null,
+      timer: undefined,
+      authority: null,
+      save: () => Promise.resolve(),
+      listeners: new Set(),
+    };
+    drafts.set(scope, draft);
+  }
+  return draft;
+}
+
+function show(d: Draft, place: SubtitlePlace | null) {
+  d.place = place;
+  for (const listener of d.listeners) listener();
+}
+
+function wait(d: Draft, ms?: number) {
+  clearTimeout(d.timer);
+  d.timer = ms === undefined ? undefined : setTimeout(() => send(d), ms);
 }
 
 /** Saves the draft now, or behind the save in flight. */
-function send(m: Machine) {
-  clearTimeout(m.timer);
-  m.timer = undefined;
-  if (!m.unsent || m.sending || !m.draft) return;
-  const sent = m.draft;
-  const { position, ...coordinates } = sent;
-  const { resetting } = m;
-  m.unsent = false;
-  m.resetting = false;
-  m.sending = true;
-  const finish = (error?: unknown) => {
-    m.sending = false;
-    if (error !== undefined && m.draft !== sent) m.resetting ||= resetting;
-    if (m.draft === sent) {
-      m.draft = null;
-      m.settled(error);
-    } else if (m.timer === undefined) {
-      send(m);
+function send(d: Draft) {
+  wait(d);
+  if (!d.unsent || d.sent) return;
+  const change = d.unsent;
+  d.sent = change;
+  d.unsent = null;
+  const settle = (failure?: { error: unknown }) => {
+    d.sent = null;
+    if (d.unsent) {
+      // A reset that failed still counts for the steps made after it.
+      if (failure) d.unsent = { ...change, ...d.unsent };
+      if (d.timer === undefined) send(d);
+      return;
+    }
+    if (!d.place) return;
+    show(d, null);
+    if (failure && !(failure.error instanceof StaleApiRequestContextError)) {
+      toast.error(t("web.subtitles.move.saveFailed"));
     }
   };
-  // A move leaves the preset older apps draw alone; only a reset writes it.
-  m.save(resetting ? { position, ...coordinates } : coordinates, m.authority).then(
-    () => finish(),
-    (error: unknown) => finish(error ?? new Error("save failed")),
+  d.save(change, d.authority).then(
+    () => settle(),
+    (error: unknown) => settle({ error }),
   );
 }
 
 /**
- * Local copy of a subtitle place while someone moves the text. Every step
- * shows at once; the place is saved when the text rests, on `flush`, and when
- * the editor goes away. Saves go out one at a time and only ever carry the
- * latest place. When that one fails the text returns to the saved place and the
- * viewer is told; an older failed save is left to the newer one behind it.
+ * Forgets a place not sent yet, for when the whole appearance is being reset:
+ * it would otherwise be saved after the reset and undo it.
  */
-export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: Machine["save"]) {
-  const t = useT();
-  const [draft, setDraft] = useState<SubtitlePlace | null>(null);
-  const machine = useRef<Machine>({
-    draft: null,
-    authority: null,
-    unsent: false,
-    resetting: false,
-    sending: false,
-    timer: undefined,
-    save,
-    settled: () => undefined,
-  });
-  useEffect(() => {
-    const m = machine.current;
-    m.save = save;
-    m.settled = (error) => {
-      setDraft(null);
-      if (error !== undefined && !(error instanceof StaleApiRequestContextError)) {
-        toast.error(t("web.subtitles.move.saveFailed"));
-      }
-    };
-  }, [save, t]);
+export function discardSubtitlePlace(scope: string) {
+  const d = drafts.get(scope);
+  if (!d) return;
+  wait(d);
+  d.unsent = null;
+  show(d, null);
+}
 
-  const flush = useCallback(() => send(machine.current), []);
-
-  const move = useCallback(
-    (place: SubtitlePlace) => {
-      const m = machine.current;
-      m.draft = place;
-      m.authority = captureProfileRequestContext();
-      m.unsent = true;
-      m.resetting ||= isDefaultSubtitlePlace(place);
-      setDraft(place);
-      clearTimeout(m.timer);
-      m.timer = setTimeout(flush, SAVE_DELAY_MS);
-    },
-    [flush],
+/**
+ * Local copy of the profile's subtitle place while someone moves the text.
+ * Every step shows at once, in every open editor; the place is saved when the
+ * text rests, on `flush`, and when an editor goes away. Saves go out one at a
+ * time and only ever carry the latest place. When that one fails the text
+ * returns to the saved place and the viewer is told; an older failed save is
+ * left to the newer one behind it.
+ */
+export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
+  const d = draftFor(adminAuthorityScope());
+  const place = useSyncExternalStore(
+    useCallback(
+      (listener) => {
+        d.listeners.add(listener);
+        return () => d.listeners.delete(listener);
+      },
+      [d],
+    ),
+    () => d.place,
   );
 
-  /** Forget a place not sent yet, for when the whole appearance is being reset. */
-  const discard = useCallback(() => {
-    const m = machine.current;
-    clearTimeout(m.timer);
-    m.timer = undefined;
-    m.unsent = false;
-    m.resetting = false;
-    m.draft = null;
-    setDraft(null);
-  }, []);
+  const flush = useCallback(() => send(d), [d]);
+
+  const move = useCallback(
+    (next: SubtitlePlace) => {
+      const { position, ...coordinates } = next;
+      // A move leaves the preset older apps draw alone; only a reset writes it.
+      d.unsent = {
+        ...d.unsent,
+        ...(isDefaultSubtitlePlace(next) ? { position } : {}),
+        ...coordinates,
+      };
+      d.save = save;
+      d.authority = captureProfileRequestContext();
+      show(d, next);
+      wait(d, SUBTITLE_PLACE_SAVE_DELAY_MS);
+    },
+    [d, save],
+  );
 
   useEffect(() => {
     window.addEventListener("pagehide", flush);
@@ -122,5 +153,5 @@ export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: Machine["save"
     };
   }, [flush]);
 
-  return { place: draft ?? saved, move, flush, discard };
+  return { place: place ?? saved, move, flush };
 }

@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAccessToken, setProfileId } from "@/api/client";
 import {
   DEFAULT_SUBTITLE_PLACE,
   moveSubtitlePlace,
@@ -34,9 +35,14 @@ describe("useSubtitlePlaceDraft", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     toastError.mockReset();
+    // A new session, so no draft of an earlier test is shared.
+    setAccessToken("account-token");
+    setProfileId("profile-1");
   });
   afterEach(() => {
     vi.useRealTimers();
+    setAccessToken(null);
+    setProfileId(null);
   });
 
   it("shows every step and saves once, when the text rests", async () => {
@@ -94,6 +100,25 @@ describe("useSubtitlePlaceDraft", () => {
     await act(async () => requests[0]!.resolve());
     await rest();
     expect(requests[1]!.place).toEqual({ position: "bottom", positionY: 20 });
+  });
+
+  it("still writes that preset when the reset itself was refused", async () => {
+    const { requests, move, rest, result } = setup();
+    act(() => result.current.move(DEFAULT_SUBTITLE_PLACE));
+    await rest();
+    move(20);
+    await act(async () => requests[0]!.reject(new Error("offline")));
+    await rest();
+    expect(requests[1]!.place).toEqual({ position: "bottom", positionY: 20 });
+  });
+
+  it("shows one move in every open editor, and saves it once", async () => {
+    const { requests, move } = setup();
+    const other = renderHook(() => useSubtitlePlaceDraft(SAVED, vi.fn()));
+    move(10);
+    expect(other.result.current.place.positionY).toBe(10);
+    act(() => other.result.current.flush());
+    expect(requests).toHaveLength(1);
   });
 
   it("saves at once when the editor goes away", () => {

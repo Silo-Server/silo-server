@@ -48,7 +48,7 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
       value: unknown,
       assertActive?: () => void,
       /** Where the replaced value came from, for a caller that has just read it. */
-      source = effective?.[key]?.source,
+      source: string | undefined = effective?.[key]?.source,
     ) => {
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it.

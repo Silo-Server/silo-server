@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { DEFAULT_SUBTITLE_PLACE, moveSubtitlePlace } from "@/lib/subtitlePosition";
 import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { SETTING_KEYS } from "@/lib/settingsContract";
+import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
 import { useSubtitleAppearanceSetting } from "./subtitleAppearance";
 import {
   createHarness,
@@ -117,5 +118,32 @@ describe("useSubtitleAppearanceSetting", () => {
     stored.push(row("profile_device", { fontSize: "medium" }));
     await result.current.save({ textOpacity: 50 });
     expect(stored).toEqual([row("profile", { fontSize: "medium", textOpacity: 50 })]);
+  });
+
+  /** The player's moving text and its settings panel, open side by side. */
+  async function openPlayer(rows: StoredSettingRow[]) {
+    const stored = fakeSettingsServer(rows, 40);
+    const { wrapper } = createHarness();
+    const { result } = renderHook(
+      () => {
+        const player = useSubtitleAppearanceSetting();
+        const panel = useSubtitleAppearanceSetting();
+        return { player: useSubtitlePlaceDraft(player.appearance, player.save), panel };
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.panel.canMove).toBe(true));
+    return { stored, result };
+  }
+
+  it("does not bring back a move still waiting when the appearance is reset", async () => {
+    const { stored, result } = await openPlayer([]);
+    act(() => result.current.player.move(moveSubtitlePlace(BOTTOM, 0, 30)));
+    act(() => result.current.player.flush());
+    act(() => result.current.player.move(moveSubtitlePlace(BOTTOM, 0, 60)));
+    act(() => result.current.player.flush());
+    await act(() => result.current.panel.reset());
+    await act(async () => result.current.player.flush());
+    await waitFor(() => expect(stored).toEqual([]));
   });
 });

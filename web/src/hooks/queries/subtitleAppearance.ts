@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { captureProfileRequestContext } from "@/api/client";
+import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { useEffectiveSettings, useSettingsCapabilities } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import {
   queueProfileSettingChange,
   readEffectiveSetting,
 } from "@/hooks/queries/profileSettingQueue";
+import { discardSubtitlePlace } from "@/hooks/useSubtitlePlaceDraft";
 import { SETTING_KEYS, SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { acceptsFreePosition, withoutFreePosition } from "@/lib/subtitlePosition";
@@ -85,10 +87,12 @@ export function useSubtitleAppearanceSetting() {
     [forWrite, queryClient, saveKey],
   );
   const reset = useCallback(
-    (authority = captureProfileRequestContext()) =>
-      queueProfileSettingChange(queryClient, KEY, authority, (_context, assertActive) =>
+    (authority = captureProfileRequestContext()) => {
+      discardSubtitlePlace(adminAuthorityScope(authority));
+      return queueProfileSettingChange(queryClient, KEY, authority, (_context, assertActive) =>
         resetKey(KEY, assertActive),
-      ),
+      );
+    },
     [queryClient, resetKey],
   );
 

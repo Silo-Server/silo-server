@@ -68,7 +68,7 @@ function ProfileAppearancePanel({
 
   // Steps come faster than saves, so the place goes through its own draft.
   const saved = useMemo(() => subtitlePlaceOf(appearance), [appearance]);
-  const { place, move, flush, discard } = useSubtitlePlaceDraft(saved, save);
+  const { place, move, flush } = useSubtitlePlaceDraft(saved, save);
   const value = useMemo(() => ({ ...appearance, ...place }), [appearance, place]);
 
   const update = useCallback(
@@ -87,7 +87,6 @@ function ProfileAppearancePanel({
 
   function resetDefaults() {
     if (!canReset) return;
-    discard();
     void reset().catch(() => undefined);
     if (!brightnessSetting.isSupported) return;
     let inherited = brightnessSetting.brightness;
