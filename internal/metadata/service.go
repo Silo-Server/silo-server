@@ -8013,6 +8013,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
 				TmdbID:                  providerEpisode.ProviderIDs["tmdb"],
 				TvdbID:                  providerEpisode.ProviderIDs["tvdb"],
+				CustomProviderIDs:       ep.customIDs,
 				StillPath:               providerEpisode.StillPath,
 				StillSourcePath:         providerEpisode.StillSourcePath,
 				StillThumbhash:          providerEpisode.StillThumbhash,

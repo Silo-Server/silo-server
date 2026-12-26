@@ -204,6 +204,8 @@ type parsedNFO struct {
 	ImdbID string
 	TvdbID string
 	Type   string // movie, series, season, episode
+	// Additional typed IDs are accepted only on episode sidecars.
+	episodeIDs map[string]string
 	// Art lists the artwork references the file names, in document order.
 	// They are unresolved: a local path is relative to the NFO's folder.
 	Art []nfoArtRef

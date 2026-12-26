@@ -5,18 +5,57 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/providerid"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
 const EpisodeRecentStillWindow = 45 * 24 * time.Hour
 
+func pluginEpisodeIDs(installation int, capability string, ids map[string]string) models.EpisodeProviderIDs {
+	id := strings.TrimSpace(ids[capability])
+	if installation <= 0 || !providerid.IsCustomEpisodeID(capability, id) {
+		return nil
+	}
+	return models.EpisodeProviderIDs{models.EpisodeProviderKey(installation, capability): {capability: id}}
+}
+
+// SetLocalEpisodeIDs records only the extra IDs from a sidecar that names
+// this episode. Keep the source distinct from a plugin with the same ID type.
+func (e *EpisodeResult) SetLocalEpisodeIDs(capability string) {
+	var extra map[string]string
+	for k, id := range e.ProviderIDs {
+		if providerid.IsCustomEpisodeID(k, id) {
+			if extra == nil {
+				extra = make(map[string]string)
+			}
+			extra[k] = id
+		}
+	}
+	if len(extra) > 0 {
+		e.customIDs = models.EpisodeProviderIDs{models.EpisodeProviderKey(0, capability): extra}
+	}
+}
+
 func episodeHasProviderMatch(ep *models.Episode) bool {
 	if ep == nil || strings.EqualFold(strings.TrimSpace(ep.MetadataSource), "scanner_fallback") {
 		return false
 	}
-	return strings.TrimSpace(ep.TmdbID) != "" ||
+	if strings.TrimSpace(ep.TmdbID) != "" ||
 		strings.TrimSpace(ep.TvdbID) != "" ||
-		strings.TrimSpace(ep.ImdbID) != ""
+		strings.TrimSpace(ep.ImdbID) != "" {
+		return true
+	}
+	// A missing title is stored as "Episode N". A custom ID alone must
+	// not turn that placeholder into a completed episode.
+	if len(ep.CustomMatchSources) == 0 || titleutil.IsNumberedEpisodeTitle(ep.Title, ep.EpisodeNumber) {
+		return false
+	}
+	for _, manifest := range ep.CustomMatchSources {
+		if manifest == nil || providerEligibleForFallback(manifest, "episode") {
+			return true
+		}
+	}
+	return false
 }
 
 // EpisodeHasActionableMetadataDebt returns true when another provider refresh

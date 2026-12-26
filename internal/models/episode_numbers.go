@@ -1,6 +1,17 @@
 package models
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
+
+// EpisodeProviderIDs keeps the IDs supplied by each episode source apart.
+// Builtin providers have no plugin instance and use installation zero.
+type EpisodeProviderIDs map[string]map[string]string
+
+func EpisodeProviderKey(installation int, capability string) string {
+	return strconv.Itoa(installation) + ":" + capability
+}
 
 // Episode represents a row in the episodes table.
 type Episode struct {
@@ -46,6 +57,12 @@ type Episode struct {
 	// Unlisted is true for an episode row the series' structure provider no
 	// longer lists in its order.
 	Unlisted bool `json:"-"`
+
+	CustomProviderIDs EpisodeProviderIDs `json:"-"`
+	// CustomMatchSources is populated on reads used to decide refresh debt.
+	// An explicit chain entry needs no manifest. Default candidates carry
+	// their manifest so metadata can apply the usual fallback rules.
+	CustomMatchSources [][]byte `json:"-"`
 }
 
 // ProviderNumbers are the episode's season and episode numbers in its

@@ -51,7 +51,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number, unlisted`
+	provider_season_number, provider_episode_number, unlisted, custom_provider_ids`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -275,6 +275,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
 		&ep.Unlisted,
+		&ep.CustomProviderIDs,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -365,6 +366,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
 			&ep.Unlisted,
+			&ep.CustomProviderIDs,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -436,6 +438,9 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 		keepStoredWhenEmpty("imdb_id"),
 		keepStoredWhenEmpty("tmdb_id"),
 		keepStoredWhenEmpty("tvdb_id"),
+		episodeConflictAssignment{"custom_provider_ids", `CASE WHEN EXCLUDED.custom_provider_ids IS NULL
+			THEN episodes.custom_provider_ids
+			ELSE COALESCE(episodes.custom_provider_ids, '{}'::jsonb) || EXCLUDED.custom_provider_ids END`},
 	)
 	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
 	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
@@ -533,14 +538,14 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			rating_imdb, rating_tmdb,
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source, custom_provider_ids
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21
+			$19, $20, $21, $22
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -578,6 +583,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
 				ep.MetadataSource,
+				ep.CustomProviderIDs,
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -780,6 +786,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	metaS3Paths := make([]string, len(episodes))
 	metaEtags := make([]string, len(episodes))
 	metaSources := make([]string, len(episodes))
+	customIDs := make([]models.EpisodeProviderIDs, len(episodes))
 
 	for i, ep := range episodes {
 		contentIDs[i] = ep.ContentID
@@ -805,6 +812,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		metaS3Paths[i] = ep.MetadataS3Path
 		metaEtags[i] = ep.MetadataEtag
 		metaSources[i] = ep.MetadataSource
+		customIDs[i] = ep.CustomProviderIDs
 	}
 
 	query := `
@@ -814,7 +822,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		rating_imdb, rating_tmdb,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
-		metadata_s3_path, metadata_etag, metadata_source
+		metadata_s3_path, metadata_etag, metadata_source, custom_provider_ids
 	)
 	SELECT * FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
@@ -822,7 +830,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$11::float8[], $12::float8[],
 		$13::text[], $14::text[], $15::text[],
 		$16::text[], $17::text[], $18::text[],
-		$19::text[], $20::text[], $21::text[]
+		$19::text[], $20::text[], $21::text[], $22::jsonb[]
 	)
 	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
@@ -842,7 +850,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources,
+		metaS3Paths, metaEtags, metaSources, customIDs,
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)
@@ -999,7 +1007,16 @@ func (r *EpisodeRepository) GetByID(ctx context.Context, contentID string) (*mod
 	query := `SELECT ` + episodeColumns + `
 		FROM episodes
 		WHERE content_id = $1`
-	return scanEpisode(r.pool.QueryRow(ctx, query, contentID))
+	ep, err := scanEpisode(r.pool.QueryRow(ctx, query, contentID))
+	if err != nil {
+		return nil, err
+	}
+	if len(ep.CustomProviderIDs) != 0 {
+		if err := r.loadEpisodeMatchSources(ctx, []*models.Episode{ep}); err != nil {
+			return nil, err
+		}
+	}
+	return ep, nil
 }
 
 // GetByIDs retrieves multiple episodes by their content IDs.
@@ -1143,7 +1160,7 @@ func (r *EpisodeRepository) ListBySeries(ctx context.Context, seriesID string) (
 	}
 	defer rows.Close()
 
-	return scanEpisodes(rows)
+	return r.scanEpisodesForRefresh(ctx, rows)
 }
 
 func (r *EpisodeRepository) ListBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]*models.Episode, error) {
@@ -1407,7 +1424,7 @@ func (r *EpisodeRepository) ListBySeason(ctx context.Context, seriesID string, s
 	}
 	defer rows.Close()
 
-	return scanEpisodes(rows)
+	return r.scanEpisodesForRefresh(ctx, rows)
 }
 
 // ListAdjacentInSeries returns the episode at (seasonNumber, episodeNumber)
@@ -1485,7 +1502,7 @@ func (r *EpisodeRepository) ListBySeasonID(ctx context.Context, seasonID string)
 	}
 	defer rows.Close()
 
-	return scanEpisodes(rows)
+	return r.scanEpisodesForRefresh(ctx, rows)
 }
 
 // ListFilelessBySeasonID returns the season's listed episodes that have an
@@ -1869,4 +1886,70 @@ func (r *EpisodeRepository) ListAvailableIDsBySeriesPage(ctx context.Context, se
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (r *EpisodeRepository) scanEpisodesForRefresh(ctx context.Context, rows pgx.Rows) ([]*models.Episode, error) {
+	episodes, err := scanEpisodes(rows)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.loadEpisodeMatchSources(ctx, episodes); err != nil {
+		return nil, err
+	}
+	return episodes, nil
+}
+
+// A series can span libraries with different episode chains. A custom match
+// counts only in a library holding this episode. Read the chains once for
+// the batch, and skip this query entirely for ordinary catalog IDs.
+func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episodes []*models.Episode) error {
+	var ids []string
+	byID := make(map[string]*models.Episode)
+	for _, ep := range episodes {
+		if len(ep.CustomProviderIDs) != 0 {
+			ids = append(ids, ep.ContentID)
+			byID[ep.ContentID] = ep
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		WITH folders AS (
+			SELECT f.id, array_agg(el.episode_id) AS episodes
+			FROM episode_libraries el JOIN media_folders f ON f.id = el.media_folder_id
+			WHERE el.episode_id = ANY($1::text[]) AND f.enabled
+			GROUP BY f.id
+		), installations AS (
+			-- Disabling an installation stops calls, not recognition of
+			-- its existing IDs in a library that still allows it.
+			SELECT id, kind FROM plugin_installations
+		), `+episodeProviderCandidates+`
+		SELECT f.episodes, c.installation, c.slug, c.builtin, c.metadata
+		FROM candidates c JOIN folders f ON f.id = c.folder`, ids)
+	if err != nil {
+		return fmt.Errorf("reading episode match sources: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var held []string
+		var installation int
+		var slug string
+		var builtin bool
+		var manifest []byte
+		if err := rows.Scan(&held, &installation, &slug, &builtin, &manifest); err != nil {
+			return err
+		}
+		if builtin {
+			installation = 0
+		}
+		key := models.EpisodeProviderKey(installation, slug)
+		for _, id := range held {
+			ep := byID[id]
+			if len(ep.CustomProviderIDs[key]) > 0 {
+				ep.CustomMatchSources = append(ep.CustomMatchSources, manifest)
+			}
+		}
+	}
+	return rows.Err()
 }

@@ -58,8 +58,9 @@ func TestEpisodeProviderIDsNameOneEpisode(t *testing.T) {
 		return p
 	}
 	one := parse(`<episodedetails><season>1</season><episode>2</episode>
+<uniqueid type="YouTube"> video-a </uniqueid><uniqueid type="youtube" default="true"> video-b </uniqueid>
 <uniqueid type="tvdb">4001</uniqueid><uniqueid type="tmdb">0</uniqueid><uniqueid type="imdb">tt1234567</uniqueid></episodedetails>`)
-	if got := episodeProviderIDs("Show S01E02.nfo", one, 1, 2); !reflect.DeepEqual(got, map[string]string{"tvdb": "4001", "imdb": "tt1234567"}) {
+	if got := episodeProviderIDs("Show S01E02.nfo", one, 1, 2); !reflect.DeepEqual(got, map[string]string{"tvdb": "4001", "imdb": "tt1234567", "youtube": "video-b"}) {
 		t.Errorf("matching episode ids = %#v", got)
 	}
 	if got := episodeProviderIDs("Show S01E02.nfo", one, 1, 3); got != nil {
@@ -74,7 +75,7 @@ func TestEpisodeProviderIDsNameOneEpisode(t *testing.T) {
 	if got := episodeProviderIDs("Show S01E01.nfo", multi, 1, 1); got != nil {
 		t.Errorf("multi-episode file ids = %#v, want none", got)
 	}
-	zero := parse(`<episodedetails><uniqueid type="tvdb">000</uniqueid></episodedetails>`)
+	zero := parse(`<episodedetails><uniqueid type="tvdb">000</uniqueid><uniqueid type="youtube">0</uniqueid><uniqueid type="unknown">foo</uniqueid></episodedetails>`)
 	if got := episodeProviderIDs("Show S01E01.nfo", zero, 1, 1); got != nil {
 		t.Errorf("placeholder ids = %#v, want none", got)
 	}
@@ -90,7 +91,7 @@ func TestGetEpisodes_SharedNFODropsProviderIDs(t *testing.T) {
 	video := filepath.Join(s1, "Show S01E01-E02.mkv")
 	writeFile(t, video, "video")
 	writeFile(t, filepath.Join(s1, "Show S01E01-E02.nfo"),
-		`<episodedetails><title>Double</title><uniqueid type="tvdb">4001</uniqueid></episodedetails>`)
+		`<episodedetails><title>Double</title><uniqueid type="youtube">video-a</uniqueid><uniqueid type="tvdb">4001</uniqueid></episodedetails>`)
 
 	episodes := getEpisodes(t, metadata.EpisodesRequest{
 		SeasonNumber:     1,

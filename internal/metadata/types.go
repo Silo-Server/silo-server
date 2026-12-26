@@ -680,6 +680,8 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// These matches retain the source of each ID through the provider merge.
+	customIDs models.EpisodeProviderIDs
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
 	stillFallback string

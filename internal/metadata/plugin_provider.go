@@ -522,6 +522,7 @@ func (p *PluginProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) (
 		episodes = append(episodes, EpisodeResult{
 			ContentID:        ids[p.capabilityID],
 			ProviderIDs:      ids,
+			customIDs:        pluginEpisodeIDs(p.installationID, p.capabilityID, ids),
 			SeasonNumber:     int(episode.GetSeasonNumber()),
 			EpisodeNumber:    int(episode.GetEpisodeNumber()),
 			Title:            episode.GetTitle(),

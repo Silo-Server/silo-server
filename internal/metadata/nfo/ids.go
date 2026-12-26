@@ -121,7 +121,17 @@ func applyUniqueIDs(p *parsedNFO, ids []nfoUniqueID) {
 			if isTrueAttr(uid.Default) != wantDefault {
 				continue
 			}
-			slots.set(uniqueIDKey(uid.Type), uid.Value)
+			key := uniqueIDKey(uid.Type)
+			if key == "other" && p.Type == typeEpisode {
+				name, id := strings.ToLower(strings.TrimSpace(uid.Type)), strings.TrimSpace(uid.Value)
+				if providerid.IsCustomEpisodeID(name, id) && p.episodeIDs[name] == "" {
+					if p.episodeIDs == nil {
+						p.episodeIDs = make(map[string]string)
+					}
+					p.episodeIDs[name] = id
+				}
+			}
+			slots.set(key, uid.Value)
 		}
 	}
 	for _, uid := range ids {
