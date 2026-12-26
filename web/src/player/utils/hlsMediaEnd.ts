@@ -10,6 +10,13 @@ const MAX_TAIL_SECONDS = 60;
 // Buffered ranges and segment times can differ by a frame.
 const END_TOLERANCE_SECONDS = 0.1;
 
+const hasPicture = ({ elementaryStreams: streams }: Fragment) =>
+  Boolean(streams.video ?? streams.audiovideo);
+
+// hls.js clears a segment's streams when its media leaves the buffer, and keeps
+// its times.
+const isLoaded = (frag: Fragment) => hasPicture(frag) || Boolean(frag.elementaryStreams.audio);
+
 /**
  * Ends an hls.js stream whose playlist outlasts its media.
  *
@@ -49,21 +56,21 @@ export function createHlsMediaEnd(
 
     /**
      * Signals the end when the last segment was buffered before it was known to
-     * be the last, which hls.js does not look at again. A later seek back can
-     * reopen the stream, so this runs after every buffered segment.
+     * be the last, which hls.js does not look at again. Call it after every
+     * buffered segment, since a seek back can reopen the stream, and as the
+     * playhead moves, since it may have to pass a hole first.
      */
-    segmentBuffered(): void {
+    check(): void {
       if (!shortened || hls.bufferedToEnd) return;
       const { fragments } = shortened;
-      if (fragments.at(-1)?.endPTS === undefined) return;
+      const last = fragments.at(-1);
+      if (!last || !isLoaded(last)) return;
       const position = video.currentTime;
       const ahead = fragments.filter((frag) => frag.end > position);
-      if (ahead.some((frag) => frag.endPTS === undefined)) return;
+      if (!ahead.every(isLoaded)) return;
       // Sound can run past the picture, in the same segment or, after a seek
       // there, in segments of its own. `buffered` holds only what both cover.
-      const picture = ahead
-        .filter(({ elementaryStreams: streams }) => streams.video ?? streams.audiovideo)
-        .at(-1);
+      const picture = ahead.filter(hasPicture).at(-1);
       const pictureEnd = picture?.minEndPTS ?? picture?.endPTS ?? position;
       const bufferedTo = position + bufferedAheadSeconds(video.buffered, position);
       if (bufferedTo >= pictureEnd - END_TOLERANCE_SECONDS) signalEnd();

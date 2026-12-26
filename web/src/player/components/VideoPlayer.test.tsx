@@ -1330,15 +1330,16 @@ describe("VideoPlayer session end", () => {
   it("ends an HLS stream before a segment without media", async () => {
     hlsJS.supported = true;
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
-    const { container } = renderPlayer({
+    const { container, unmount } = renderPlayer({
       plan: fixturePlanV3({
         stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
       }),
     });
     await waitFor(() => expect(hlsJS.latest).not.toBeNull());
-    Object.defineProperty(container.querySelector("video")!, "buffered", {
+    const video = container.querySelector("video")!;
+    Object.defineProperty(video, "buffered", {
       configurable: true,
-      value: { length: 1, start: () => 0, end: () => 2 },
+      value: { length: 1, start: () => 0.5, end: () => 2 },
     });
     const played = { sn: 0, start: 0, end: 2, endPTS: 2, elementaryStreams: { video: {} } };
     const empty = { sn: 1, start: 2, level: 0, type: "main", gap: true };
@@ -1347,7 +1348,16 @@ describe("VideoPlayer session end", () => {
       hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
       hlsJS.latest!.emit("fragBuffered", { frag: empty });
     });
+    // Nothing more loads, so passing the hole at the start has to end it.
+    expect(hlsJS.trigger).not.toHaveBeenCalled();
+    Object.defineProperty(video, "currentTime", { configurable: true, value: 0.6 });
+    fireEvent.timeUpdate(video);
     expect(hlsJS.trigger).toHaveBeenCalledExactlyOnceWith("bufferEos", { type: null });
+
+    unmount();
+    hlsJS.latest!.emit("fragBuffered", { frag: empty });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledOnce();
   });
 
   // The server ends the session while a minimize is still finishing: the

@@ -59,20 +59,21 @@ it("ends at the last segment with media, and again after a seek back", () => {
   load(14, 14, { end: 33, endPTS: 33, minEndPTS: 29 });
   video.currentTime = 20;
   video.ranges = [[12, 29.02]];
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).not.toHaveBeenCalled();
 
   empty(15);
   expect(lastListed()).toMatchObject({ sn: 14, endList: true });
   expect(details.endSN).toBe(14);
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
   hls.bufferedToEnd = true;
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
 
   // Loading what the viewer went back to reopens the stream. It has not ended
-  // while a segment before the end is missing or was evicted.
+  // while a segment before the end is missing or was flushed, which leaves the
+  // segment its times.
   hls.bufferedToEnd = false;
   video.currentTime = 2;
   load(1, 2);
@@ -80,13 +81,32 @@ it("ends at the last segment with media, and again after a seek back", () => {
     [2, 6],
     [12, 29.02],
   ];
-  end.segmentBuffered();
-  load(3, 5);
-  end.segmentBuffered();
+  end.check();
+  load(3, 6);
+  const flushed = { elementaryStreams: { audio: null, video: null, audiovideo: null } };
+  load(7, 14, flushed);
+  video.ranges = [[2, 14.02]];
+  end.check();
+  load(7, 13);
+  video.ranges = [[2, 28]];
+  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
+  load(14, 14, { endPTS: 33, minEndPTS: 29 });
   video.ranges = [[2, 29.02]];
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledTimes(2);
+});
+
+it("ends once the playhead has passed a hole that was ahead of it", () => {
+  const { video, end, signalEnd, load, empty } = stream({ listed: 34 });
+  load(0, 14, { minEndPTS: 29 });
+  video.ranges = [[0.22, 29.02]];
+  empty(15);
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  video.currentTime = 0.25;
+  end.check();
+  expect(signalEnd).toHaveBeenCalledOnce();
 });
 
 it("ends after a seek past the video into sound alone, and after a seek back from there", () => {
@@ -98,7 +118,7 @@ it("ends after a seek past the video into sound alone, and after a seek back fro
   video.currentTime = 304;
   load(151, 151, { end: 307, endPTS: 307, elementaryStreams: { audio: {} } });
   empty(152);
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
 
   video.currentTime = 290;
@@ -108,10 +128,10 @@ it("ends after a seek past the video into sound alone, and after a seek back fro
     [0, 8],
     [290, 299],
   ];
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
   load(150, 150, { elementaryStreams: { audio: {} } });
-  end.segmentBuffered();
+  end.check();
   expect(signalEnd).toHaveBeenCalledTimes(2);
 });
 
@@ -121,10 +141,10 @@ it("leaves the segment before an empty one to hls.js when it was not loaded", ()
   video.ranges = [[0, 8]];
   video.currentTime = 305;
   empty(152);
-  end.segmentBuffered();
+  end.check();
   expect(lastListed()).toMatchObject({ sn: 151, endList: true });
   empty(151);
-  end.segmentBuffered();
+  end.check();
   expect(lastListed()).toMatchObject({ sn: 150, endList: true });
   expect(signalEnd).not.toHaveBeenCalled();
 });

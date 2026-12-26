@@ -3239,6 +3239,11 @@ export function VideoPlayer({
     video.addEventListener("suspend", endHoldOnceLoaded);
     video.addEventListener("canplay", endHoldOnceLoaded);
 
+    let mediaEnd: ReturnType<typeof createHlsMediaEnd> | null = null;
+    const checkMediaEnd = () => {
+      if (!destroyed && hlsRef.current === hls) mediaEnd?.check();
+    };
+
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
     // the first frame is shown with the controls up, and the start's wait
@@ -3453,12 +3458,18 @@ export function VideoPlayer({
             // end, so the meter is told it is done; hls.js retries it as a
             // new load.
             const failedLoads = new WeakSet<object>();
-            const mediaEnd = createHlsMediaEnd(hls, video, () =>
+            mediaEnd = createHlsMediaEnd(hls, video, () =>
               hls?.trigger(Hls.Events.BUFFER_EOS, { type: null }),
             );
+            video.addEventListener("timeupdate", checkMediaEnd);
             hls.on(Hls.Events.ERROR, (_event, data) => {
-              if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR)
-                mediaEnd.segmentEmpty(data.frag);
+              if (
+                !destroyed &&
+                hlsRef.current === hls &&
+                data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR
+              ) {
+                mediaEnd?.segmentEmpty(data.frag);
+              }
               // hls.js already moved the element past the hole. Follow that
               // landing only when the hole started at our outstanding seek.
               if (
@@ -3636,7 +3647,7 @@ export function VideoPlayer({
               attemptAutoplayWhenReady();
             });
             hls.on(Hls.Events.FRAG_BUFFERED, () => {
-              mediaEnd.segmentBuffered();
+              checkMediaEnd();
               endHoldOnceLoaded();
             });
             hls.on(Hls.Events.BUFFER_EOS, endHoldOnceLoaded);
@@ -3818,6 +3829,7 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
+      video.removeEventListener("timeupdate", checkMediaEnd);
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.
