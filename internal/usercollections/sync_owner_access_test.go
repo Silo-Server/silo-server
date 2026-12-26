@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -81,5 +85,42 @@ func TestRunSyncFailsVisiblyWhenOwnerAccessIsUnavailable(t *testing.T) {
 				t.Fatalf("sync state = %+v, want item count 12, the same next sync and a sync time", state)
 			}
 		})
+	}
+}
+
+func TestSyncSkipsRemovedTitlesBeforeLimitDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	removed, listed := uuid.NewString(), uuid.NewString()
+	ids := []string{removed, listed}
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES ('movies',$1) RETURNING id`, listed).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=ANY($1)`, ids)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folder)
+	}()
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title) SELECT id,'movie',id FROM unnest($1::text[]) id`, ids); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, listed, folder); err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{items: catalog.NewItemRepository(pool)}
+	members, _, unmatched, err := svc.selectMembers(ctx, catalog.AccessFilter{}, SourceConfig{Limit: new(1)}, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 1 || members[0].MediaItemID != listed || unmatched != 1 {
+		t.Fatalf("got %v and %d unmatched, want only the listed title and one unmatched", members, unmatched)
 	}
 }

@@ -156,30 +156,44 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'movie',$1,'matched','{Drama}')`, id)
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, id, user)
 
+	series, episode := id+"-show", id+"-episode"
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, series) })
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'matched','{Comedy}')`, series)
+	batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, episode, user)
+
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
-	for _, cursor := range []bool{true, false} {
-		req := CatalogRequest{Source: CatalogSourceHistory, Limit: 10, CursorPaging: cursor, UseSourceOrder: true}
-		for _, tc := range []struct {
-			allowed, disabled []int
-			want              int
-		}{
-			{nil, nil, 1}, {[]int{1}, nil, 0}, {nil, []int{1}, 0},
-		} {
-			result, err := resolver.Resolve(ctx, req, AccessFilter{UserID: user, ProfileID: "p", AllowedLibraryIDs: tc.allowed, DisabledLibraryIDs: tc.disabled})
+	for _, scope := range []struct {
+		kind, title, genre string
+	}{{"movie", id, "Drama"}, {"episode", "Pilot", "Comedy"}} {
+		req := CatalogRequest{Source: CatalogSourceHistory, Query: QueryDefinition{MediaScope: scope.kind}, Limit: 10, UseSourceOrder: true}
+		viewer := AccessFilter{UserID: user, ProfileID: "p"}
+		for _, cursor := range []bool{true, false} {
+			req.CursorPaging = cursor
+			result, err := resolver.Resolve(ctx, req, viewer)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(result.Items) != tc.want {
-				t.Errorf("cursor=%t, allowed=%v, disabled=%v: got %d history items, want %d", cursor, tc.allowed, tc.disabled, len(result.Items), tc.want)
+			if len(result.Items) != 1 || result.Items[0].Title != scope.title {
+				t.Errorf("%s cursor=%t: want only %s, got %d items", scope.kind, cursor, scope.title, len(result.Items))
+			}
+			for _, limited := range []AccessFilter{{AllowedLibraryIDs: []int{1}}, {DisabledLibraryIDs: []int{1}}} {
+				limited.UserID, limited.ProfileID = user, "p"
+				result, err := resolver.Resolve(ctx, req, limited)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(result.Items) != 0 {
+					t.Errorf("%s cursor=%t: restricted history returned %d items", scope.kind, cursor, len(result.Items))
+				}
 			}
 		}
-	}
-
-	facets, err := resolver.ListFilters(ctx, CatalogRequest{Source: CatalogSourceHistory}, AccessFilter{UserID: user, ProfileID: "p"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(facets.Genres, []string{"Drama"}) {
-		t.Errorf("history genres = %v, want Drama", facets.Genres)
+		facets, err := resolver.ListFilters(ctx, req, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(facets.Genres, []string{scope.genre}) {
+			t.Errorf("%s history genres = %v, want %s", scope.kind, facets.Genres, scope.genre)
+		}
 	}
 }

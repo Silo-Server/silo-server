@@ -110,7 +110,7 @@ func (s *Service) repository(ctx context.Context, actor Actor) (*Repository, str
 		if current != digest {
 			return "", nil, ErrResetRequired
 		}
-		visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+		visible, err := catalog.FilterListedContentIDs(ctx, tx, ids, scope)
 		return current, visible, err
 	})
 	return r, digest, err
@@ -171,7 +171,7 @@ func (s *Service) finishActor(ctx context.Context, actor Actor, digest, generati
 	for _, item := range items {
 		ids = append(ids, item.MediaItemID)
 	}
-	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, current.AllowedLibraryIDs, current.DisabledLibraryIDs, current.MaturityLimits)
+	visible, err := catalog.FilterListedContentIDs(ctx, tx, ids, current)
 	if err != nil {
 		return err
 	}

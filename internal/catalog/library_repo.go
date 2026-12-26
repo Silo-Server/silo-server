@@ -271,17 +271,28 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 // (placeholder numbering, the parent-series join for episodes, the optional
 // rating predicate) is unit-testable without a database.
 func (r *LibraryItemRepository) FilterAccessibleContentIDs(ctx context.Context, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, r.pool, contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	return filterAccessibleContentIDs(ctx, r.pool, contentIDs, allowedFolderIDs, disabledFolderIDs, limits, false)
 }
 
 // FilterAccessibleContentIDsInTransaction uses the same catalog visibility query
 // as ordinary reads, in the caller's consistent snapshot.
 func FilterAccessibleContentIDsInTransaction(ctx context.Context, tx pgx.Tx, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, tx, contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	return filterAccessibleContentIDs(ctx, tx, contentIDs, allowedFolderIDs, disabledFolderIDs, limits, false)
 }
-func filterAccessibleContentIDs(ctx context.Context, db interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
+
+// FilterListedContentIDs excludes unlisted titles from progress pages.
+func (r *LibraryItemRepository) FilterListedContentIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error) {
+	return FilterListedContentIDs(ctx, r.pool, ids, scope)
+}
+
+// FilterListedContentIDs applies the progress listing rule on a pool or
+// inside a bootstrap snapshot. Progress writes and backup reads use the
+// by-ID access rule instead.
+func FilterListedContentIDs(ctx context.Context, db RowQuerier, ids []string, scope access.Scope) (map[string]bool, error) {
+	return filterAccessibleContentIDs(ctx, db, ids, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits, true)
+}
+
+func filterAccessibleContentIDs(ctx context.Context, db RowQuerier, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits, listed bool) (map[string]bool, error) {
 	result := make(map[string]bool, len(contentIDs))
 	if len(contentIDs) == 0 {
 		return result, nil
@@ -304,7 +315,7 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 		}
 	}
 
-	query, args := buildFilterAccessibleContentIDsSQL(contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	query, args := buildFilterAccessibleContentIDsSQL(contentIDs, allowedFolderIDs, disabledFolderIDs, limits, listed)
 
 	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
@@ -335,7 +346,7 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 // EXISTS / NOT EXISTS predicates (libraryAccessConditions), and resolve
 // episodes through their parent series so an episode is gated on
 // EnsureAccessible(series_id)-equivalent membership.
-func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (string, []any) {
+func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits, listed bool) (string, []any) {
 	args := []any{contentIDs}
 	var allowedIdx, disabledIdx int
 	if allowedFolderIDs != nil {
@@ -363,6 +374,10 @@ func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, d
 
 	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx)...)
 	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx)...)
+	if listed && allowedIdx == 0 && disabledIdx == 0 {
+		itemConds = append(itemConds, InSomeLibraryWhere("mi.content_id"))
+		episodeConds = append(episodeConds, InSomeLibraryWhere("e.series_id"))
+	}
 	itemConds = append(itemConds, maturityConds...)
 	episodeConds = append(episodeConds, maturityConds...)
 

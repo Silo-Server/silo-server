@@ -20,6 +20,7 @@ const syncProgressStatusError = "error"
 // ProgressLibraryLookup resolves which progress items belong to a library.
 type ProgressLibraryLookup interface {
 	GetItemsInFolder(ctx context.Context, contentIDs []string, folderID int) (map[string]bool, error)
+	FilterListedContentIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error)
 	// FilterAccessibleContentIDs returns the subset of contentIDs the viewer
 	// may access given their library scope and content-rating ceiling.
 	FilterAccessibleContentIDs(ctx context.Context, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error)
@@ -164,7 +165,7 @@ func (h *ProgressHandler) filterProgress(ctx context.Context, entries []userstor
 		if h.LibraryLookup == nil {
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply access filter")
 		}
-		entries, err = filterProgressEntriesByAccess(ctx, entries, scope, h.LibraryLookup)
+		entries, err = filterProgressEntriesByAccess(ctx, entries, scope, h.LibraryLookup, everyViewer)
 		if err != nil {
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply access filter")
 		}
@@ -229,12 +230,20 @@ func filterProgressEntriesByAccess(
 	entries []userstore.WatchProgress,
 	scope access.Scope,
 	lookup ProgressLibraryLookup,
+	listed bool,
 ) ([]userstore.WatchProgress, error) {
 	if len(entries) == 0 {
 		return entries, nil
 	}
 
-	accessible, err := lookup.FilterAccessibleContentIDs(ctx, progressContentIDs(entries), scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+	ids := progressContentIDs(entries)
+	var accessible map[string]bool
+	var err error
+	if listed {
+		accessible, err = lookup.FilterListedContentIDs(ctx, ids, scope)
+	} else {
+		accessible, err = lookup.FilterAccessibleContentIDs(ctx, ids, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -897,6 +897,8 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	// A disabled-only scope still requires positive membership.
 	if len(positiveLibraryConditions) == 0 && !isEpisodeCatalogScope(mediaScope) {
 		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
+	} else if len(positiveLibraryConditions) == 0 && filters.historySource && len(filters.DisabledLibraryIDs) == 0 {
+		baseRelation = episodeHistoryBaseRelation
 	} else if len(positiveLibraryConditions) == 0 && len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
