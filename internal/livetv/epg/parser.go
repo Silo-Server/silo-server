@@ -383,25 +383,31 @@ func (p *parse) end() error {
 	return nil
 }
 
-// expand counts and, for a gzip document, decompresses what r gives,
-// under the size and ratio bounds.
+// A server may gzip an HTTP response containing an already compressed
+// .xml.gz file. Detect both by their bytes, just as for a mounted guide.
 func (p *parse) expand(ctx context.Context, r io.Reader) (io.Reader, error) {
 	buffered := bufio.NewReaderSize(newPumpReader(ctx, r), 64<<10)
-	head, err := buffered.Peek(2)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	if len(head) == 2 && head[0] == 0x1f && head[1] == 0x8b {
-		wire := &boundedReader{r: buffered, limit: p.limits.CompressedBytes, reason: ReasonCompressedSize}
+	var wire *boundedReader
+	for layers := 0; ; layers++ {
+		head, err := buffered.Peek(2)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		if len(head) < 2 || head[0] != 0x1f || head[1] != 0x8b {
+			return &boundedReader{r: buffered, limit: p.limits.ExpandedBytes, reason: ReasonExpandedSize, wire: wire, maxRatio: p.limits.MaxRatio}, nil
+		}
+		if layers == 2 {
+			return nil, refused(ReasonCompression)
+		}
+		wire = &boundedReader{r: buffered, limit: p.limits.CompressedBytes, reason: ReasonCompressedSize, wire: wire, maxRatio: p.limits.MaxRatio}
 		// Through a buffered reader the gzip reader takes each member's
 		// bytes and no more, so what follows a member can be looked at.
 		members, err := newGzipMembers(bufio.NewReader(wire))
 		if err != nil {
 			return nil, err
 		}
-		return &boundedReader{r: members, limit: p.limits.ExpandedBytes, reason: ReasonExpandedSize, wire: wire, maxRatio: p.limits.MaxRatio}, nil
+		buffered = bufio.NewReader(members)
 	}
-	return &boundedReader{r: buffered, limit: p.limits.ExpandedBytes, reason: ReasonExpandedSize}, nil
 }
 
 func (p *parse) addChannel(c *channelBuild) error {
@@ -898,8 +904,8 @@ func zoneOffset(z string) (time.Duration, bool) {
 	return offset, true
 }
 
-// boundedReader refuses to read past limit bytes, and, with wire set,
-// past maxRatio times what wire has read once past ratioFloor.
+// boundedReader checks size at each layer. Compare with every enclosing
+// layer so a second gzip pass cannot multiply the allowed expansion ratio.
 type boundedReader struct {
 	r        io.Reader
 	limit    int64
@@ -918,11 +924,15 @@ func (b *boundedReader) Read(buf []byte) (int, error) {
 	}
 	n, err := b.r.Read(buf)
 	b.n += int64(n)
-	switch {
-	case b.n > b.limit:
+	if b.n > b.limit {
 		return 0, refused(b.reason)
-	case b.wire != nil && b.n > ratioFloor && b.n > b.wire.n*b.maxRatio:
-		return 0, refused(ReasonRatio)
+	}
+	if b.n > ratioFloor {
+		for wire := b.wire; wire != nil; wire = wire.wire {
+			if b.n > wire.n*b.maxRatio {
+				return 0, refused(ReasonRatio)
+			}
+		}
 	}
 	return n, err
 }

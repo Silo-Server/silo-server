@@ -103,6 +103,10 @@ func (g *gzipMembers) Read(b []byte) (int, error) {
 		}
 		next, peekErr := g.wire.Peek(2)
 		switch {
+		case peekErr != nil && !errors.Is(peekErr, io.EOF):
+			// Peek consumes the error. A second read could hide a failure
+			// from the enclosing gzip stream or the HTTP transfer.
+			return n, gzipError(peekErr)
 		case len(next) == 0 && errors.Is(peekErr, io.EOF):
 			return n, io.EOF
 		case len(next) == 2 && next[0] == 0x1f && next[1] == 0x8b:

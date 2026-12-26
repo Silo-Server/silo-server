@@ -893,9 +893,13 @@ server over a guarded transport or read from a read-only mount (containment and
 symlinks are checked when the file is opened). Guide data and logos are never
 fetched through a Silo-operated service.
 
-- **Parser limits.** 64 MiB compressed, 512 MiB expanded, 5 minutes, 32 levels
-  of nesting, 50,000 channels, 1,000,000 programs, a per-token byte cap, and no
-  DTD.
+- **Parser limits.** Plain XML or gzip (`.xml.gz`) from a file or URL,
+  detected from the content regardless of suffix, including an HTTP gzip
+  response around a gzip file. Up to two gzip layers in all, 64 MiB per
+  compressed layer, 512 MiB for the expanded XML, 5 minutes, 32 levels of
+  nesting, 50,000 channels, 1,000,000 programs, and a per-token byte cap.
+  The parser refuses DTDs with declarations and never fetches an external
+  `DOCTYPE` identifier.
 - **One guide source per channel.** Mapping tries the administrator's override,
   the channel's guide id, then a name that exactly one guide channel has
   (`livetv.MatchGuide`).
