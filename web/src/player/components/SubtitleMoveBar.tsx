@@ -101,7 +101,7 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
         aria-label={t("web.subtitles.move.title")}
         aria-describedby="subtitle-move-hint"
         tabIndex={-1}
-        className="hud-card pointer-events-auto flex max-w-full flex-col items-center gap-2 px-4 py-3 outline-none"
+        className="hud-card pointer-events-auto flex max-w-full cursor-default flex-col items-center gap-2 px-4 py-3 outline-none"
       >
         <p id="subtitle-move-hint" className="text-center text-xs text-[var(--hud-ash)]">
           {t("web.subtitles.move.hint")}
