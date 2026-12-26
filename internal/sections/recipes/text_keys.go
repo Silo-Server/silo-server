@@ -8,7 +8,8 @@ import "strings"
 // otherwise the English. A key is empty when the preset has no such text.
 //
 // Changing a preset's English means changing the catalog's English for its
-// keys in silo-translations in the same release.
+// keys in silo-translations in the same release. Rows saved under the old
+// name then show it untranslated (see PresetTitleKey).
 type PresetText struct {
 	DisplayName      string
 	DescriptionShort string
@@ -44,6 +45,23 @@ func PresetTextKeys(p GalleryPreset) PresetText {
 		out.DescriptionLong = base + ".details"
 	}
 	return out
+}
+
+// PresetTitleKey returns the catalog key of the name of a sectionType
+// preset whose English name is title, or "" when no preset of that type has
+// it. The section builder saves most presets' English name as the row's
+// title; a row of collections is saved as "Collections" and has no key.
+func PresetTitleKey(sectionType, title string) string {
+	rec, ok := Get(sectionType)
+	if !ok || title == "" {
+		return ""
+	}
+	for _, p := range rec.Definition().Presets {
+		if p.DisplayName == title {
+			return PresetTextKeys(p).DisplayName
+		}
+	}
+	return ""
 }
 
 // lowerCamel turns a snake_case key into a lowerCamel catalog key segment.

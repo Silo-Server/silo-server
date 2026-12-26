@@ -73,9 +73,10 @@ type LibrarySectionItemsInput struct {
 
 // SectionTitleKey names the translation catalog message a section's title
 // is the English of. Both fields are absent when the title is text an
-// administrator or the profile typed.
+// administrator or the profile typed, unless an administrator's row has a
+// gallery preset's name.
 type SectionTitleKey struct {
-	TitleKey  string            `json:"title_key,omitempty" doc:"Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present" example:"home.section.recentlyAddedIn"`
+	TitleKey  string            `json:"title_key,omitempty" doc:"Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix" example:"home.section.recentlyAddedIn"`
 	TitleArgs map[string]string `json:"title_args,omitempty" doc:"Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
 }
 

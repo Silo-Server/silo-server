@@ -129,7 +129,11 @@ taste-match section shows a new profile (`home.section.popularOnServer`,
 (`home.section.forYou`, `home.section.becauseYouEnjoy` with `genres`, the cluster's
 comma-separated genre names, `home.section.pickedFromYourHistory`,
 `home.section.profilesLikeYouEnjoyed`). A home row that still
-holds the older default "Trending on Server" carries `home.section.trendingOnServer`. A seasonal
+holds the older default "Trending on Server" carries `home.section.trendingOnServer`.
+An administrator's row whose stored title equals the English name of a gallery preset for its
+section type carries that preset's `display_name_key`, such as `home.recipe.watchlistDefault.name`.
+A row a profile adds itself has no key. Some gallery presets use a `home.section.*` key, so look up
+the whole key regardless of prefix. A seasonal
 row's in-season title carries `home.section.seasonal.<theme>.<vibe>` while it is a built-in
 vibe's own title; a title an admin set for the theme or a custom holiday has none. The built-in
 rows of the Requests Discover page (`row_order` and the rows of `listDiscoverSections`,
@@ -141,14 +145,16 @@ its translation; otherwise, and whenever the fields are absent, it shows `title`
 `title_args` and `default_title_args` are left out when the message has no placeholders,
 so a client must not require them to use a key.
 
-The fields are absent when an administrator or the profile typed the title, and when the
-server replaced the stored title with one of an item or season (a seasonal row's custom title,
-an editorial subject). That replacement happens when the row's items are read: the
+Otherwise, the fields are absent when an administrator or the profile typed the title. They are
+also absent when the server replaced the stored title with an item or season title (a seasonal
+row's custom title or an editorial subject). That replacement happens when the row's items are read: the
 `Section` from that read carries the title to show, while the layout entry and the profile's
 section settings keep the stored title and its key, so a client heads a loaded row with the
-fetched `Section`'s title fields. For a stored section, the server records the key with the
-row it writes, and an update that changes the row's title without changing its key clears it, so whether a row keeps
-its key never depends on comparing text. A library rename re-keys the generated rows that
+fetched `Section`'s title fields. For a stored section, the server saves the key with the row.
+Updating the title without setting a new key clears the stored key, so keeping it never depends on
+comparing text. When an administrator's row has no stored key, the server compares its title with the English
+gallery preset names for its section type on each read. It doesn't matter whether the row was
+added from the gallery, switched to another preset, or typed by an administrator. A library rename re-keys the generated rows that
 still carry their own key, with the new name in `title_args`; a generated row without a key
 is renamed only while its title still reads as the old library name. Upgrading keyed the existing rows whose title is
 exactly a built-in name, because stored rows don't record who wrote them, so a typed title
