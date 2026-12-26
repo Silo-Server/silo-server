@@ -384,7 +384,6 @@ function DeviceDetail({
     device.device_id,
   ]);
   const appearanceAuthority = useRef<ProfileRequestContextSnapshot | null>(null);
-  const appearanceChangedHere = appearanceSetting?.scope === "profile_device";
 
   const changedCount = device.changed_count;
   const kind = classifyPlatform(device.device_platform);
@@ -697,7 +696,7 @@ function DeviceDetail({
           appearance.flush();
           setAppearanceOpen(false);
         }}
-        canReset={appearanceChangedHere}
+        canReset={appearanceSetting?.scope === "profile_device"}
         onReset={() => {
           setAppearanceOpen(false);
           // The clear goes out once a save already sent has settled, so that
