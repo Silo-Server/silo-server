@@ -217,6 +217,10 @@ func (r *fakeItemRepo) ReplacePeople(_ context.Context, contentID string, people
 	return nil
 }
 
+func (r *fakeItemRepo) ReplacePeopleKinds(ctx context.Context, contentID string, _ []models.PersonKind, people []models.ItemPerson) error {
+	return r.ReplacePeople(ctx, contentID, people)
+}
+
 func (r *fakeItemRepo) ListUnmatchedByFolderAndPathPrefix(_ context.Context, _ int, _ string, _ int) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

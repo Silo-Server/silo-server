@@ -3,9 +3,12 @@ package metadata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -20,47 +23,84 @@ func (r *peopleItemRepo) GetPeople(context.Context, string) ([]models.ItemPerson
 	return r.people, r.err
 }
 
-// Cast and crew count as two lists: a changed NFO replaces the ones it lists
-// and leaves the other as stored, since a re-apply asks no provider for it.
-func TestReapplyLocalItemKeepsTheCreditsTheFileLeavesOut(t *testing.T) {
-	const contentID = "series-tvdb-100"
-	newActor, newDirector := actor("New Actor", "Hero"), crewMember("New Director", models.PersonKindDirector)
+// Resolving a retained credit with a new namesake can silently move it to
+// the wrong person. Exercise the real batch resolver and read the links back.
+func TestReapplyLocalItemKeepsUnlistedCreditsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	items, people := catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool)
+	s := newTestHarness().service
+	s.itemRepo, s.personRepo = items, people
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	item := &models.MediaItem{
+		ContentID: "series-tvdb-" + suffix, Type: "series", Title: "Show",
+		Status: "matched", DefaultMetadataLanguage: "en", Genres: []string{},
+	}
+	if err := items.Upsert(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = $1", item.ContentID)
+		_, _ = pool.Exec(context.Background(), "DELETE FROM people WHERE name = ANY($1)", []string{"Alex " + suffix, "Sam " + suffix, "Writer " + suffix})
+	})
+
+	storedActor := actor("Sam "+suffix, "Lead")
+	storedActor.TvdbID = "1" + suffix
+	creator := crewMember("Alex "+suffix, models.PersonKindCreator)
+	creator.TvdbID = "2" + suffix
+	writer := crewMember("Writer "+suffix, models.PersonKindWriter)
+	writer.ImdbID = "nm" + suffix
+	for _, p := range []*models.ItemPerson{&storedActor, &creator, &writer} {
+		id, err := people.FindOrCreate(ctx, p.Person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.ID = id
+	}
+	newActor := actor(creator.Name, "Hero")
+	newDirector := crewMember(storedActor.Name, models.PersonKindDirector)
+	newDirector.TvdbID = "3" + suffix
+	both := []models.ItemPerson{newActor, newDirector}
 	for _, tc := range []struct {
 		name   string
 		listed []models.ItemPerson
-		want   []string
+		locks  []int
+		want   []models.ItemPerson
 	}{
-		{"actors only", []models.ItemPerson{newActor}, []string{"New Actor", "Stored Creator", "Stored Writer"}},
-		{"crew only", []models.ItemPerson{newDirector}, []string{"Stored Actor", "New Director"}},
-		{"both", []models.ItemPerson{newActor, newDirector}, []string{"New Actor", "New Director"}},
+		{"actors only", []models.ItemPerson{newActor}, []int{}, []models.ItemPerson{newActor, writer, creator}},
+		{"crew only", []models.ItemPerson{newDirector}, []int{}, []models.ItemPerson{storedActor, newDirector}},
+		{"both", both, []int{}, both},
+		{"cast locked", both, lockFields(FieldCast), []models.ItemPerson{storedActor, newDirector}},
+		{"crew locked", both, lockFields(FieldCrew), []models.ItemPerson{newActor, writer, creator}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h, repo := newLocalPipelineHarness()
-			h.service.personRepo = stubPersonRepo{ids: []int64{1, 2, 3}}
-			item := &models.MediaItem{
-				ContentID: contentID, Type: "series", Title: "Show", Status: "matched", DefaultMetadataLanguage: "en",
-				Studios: []string{}, Networks: []string{}, Countries: []string{}, Genres: []string{},
+			if err := items.ReplacePeople(ctx, item.ContentID, []models.ItemPerson{storedActor, creator, writer}); err != nil {
+				t.Fatal(err)
 			}
-			if err := h.itemRepo.Upsert(context.Background(), item); err != nil {
-				t.Fatalf("seed item: %v", err)
-			}
-			repo.people[contentID] = []models.ItemPerson{
-				actor("Stored Actor", "Lead"),
-				crewMember("Stored Creator", models.PersonKindCreator),
-				crewMember("Stored Writer", models.PersonKindWriter),
+			if err := items.UpdateMetadata(ctx, item.ContentID, &catalog.MetadataUpdate{LockedFields: &tc.locks}); err != nil {
+				t.Fatal(err)
 			}
 			file := struct {
 				*localHintStubProvider
 				LocalSidecarProvider
-			}{localHintStubProvider: &localHintStubProvider{metadata: &MetadataResult{HasMetadata: true, Title: "Show", People: tc.listed}}}
-
-			outcome, _, err := h.service.reapplyLocalItem(context.Background(), 1, item, localSources{file},
+			}{localHintStubProvider: &localHintStubProvider{metadata: &MetadataResult{HasMetadata: true, Title: "Show", People: slices.Clone(tc.listed)}}}
+			outcome, _, err := s.reapplyLocalItem(ctx, 1, item, localSources{file},
 				MetadataRequest{ContentType: "series", Language: "en"}, ImageRequest{}, nil)
 			if err != nil || outcome != localReapplyMerged {
 				t.Fatalf("reapplyLocalItem = %v, %v, want merged", outcome, err)
 			}
-			if got := personNames(h.itemRepo.replacedPeople[contentID]); !slices.Equal(got, tc.want) {
-				t.Errorf("stored credits = %v, want %v", got, tc.want)
+			got, err := items.GetPeople(ctx, item.ContentID)
+			if err != nil || len(got) != len(tc.want) {
+				t.Fatalf("stored credits = %v, %v, want %d", got, err, len(tc.want))
+			}
+			for i, want := range tc.want {
+				p := got[i]
+				if p.Kind != want.Kind || p.Name != want.Name || p.Character != want.Character ||
+					p.TvdbID != want.TvdbID || p.ImdbID != want.ImdbID || (want.ID != 0 && p.ID != want.ID) {
+					t.Errorf("credit %d = %s %q, id %d tvdb %q imdb %q role %q, want %s %q, id %d tvdb %q imdb %q role %q",
+						i, p.Kind, p.Name, p.ID, p.TvdbID, p.ImdbID, p.Character,
+						want.Kind, want.Name, want.ID, want.TvdbID, want.ImdbID, want.Character)
+				}
 			}
 		})
 	}

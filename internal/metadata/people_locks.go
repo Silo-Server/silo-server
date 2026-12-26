@@ -58,33 +58,27 @@ func (s *MetadataService) peopleLocksForMerge(ctx context.Context, contentID str
 	return locked, nil
 }
 
-// keepUnlistedLocalCredits prepares a local re-apply whose files list only
-// cast or only crew: the group they leave out is added as stored, since the
-// write replaces credits wholesale and a re-apply asks no provider that could
-// fill it. The group they list replaces the stored one. Files that list nobody
-// leave both alone in mergeAndPersist. It fails when the stored credits cannot
-// be read, so the next check applies the files again.
-func (s *MetadataService) keepUnlistedLocalCredits(ctx context.Context, contentID string, accumulator *MetadataResult) error {
-	cast, crew := splitPeopleByRole(accumulator.People)
-	if (len(cast) == 0) == (len(crew) == 0) {
-		return nil
+// localCreditKinds expands each listed, unlocked group to all of its kinds.
+// A file listing a director replaces the writers too. Omitted groups stay
+// in the database, outside both person resolution and the replacement.
+func localCreditKinds(people []models.ItemPerson) []models.PersonKind {
+	var cast, crew bool
+	for _, p := range people {
+		if isCastKind(p.Kind) {
+			cast = true
+		} else {
+			crew = true
+		}
 	}
-	repo, ok := s.itemRepo.(metadataItemPeopleRepo)
-	if !ok {
-		return nil
+	var kinds []models.PersonKind
+	if cast {
+		kinds = append(kinds, models.PersonKindActor, models.PersonKindGuestStar)
 	}
-	stored, err := repo.GetPeople(ctx, contentID)
-	if err != nil {
-		return fmt.Errorf("reading stored credits the local files leave out: %w", err)
+	if crew {
+		kinds = append(kinds, models.PersonKindDirector, models.PersonKindWriter, models.PersonKindProducer,
+			models.PersonKindComposer, models.PersonKindAuthor, models.PersonKindNarrator, models.PersonKindCreator)
 	}
-	storedCast, storedCrew := splitPeopleByRole(stored)
-	if len(cast) == 0 {
-		cast = storedCast
-	} else {
-		crew = storedCrew
-	}
-	accumulator.People = append(cast, crew...)
-	return nil
+	return kinds
 }
 
 // keepStoredLocalCredits prepares a fill-empty write (scheduled refresh,
