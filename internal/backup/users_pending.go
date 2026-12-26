@@ -25,7 +25,8 @@ import (
 // this catalog has its content id and the profile may see it, which the
 // canonical visibility query answers in one (it reads only items that
 // exist). Pending asks only about entries that would change, so a fresh
-// comparison asks about almost nothing. Unlike an import, it never falls
+// comparison asks about almost nothing; a watch history over its play cap
+// asks about every play. Unlike an import, it never falls
 // back to provider-id matching, so an item only that would find counts as
 // left out.
 type pendingItems struct {
@@ -33,9 +34,9 @@ type pendingItems struct {
 	filter  contentFilter
 	visible map[string]bool
 	p       *pendingCompare
-	// known is which of the account's ids this server holds, and their
-	// provider ids. unmatched counts ids it lacks that a restore would try
-	// to match by provider id (itemResolver.find), which a preview does not.
+	// known is which of the account's ids this server holds, and what the
+	// others match by provider id. unmatched counts the ids a restore finds
+	// here only that way (itemResolver.find), which a preview leaves out.
 	known     *itemResolver
 	unmatched int
 }
@@ -68,7 +69,7 @@ func (p *pendingItems) ResolveAll(ctx context.Context, ids []string) (map[string
 			p.visible[id] = ok[id]
 		}
 		for _, id := range todo {
-			if _, matchable := matchRecord(p.known.refs[id]); !p.visible[id] && !p.known.present[id] && matchable {
+			if p.known.matched[id] != "" {
 				p.unmatched++
 			}
 		}
@@ -273,8 +274,8 @@ func sharesWith(e *ProfileEntry, created map[string]string) []string {
 }
 
 // profilePending counts one matched profile's pending changes per data
-// type and returns their total, and how many of the ids its data names this
-// server lacks but a restore would try to match by provider id.
+// type and returns their total, and how many of the ids its data names a
+// restore finds here only by provider id.
 func (u *userPlanner) profilePending(ctx context.Context, plan *accountPlan, pp *profilePlan, profiles map[string]string, known *itemResolver) (total, unmatched int, err error) {
 	p := u.pending
 	p.profiles++

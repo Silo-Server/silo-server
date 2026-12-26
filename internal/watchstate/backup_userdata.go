@@ -505,6 +505,26 @@ func completedFirst(a, b importedPlay) int {
 	return 1
 }
 
+// newestPlays keeps the newest maxImportedPlays plays and counts the rest
+// as left out. Newest first; within a second a completed play outranks a
+// partial one, so the cap never keeps a partial play over its completion.
+// It counts plays the insert then skips as already present, so Import and
+// Pending both apply it before comparing with the profile's history.
+func newestPlays(plays []importedPlay, res *userdata.Result) []importedPlay {
+	if len(plays) <= maxImportedPlays {
+		return plays
+	}
+	slices.SortStableFunc(plays, func(a, b importedPlay) int {
+		if c := b.at.Compare(a.at); c != 0 {
+			return c
+		}
+		return completedFirst(a, b)
+	})
+	res.LeftOut += len(plays) - maxImportedPlays
+	res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
+	return plays[:maxImportedPlays]
+}
+
 func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) error {
 	seen := map[string]bool{}
 	var plays []importedPlay
@@ -529,19 +549,7 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 		seen[key] = true
 		plays = append(plays, importedPlay{item: local, at: watchedAt, e: e})
 	}
-	if len(plays) > maxImportedPlays {
-		// Newest first; within a second a completed play outranks a partial
-		// one, so the cap never keeps a partial play over its completion.
-		slices.SortStableFunc(plays, func(a, b importedPlay) int {
-			if c := b.at.Compare(a.at); c != 0 {
-				return c
-			}
-			return completedFirst(a, b)
-		})
-		res.LeftOut += len(plays) - maxImportedPlays
-		res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
-		plays = plays[:maxImportedPlays]
-	}
+	plays = newestPlays(plays, res)
 	// Partial plays go in first: a partial play is skipped when its second
 	// already has any play, so a completed play inserted by an earlier batch
 	// would otherwise drop its partial pair at a batch boundary.
@@ -674,12 +682,13 @@ func laterCutoff(a, b pgtype.Timestamptz) pgtype.Timestamptz {
 }
 
 // Pending counts what Import would do, by its rules, without writing: a
-// progress row where there is none or the backup's is newer, a play of an
-// item at a second the profile has none (or only a partial one, for a
-// completed play), a hide that would advance a
+// progress row where there is none or the backup's is newer, one of the
+// newest maxImportedPlays plays of an item at a second the profile has none
+// (or only a partial one, for a completed play), a hide that would advance a
 // cutoff. The three comparisons go to the server in one round trip, each
 // one query over the whole document, and only the entries that would
-// change are resolved.
+// change are resolved, except a history over maxImportedPlays: Import caps
+// the plays it resolved, so every play is resolved before the cap.
 func (b BackupData) Pending(ctx context.Context, tx pgx.Tx, target userdata.Target, data json.RawMessage) (userdata.Result, error) {
 	compare, err := b.PreparePending(data)
 	if err != nil {
@@ -704,7 +713,11 @@ func pendingWatchHistory(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	var res userdata.Result
 	var batch pgx.Batch
 	var parts []pendingPart
-	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), pendingPlays(target, doc.History, &res), pendingHidden(target, doc.Hidden)} {
+	plays, perr := pendingPlays(ctx, target, doc.History, &res)
+	if perr != nil {
+		return res, perr
+	}
+	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), plays, pendingHidden(target, doc.Hidden)} {
 		if part.n > 0 {
 			batch.Queue(part.sql, part.args...)
 			parts = append(parts, part)
@@ -781,11 +794,9 @@ func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *
 		WHERE p.media_item_id IS NULL OR p.updated_at < x.at`}
 }
 
-func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdata.Result) pendingPart {
+func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) (pendingPart, error) {
 	seen := map[string]bool{}
-	var items []string
-	var times []time.Time
-	var completed []bool
+	var plays []importedPlay
 	for _, e := range entries {
 		at := e.WatchedAt.UTC().Truncate(time.Second)
 		key := playKey(e.Item, at, e.Completed)
@@ -794,7 +805,33 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 			continue
 		}
 		seen[key] = true
-		items, times, completed = append(items, e.Item), append(times, at), append(completed, e.Completed)
+		plays = append(plays, importedPlay{item: e.Item, at: at, e: e})
+	}
+	if len(plays) > maxImportedPlays {
+		// Import caps the plays of items it matched here, so over the cap
+		// the preview matches them first too. Under it, only the plays that
+		// would change are matched (SettleChanged).
+		ids := make([]string, len(plays))
+		for i, p := range plays {
+			ids[i] = p.item
+		}
+		local, err := userdata.ResolveAll(ctx, target.Items, ids)
+		if err != nil {
+			return pendingPart{}, err
+		}
+		plays = slices.DeleteFunc(plays, func(p importedPlay) bool {
+			_, ok := local[p.item]
+			if !ok {
+				res.LeftOut++
+			}
+			return !ok
+		})
+	}
+	// Import's cap, before the comparison as there (#5566).
+	plays = newestPlays(plays, res)
+	items, times, completed := make([]string, len(plays)), make([]time.Time, len(plays)), make([]bool, len(plays))
+	for i, p := range plays {
+		items[i], times[i], completed[i] = p.item, p.at, p.e.Completed
 	}
 	// The same test Import's insert makes, on the witness index.
 	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed}, sql: `
@@ -802,7 +839,7 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
 			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
 			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
-			  AND (h.completed OR NOT x.completed))`}
+			  AND (h.completed OR NOT x.completed))`}, nil
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
