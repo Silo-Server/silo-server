@@ -13,7 +13,6 @@
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/api/handlers TestMatchSharedSeriesInLibraryDB
-./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB

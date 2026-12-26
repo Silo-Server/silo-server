@@ -7,9 +7,21 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# Correcting a show's match turns the problems people reported with it into
+# blank receipts they can no longer read or answer.
+./internal/metadata TestCorrectedMatchKeepsIssueReportsDB
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Folding a duplicate episode into the real one turns the problems people
+# reported with either into blank receipts.
+./internal/metadata TestMergedDuplicateEpisodeKeepsIssueReportsDB
+# Merging two copies of a movie drops the notice of an administrator's reply that
+# was about to go out.
+./internal/metadata TestMergeKeepsQueuedReplyNoticeDB
+# Merging two copies of a movie loses a report, sends an outside tracker one
+# that was never meant for it, or loses an issue whose copy it still holds.
+./internal/metadata TestMergedMoviesKeepTrackedIssuesDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -19,6 +31,12 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# Correcting a movie to a title someone else reported shows them its old, wrong
+# title, which they may not be allowed to open.
+./internal/metadata TestRenameOntoReportedTitleKeepsItsNameDB
+# Reporting an episode while two copies of its show merge blanks every report on
+# that episode.
+./internal/metadata TestReportDuringMergeKeepsSeriesDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

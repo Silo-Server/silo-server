@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
@@ -11002,6 +11003,11 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
+	}
+	// After the source's seasons and episodes are gone, so an issue on one the
+	// pairs don't cover finds the target's by number.
+	if err := issues.MoveContentIDs(ctx, tx, append(slices.Clone(episodePairs), reattribute.IDPair{From: fromContentID, To: toContentID})); err != nil {
+		return err
 	}
 	if markIdentity {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {

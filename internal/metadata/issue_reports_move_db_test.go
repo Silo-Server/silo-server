@@ -1,0 +1,430 @@
+package metadata
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/issues"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// issueReporters files reports as two profiles that may open every title.
+type issueReporters struct {
+	pool    *pgxpool.Pool
+	service *issues.Service
+	viewers [2]issues.Viewer
+}
+
+func newIssueReporters(t *testing.T, pool *pgxpool.Pool) *issueReporters {
+	t.Helper()
+	r := &issueReporters{pool: pool, service: issues.NewService(issues.NewStore(pool), catalog.NewItemRepository(pool), nil)}
+	for i := range r.viewers {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+			"issue-move-"+uuid.NewString()).Scan(&r.viewers[i].UserID); err != nil {
+			t.Fatal(err)
+		}
+		r.viewers[i].ProfileID = uuid.NewString()
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, r.viewers[i].UserID) })
+	}
+	return r
+}
+
+func (r *issueReporters) report(t *testing.T, viewer int, kind, contentID string) issues.ReportView {
+	t.Helper()
+	view, err := r.service.Create(t.Context(), r.viewers[viewer], issues.CreateInput{
+		SubmissionID: uuid.NewString(), Target: issues.Target{Kind: kind, ContentID: contentID},
+		Category: issues.CategoryMetadata, Description: "Wrong title.",
+	})
+	if err != nil {
+		t.Fatalf("report on %s %s: %v", kind, contentID, err)
+	}
+	t.Cleanup(func() {
+		_, _ = r.pool.Exec(context.Background(), `DELETE FROM media_issues WHERE id = $1`, view.Issue.ID)
+	})
+	return view
+}
+
+// readable fails unless the reporter still sees their words on wantTarget,
+// and answers the report as they see it now.
+func (r *issueReporters) readable(t *testing.T, viewer int, before issues.ReportView, wantTarget string) issues.ReportView {
+	t.Helper()
+	got, err := r.service.Get(t.Context(), r.viewers[viewer], before.Report.ID)
+	if err != nil {
+		t.Fatalf("read the report on %s: %v", before.Issue.ContentID, err)
+	}
+	if got.Receipt || got.Report.Description != before.Report.Description || got.Issue.ContentID != wantTarget {
+		t.Errorf("report on %s now: receipt=%v, words %q, target %q; want them on %q",
+			before.Issue.ContentID, got.Receipt, got.Report.Description, got.Issue.ContentID, wantTarget)
+	}
+	return got
+}
+
+func composedChildren(t *testing.T, series string, season, episode int) (seasonID, episodeID string) {
+	t.Helper()
+	seasonID, okSeason := contentid.ForSeason(series, season)
+	episodeID, okEpisode := contentid.ForEpisode(series, season, episode)
+	if !okSeason || !okEpisode {
+		t.Fatalf("%s does not anchor children", series)
+	}
+	return seasonID, episodeID
+}
+
+func insertIssueTestEpisode(t *testing.T, pool *pgxpool.Pool, series, seasonID, episodeID string, season, episode int) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, $3)`,
+		seasonID, series, season); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+		VALUES ($1, $2, $3, $4, $5, 'Episode')`, episodeID, series, seasonID, season, episode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Correcting a show's match gives it, its seasons and its episodes new content
+// IDs. The people who reported a problem with it must still be able to read
+// their reports, not a blank receipt for a title that seems to be gone.
+func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	svc := identifyMoveService(pool)
+	reporters := newIssueReporters(t, pool)
+	wrong, _, nonce := insertRenumberTestSeries(t, pool, 510_000_000, "Wrong show")
+	rightTVDB := strconv.FormatInt(710_000_000+nonce, 10)
+	right := "series-tvdb-" + rightTVDB
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, right) })
+
+	// Season 1 has composed IDs, and season 2 has IDs from before the show was
+	// matched.
+	wrongSeason, wrongEpisode := composedChildren(t, wrong, 1, 1)
+	insertIssueTestEpisode(t, pool, wrong, wrongSeason, wrongEpisode, 1, 1)
+	oldSeason, oldEpisode := "old-season-"+uuid.NewString(), "old-episode-"+uuid.NewString()
+	insertIssueTestEpisode(t, pool, wrong, oldSeason, oldEpisode, 2, 1)
+	// Season 2 was reported before it had a row, on the ID it is served under
+	// then, and again on its own ID. Both issues are open.
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET season_id = NULL WHERE content_id = $1`, oldEpisode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM seasons WHERE content_id = $1`, oldSeason); err != nil {
+		t.Fatal(err)
+	}
+	rowlessSeason := reporters.report(t, 1, issues.KindSeason, wrong+"-S02")
+	if _, err := pool.Exec(ctx, `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 2)`, oldSeason, wrong); err != nil {
+		t.Fatal(err)
+	}
+	rightSeason, rightEpisode := composedChildren(t, right, 1, 1)
+
+	series := reporters.report(t, 0, issues.KindSeries, wrong)
+	season := reporters.report(t, 0, issues.KindSeason, wrongSeason)
+	episode := reporters.report(t, 0, issues.KindEpisode, wrongEpisode)
+	laterSeason := reporters.report(t, 0, issues.KindSeason, oldSeason)
+	laterEpisode := reporters.report(t, 0, issues.KindEpisode, oldEpisode)
+	if _, err := reporters.service.AdminReply(ctx, issues.Admin{UserID: reporters.viewers[1].UserID}, series.Issue.ID, "", "Looking into it."); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("renamed", func(t *testing.T) {
+		if got, renamed, err := svc.reanchorContentID(ctx, wrong, contentid.ProviderIDs{Tvdb: rightTVDB}, "series", false); err != nil || got != right || !renamed {
+			t.Fatalf("re-anchor = %q, renamed %v, %v; want a rename to %q", got, renamed, err, right)
+		}
+		reporters.readable(t, 0, series, right)
+		reporters.readable(t, 0, season, rightSeason)
+		reporters.readable(t, 0, episode, rightEpisode)
+		reporters.readable(t, 0, laterSeason, oldSeason)
+		reporters.readable(t, 1, rowlessSeason, oldSeason)
+		reporters.readable(t, 0, laterEpisode, oldEpisode)
+	})
+
+	// Someone who reports the same problem later joins an issue recorded under
+	// the wrong title, which they may never have been able to open.
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET title = 'Corrected show' WHERE content_id = $1`, right); err != nil {
+		t.Fatal(err)
+	}
+	if joined := reporters.report(t, 1, issues.KindEpisode, rightEpisode); joined.Issue.ID != episode.Issue.ID || joined.Issue.Title != "Corrected show" {
+		t.Errorf("later report is on issue %s, titled %q; want %s, titled as the show is now", joined.Issue.ID, joined.Issue.Title, episode.Issue.ID)
+	}
+
+	// Corrected again, to a show that is in the library already, has only season
+	// 1, and has the same problem reported by someone else.
+	t.Run("merged into a show with the same open issue", func(t *testing.T) {
+		target, tvdb, _ := insertRenumberTestSeries(t, pool, 810_000_000, "Right show")
+		targetSeason, targetEpisode := "target-season-"+uuid.NewString(), "target-episode-"+uuid.NewString()
+		insertIssueTestEpisode(t, pool, target, targetSeason, targetEpisode, 1, 1)
+		theirs := reporters.report(t, 1, issues.KindSeries, target)
+		// An issue on the season still names a series that merged away before
+		// issues followed their title.
+		stale := reporters.report(t, 1, issues.KindSeason, targetSeason)
+		if _, err := pool.Exec(ctx, `UPDATE media_issues SET series_content_id = 'gone' WHERE id = $1`, stale.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, renamed, err := svc.reanchorContentID(ctx, right, contentid.ProviderIDs{Tvdb: tvdb}, "series", false); err != nil || got != target || renamed {
+			t.Fatalf("re-anchor = %q, renamed %v, %v; want a merge into %q", got, renamed, err, target)
+		}
+		mine := reporters.readable(t, 0, series, target)
+		joined := reporters.readable(t, 1, theirs, target)
+		if mine.Issue.ID != joined.Issue.ID || joined.Issue.ReportCount != 2 {
+			t.Errorf("issues %s and %s with %d reports, want both reports on one", mine.Issue.ID, joined.Issue.ID, joined.Issue.ReportCount)
+		}
+		if len(mine.Activity) != 1 || mine.Activity[0].Body != "Looking into it." {
+			t.Errorf("timeline after the merge = %+v, want the administrator's reply", mine.Activity)
+		}
+		reporters.readable(t, 0, season, targetSeason)
+		reporters.readable(t, 1, stale, targetSeason)
+		reporters.readable(t, 0, episode, targetEpisode)
+
+		// Season 2's files are found under the show by the next scan.
+		scannedSeason, scannedEpisode := composedChildren(t, target, 2, 1)
+		insertIssueTestEpisode(t, pool, target, scannedSeason, scannedEpisode, 2, 1)
+		reporters.readable(t, 0, laterSeason, target+"-S02")
+		reporters.readable(t, 0, laterEpisode, scannedEpisode)
+	})
+}
+
+// A refresh folds a duplicate episode into the row of the same episode. Both
+// have the same open issue, and the duplicate's still names a series that merged
+// away before issues followed their title: neither reporter may lose their words.
+func TestMergedDuplicateEpisodeKeepsIssueReportsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	series, _, _ := insertRenumberTestSeries(t, pool, 610_000_000, "Show")
+	duplicate, kept := "duplicate-episode-"+uuid.NewString(), "kept-episode-"+uuid.NewString()
+	insertIssueTestEpisode(t, pool, series, "duplicate-season-"+uuid.NewString(), duplicate, 1, 1)
+	insertIssueTestEpisode(t, pool, series, "kept-season-"+uuid.NewString(), kept, 2, 1)
+	mine, theirs := reporters.report(t, 0, issues.KindEpisode, duplicate), reporters.report(t, 1, issues.KindEpisode, kept)
+	// This one meets no issue on the kept episode.
+	alone, err := reporters.service.Create(ctx, reporters.viewers[0], issues.CreateInput{
+		SubmissionID: uuid.NewString(), Target: issues.Target{Kind: issues.KindEpisode, ContentID: duplicate}, Category: issues.CategoryAudio,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_issues SET series_content_id = 'gone' WHERE target_content_id = $1`, duplicate); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return applyEpisodeMerges(ctx, tx, series, []episodeMerge{{From: duplicate, Into: kept}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	joined := reporters.readable(t, 0, mine, kept)
+	reporters.readable(t, 1, theirs, kept)
+	reporters.readable(t, 0, alone, kept)
+	if joined.Issue.ReportCount != 2 {
+		t.Errorf("reports on the surviving issue = %d, want both", joined.Issue.ReportCount)
+	}
+}
+
+// insertIssueTestMovies adds two copies of a movie that can merge.
+func insertIssueTestMovies(t *testing.T, pool *pgxpool.Pool) (source, canonical string) {
+	t.Helper()
+	suffix := uuid.NewString()
+	source, canonical = "issue-merge-source-"+suffix, "issue-merge-canonical-"+suffix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, canonical})
+	})
+	for id, title := range map[string]string{source: "Wrong movie", canonical: "Movie"} {
+		if err := catalog.NewItemRepository(pool).Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Title: title, Status: "matched"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return source, canonical
+}
+
+// Two copies of a movie merge while each has an open issue for the same
+// problem. Both reports end up on one issue. That issue must not file in a
+// tracker a report that wasn't bound for it, and an issue a tracker may hold is
+// never deleted: Silo would lose track of its copy.
+func TestMergedMoviesKeepTrackedIssuesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	var trackers [2]string
+	for i := range trackers {
+		trackers[i] = "issue-merge-tracker-" + uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO issue_tracker_connections (id, name, plugin_id, capability_id, enabled)
+			VALUES ($1, $1, 'test', 'test', false)`, trackers[i]); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM issue_tracker_connections WHERE id = $1`, trackers[i])
+		})
+	}
+	for _, tc := range []struct {
+		name              string
+		source, canonical string // tracker states; each issue has its own tracker
+		attempted         bool   // a create for the source's issue is unanswered
+		canonicalKept     bool
+		state             string // the surviving issue's
+		left, closing     int    // of the issue merged away: rows, and closes due in the tracker
+	}{
+		{name: "only the duplicate's is filed", source: issues.TrackerSent, canonical: issues.TrackerNone, state: issues.TrackerSent},
+		{name: "both are filed", source: issues.TrackerSent, canonical: issues.TrackerSent, canonicalKept: true, state: issues.TrackerSent, left: 1, closing: 1},
+		{name: "the canonical's is detached", source: issues.TrackerSent, canonical: issues.TrackerDetached, state: issues.TrackerSent, left: 1},
+		{name: "one to file joins one never shared", source: issues.TrackerPending, canonical: issues.TrackerNone, canonicalKept: true, state: issues.TrackerNone},
+		{name: "one to file joins a detached one", source: issues.TrackerPending, canonical: issues.TrackerDetached, canonicalKept: true, state: issues.TrackerDetached},
+		{name: "both to file in different trackers", source: issues.TrackerPending, canonical: issues.TrackerPending, canonicalKept: true, state: issues.TrackerDetached},
+		// The unanswered create may have landed, so its tracker is still asked.
+		{name: "one of them has an unanswered create", source: issues.TrackerPending, attempted: true, canonical: issues.TrackerPending, canonicalKept: true, state: issues.TrackerDetached, left: 1, closing: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reporters := newIssueReporters(t, pool)
+			source, canonical := insertIssueTestMovies(t, pool)
+			mine, theirs := reporters.report(t, 0, issues.KindMovie, source), reporters.report(t, 1, issues.KindMovie, canonical)
+			for i, issue := range []struct {
+				id, state string
+				attempted bool
+			}{{mine.Issue.ID, tc.source, tc.attempted}, {theirs.Issue.ID, tc.canonical, false}} {
+				if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = $2, remote_status_seen = 'open',
+					tracker_connection_id = CASE WHEN $2 = 'none' THEN NULL ELSE $3 END,
+					external_id = CASE WHEN $2 IN ('sent', 'detached') THEN 'ext-' || id ELSE '' END,
+					tracker_create_attempted = $4 WHERE id = $1`, issue.id, issue.state, trackers[i], issue.attempted); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, true, conflictMerge{}); err != nil {
+				t.Fatal(err)
+			}
+			survivor, merged := mine.Issue.ID, theirs.Issue.ID
+			if tc.canonicalKept {
+				survivor, merged = merged, survivor
+			}
+			for viewer, before := range []issues.ReportView{mine, theirs} {
+				got := reporters.readable(t, viewer, before, canonical).Issue
+				if got.ID != survivor || got.Status != issues.StatusOpen || got.Tracker.State != tc.state {
+					t.Errorf("report %d is on issue %s (%s, tracker %s), want it on %s (open, tracker %s)",
+						viewer, got.ID, got.Status, got.Tracker.State, survivor, tc.state)
+				}
+				// The canonical's reporter may not have been able to open the other title.
+				if got.Title != "Movie" {
+					t.Errorf("report %d is titled %q, want the title it is on now", viewer, got.Title)
+				}
+			}
+			var left, closing int
+			if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE status = 'dismissed'
+				AND desired_status_gen > pushed_status_gen AND next_tracker_at IS NOT NULL AND tracker_connection_id IS NOT NULL)
+				FROM media_issues WHERE id = $1`, merged).Scan(&left, &closing); err != nil {
+				t.Fatal(err)
+			}
+			if left != tc.left || closing != tc.closing {
+				t.Errorf("merged issue: rows = %d, tracker closes due = %d, want %d and %d", left, closing, tc.left, tc.closing)
+			}
+		})
+	}
+}
+
+// A movie is corrected to a title that left the library with an issue still
+// open. The catalog has the old title until the refresh that follows, and the
+// other reporter must not be shown it: they may never have been able to open it.
+func TestRenameOntoReportedTitleKeepsItsNameDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	wrong, right := insertIssueTestMovies(t, pool)
+	mine, theirs := reporters.report(t, 0, issues.KindMovie, wrong), reporters.report(t, 1, issues.KindMovie, right)
+	// Filed, so this issue is the one that is kept.
+	if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'sent', external_id = 'ext-' || id WHERE id = $1`, mine.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, right); err != nil {
+		t.Fatal(err)
+	}
+	if err := identifyMoveService(pool).renameContentID(ctx, wrong, right, false); err != nil {
+		t.Fatal(err)
+	}
+	for viewer, before := range []issues.ReportView{mine, theirs} {
+		if got := reporters.readable(t, viewer, before, right).Issue; got.ID != mine.Issue.ID || got.Title != "Movie" {
+			t.Errorf("report %d is on issue %s, titled %q; want %s, titled as the other reporter knew it", viewer, got.ID, got.Title, mine.Issue.ID)
+		}
+	}
+}
+
+// Two copies of a show merge while someone reports an episode that already has
+// an issue. The episode keeps its ID, so the report still joins, and it must not
+// put the series that is gone back on the issue: every reporter would lose it.
+func TestReportDuringMergeKeepsSeriesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	source, _, _ := insertRenumberTestSeries(t, pool, 620_000_000, "Copy")
+	canonical, _, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Show")
+	episode := "merged-episode-" + uuid.NewString()
+	insertIssueTestEpisode(t, pool, source, "merged-season-"+uuid.NewString(), episode, 1, 1)
+	first := reporters.report(t, 0, issues.KindEpisode, episode)
+
+	merged := false
+	hooked := smallPool(t, 2, queryHook(func(sql string, _ []any) {
+		if merged || !strings.Contains(sql, "INSERT INTO media_issues (") {
+			return
+		}
+		merged = true
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, true, conflictMerge{}); err != nil {
+			t.Errorf("merge: %v", err)
+		}
+	}))
+	during := *reporters
+	during.service = issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil)
+	second := during.report(t, 1, issues.KindEpisode, episode)
+	if !merged {
+		t.Fatal("the report did not reach its write")
+	}
+	reporters.readable(t, 0, first, episode)
+	reporters.readable(t, 1, second, episode)
+}
+
+// noticeSink records the reports whose reporters were told of an entry.
+type noticeSink map[string][]string
+
+func (noticeSink) CanOpen(context.Context, int, string, string) (bool, error) { return true, nil }
+
+func (s noticeSink) NotifyReporter(_ context.Context, n issues.ReporterNotice) error {
+	s[n.Activity.ID] = append(s[n.Activity.ID], n.ReportID)
+	return nil
+}
+
+// Two movies merge just as the notice of an administrator's reply looks up who
+// to tell. The notice must not count as sent with nobody told, or the reporter
+// never hears of the reply.
+func TestMergeKeepsQueuedReplyNoticeDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	reporters := newIssueReporters(t, pool)
+	source, canonical := insertIssueTestMovies(t, pool)
+	mine := reporters.report(t, 0, issues.KindMovie, source)
+	reporters.report(t, 1, issues.KindMovie, canonical)
+	reply, err := reporters.service.AdminReply(ctx, issues.Admin{UserID: reporters.viewers[1].UserID}, mine.Issue.ID, mine.Report.ID, "Looking into it.")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	merged := false
+	hooked := smallPool(t, 2, queryHook(func(sql string, args []any) {
+		if merged || !strings.Contains(sql, "SELECT DISTINCT ON (user_id, profile_id)") || (args[0] != reply.ID && args[0] != mine.Issue.ID) {
+			return
+		}
+		merged = true
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, true, conflictMerge{}); err != nil {
+			t.Errorf("merge: %v", err)
+		}
+	}))
+	told := noticeSink{}
+	if _, err := issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil).DeliverNotifications(ctx, told, 100); err != nil {
+		t.Fatal(err)
+	}
+	if !merged {
+		t.Fatal("the reply's notice was not picked up")
+	}
+	if got := told[reply.ID]; len(got) != 1 || got[0] != mine.Report.ID {
+		t.Errorf("reports told of the reply = %v, want %s", got, mine.Report.ID)
+	}
+}

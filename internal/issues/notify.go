@@ -153,9 +153,12 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 	if err != nil {
 		return fmt.Errorf("read issue: %w", err)
 	}
+	// The entry's issue as it is now: a merge may have moved the entry and its
+	// reporters together since it was read, and finding none would end it here.
 	query := `SELECT DISTINCT ON (user_id, profile_id) user_id, profile_id, id FROM media_issue_reports
-		WHERE issue_id = $1 AND ($2::integer IS NULL OR (user_id, profile_id) > ($2, $3))`
-	args := []any{act.IssueID, doneUser, doneProfile}
+		WHERE issue_id = (SELECT a.issue_id FROM media_issue_activity a WHERE a.id = $1)
+		  AND ($2::integer IS NULL OR (user_id, profile_id) > ($2, $3))`
+	args := []any{act.ID, doneUser, doneProfile}
 	if act.Audience == AudienceReport {
 		query += ` AND id = $4`
 		args = append(args, act.ReportID)

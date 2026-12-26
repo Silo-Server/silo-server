@@ -230,8 +230,16 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 		return createResult{}, err
 	}
 	if !inserted {
-		if _, err := tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, gotID); err != nil {
-			return createResult{}, fmt.Errorf("issues: bump revision: %w", err)
+		// Read again now that the issue is locked: its series may have been
+		// merged into another since the first read.
+		snap, err := resolveTarget(ctx, tx, Target{Kind: snap.Kind, ContentID: snap.ContentID})
+		if err == nil {
+			err = refreshSnapshot(ctx, tx, gotID, snap)
+		} else if errors.Is(err, ErrNotFound) {
+			_, err = tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, gotID)
+		}
+		if err != nil {
+			return createResult{}, err
 		}
 		// A report joining a mirrored issue adds its words to the tracker's
 		// copy, as a comment would, when the connection shares comments. Only
@@ -255,6 +263,25 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 		return createResult{}, err
 	}
 	return createResult{ReportID: reportID, IssueID: gotID, Created: inserted}, nil
+}
+
+// refreshSnapshot records an issue's title as the catalog has it now, when
+// someone joins the issue. The one recorded before may be from an earlier
+// match, which would show them a title they couldn't open and tell them that
+// someone else reported it first.
+func refreshSnapshot(ctx context.Context, tx pgx.Tx, issueID string, snap Snapshot) error {
+	providers, _ := json.Marshal(nonNilMap(snap.ProviderIDs))
+	episodeProviders, _ := json.Marshal(nonNilMap(snap.EpisodeProviderIDs))
+	if _, err := tx.Exec(ctx, `
+		UPDATE media_issues SET series_content_id = NULLIF($2, ''), season_number = $3, episode_number = $4, numbering = $5,
+			title_snapshot = $6, year_snapshot = $7, episode_title_snapshot = $8, episode_air_date = $9,
+			provider_ids = $10, episode_provider_ids = $11, revision = revision + 1, updated_at = now()
+		WHERE id = $1`,
+		issueID, snap.SeriesContentID, snap.SeasonNumber, snap.EpisodeNumber, snap.Numbering,
+		snap.Title, snap.Year, snap.EpisodeTitle, snap.EpisodeAirDate, providers, episodeProviders); err != nil {
+		return fmt.Errorf("issues: refresh snapshot: %w", err)
+	}
+	return nil
 }
 
 // rowQuerier is the pool or a transaction.
