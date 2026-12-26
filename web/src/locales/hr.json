@@ -77716,6 +77716,12 @@
       "value": "Isključeno"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Gledateljima u reproduktoru daje „Upravo rečeno“ s posljednjim izgovorenim recima, bez AI-ja. Sažeci i pitanja u kartici „Ask“ zahtijevaju i tekstni model te uključenu opciju „Obrada dijaloga“ u postavkama svake medijateke."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

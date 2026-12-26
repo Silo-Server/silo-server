@@ -70110,6 +70110,12 @@
       "value": "Ki"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "AI nélkül megjeleníti a nézőknek a lejátszóban az „Imént elhangzott” lapot az utoljára kimondott sorokkal. Az összefoglalókhoz és a „Kérdezés” lapon feltett kérdésekhez a szövegmodell is szükséges, valamint az, hogy a „Párbeszédek feldolgozása” be legyen kapcsolva minden könyvtár beállításaiban."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

@@ -70286,6 +70286,12 @@
       "value": "Fra"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Giver seere ”Lige sagt” i afspilleren med de seneste replikker, uden AI. Resuméer og spørgsmål i ”Spørg” kræver desuden tekstmodellen og ”Behandl dialog” slået til i hvert biblioteks indstillinger."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

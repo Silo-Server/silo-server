@@ -85856,6 +85856,12 @@
       "value": "Wyłączone"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Udostępnia widzom w odtwarzaczu kartę „Przed chwilą” z ostatnimi wypowiedzianymi kwestiami, bez użycia AI. Podsumowania i pytania na karcie „Zapytaj” wymagają też modelu tekstowego oraz włączenia opcji „Przetwarzanie dialogów” w ustawieniach każdej biblioteki."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

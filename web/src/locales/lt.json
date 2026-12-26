@@ -85951,6 +85951,12 @@
       "value": "Išjungta"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Be DI žiūrovams grotuve rodo skirtuką „Ką tik pasakyta“ su paskutinėmis ištartomis eilutėmis. Santraukoms ir klausimams skirtuke „Klausti“ taip pat reikia teksto modelio ir kiekvienos bibliotekos nustatymuose įjungtos parinkties „Dialogų apdorojimas“."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

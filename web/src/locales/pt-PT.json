@@ -77906,6 +77906,12 @@
       "value": "Desativado"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Disponibiliza aos espetadores «Acabou de ser dito» no leitor, com as últimas falas ditas, sem IA. Os resumos e as perguntas em «Perguntar» também requerem o modelo de texto e a opção «Processamento de diálogos» ativada nas definições de cada biblioteca."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

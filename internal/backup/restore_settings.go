@@ -189,6 +189,7 @@ var settingRulesByPage = []struct {
 		"ai.":                    SettingPortable,
 		"subtitle_ai.":           SettingPortable,
 		"metadata_ai.":           SettingPortable,
+		"watch_companion.":       SettingPortable,
 	}},
 	{pageEmail, map[string]SettingClass{
 		"email.": SettingExternalService,

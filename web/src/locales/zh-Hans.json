@@ -63631,6 +63631,12 @@
       "value": "关闭"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "在播放器中为观众提供“刚才的台词”，显示最近说出的几句台词，无需AI。要在“提问”中使用回顾和问答，还需要文本模型，并在每个媒体库的设置中开启“处理对白”。"
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

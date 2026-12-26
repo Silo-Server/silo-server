@@ -63111,6 +63111,12 @@
       "value": "Mati"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Memaparkan “Baru disebut” kepada penonton dalam pemain untuk baris terakhir yang dituturkan, tanpa AI. Ringkasan dan soalan dalam “Tanya” juga memerlukan model teks dan “Pemprosesan dialog” dihidupkan dalam tetapan setiap pustaka."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

@@ -85075,6 +85075,12 @@
       "value": "Izklopljeno"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Gledalcem v predvajalniku omogoči zavihek „Pravkar izrečeno“ z zadnjimi izrečenimi vrsticami, brez UI. Povzetki in vprašanja v zavihku „Vprašaj“ potrebujejo tudi besedilni model in vklopljeno možnost „Obdelava dialogov“ v nastavitvah vsake knjižnice."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

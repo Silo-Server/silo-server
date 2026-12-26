@@ -70910,6 +70910,12 @@
       "value": "Väljas"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Pakub vaatajatele mängijas vahelehte „Äsja öeldud“ viimati öeldud ridadega, ilma AI-ta. Kokkuvõtted ja küsimused vahelehel „Küsi“ vajavad lisaks tekstimudelit ning iga meediakogu seadetes sisse lülitatud valikut „Dialoogi töötlemine“."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

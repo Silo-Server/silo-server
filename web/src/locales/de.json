@@ -70110,6 +70110,12 @@
       "value": "Aus"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Bietet Zuschauenden im Player „Gerade gesagt“ für die zuletzt gesprochenen Zeilen, ohne KI. Zusammenfassungen und Fragen unter „Ask“ erfordern zusätzlich das Textmodell und die aktivierte Option „Dialoge verarbeiten“ in den Einstellungen jeder Mediathek."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

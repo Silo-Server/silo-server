@@ -78835,6 +78835,12 @@
       "value": "Izslēgts"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Nodrošina skatītājiem cilni „Tikko teiktais” atskaņotājā ar pēdējām izrunātajām rindiņām, neizmantojot AI. Kopsavilkumiem un jautājumiem cilnē „Jautāt” ir nepieciešams arī teksta modelis un katras bibliotēkas iestatījumos ieslēgta opcija „Apstrādāt dialogus”."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

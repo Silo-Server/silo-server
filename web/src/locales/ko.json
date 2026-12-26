@@ -63739,6 +63739,12 @@
       "value": "끔"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "시청자가 플레이어의 “방금 나온 대사”에서 마지막으로 나온 대사를 볼 수 있어요. 이 기능에는 AI를 사용하지 않아요. 줄거리 요약과 “질문”에서 질문하기를 사용하려면 텍스트 모델도 필요하고, 각 라이브러리 설정에서 “대사 처리”를 켜야 해요."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

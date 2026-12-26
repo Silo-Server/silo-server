@@ -70558,6 +70558,12 @@
       "value": "Tắt"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Cung cấp cho người xem thẻ “Vừa nói” trong trình phát để xem những câu thoại gần nhất, không cần AI. Phần tóm tắt và câu hỏi trong “Hỏi” còn cần mô hình văn bản và cần bật “Xử lý lời thoại” trong cài đặt của từng thư viện."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

@@ -63797,6 +63797,12 @@
       "value": "關閉"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "讓觀眾在播放器中透過「剛才的對白」查看最近說出的幾句台詞，不需使用 AI。回顧及「提問」中的問答還需要文字模型，並需在每個媒體庫的設定中開啟「處理對白」。"
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

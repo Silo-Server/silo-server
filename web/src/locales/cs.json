@@ -85274,6 +85274,12 @@
       "value": "Vypnuto"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Zpřístupní divákům v přehrávači kartu „Právě zaznělo“ s posledními vyslovenými řádky, bez AI. Shrnutí a otázky na kartě „Zeptat se“ navíc vyžadují textový model a zapnutou možnost „Zpracovávat dialogy“ v nastavení každé knihovny."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

@@ -70378,6 +70378,12 @@
       "value": "Pois"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Näyttää katsojille soittimessa ”Juuri sanottu” -välilehden, jossa ovat viimeksi puhutut repliikit, ilman tekoälyä. Kertaukset ja ”Kysy”-välilehden kysymykset vaativat lisäksi tekstimallin, ja ”Dialogin käsittely” on oltava päällä kunkin kirjaston asetuksissa."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

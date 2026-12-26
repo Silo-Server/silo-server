@@ -70334,6 +70334,12 @@
       "value": "Av"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Gir seerne «Nettopp sagt» i avspilleren for de siste replikkene, uten AI. Sammendrag og spørsmål i «Ask» krever i tillegg tekstmodellen og at «Behandle dialog» er slått på i innstillingene for hvert bibliotek."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

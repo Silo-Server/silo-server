@@ -76843,6 +76843,12 @@
       "value": "כבוי"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "הכרטיסייה ”נאמר הרגע” בנגן מציגה לצופים את השורות האחרונות שנאמרו, ללא AI. לסיכומים ולשאלות בכרטיסייה ”שאלות” נדרשים גם מודל הטקסט וגם הפעלה של האפשרות ”עיבוד דיאלוגים” בהגדרות של כל ספרייה."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

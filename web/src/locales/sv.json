@@ -70222,6 +70222,12 @@
       "value": "Av"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Ger tittare ”Nyss sagt” i spelaren med de senast sagda replikerna, utan AI. Sammanfattningar och frågor i ”Fråga” kräver också textmodellen och att ”Bearbeta dialog” är på i varje biblioteks inställningar."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

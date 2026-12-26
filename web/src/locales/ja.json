@@ -63271,6 +63271,12 @@
       "value": "オフ"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "プレーヤーに「直前のセリフ」を表示し、AIを使わずに最後に話されたセリフを確認できるようにします。あらすじと「質問」での質問には、テキストモデルに加えて、各ライブラリの設定で「セリフを処理」をオンにする必要があります。"
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

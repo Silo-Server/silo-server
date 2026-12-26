@@ -77706,6 +77706,12 @@
       "value": "Desativado"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Oferece aos espectadores “Últimas falas” no player, com as falas mais recentes, sem IA. Resumos e perguntas em “Perguntar” também exigem o modelo de texto e “Processar diálogos” ativado nas configurações de cada biblioteca."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

@@ -77614,6 +77614,12 @@
       "value": "Desactivada"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Ofrece a los espectadores “Recién dicho” en el reproductor para las últimas frases dichas, sin IA. Los resúmenes y las preguntas en “Preguntar” también requieren el modelo de texto y “Procesar diálogos” activado en la configuración de cada biblioteca."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

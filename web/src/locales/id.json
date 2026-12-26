@@ -63123,6 +63123,12 @@
       "value": "Nonaktif"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Menyediakan “Baru diucapkan” bagi penonton di pemutar untuk baris terakhir yang diucapkan, tanpa AI. Rekap dan pertanyaan di “Tanya” juga memerlukan model teks serta “Pemrosesan dialog” yang diaktifkan di pengaturan setiap perpustakaan."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

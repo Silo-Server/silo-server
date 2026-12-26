@@ -77718,6 +77718,12 @@
       "value": "Dezactivat"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Oferă spectatorilor fila „Spus recent” în player, cu ultimele replici rostite, fără AI. Rezumatele și întrebările din „Întrebări” necesită, de asemenea, modelul text și activarea opțiunii „Procesarea dialogului” în setările fiecărei biblioteci."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

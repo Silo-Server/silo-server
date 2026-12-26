@@ -69726,6 +69726,12 @@
       "value": "Kapalı"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "İzleyicilere oynatıcıda, son söylenen satırlar için yapay zekâ kullanmadan “Az önce söylenenler” sekmesini sunar. Özetler ve “Sor” sekmesindeki sorular için ayrıca metin modelinin ve her kitaplığın ayarlarında “Diyaloğu işle” seçeneğinin açık olması gerekir."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

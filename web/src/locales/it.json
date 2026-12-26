@@ -77462,6 +77462,12 @@
       "value": "Disattivato"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Offre a chi guarda “Appena detto” nel player per le ultime battute pronunciate, senza IA. I riepiloghi e le domande in “Chiedi” richiedono anche il modello di testo e “Elabora i dialoghi” attivato nelle impostazioni di ogni libreria."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

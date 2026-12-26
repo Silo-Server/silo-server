@@ -85354,6 +85354,12 @@
       "value": "Vypnuté"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Divákom poskytuje v prehrávači kartu „Práve odznelo“ s poslednými vyslovenými replikami, bez použitia AI. Zhrnutia a otázky na karte „Otázky“ vyžadujú aj textový model a zapnutú možnosť „Spracovanie dialógov“ v nastaveniach každej knižnice."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

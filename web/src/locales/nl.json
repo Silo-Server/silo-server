@@ -70002,6 +70002,12 @@
       "value": "Uit"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Geeft kijkers “Net gezegd” in de speler voor de laatst uitgesproken regels, zonder AI. Samenvattingen en vragen in “Ask” vereisen daarnaast het tekstmodel en dat “Dialogen verwerken” aan staat in de instellingen van elke bibliotheek."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,

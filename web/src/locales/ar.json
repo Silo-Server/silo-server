@@ -97608,6 +97608,12 @@
       "value": "معطّل"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "يوفّر للمشاهدين «قيل للتو» في المشغّل لعرض آخر الأسطر المنطوقة، دون ذكاء اصطناعي. وتتطلب الملخصات والأسئلة في «اسأل» أيضًا نموذج النص وتفعيل «معالجة الحوار» في إعدادات كل مكتبة."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,
