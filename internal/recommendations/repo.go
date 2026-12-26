@@ -489,18 +489,18 @@ func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs 
 // CandidateDetails is what ranking reads about a candidate: the title, year,
 // type and genres validation and the genre cap compare, the embedding MMR and
 // the aversion compare candidates by, when it was added for the recency
-// boost, and its quality rating for the quality prior. Embedding is nil for
+// boost, and its quality rating for the quality prior. Embedding is empty for
 // an item without one, and Quality for one without a quality rating (see
 // qualityRatingSQL). Studios are not read.
 type CandidateDetails struct {
 	Meta      ItemMetadata
-	Embedding []float32
+	embedding candidateVector
 	AddedAt   time.Time
 	Quality   *float64
 }
 
 // candidateDetailColumns selects, over media_items mi and
-// media_item_embeddings e, the columns candidateDetailDest scans, named as
+// media_item_embeddings e, the columns scanCandidateDetails scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
 	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
@@ -509,16 +509,30 @@ const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year,
 // query over a subquery that selected them.
 const candidateDetailNames = `title, year, genres, type, created_at, quality, embedding`
 
-// candidateDetailDest returns the scan destinations of
-// candidateDetailColumns, which finish fills d from once the row is scanned.
-func candidateDetailDest(d *CandidateDetails) (dest []any, finish func()) {
+// scanCandidateDetails reads the metadata and the trailing halfvec column.
+// A nil scan destination leaves the binary value in pgx's row buffer. Text
+// results still use pgvector's normal scanner.
+func scanCandidateDetails(rows pgx.Rows, d *CandidateDetails, prefix ...any) error {
+	fields := rows.FieldDescriptions()
+	last := len(fields) - 1
 	var vec *pgvector.HalfVector
-	finish = func() {
-		if vec != nil {
-			d.Embedding = vec.Slice()
-		}
+	var dest any
+	if fields[last].Format != pgx.BinaryFormatCode {
+		dest = &vec
 	}
-	return []any{&d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, &vec}, finish
+	if err := rows.Scan(append(prefix, &d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, dest)...); err != nil {
+		return err
+	}
+	if dest == nil {
+		v, err := decodeCandidateVector(rows.RawValues()[last])
+		if err != nil {
+			return err
+		}
+		d.embedding = v
+	} else if vec != nil {
+		d.embedding = floatVector(vec.Slice())
+	}
+	return nil
 }
 
 // SimilarCandidate is a FindSimilarCandidates result.
@@ -581,18 +595,16 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 		for rows.Next() {
 			var item SimilarCandidate
 			var distance float64
-			dest := []any{&item.MediaItemID, &distance}
-			finish := func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&item.Details)
-				dest = append(dest, detailDest...)
+				scanErr = scanCandidateDetails(rows, &item.Details, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scanning similar item: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scanning similar item: %w", scanErr)
 			}
 			item.Score = 1 - distance
-			finish()
 			items = append(items, item)
 		}
 		if err := rows.Err(); err != nil {
@@ -627,11 +639,9 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 	for rows.Next() {
 		var id string
 		var d CandidateDetails
-		dest, finish := candidateDetailDest(&d)
-		if err := rows.Scan(append([]any{&id}, dest...)...); err != nil {
+		if err := scanCandidateDetails(rows, &d, &id); err != nil {
 			return nil, fmt.Errorf("scan candidate details: %w", err)
 		}
-		finish()
 		result[id] = d
 	}
 	return result, rows.Err()
@@ -772,16 +782,15 @@ func (r *Repo) findTasteProfileCandidates(
 			item := ScoredItem{Reason: "taste_profile_match"}
 			var distance float64
 			var d CandidateDetails
-			dest, finish := []any{&item.MediaItemID, &distance, &d.Meta.Genres}, func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&d)
-				dest = append(dest[:2], detailDest...)
+				scanErr = scanCandidateDetails(rows, &d, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance, &d.Meta.Genres)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scan taste profile candidate: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scan taste profile candidate: %w", scanErr)
 			}
-			finish()
 			item.Score = 1 - distance
 			items = append(items, item)
 			details[item.MediaItemID] = d
