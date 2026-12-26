@@ -491,7 +491,7 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	// The plugin's episode was another TVDB video's.
 	stored(10, "2020-01-10", "2020-01-10 - Renumbered.mkv")
 	stored(11, "2020-01-11", "2020-01-11 - Story [Part2-Final].mkv")
-	stored(12, "2020-01-12", "2020-01-12 [aB3dE_fGh1k].mkv")
+	dated := stored(12, "2020-01-12", "2020-01-12 [aB3dE_fGh1k].mkv")
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
 		VALUES ($1, 'fr', '', 'Written by an admin', 'manual')`, first); err != nil {
@@ -499,6 +499,7 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	}
 	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
 	since := insertRenumberTestAvailability(t, pool, folder, series, first, 2020, 1)
+	datedSince := insertRenumberTestAvailability(t, pool, folder, series, dated, 2020, 12)
 
 	videos := &languageTextProvider{slug: "videos", types: []string{"series"},
 		items:   map[string]*MetadataResult{"en": {Title: "Channel", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
@@ -551,6 +552,13 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		series, "99"+tvdbID); err != nil {
 		t.Fatal(err)
 	}
+	// The plugin's episode had a file of its own for a while, later.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episode_availability (library_id, episode_id, series_id, season_number, episode_number, episode_key, available_at)
+		SELECT $1, content_id, series_id, 1, 11, 1000011, $3::timestamptz + interval '1 day'
+		FROM episodes WHERE series_id = $2 AND season_number = 1 AND episode_number = 11`, folder, series, datedSince); err != nil {
+		t.Fatal(err)
+	}
 	setChain()
 	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB uninstalled", files)
@@ -587,6 +595,10 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT available_at FROM episode_availability WHERE episode_id = $1 AND episode_key = 1000001`,
 		upload.ContentID).Scan(&available); err != nil || !available.Equal(since) {
 		t.Errorf("available since %v (%v), want %v: the file is announced as new", available, err, since)
+	}
+	if err := pool.QueryRow(ctx, `SELECT available_at FROM episode_availability WHERE episode_id = $1 AND episode_key = 1000011`,
+		untitled.ContentID).Scan(&available); err != nil || !available.Equal(datedSince) {
+		t.Errorf("the file that joined an episode with an availability of its own is available since %v (%v), want the earlier %v", available, err, datedSince)
 	}
 	var unlisted, inLibrary, takenOver bool
 	if err := pool.QueryRow(ctx, `
