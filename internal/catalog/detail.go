@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -891,7 +892,7 @@ func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
 	detail.HasEffectiveShowForcedSubtitles = d.HasShowForced
-	detail.EffectiveSubtitleTrackSignature = d.TrackSignature
+	detail.EffectiveSubtitleTrackSignature = keepSDHChoice(d.TrackSignature, detail.Versions)
 }
 
 func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
@@ -901,7 +902,42 @@ func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
 	detail.HasEffectiveShowForcedSubtitles = d.HasShowForced
-	detail.EffectiveSubtitleTrackSignature = d.TrackSignature
+	detail.EffectiveSubtitleTrackSignature = keepSDHChoice(d.TrackSignature, detail.Versions)
+}
+
+// sdhLabel matches a subtitle title that says the track is SDH.
+var sdhLabel = regexp.MustCompile(`(?i)\b(sdh|cc|closed captions?|hearing[- ]impaired)\b`)
+
+// keepSDHChoice returns a saved choice of an embedded track whose title says
+// SDH as an SDH one, once every track it describes is marked so. Choices saved
+// before Silo read the flag from the file say hearing_impaired: false, which
+// would otherwise move the viewer to the plain track beside the one they
+// picked. Any other title may belong to a plain track, so it stays as saved.
+func keepSDHChoice(sig *userstore.SubtitleTrackSignature, versions []FileVersion) *userstore.SubtitleTrackSignature {
+	if sig == nil || sig.HearingImpaired || sig.Source != "embedded" || !sdhLabel.MatchString(sig.Label) {
+		return sig
+	}
+	language := lang.CompatibleTag(sig.Language)
+	found := false
+	for i := range versions {
+		for _, t := range versions[i].SubtitleTracks {
+			if t.External || t.Forced != sig.Forced || !strings.EqualFold(t.Codec, sig.Codec) ||
+				lang.CompatibleTag(t.Language) != language ||
+				!strings.EqualFold(strings.TrimSpace(firstNonEmpty(t.Title, t.EmbeddedTitle)), strings.TrimSpace(sig.Label)) {
+				continue
+			}
+			if !t.HearingImpaired {
+				return sig
+			}
+			found = true
+		}
+	}
+	if !found {
+		return sig
+	}
+	kept := *sig
+	kept.HearingImpaired = true
+	return &kept
 }
 
 type versionDefaults struct {

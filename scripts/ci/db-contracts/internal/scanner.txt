@@ -46,3 +46,6 @@
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
+
+# Files scanned before Silo read the flag keep SDH subtitles unmarked, are read on every start, or fail a queued download.
+./internal/scanner TestMatroskaTrackBackfillRecordsHearingImpairedDB

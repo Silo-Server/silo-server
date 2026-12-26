@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
@@ -29,8 +30,15 @@ const (
 	// matroskaTrackMatcherVersion is recorded with each check. Bump it when
 	// the matching rules change, so files checked under the old rules are
 	// read once more. Version 2 matches tracks FFprobe left without a codec
-	// to the ones the server reads through the index.
-	matroskaTrackMatcherVersion = 2
+	// to the ones the server reads through the index. Version 3 also fills
+	// hearing_impaired from Matroska FlagHearingImpaired on subtitle tracks
+	// probed before Silo read that disposition.
+	matroskaTrackMatcherVersion = 3
+	// hearingImpairedProbeMigration is the first migration to reach main after
+	// scans began to record hearing_impaired (#5290). Only files probed before
+	// this deployment applied it, or within the hour after, are read for the
+	// flag. See hearingImpairedProbedSince.
+	hearingImpairedProbeMigration = 20261122142104
 )
 
 // matroskaBackfillTrackCodecs are the subtitle codecs, as FFmpeg names them,
@@ -38,9 +46,8 @@ const (
 // stream by Matroska track number (today Android, which renders these two),
 // and none, a CodecID FFprobe doesn't recognize, which the match turns into
 // a track the server reads through the index (matroska.IndexOnlySubtitleCodec).
-// A file whose tracks without an ID are all other codecs, such as PGS, gains
-// nothing from a read. A file skipped for its codecs has no check, so adding
-// a codec here makes it a candidate without a version bump.
+// A file whose tracks without an ID are all other codecs, such as PGS, is read
+// only for hearing_impaired.
 var matroskaBackfillTrackCodecs = []string{ffmpegCodecSubRip, ffmpegCodecASS, ""}
 
 // SQL shared by the statements that record a check. matroskaTrackProbeMD5
@@ -72,20 +79,23 @@ const (
 var errMatroskaTrackStorageStalled = errors.New("media storage is not responding")
 
 // MatroskaTrackBackfillResult counts what one backfill pass did. Updated,
-// Unmatched, and Failed on the file's content are recorded, so the file is not
-// read again until its row changes. Changed, TimedOut, and Failed on a storage
-// error are read again on the next pass.
+// Unchanged, Unmatched, and Failed on the file's content are recorded, so the
+// file is not read again until its row changes. Changed, TimedOut, and Failed
+// on a storage error are read again on the next pass.
 type MatroskaTrackBackfillResult struct {
 	// Checked is the number of candidate files examined.
 	Checked int `json:"checked"`
-	// Updated is the number of files that gained at least one ID.
+	// Updated is the number of files that gained at least one ID or flag.
 	Updated int `json:"updated"`
+	// Unchanged files matched their probed streams and gave nothing to add.
+	Unchanged int `json:"unchanged"`
 	// Unmatched files had a readable Tracks element that did not match the
-	// probed streams with certainty, or matched without a corroborated codec.
+	// probed streams with certainty.
 	Unmatched int `json:"unmatched"`
 	// Changed files differ on disk from their stored probe, or their row
-	// changed during the pass. The next scan reprobes them and rewrites the
-	// row, which the next pass then checks.
+	// changed during the pass: the next scan rewrites the row, which the next
+	// pass then checks. A file held by an unfinished prepared download counts
+	// here too, and the next pass checks it again.
 	Changed int `json:"changed"`
 	// Failed files could not be read: storage failed to open or read them, or
 	// they are not Matroska or their Tracks element cannot be decoded. Only
@@ -96,13 +106,14 @@ type MatroskaTrackBackfillResult struct {
 	TimedOut int `json:"timed_out"`
 }
 
-// MatroskaTrackBackfiller records Matroska TrackNumbers on subtitle tracks
-// probed before the scanner read them, with the codec of a track FFprobe
-// couldn't name that the server reads through the index. It reads only each
-// file's Tracks element and leaves the rest of the probe alone.
+// MatroskaTrackBackfiller records Matroska TrackNumbers and FlagHearingImpaired
+// on subtitle tracks probed before the scanner read them, with the codec of a
+// track FFprobe couldn't name that the server reads through the index. It reads
+// only each file's Tracks element and leaves the rest of the probe alone.
 //
 // Candidates are present MKV files with a subtitle track in
-// matroskaBackfillTrackCodecs that lacks a container track ID and no check
+// matroskaBackfillTrackCodecs lacking a container track ID, or probed before
+// scans recorded hearing_impaired and with a track not marked so, and no check
 // recorded for the row as it now stands. A pass is resumable by construction:
 // a file drops out once it is checked, and an interrupted pass resumes with
 // the files it did not reach. A check is recorded against the file's size and
@@ -139,6 +150,7 @@ type matroskaTrackOutcome int
 
 const (
 	matroskaTrackOutcomeUpdated matroskaTrackOutcome = iota
+	matroskaTrackOutcomeUnchanged
 	matroskaTrackOutcomeUnmatched
 	matroskaTrackOutcomeChanged
 	matroskaTrackOutcomeFailed
@@ -157,11 +169,15 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 	if err := b.pool.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) FROM media_files`).Scan(&maxID); err != nil {
 		return result, fmt.Errorf("reading media_files id range: %w", err)
 	}
+	flagProbedBefore, err := b.hearingImpairedProbedSince(ctx)
+	if err != nil {
+		return result, err
+	}
 	afterID := 0
 	// Timeouts in a row, in completion order across all workers.
 	consecutiveTimeouts := 0
 	for {
-		candidates, lastID, rowCount, err := b.loadCandidates(ctx, afterID)
+		candidates, lastID, rowCount, err := b.loadCandidates(ctx, afterID, flagProbedBefore)
 		if err != nil {
 			return result, err
 		}
@@ -190,6 +206,8 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 				switch outcome {
 				case matroskaTrackOutcomeUpdated:
 					result.Updated++
+				case matroskaTrackOutcomeUnchanged:
+					result.Unchanged++
 				case matroskaTrackOutcomeUnmatched:
 					result.Unmatched++
 				case matroskaTrackOutcomeChanged:
@@ -220,10 +238,27 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 	}
 }
 
+// hearingImpairedProbedSince returns when every scan of this deployment
+// records hearing_impaired: an hour after hearingImpairedProbeMigration was
+// applied, for servers not yet upgraded then, or infinity when that is unknown,
+// so every file is read. tstamp has no time zone and is written in the
+// session's, so it is read back in that zone.
+func (b *MatroskaTrackBackfiller) hearingImpairedProbedSince(ctx context.Context) (pgtype.Timestamptz, error) {
+	var since pgtype.Timestamptz
+	if err := b.pool.QueryRow(ctx, `
+		SELECT COALESCE(min(tstamp::timestamptz) + interval '1 hour', 'infinity')
+		FROM public.goose_db_version WHERE version_id = $1 AND is_applied`,
+		hearingImpairedProbeMigration).Scan(&since); err != nil {
+		return since, fmt.Errorf("reading when hearing_impaired was first recorded: %w", err)
+	}
+	return since, nil
+}
+
 // loadCandidates returns the next batch after afterID, the last row ID it
 // read, and how many rows it read, which can exceed len(candidates) when a
-// row's tracks do not decode.
-func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID int) (candidates []matroskaTrackCandidate, lastID, rowCount int, err error) {
+// row's tracks do not decode. Only files probed before flagProbedBefore are
+// read for a missing hearing_impaired.
+func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID int, flagProbedBefore pgtype.Timestamptz) (candidates []matroskaTrackCandidate, lastID, rowCount int, err error) {
 	rows, err := b.pool.Query(ctx, `
 		SELECT mf.id, mf.file_path, mf.file_size, mf.file_modified_at, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks,
 		       `+matroskaTrackProbeMD5+`
@@ -235,8 +270,10 @@ func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID in
 		  AND jsonb_typeof(mf.subtitle_tracks) = 'array'
 		  AND EXISTS (
 			SELECT 1 FROM jsonb_array_elements(mf.subtitle_tracks) t
-			WHERE COALESCE(t->>'container_track_id', '') = ''
-			  AND lower(COALESCE(t->>'codec', '')) = ANY($3::text[])
+			WHERE (COALESCE(t->>'container_track_id', '') = ''
+			  AND lower(COALESCE(t->>'codec', '')) = ANY($3::text[]))
+			   OR (COALESCE(t->>'hearing_impaired', '') <> 'true'
+			  AND COALESCE(mf.probe_updated_at, '-infinity') < $5)
 		  )
 		  AND NOT EXISTS (
 			SELECT 1 FROM matroska_track_backfill_checks c
@@ -247,7 +284,7 @@ func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID in
 			  AND c.probe_md5 = `+matroskaTrackProbeMD5+`
 		  )
 		ORDER BY mf.id
-		LIMIT $2`, afterID, b.batch, matroskaBackfillTrackCodecs, matroskaTrackMatcherVersion)
+		LIMIT $2`, afterID, b.batch, matroskaBackfillTrackCodecs, matroskaTrackMatcherVersion, flagProbedBefore)
 	if err != nil {
 		return nil, afterID, 0, fmt.Errorf("loading matroska track backfill candidates: %w", err)
 	}
@@ -327,6 +364,10 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	subtitles := make([]matroskaSubtitleStream, len(c.subtitleTracks))
 	for i, track := range c.subtitleTracks {
 		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
+		if track.IndexOnly {
+			// FFprobe reported no codec; the match named it.
+			subtitles[i].Codec = ""
+		}
 	}
 	matches, err := matroskaSubtitleTrackIDs(tracks, c.videoTracks, c.audioTracks, subtitles)
 	if err != nil {
@@ -337,20 +378,23 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 
 	// Each element's patch: the fields the match sets, or none.
 	patches := make([]map[string]any, len(c.subtitleTracks))
-	changed := false
+	changed, setsFlag := false, false
 	for i, track := range c.subtitleTracks {
 		patches[i] = map[string]any{}
-		if track.ContainerTrackID != "" || matches[i].ID == "" {
-			continue
+		if track.ContainerTrackID == "" && matches[i].ID != "" {
+			patches[i]["container_track_id"] = matches[i].ID
+			if matches[i].IndexOnly {
+				patches[i]["codec"], patches[i]["index_only"] = matches[i].Codec, true
+			}
 		}
-		patches[i]["container_track_id"] = matches[i].ID
-		if matches[i].IndexOnly {
-			patches[i]["codec"], patches[i]["index_only"] = matches[i].Codec, true
+		if !track.HearingImpaired && matches[i].HearingImpaired {
+			patches[i]["hearing_impaired"] = true
+			setsFlag = true
 		}
-		changed = true
+		changed = changed || len(patches[i]) > 0
 	}
 	if !changed {
-		return b.recordCheck(ctx, c, matroskaTrackOutcomeUnmatched)
+		return b.recordCheck(ctx, c, matroskaTrackOutcomeUnchanged)
 	}
 	patchJSON, err := json.Marshal(patches)
 	if err != nil {
@@ -361,7 +405,9 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	// same file revision and the same stored tracks. A scan that rewrote the
 	// row in the meantime already recorded its own IDs. The check is recorded
 	// against the row as written, so a track left without an ID, such as a
-	// legacy S_ASS one, does not bring the file back.
+	// legacy S_ASS one, does not bring the file back. A prepared download not
+	// yet finished froze hearing_impaired in its recipe and fails if it
+	// changes, so a file about to gain the flag waits for the next pass.
 	tag, err := b.pool.Exec(ctx, `
 		WITH updated AS (
 			UPDATE media_files
@@ -372,16 +418,20 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 			    updated_at = NOW()
 			WHERE `+matroskaTrackRowAsRead+`
 			  AND jsonb_array_length(subtitle_tracks) = jsonb_array_length($6::jsonb)
+			  AND NOT ($8::boolean AND EXISTS (
+				SELECT 1 FROM download_artifacts a
+				WHERE a.media_file_id = media_files.id
+				  AND a.status IN ('tracks_v1_queued', 'tracks_v1_running')))
 			RETURNING id, file_size, file_modified_at, video_tracks, audio_tracks, subtitle_tracks
 		)`+matroskaTrackCheckInsert+`
 		SELECT id, $7::int, file_size, file_modified_at, `+matroskaTrackProbeMD5+` FROM updated`+
 		matroskaTrackCheckConflict,
-		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.subtitleJSON, c.probeMD5, patchJSON, matroskaTrackMatcherVersion)
+		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.subtitleJSON, c.probeMD5, patchJSON, matroskaTrackMatcherVersion, setsFlag)
 	if err != nil {
 		return 0, fmt.Errorf("updating subtitle_tracks for file %d: %w", c.id, err)
 	}
 	if tag.RowsAffected() == 0 {
-		// The next pass checks the row's new revision.
+		// The next pass checks the row again.
 		return matroskaTrackOutcomeChanged, nil
 	}
 	return matroskaTrackOutcomeUpdated, nil
