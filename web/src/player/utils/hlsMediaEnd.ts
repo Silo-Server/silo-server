@@ -40,7 +40,8 @@ export function createHlsMediaEnd(
   let shortened: LevelDetails | null = null;
   let buffers: string[] = [];
   let removals: Removal[] = [];
-  let unmatched: BufferFlushedData[] = [];
+  // The latest report for each buffer that no removal here was waiting for.
+  const unmatched = new Map<string, BufferFlushedData>();
   // The element's `buffered` can't tell what is loaded: it holds only what sound
   // and picture both cover, and either can end first.
   const loaded = new Set<Fragment>();
@@ -136,8 +137,11 @@ export function createHlsMediaEnd(
     bufferFlushing({ type, startOffset, endOffset }: BufferFlushingData): void {
       for (const name of type ? [type] : buffers) {
         const removal = { type: name, start: startOffset, end: endOffset };
-        // One that hls.js refused at once was reported before this event.
-        if (!unmatched.some((report) => isDone(removal, report))) removals.push(removal);
+        // One that hls.js refused at once was reported just before this event. A
+        // report is used up here: the next removal in this turn has its own.
+        const report = unmatched.get(name);
+        unmatched.delete(name);
+        if (!report || !isDone(removal, report)) removals.push(removal);
       }
       // After an empty fMP4 segment hls.js can place what it loads again more
       // than a second early. What stayed behind the removal would then come
@@ -151,17 +155,18 @@ export function createHlsMediaEnd(
      * each source buffer. A browser can remove media by itself as well.
      */
     bufferFlushed(report: BufferFlushedData): void {
-      const done = removals.findIndex((removal) => isDone(removal, report));
-      if (done >= 0) removals.splice(done, 1);
-      else {
-        unmatched.push(report);
-        queueMicrotask(() => {
-          unmatched = [];
-        });
-      }
       forget(report.start, report.end);
       reloadGaps();
-      check();
+      const done = removals.findIndex((removal) => isDone(removal, report));
+      if (done >= 0) {
+        removals.splice(done, 1);
+        check();
+        return;
+      }
+      // Not the time to check: if this one was refused at once, its event is
+      // still to come and can bring a removal from the other buffer.
+      unmatched.set(report.type, report);
+      queueMicrotask(() => unmatched.clear());
     },
 
     /** The buffer is gone, as when hls.js recovers from a media error. */

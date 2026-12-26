@@ -167,10 +167,53 @@ it("does not wait for a removal that hls.js refused at once", async () => {
   end.check();
   expect(signalEnd).toHaveBeenCalledOnce();
 
-  // The same range again, and this time hls.js takes it.
+  // The browser made room by itself. hls.js removes more, and later the same.
+  flushed("video", 0, 2);
+  flush("video", 0, 4);
+  end.check();
+  expect(signalEnd).toHaveBeenCalledOnce();
+  flushed("video", 0, 4);
+  expect(signalEnd).toHaveBeenCalledTimes(2);
+  flushed("video", 0, 2);
   await Promise.resolve();
+  flush("video", 0, 2);
+  end.check();
+  expect(signalEnd).toHaveBeenCalledTimes(2);
+});
+
+it("waits for a removal that follows one hls.js refused at once", () => {
+  const { video, end, signalEnd, load, evict, empty, flush, flushed, flushFailed } = stream({
+    listed: 34,
+  });
+  load(9, 14);
+  empty(15);
+  video.currentTime = 28.5;
+  // All in one turn, and hls.js takes only the second.
+  flushFailed("audio");
+  flush("audio", 25, 24);
+  flush("audio", 29.5);
+  flushed("video", 90);
   flush("video", 90);
   end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  evict(14, 14);
+  flushed("audio", 29.5);
+  load(14, 14);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("waits for one track of a removal that hls.js refused at once for the other", () => {
+  const { video, end, signalEnd, load, empty, flush, flushed, flushFailed } = stream({
+    listed: 34,
+  });
+  load(9, 14);
+  empty(15);
+  video.currentTime = 28.5;
+  flushFailed("video");
+  flush(null, 29.5);
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  flushed("audio", 29.5);
   expect(signalEnd).toHaveBeenCalledOnce();
 });
 
