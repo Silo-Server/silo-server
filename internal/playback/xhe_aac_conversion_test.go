@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -328,33 +328,67 @@ func TestConversionDoesNotBlameAReplacedFile(t *testing.T) {
 	}
 }
 
-// slowSink takes delay for its first write.
-type slowSink struct{ delay time.Duration }
-
-func (s *slowSink) Write(p []byte) (int, error) {
-	time.Sleep(s.delay) //nolint:forbidigo // The delay is the condition under test.
-	s.delay = 0
-	return len(p), nil
+// blockingLineSink holds every line until release is closed.
+type blockingLineSink struct {
+	release chan struct{}
+	lines   atomic.Int64
 }
 
-// The message can wait behind a line that a slow log sink is busy with, while
-// FFmpeg finishes segments.
-func TestAudioConversionGuardAllowsForASlowLogSink(t *testing.T) {
-	ffmpeg, _ := standInConverter(t, "")
-	cmd := exec.Command(ffmpeg)
-	if err := cmd.Run(); err != nil {
+func (s *blockingLineSink) WriteLine(context.Context, string, FFmpegLogAttrs, string) {
+	<-s.release
+	s.lines.Add(1)
+}
+
+func (s *blockingLineSink) WriteEvent(context.Context, string, FFmpegLogAttrs, string) {}
+
+// A log sink stuck on an earlier line must not hide the message about the
+// missing decoder while FFmpeg finishes segments.
+func TestHLSStopsAtUndecodableAudioWhileTheLogSinkBlocks(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "echo 'an earlier line' >&2\nsleep 0.1\n"+ffmpegMissingAACDecoder+"sleep 0.2\necho late >seg_00000.ts\nexec sleep 60\n")
+	releaseProbe := holdProbe(t, ffmpeg)
+	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "xHE-AAC"))
+	sink := &blockingLineSink{release: make(chan struct{})}
+	opts.FFmpegLogSink = sink
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
 		t.Fatal(err)
 	}
-	guard := &audioConversionGuard{
-		ctx: t.Context(), cmd: cmd, next: &slowSink{delay: 200 * time.Millisecond},
-		source: newConversionSource(t.Context(), ffmpeg, writeProbeFile(t, "xHE-AAC"), 0),
-	}
-	_, _ = guard.Write([]byte("another line\n"))
-	during := time.Now().Add(-150 * time.Millisecond)
-	_, _ = guard.Write([]byte("[aist#0:0/aac @ 0x1] [dec:aac @ 0x2] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome\n"))
+	t.Cleanup(func() { _ = s.Close() })
+	defer close(sink.release)
+	awaitFile(t, s, "seg_00000.ts")
 
-	if !guard.failed() || !guard.withholds(during) {
-		t.Error("a segment finished while the message waited can be served")
+	if lease, err := s.OpenSegment("seg_00000.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Errorf("segment after the message opened: %v, %v", lease, err)
+	}
+	releaseProbe()
+	if err := openWithRecovery(t, s, "seg_00000.ts"); !errors.Is(err, ErrTranscodeFailed) {
+		t.Errorf("segment after the message: %v, want %v", err, ErrTranscodeFailed)
+	}
+}
+
+// FFmpeg can log without end while the sink is stuck. What waits for the sink
+// stays within the caps on what a session logs.
+func TestFFmpegLinesWaitingForTheSinkAreBounded(t *testing.T) {
+	sink := &blockingLineSink{release: make(chan struct{})}
+	s := &TranscodeSession{opts: TranscodeOpts{FFmpegLogSink: sink}}
+	const written = 3 * maxPersistedFFmpegLines
+	for range written {
+		s.queueFFmpegLine(t.Context(), "line")
+	}
+	s.stderrLines.mu.Lock()
+	waiting := len(s.stderrLines.lines)
+	s.stderrLines.mu.Unlock()
+	if waiting > maxPersistedFFmpegLines+1 {
+		t.Errorf("%d lines wait for the sink", waiting)
+	}
+
+	close(sink.release)
+	s.awaitFFmpegLines(20 * time.Second)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if got := sink.lines.Load(); got != maxPersistedFFmpegLines || s.stderrDroppedLines != written-maxPersistedFFmpegLines || !s.stderrCapLogged {
+		t.Errorf("logged %d lines, counted %d dropped, cap reported %v", got, s.stderrDroppedLines, s.stderrCapLogged)
 	}
 }
 

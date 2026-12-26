@@ -44,13 +44,12 @@ type audioConversionGuard struct {
 	ctx    context.Context //nolint:containedctx // the FFmpeg run's own lifetime; Write takes no context
 	cmd    *exec.Cmd
 	source *conversionSource
-	// next gets FFmpeg's whole stderr, whatever the guard makes of it.
+	// next gets FFmpeg's whole stderr, whatever the guard makes of it. It must
+	// not block, or the message about a missing decoder waits behind it while
+	// FFmpeg finishes segments.
 	next io.Writer
-
-	// Only Write uses these: an unfinished line, when the last write arrived,
-	// and when next was done with it.
-	partial        []byte
-	readAt, idleAt time.Time
+	// partial is an unfinished line. Only Write uses it.
+	partial []byte
 
 	mu sync.Mutex
 	// lookup is closed once the run's first message about a missing decoder
@@ -63,30 +62,25 @@ type audioConversionGuard struct {
 }
 
 func (g *audioConversionGuard) Write(p []byte) (int, error) {
-	now := time.Now()
-	since := now
-	if now.Sub(g.idleAt) < decoderMessageLag {
-		// A slow log sink may have held up the last write until just now,
-		// with these bytes waiting behind it.
-		since = g.readAt
-	}
-	g.readAt = now
-	g.watch(p, since)
-	n, err := g.next.Write(p)
-	g.idleAt = time.Now()
-	return n, err
+	g.watch(p)
+	return g.next.Write(p)
 }
 
-// watch looks for the message about a missing decoder in p, which FFmpeg wrote
-// at since or later. One lookup settles the run, so only the first counts.
-func (g *audioConversionGuard) watch(p []byte, since time.Time) {
+// watch looks for the message about a missing decoder in p. One lookup settles
+// the run, so only the first message counts.
+func (g *audioConversionGuard) watch(p []byte) {
 	if g.lookup != nil { // set below only, so no lock
 		return
 	}
+	since := time.Now()
 	g.partial = append(g.partial, p...)
 	for {
 		line, rest, complete := bytes.Cut(g.partial, []byte("\n"))
 		if !complete {
+			// The message is far shorter than this.
+			if excess := len(g.partial) - stderrTailMaxBytes; excess > 0 {
+				g.partial = append(g.partial[:0], g.partial[excess:]...)
+			}
 			return
 		}
 		g.partial = rest

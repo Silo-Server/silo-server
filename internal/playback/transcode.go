@@ -460,6 +460,7 @@ type TranscodeSession struct {
 	stderrCapLogged    bool
 	restartCount       int
 	stderrLineIndex    int
+	stderrLines        ffmpegLineQueue
 	stderrWriter       *ffmpegStderrWriter
 	restartHook        func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
@@ -990,9 +991,9 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
 	s.mu.Unlock()
-	if lastLine != "" {
-		s.logFFmpegLine(ctx, lastLine)
-	}
+	s.queueFFmpegLine(ctx, lastLine)
+	// Log the exit after the lines before it, unless the sink is that slow.
+	s.awaitFFmpegLines(cmd.WaitDelay)
 	s.logWaitResult(ctx, waitErr)
 	close(done)
 }
@@ -7383,15 +7384,15 @@ type ffmpegStderrWriter struct {
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
-	w.session.logFFmpegLine(w.ctx, line)
+	w.session.queueFFmpegLine(w.ctx, line)
 }
 
 func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	// The sink can block while the copy assembler serves a playlist.
-	// Check the new bytes first, including a marker split across writes.
+	// Check the new bytes first, including a marker split across writes, so
+	// the copy assembler knows before it serves another playlist.
 	start := max(0, len(w.partial)-len(ffmpegDemuxErrorLine)+1)
 	w.partial = append(w.partial, p...)
 	if !w.demuxError && bytes.Contains(w.partial[start:], []byte(ffmpegDemuxErrorLine)) {
@@ -7475,29 +7476,20 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, s
 	return stderr
 }
 
-func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
-	if s == nil {
-		return
-	}
-
-	line = strings.ToValidUTF8(line, "\uFFFD")
-	if strings.TrimSpace(line) == "" {
-		return
-	}
-	trimmed, truncated := truncateUTF8String(line, maxPersistedFFmpegChars)
-	if truncated {
-		trimmed += "...[truncated]"
-	}
-
+// logFFmpegLine gives one line to the log sink, within the session's caps, and
+// can block as long as the sink does (see queueFFmpegLine). dropped is how many
+// lines the queue gave up since the last call.
+func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string, dropped int) {
 	// Capture the process identity and counters together, then let the
 	// sink run without blocking session state or segment requests.
 	s.mu.Lock()
+	s.stderrDroppedLines += dropped
 	sink := s.opts.FFmpegLogSink
 	if sink == nil {
 		s.mu.Unlock()
 		return
 	}
-	if s.stderrLinesLogged >= maxPersistedFFmpegLines || s.stderrBytesLogged+len(trimmed) > maxPersistedFFmpegBytes {
+	if s.stderrLinesLogged >= maxPersistedFFmpegLines || s.stderrBytesLogged+len(line) > maxPersistedFFmpegBytes {
 		s.stderrDroppedLines++
 		if s.stderrCapLogged {
 			s.mu.Unlock()
@@ -7513,13 +7505,13 @@ func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
 	}
 
 	s.stderrLinesLogged++
-	s.stderrBytesLogged += len(trimmed)
+	s.stderrBytesLogged += len(line)
 	s.stderrLineIndex++
 	sessionID := s.opts.LogSessionID()
 	attrs := s.ffmpegAttrsLocked()
 	attrs.LineIndex = s.stderrLineIndex
 	s.mu.Unlock()
-	sink.WriteLine(ctx, sessionID, attrs, trimmed)
+	sink.WriteLine(ctx, sessionID, attrs, line)
 }
 
 func (s *TranscodeSession) logFFmpegEvent(ctx context.Context, message, exitError string) {
