@@ -202,14 +202,22 @@ func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
 	var path pgtype.DriverBytes
 	var since *time.Time
 	dest := []any{&id, &path, &since}
-	var previous []byte
+	var previous, suffixes []byte
 	var block *presenceBlock
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scanning scan presence row: %w", err)
 		}
 		if block == nil || len(block.rows) == cap(block.rows) {
-			inventory.blocks = append(inventory.blocks, presenceBlock{rows: make([]presenceRow, 0, 1024)})
+			if block != nil {
+				// Reuse one growing buffer. Each completed block keeps only
+				// its own suffix bytes, even when path lengths change abruptly.
+				block.suffixes = slices.Clone(suffixes)
+				suffixes = suffixes[:0]
+			}
+			// Start small for short scopes, then double up to 1024 rows.
+			size := min(max(inventory.count, 8), 1024)
+			inventory.blocks = append(inventory.blocks, presenceBlock{rows: make([]presenceRow, 0, size)})
 			block = &inventory.blocks[len(inventory.blocks)-1]
 		}
 		shared := 0
@@ -217,18 +225,22 @@ func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
 			shared++
 		}
 		// Both copies must outlive the driver's buffer, reused by Next.
-		block.suffixes = append(block.suffixes, path[shared:]...)
-		block.rows = append(block.rows, presenceRow{id, shared, len(block.suffixes), since})
+		suffixes = append(suffixes, path[shared:]...)
+		block.rows = append(block.rows, presenceRow{id, shared, len(suffixes), since})
 		previous = append(previous[:shared], path[shared:]...)
 		inventory.count++
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating scan presence rows: %w", err)
 	}
+	if block != nil {
+		block.suffixes = slices.Clone(suffixes)
+	}
 	return &inventory, nil
 }
 
-// unseenScanPresence returns cataloged files the walk missed in query order.
+// unseenScanPresence consumes the snapshot, preserving its count, and returns
+// cataloged files the walk missed in query order.
 // One root's walk is sorted bytewise. Try the next entry first, then search
 // the entire walk on a mismatch: the database collation can differ from Go's.
 func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPresence {
@@ -241,7 +253,7 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 	var path []byte
 	unseen := make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
 	next := 0
-	for _, block := range existing.blocks {
+	for i, block := range existing.blocks {
 		start := 0
 		for _, row := range block.rows {
 			path = append(path[:row.shared], block.suffixes[start:row.end]...)
@@ -256,7 +268,11 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 			}
 			unseen = append(unseen, scanPresence{ID: row.id, FilePath: string(path), MissingSince: row.missingSince})
 		}
+		// If the root was unreachable, every path is copied. Release each
+		// block as we go. Only path carries the prefix into the next block.
+		existing.blocks[i] = presenceBlock{}
 	}
+	existing.blocks = nil
 	return unseen
 }
 

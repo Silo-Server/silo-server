@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,5 +82,59 @@ func TestScanPresenceRetainsOnlyMissingPaths(t *testing.T) {
 	// A full scan must not allocate an individual path per catalog row.
 	if allocs >= n {
 		t.Fatalf("%.0f allocations for %d catalog rows", allocs, n)
+	}
+}
+
+// A failed walk can leave the whole inventory to reconcile. Copying all
+// its paths must not keep a second copy in the packed blocks.
+func TestScanPresenceConsumesInventory(t *testing.T) {
+	const n = 2050
+	rows := make([][][]byte, n)
+	for i := range rows {
+		// An unusually long first path is a poor estimate for the rest of a block.
+		size := 120
+		if i%1024 == 0 {
+			size = 1024
+		}
+		path := fmt.Sprintf("/movies/%04d - %s.mkv", i, strings.Repeat("x", size))
+		rows[i] = [][]byte{[]byte(strconv.Itoa(i + 1)), []byte(path), nil}
+	}
+	small, err := scanPresenceRows(&inventoryRows{rows: rows[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if capacity := cap(small.blocks[0].rows); capacity > 64 {
+		t.Errorf("reserved %d rows for a single file", capacity)
+	}
+	for _, walked := range [][]string{nil, {string(rows[1][1]), string(rows[0][1])}} {
+		existing, err := scanPresenceRows(&inventoryRows{rows: rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocks := existing.blocks
+		var used, reserved int
+		for _, block := range blocks {
+			used += len(block.suffixes)
+			reserved += cap(block.suffixes)
+		}
+		// Allow for allocator rounding but not a second copy of the paths.
+		if reserved-used > used/8+4096 {
+			t.Errorf("reserved %d bytes for %d bytes of suffixes", reserved, used)
+		}
+		missing := unseenScanPresence(existing, walked)
+		if existing.count != n || len(missing) != n-len(walked) {
+			t.Fatalf("walked %d, cataloged %d, missing %d", len(walked), existing.count, len(missing))
+		}
+		for i, row := range missing {
+			idx := i + len(walked)
+			if row.ID != idx+1 || row.FilePath != string(rows[idx][1]) {
+				t.Fatalf("missing row %d = %+v", idx, row)
+			}
+		}
+		for i, block := range blocks {
+			if block.rows != nil || block.suffixes != nil {
+				t.Fatalf("retained catalog block %d after reconciliation", i)
+			}
+		}
 	}
 }
