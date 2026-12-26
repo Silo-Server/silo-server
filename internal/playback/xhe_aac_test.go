@@ -50,7 +50,7 @@ func TestAudioTrackDecodesReadsFFmpegsErrors(t *testing.T) {
 			ffmpeg, calls := standInFFmpeg(t, test.body)
 			file := writeProbeFile(t, "audio")
 			for range 2 {
-				if got := AudioTrackDecodes(context.Background(), ffmpeg, file, 0, 3600); got != test.want {
+				if got := AudioTrackDecodes(context.Background(), ffmpeg, file, 0, 3600, 0); got != test.want {
 					t.Fatalf("decodes = %v, want %v", got, test.want)
 				}
 			}
@@ -82,12 +82,39 @@ func TestAudioTrackDecodesSamplesTheMiddleOfTheTrackItNames(t *testing.T) {
 	ffmpeg, calls := standInFFmpeg(t, "case \"$*\" in *0:a:0*) "+strings.TrimSpace(ffmpegMissingDecoder)+";; esac\n")
 	file := writeProbeFile(t, "audio")
 	for index, want := range []bool{false, true} {
-		if got := AudioTrackDecodes(context.Background(), ffmpeg, file, index, 20); got != want {
+		if got := AudioTrackDecodes(context.Background(), ffmpeg, file, index, 20, 0); got != want {
 			t.Fatalf("track %d decodes = %v, want %v", index, got, want)
 		}
 	}
 	// A 20-second track is checked to its end.
 	if got := calls()[1]; !strings.Contains(got, file+" -ss 10.000 -t 10 ") || !strings.HasSuffix(got, " -map 0:a:1 -map 1:a:1 -f null -") {
 		t.Fatalf("arguments = %q, want a second sample from 10 s of track 1", got)
+	}
+}
+
+// A pass says nothing about a part it did not sample; a failure rules out the
+// track wherever playback starts.
+func TestAudioTrackDecodesKeepsAPassToItsSamples(t *testing.T) {
+	type check struct {
+		duration, start float64
+		want            bool
+	}
+	for _, test := range []struct {
+		name   string
+		broken string
+		checks []check
+	}{
+		{name: "duration learned later", broken: "10.000", checks: []check{{0, 0, true}, {20, 0, false}, {0, 0, false}}},
+		{name: "resume in an unsupported part", broken: "53.000", checks: []check{{60, 0, true}, {60, 53.7, false}, {60, 0, false}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ffmpeg, _ := standInFFmpeg(t, "case \"$*\" in *'-ss "+test.broken+" '*) "+strings.TrimSpace(ffmpegMissingDecoder)+";; esac\n")
+			file := writeProbeFile(t, "audio")
+			for _, check := range test.checks {
+				if got := AudioTrackDecodes(context.Background(), ffmpeg, file, 0, check.duration, check.start); got != check.want {
+					t.Fatalf("decodes with duration %v from %v = %v, want %v", check.duration, check.start, got, check.want)
+				}
+			}
+		})
 	}
 }

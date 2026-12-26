@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,11 +24,11 @@ const (
 	// audioProfileXHEAAC is the profile ffprobe reports for it.
 	audioProfileXHEAAC = "xHE-AAC"
 
-	// audioDecodeProbeSeconds is decoded at the start and again from the
-	// middle, because an intro can be coded with other tools than the speech
+	// audioDecodeProbeSeconds is the length of each sample. One is not
+	// enough, because an intro can be coded with other tools than the speech
 	// after it.
 	audioDecodeProbeSeconds = 10
-	// Decoding both samples takes well under a second. As for
+	// Decoding the samples takes well under a second. As for
 	// dvRPUProbeTimeout, the timeout only covers a cold disk or mount.
 	audioDecodeProbeTimeout = 6 * time.Second
 	// ffmpegNotImplemented is FFmpeg's text for AVERROR_PATCHWELCOME, its
@@ -99,39 +100,78 @@ func planCopiesAACV3(plan PlanV3) bool {
 var sharedAudioDecodeProbe sourceProbeCache
 
 // AudioTrackDecodes reports whether FFmpeg has the decoders this file's audio
-// track needs, by decoding two short samples. No probe metadata answers that:
-// two xHE-AAC files with the same ffprobe output can differ. It fails open,
-// like DVRPUStrippable, when the samples cannot be read.
-func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioIndex int, durationSeconds float64) bool {
+// track needs, by decoding short samples: the start, the middle, and where
+// playback starts. No probe metadata answers that: two xHE-AAC files with the
+// same ffprobe output can differ. It fails open, like DVRPUStrippable, when the
+// samples cannot be read.
+//
+// A pass covers only its samples, so it is cached under them. One failure, in
+// any sample, rules out the track.
+func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioIndex int, durationSeconds, startSeconds float64) bool {
 	bin := ResolveFFmpegPath(ffmpegPath)
-	key, ok := sourceProbeKey(bin, inputPath)
+	track, ok := audioTrackProbeKey(bin, inputPath, audioIndex)
 	if !ok {
 		return true
 	}
-	return sharedAudioDecodeProbe.ask(ctx, key+"|"+strconv.Itoa(audioIndex), func(ctx context.Context) (bool, bool) {
+	if _, undecodable := sharedAudioDecodeProbe.known(track); undecodable {
+		return false
+	}
+	samples := audioDecodeSamples(durationSeconds, startSeconds)
+	return sharedAudioDecodeProbe.ask(ctx, track+"|"+strings.Join(samples, ","), func(ctx context.Context) (bool, bool) {
 		started := time.Now()
-		decodes, conclusive := runAudioDecodeProbe(ctx, bin, inputPath, audioIndex, durationSeconds)
+		decodes, conclusive := runAudioDecodeProbe(ctx, bin, inputPath, audioIndex, samples)
+		if !decodes {
+			sharedAudioDecodeProbe.remember(track, false)
+		}
 		slog.InfoContext(ctx, "audio decode probed", "component", "playback", "input", inputPath, "audio_track", audioIndex,
-			"decodes", decodes, "conclusive", conclusive, "took_ms", time.Since(started).Milliseconds())
+			"samples", samples, "decodes", decodes, "conclusive", conclusive, "took_ms", time.Since(started).Milliseconds())
 		return decodes, conclusive
 	})
 }
 
-func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex int, durationSeconds float64) (decodes, conclusive bool) {
+// audioTrackProbeKey names one audio track of a file in sharedAudioDecodeProbe.
+// The cache holds an answer under it only for a track FFmpeg cannot decode.
+func audioTrackProbeKey(bin, inputPath string, audioIndex int) (string, bool) {
+	key, ok := sourceProbeKey(bin, inputPath)
+	return key + "|" + strconv.Itoa(audioIndex), ok
+}
+
+// audioDecodeSamples lists where the samples start, in seconds as FFmpeg takes
+// them. A start inside another sample adds none, and whole seconds let nearby
+// starts share an answer.
+func audioDecodeSamples(durationSeconds, startSeconds float64) []string {
+	starts := []float64{0}
+	if durationSeconds > audioDecodeProbeSeconds {
+		starts = append(starts, durationSeconds/2)
+	}
+	startSeconds = math.Floor(startSeconds)
+	sampled := slices.ContainsFunc(starts, func(at float64) bool {
+		return startSeconds >= at && startSeconds < at+audioDecodeProbeSeconds
+	})
+	if !sampled && startSeconds > 0 && (durationSeconds <= 0 || startSeconds < durationSeconds) {
+		starts = append(starts, startSeconds)
+	}
+	samples := make([]string, len(starts))
+	for i, at := range starts {
+		samples[i] = strconv.FormatFloat(at, 'f', 3, 64)
+	}
+	return samples
+}
+
+func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex int, samples []string) (decodes, conclusive bool) {
 	probeCtx, cancel := context.WithTimeout(ctx, audioDecodeProbeTimeout)
 	defer cancel()
 
-	sample := strconv.Itoa(audioDecodeProbeSeconds)
-	args := []string{"-hide_banner", "-nostats", "-nostdin", "-v", "error", "-t", sample, "-i", inputPath}
-	mapping := []string{"-map", "0:a:" + strconv.Itoa(audioIndex)}
-	if durationSeconds > audioDecodeProbeSeconds {
-		args = append(args, "-ss", strconv.FormatFloat(durationSeconds/2, 'f', 3, 64), "-t", sample, "-i", inputPath)
-		mapping = append(mapping, "-map", "1:a:"+strconv.Itoa(audioIndex))
+	args := []string{"-hide_banner", "-nostats", "-nostdin", "-v", "error"}
+	var mapping []string
+	for i, start := range samples {
+		args = append(args, "-ss", start, "-t", strconv.Itoa(audioDecodeProbeSeconds), "-i", inputPath)
+		mapping = append(mapping, "-map", strconv.Itoa(i)+":a:"+strconv.Itoa(audioIndex))
 	}
 	args = append(append(args, mapping...), "-f", "null", "-")
 	cmd := fspath.CommandContext(probeCtx, bin, args...)
 	// The whole output is searched: a damaged first sample can print more than
-	// a capped buffer holds before the second one reaches the missing decoder.
+	// a capped buffer holds before a later one reaches the missing decoder.
 	output := &textSearcher{text: ffmpegNotImplemented}
 	cmd.Stdout, cmd.Stderr = output, output
 	err := cmd.Run()

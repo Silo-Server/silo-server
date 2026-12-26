@@ -66,20 +66,42 @@ func (c *sourceProbeCache) ask(ctx context.Context, key string, run func(context
 	c.mu.Lock()
 	delete(c.inflight, key)
 	if conclusive {
-		if _, exists := c.results[key]; !exists {
-			c.order = append(c.order, key)
-		}
-		c.results[key] = call.ok
-		// Oldest first. A wrong eviction costs one extra probe of a file
-		// nobody has played in a long time.
-		for len(c.order) > maxSourceProbeEntries {
-			delete(c.results, c.order[0])
-			c.order = c.order[1:]
-		}
+		c.rememberLocked(key, call.ok)
 	}
 	c.mu.Unlock()
 	close(call.done)
 	return call.ok
+}
+
+// known returns the cached answer for key, if there is one.
+func (c *sourceProbeCache) known(key string) (ok, cached bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ok, cached = c.results[key]
+	return ok, cached
+}
+
+// remember stores an answer reached outside ask.
+func (c *sourceProbeCache) remember(key string, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rememberLocked(key, ok)
+}
+
+func (c *sourceProbeCache) rememberLocked(key string, ok bool) {
+	if c.results == nil {
+		c.results, c.inflight = make(map[string]bool), make(map[string]*sourceProbeCall)
+	}
+	if _, exists := c.results[key]; !exists {
+		c.order = append(c.order, key)
+	}
+	c.results[key] = ok
+	// Oldest first. A wrong eviction costs one extra probe of a file
+	// nobody has played in a long time.
+	for len(c.order) > maxSourceProbeEntries {
+		delete(c.results, c.order[0])
+		c.order = c.order[1:]
+	}
 }
 
 // sourceProbeKey identifies a probe result. Keyed on size and modification

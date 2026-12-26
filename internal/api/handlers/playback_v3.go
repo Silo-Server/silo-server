@@ -2161,7 +2161,7 @@ func (h *PlaybackHandler) plannerInputWithSubtitlesV3(ctx context.Context, p pla
 		Settings:             p.settings,
 		Registry:             h.transformationRegistryV3(ctx),
 		DVRPUStrippable:      h.lazyDVRPUStrippableV3(ctx, file),
-		AudioDecodable:       h.lazyAudioDecodableV3(ctx, file, audioIndex),
+		AudioDecodable:       h.lazyAudioDecodableV3(ctx, file, audioIndex, req.StartPosition),
 		Now:                  time.Now(),
 		AttemptedKeys:        p.attemptedKeys,
 		AdditionalSubtitles:  additional,
@@ -4686,7 +4686,7 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 	return playback.PreferUnconvertedAudioTrackV3(file, chosen, func(index int) playback.StartAudioOutcomeV3 {
 		input := base
 		input.AudioTrackIndex = index
-		input.AudioDecodable = h.lazyAudioDecodableV3(ctx, file, index)
+		input.AudioDecodable = h.lazyAudioDecodableV3(ctx, file, index, req.StartPosition)
 		input.Now = time.Now()
 		result, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
 		if capabilityErr != nil {
@@ -9201,12 +9201,12 @@ func (h *PlaybackHandler) lazyDVRPUStrippableV3(ctx context.Context, file *model
 
 // lazyAudioDecodableV3 defers the audio decode probe until the planner is
 // about to convert a track it needs the answer for. The planner memoizes it.
-func (h *PlaybackHandler) lazyAudioDecodableV3(ctx context.Context, file *models.MediaFile, audioIndex int) func() bool {
+func (h *PlaybackHandler) lazyAudioDecodableV3(ctx context.Context, file *models.MediaFile, audioIndex int, startPosition *float64) func() bool {
 	if file == nil || strings.TrimSpace(file.FilePath) == "" || audioIndex < 0 {
 		return nil
 	}
 	return func() bool {
-		return playback.AudioTrackDecodes(ctx, h.playbackConfig().FFmpegPath, file.FilePath, audioIndex, float64(file.Duration))
+		return playback.AudioTrackDecodes(ctx, h.playbackConfig().FFmpegPath, file.FilePath, audioIndex, float64(file.Duration), floatOrZeroHandlerV3(startPosition))
 	}
 }
 
