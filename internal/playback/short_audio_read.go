@@ -24,13 +24,19 @@ const (
 	// shortAudioReportGrace is how long after the last report such silence is
 	// taken as such. Reports arrive through a pipe, segments through the disk.
 	shortAudioReportGrace = time.Second
-	// shortAudioOpenTimeout is how long a run may take to report the first
-	// packet. It leaves most of ManifestStartupTimeout for another attempt.
-	shortAudioOpenTimeout = 10 * time.Second
+	// shortAudioStallTimeout is how long a run may take to open its inputs, or
+	// go on without reading the second one or encoding a picture. It is below
+	// activeSegmentWait, so the request that waits gets the next run's segment,
+	// and leaves most of ManifestStartupTimeout for another attempt.
+	shortAudioStallTimeout = 10 * time.Second
+	// shortAudioWarmupTimeout replaces it until the first picture is encoded:
+	// after a seek FFmpeg can have a lot to decode before that.
+	shortAudioWarmupTimeout = 2 * shortAudioStallTimeout
 )
 
 // shortAudioRead follows how far one filled run has read the short track. The
-// run lists the packets of its second input on stdout (appendShortAudioReport).
+// run lists the packets of its second input on stdout, and twice a second how
+// many pictures it has encoded (appendShortAudioReport).
 //
 // FFmpeg takes the end of that input for the end of the sound, and need not say
 // anything when a file is cut off there: it writes silence and exits 0. So a
@@ -49,6 +55,9 @@ type shortAudioRead struct {
 	audio, video float64    // end of what was read
 	reported     bool
 	reportedAt   time.Time // or when the run began
+	started      bool      // all inputs are open
+	pictures     int
+	movedAt      time.Time // last packet, picture, or moment that the throttler held FFmpeg
 	cut          bool      // stopped by watch
 	dropped      bool
 	retried      bool
@@ -60,7 +69,8 @@ func newShortAudioRead(run TranscodeOpts, outputDir string) *shortAudioRead {
 		return nil
 	}
 	start := run.shortAudio.fileStart + run.SeekSeconds
-	read := &shortAudioRead{run: run, start: start, audio: start, reportedAt: time.Now(), kept: map[int]os.FileInfo{}}
+	now := time.Now()
+	read := &shortAudioRead{run: run, start: start, audio: start, reportedAt: now, movedAt: now, kept: map[int]os.FileInfo{}}
 	read.eachSegment(outputDir, func(number int, info os.FileInfo) { read.kept[number] = info })
 	return read
 }
@@ -84,6 +94,7 @@ func (r *shortAudioRead) eachSegment(outputDir string, visit func(number int, in
 
 // Write takes FFmpeg's framecrc output: "#tb 0: 1/1000" for each stream, then
 // "0, dts, pts, duration, ..." for each packet. Stream 0 is the short track.
+// Between them come the blocks of -progress, with "frame=123" among others.
 func (r *shortAudioRead) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -100,6 +111,13 @@ func (r *shortAudioRead) Write(p []byte) (int, error) {
 }
 
 func (r *shortAudioRead) reportLocked(line string) {
+	if frames, ok := strings.CutPrefix(line, "frame="); ok {
+		pictures, _ := strconv.Atoi(strings.TrimSpace(frames))
+		if !r.started || pictures != r.pictures {
+			r.started, r.pictures, r.movedAt = true, pictures, time.Now()
+		}
+		return
+	}
 	var stream int
 	var num, den float64
 	if n, _ := fmt.Sscanf(line, "#tb %d: %f/%f", &stream, &num, &den); n == 3 && stream >= 0 && stream < len(r.ticks) && den > 0 {
@@ -114,7 +132,8 @@ func (r *shortAudioRead) reportLocked(line string) {
 	if err != nil || stream < 0 || stream >= len(r.ticks) {
 		return
 	}
-	r.reported, r.reportedAt = true, time.Now()
+	r.started, r.reported, r.reportedAt = true, true, time.Now()
+	r.movedAt = r.reportedAt
 	pts, err := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
 	if err != nil {
 		return
@@ -181,54 +200,71 @@ func (r *shortAudioRead) removeSilenced(outputDir string) {
 	})
 }
 
-// watch calls stop when FFmpeg gets nothing from the second input, or writes
-// silence in place of sound that it did not read. The segments are held back
-// anyway; this keeps a player from waiting for them until the run is over.
-func (r *shortAudioRead) watch(outputDir string, exited <-chan struct{}, stop func()) {
+// watch calls stop when FFmpeg gets nothing more from the second input, or
+// writes silence in place of sound that it did not read. The segments are held
+// back anyway; this keeps a player from waiting for them until the run is over.
+func (r *shortAudioRead) watch(outputDir string, exited <-chan struct{}, throttled func() bool, stop func()) {
 	ticker := time.NewTicker(shortAudioWatchInterval)
 	defer ticker.Stop()
-	for {
+	for over := false; !over; {
 		select {
 		case <-exited:
 			return
 		case <-ticker.C:
 		}
-		if r.stalls() || r.silences(outputDir) {
+		var cut bool
+		if cut, over = r.check(outputDir, throttled()); cut {
 			stop()
 			return
 		}
 	}
 }
 
-// stalls reports whether the second input never delivered anything. A source
-// can accept one reader and keep the next one waiting, and FFmpeg with it.
-func (r *shortAudioRead) stalls() bool {
+// check reports whether the run must be stopped, and whether it is past the
+// second input, so that nothing can go wrong with that any more.
+func (r *shortAudioRead) check(outputDir string, throttled bool) (cut, over bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.reported || r.doneLocked() || time.Since(r.reportedAt) < shortAudioOpenTimeout {
-		return false
+	if r.silencedLocked(outputDir) {
+		over = r.doneLocked()
+		r.cut = !over
+		return r.cut, over
 	}
-	r.cut = true
-	return true
+	if throttled {
+		r.movedAt = time.Now()
+	}
+	r.cut = r.stalledLocked()
+	return r.cut, false
 }
 
-// silences looks for a segment that starts after the last sound read. The muxer
-// writes it only with sound, so it holds silence.
-func (r *shortAudioRead) silences(outputDir string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.doneLocked() || time.Since(r.reportedAt) < shortAudioReportGrace {
+// stalledLocked reports whether FFmpeg waits for the second input. A source can
+// accept one reader and keep the next one waiting, from the start or from
+// anywhere in the file, and FFmpeg does not go on without it.
+//
+// FFmpeg also leaves the input alone for as long as it is ahead of the video.
+// Pictures come out all that time, unless the first one is still being decoded.
+// No picture and no packet means that it is stuck. The input being read to the
+// end of the file does not look like that either: all of it is reported.
+func (r *shortAudioRead) stalledLocked() bool {
+	timeout := shortAudioStallTimeout
+	if r.started && r.pictures == 0 && (r.reported || r.doneLocked()) {
+		timeout = shortAudioWarmupTimeout
+	}
+	return time.Since(r.movedAt) >= timeout
+}
+
+// silencedLocked looks for a segment that starts after the last sound read. The
+// muxer writes it only with sound, so it holds silence.
+func (r *shortAudioRead) silencedLocked(outputDir string) bool {
+	if time.Since(r.reportedAt) < shortAudioReportGrace {
 		return false
 	}
 	number := r.run.StartSegmentNumber
 	first := r.segmentStart(number)
 	number += int(max(math.Ceil((r.audio+shortAudioEndTolerance-first)/(r.segmentStart(number+1)-first)), 0))
 	info, err := os.Stat(filepath.Join(outputDir, segmentFilename(number, r.run)))
-	if kept := r.kept[number]; err != nil || kept != nil && sameManifestFile(info, kept) {
-		return false
-	}
-	r.cut = true
-	return true
+	kept := r.kept[number]
+	return err == nil && (kept == nil || !sameManifestFile(info, kept))
 }
 
 // drop reports whether a run that was not stopped by the session failed to read

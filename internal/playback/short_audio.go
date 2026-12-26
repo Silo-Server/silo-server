@@ -45,6 +45,9 @@ type shortAudio struct {
 	fileStart, videoStart, videoEnd float64
 	// audioEnd is 0 when the end of the file holds none of the track.
 	audioEnd float64
+	// interleaved is false for MP4, where FFmpeg finds the packets of one track
+	// without reading past the others.
+	interleaved bool
 }
 
 // resolveShortAudio finds out whether the selected audio track of an encoded
@@ -73,6 +76,7 @@ type shortAudioStream struct {
 
 type shortAudioReport struct {
 	Format struct {
+		Name      string `json:"format_name"`
 		StartTime string `json:"start_time"`
 	} `json:"format"`
 	Streams []shortAudioStream `json:"streams"`
@@ -140,7 +144,8 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 	if err != nil {
 		videoStart = fileStart
 	}
-	return shortAudio{track: track, video: video.Index, fileStart: fileStart, videoStart: videoStart, videoEnd: videoEnd, audioEnd: audioEnd}, nil
+	return shortAudio{track: track, video: video.Index, fileStart: fileStart, videoStart: videoStart, videoEnd: videoEnd, audioEnd: audioEnd,
+		interleaved: !strings.Contains(tail.Format.Name, "mp4")}, nil
 }
 
 // probeAudioTail reads the packets at the end of the file. The position is
@@ -152,7 +157,7 @@ func probeAudioTail(ctx context.Context, opts TranscodeOpts) (shortAudioReport, 
 	args := []string{
 		"-v", "error", "-of", "json", "-analyzeduration", analyzeDuration, "-probesize", probeSize,
 		"-read_intervals", fmt.Sprintf("%%+#%d,+%.3f%%", shortAudioHeadPackets, max(opts.TotalDuration-shortAudioTailSeconds, 0)),
-		"-show_entries", "format=start_time:stream=index,codec_type,start_time:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
+		"-show_entries", "format=format_name,start_time:stream=index,codec_type,start_time:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
 	}
 	if !fspath.IsRelayed(opts.InputPath) {
 		args = append(args, localMediaInputRestrictions()...)
@@ -241,15 +246,18 @@ func shortAudioInput(args []string) int {
 }
 
 // appendShortAudioReport lists the packets read of the short track on stdout,
-// for shortAudioRead. The video comes along only where nothing else shows that
-// the read got to the end of the file: an MP4 file is then not read for it.
+// for shortAudioRead, and how the encode gets on. Where FFmpeg reads all of the
+// file for the track, the video comes along: after the last sound only its
+// packets show that the read goes on. For an MP4 file the video would have to be
+// read just for that, so it comes along only where nothing else shows that the
+// read got to the end.
 func appendShortAudioReport(args []string, opts TranscodeOpts) []string {
 	if !fillsShortAudio(opts) {
 		return args
 	}
 	input, short := shortAudioInput(args), opts.shortAudio
-	args = append(args, "-map", fmt.Sprintf("%d:a:%d", input, short.track))
-	if short.audioEnd == 0 {
+	args = append(args, "-progress", "pipe:1", "-map", fmt.Sprintf("%d:a:%d", input, short.track))
+	if short.interleaved || short.audioEnd == 0 {
 		args = append(args, "-map", fmt.Sprintf("%d:%d", input, short.video))
 	}
 	// Report each packet at once, not when the other stream has caught up.

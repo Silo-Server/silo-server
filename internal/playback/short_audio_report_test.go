@@ -77,6 +77,77 @@ func TestShortAudioReadDropsRuns(t *testing.T) {
 	}
 }
 
+// A run is stuck when FFmpeg neither reads the second input nor encodes, for a
+// reason of its own. Each case is a run that said the last thing a while ago.
+func TestShortAudioReadStalls(t *testing.T) {
+	sound := "#tb 0: 1/1000\n#tb 1: 1/10\n0, 111000, 111000, 10, 9, 0x0\n"
+	tests := []struct {
+		name, report string
+		short        shortAudio
+		quiet        time.Duration
+		// then is reported, or the throttler holds FFmpeg, before the check.
+		then      string
+		throttled bool
+		want      bool
+	}{
+		{name: "inputs not open", quiet: 11 * time.Second, want: true},
+		{name: "inputs not open, after the end of the track", short: shortAudio{audioEnd: 105}, quiet: 11 * time.Second, want: true},
+		{name: "nothing read since they opened", report: "frame=0\n", quiet: 11 * time.Second, want: true},
+		{name: "stopped in the sound", report: sound + "frame=40\n", quiet: 11 * time.Second, want: true},
+		{name: "stopped after the sound", short: shortAudio{audioEnd: 111}, report: sound + "1, 1200, 1200, 1, 9, 0x0\nframe=40\n", quiet: 11 * time.Second, want: true},
+		{name: "short pause", report: sound + "frame=40\n", quiet: 9 * time.Second},
+		{name: "ahead of a slow encode", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=41\n"},
+		{name: "the same count again", report: sound + "frame=40\n", quiet: 11 * time.Second, then: "frame=40\nprogress=continue\n", want: true},
+		{name: "reading on after the sound", short: shortAudio{audioEnd: 111}, report: sound + "frame=40\n", quiet: 11 * time.Second, then: "1, 1201, 1201, 1, 9, 0x0\n"},
+		{name: "before the first picture", report: sound + "frame=0\n", quiet: 11 * time.Second},
+		{name: "no first picture", report: sound + "frame=0\n", quiet: 21 * time.Second, want: true},
+		{name: "held by the throttler", report: sound + "frame=40\n", quiet: time.Hour, throttled: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			r := newShortAudioRead(reportedRun(tc.short), dir)
+			write := func(report string) {
+				if _, err := r.Write([]byte(report)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(tc.report)
+			r.movedAt = r.movedAt.Add(-tc.quiet)
+			write(tc.then)
+			if tc.throttled {
+				if cut, _ := r.check(dir, true); cut {
+					t.Fatal("cut while the throttler holds FFmpeg")
+				}
+			}
+			// The time FFmpeg was held does not count after it is let go.
+			if cut, _ := r.check(dir, false); cut != tc.want {
+				t.Fatalf("cut = %v, want %v", cut, tc.want)
+			}
+		})
+	}
+}
+
+// Once silence follows the last sound, the second input is over. Whatever holds
+// FFmpeg up after that, it is not the silence.
+func TestShortAudioReadIsOverWithTheSilence(t *testing.T) {
+	dir, run := t.TempDir(), reportedRun(shortAudio{audioEnd: 111})
+	r := newShortAudioRead(run, dir)
+	if _, err := r.Write([]byte("#tb 0: 1/1000\n0, 111000, 111000, 10, 9, 0x0\n")); err != nil {
+		t.Fatal(err)
+	}
+	r.reportedAt = r.reportedAt.Add(-time.Minute)
+	if _, over := r.check(dir, false); over {
+		t.Fatal("over before any silence")
+	}
+	if err := os.WriteFile(filepath.Join(dir, segmentFilename(6, run)), []byte("silence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cut, over := r.check(dir, false); cut || !over {
+		t.Fatalf("cut = %v, over = %v", cut, over)
+	}
+}
+
 // Segments that an earlier run wrote are not this run's silence, until it
 // replaces them.
 func TestShortAudioReadKeepsEarlierSegments(t *testing.T) {
@@ -101,11 +172,11 @@ func TestShortAudioReadKeepsEarlierSegments(t *testing.T) {
 	before, replaced := write(4, "earlier"), write(6, "earlier")
 	read := newShortAudioRead(run, dir)
 	read.reportedAt = time.Now().Add(-time.Minute)
-	if !released(read, before, 4) || !released(read, replaced, 6) || read.silences(dir) {
+	if cut, _ := read.check(dir, false); cut || !released(read, before, 4) || !released(read, replaced, 6) {
 		t.Fatal("an earlier run's segment counts as this run's")
 	}
 	write(6, "silence")
-	if released(read, replaced, 6) || !read.silences(dir) || !read.drop(os.ErrProcessDone, false) {
+	if cut, _ := read.check(dir, false); !cut || released(read, replaced, 6) || !read.drop(os.ErrProcessDone, false) {
 		t.Fatal("silence is not noticed")
 	}
 	read.removeSilenced(dir)

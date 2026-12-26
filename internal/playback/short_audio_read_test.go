@@ -31,6 +31,9 @@ func TestFailedReadDoesNotSilenceShortAudio(t *testing.T) {
 		{"MKV, cut off", "source.mkv", serveCutOff},
 		{"MP4, cut off", "source.mp4", serveCutOff},
 		{"MPEG-TS, cut off", "source.ts", serveCutOff},
+		{"MKV, stalled in the sound", "source.mkv", func(data []byte) http.HandlerFunc { return serveStalled(data, 25) }},
+		// All sound was read, but the silence starts only at the end of the file.
+		{"MKV, stalled after the sound", "source.mkv", func(data []byte) http.HandlerFunc { return serveStalled(data, 75) }},
 	}
 	for _, tc := range tests {
 		for _, slow := range []bool{false, true} {
@@ -235,6 +238,27 @@ func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
 	}
 }
 
+// A second read that gets no answer after a seek holds up FFmpeg even where no
+// sound is left to read.
+func TestStalledReadDoesNotPreventSeekPastTheSound(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	for _, file := range []string{"source.mkv", "source.mp4"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer cancel()
+			opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, file, false, func(data []byte) http.HandlerFunc { return serveStalled(data, 0) })
+			opts.SeekSeconds, opts.StartSegmentNumber = 20, 10
+			session, err := StartTranscode(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			playSegments(ctx, t, session, 10, 15)
+		})
+	}
+}
+
 // failingShortAudio returns options for a 30-second file whose second audio
 // track has 15 seconds of sound. FFmpeg reads the file normally the first time
 // it is an input, and from the handler the second time.
@@ -298,6 +322,17 @@ func serveLost(data []byte, percent int) http.HandlerFunc {
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		_, _ = w.Write(data[:len(data)*percent/100])
 		panic(http.ErrAbortHandler)
+	}
+}
+
+// serveStalled goes quiet after the given part of the file and keeps the
+// connection open.
+func serveStalled(data []byte, percent int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data[:len(data)*percent/100])
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
 	}
 }
 

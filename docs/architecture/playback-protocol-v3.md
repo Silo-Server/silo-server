@@ -1335,11 +1335,22 @@ plays on without the silent input. That includes a request that restarted FFmpeg
 itself, for a seek, and got such a run: it restarts FFmpeg once more. A seek that
 stops the run first deletes the segments that were not handed out.
 
-A second input that cannot be opened, or that delivers nothing within ten seconds,
-ends the run the same way, before the first playlist. A start then runs once more
-without the silent input, within the same startup wait, before it reports a
-failure. A restart that was already under way when the run it replaces ended this
-way starts without the silent input too.
+A second input that cannot be opened ends the run the same way, and so does one
+that stops delivering, at its start or anywhere in the file. FFmpeg does not go on
+without that input and reports no error. The run therefore also writes how many
+pictures it has encoded to stdout, and is stopped after ten seconds without a
+packet or a picture, or twenty before the first picture. Time that the throttler
+holds FFmpeg does not count. While FFmpeg leaves the input alone because the video
+is behind, pictures still come out. In the files that FFmpeg reads as a whole for
+one track, which is all but MP4, the run lists the video's packets too, so reading
+the long rest of a file after the last sound is not taken for a stop. Once a
+segment of silence is written the second input is over, and the run is no longer
+watched.
+
+When this happens before the first playlist, the start runs once more without the
+silent input, within the same startup wait, before it reports a failure. A restart
+that was already under way when the run it replaces ended this way starts without
+the silent input too.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not

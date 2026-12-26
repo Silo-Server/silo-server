@@ -157,6 +157,19 @@ func (t *TranscodeThrottler) Stop() {
 	close(t.stopCh)
 }
 
+// throttled reports whether the throttler holds the session's FFmpeg.
+func (s *TranscodeSession) throttled() bool {
+	s.mu.Lock()
+	t := s.throttler
+	s.mu.Unlock()
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.paused
+}
+
 func (t *TranscodeThrottler) run() {
 	timer := time.NewTimer(throttleCheckInterval)
 	defer timer.Stop()

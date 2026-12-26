@@ -946,7 +946,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	soundRead, _ := cmd.Stdout.(*shortAudioRead)
 	exited := make(chan struct{})
 	if soundRead != nil {
-		go soundRead.watch(run.OutputDir, exited, func() { killFFmpeg(cmd) })
+		go soundRead.watch(run.OutputDir, exited, s.throttled, func() { killFFmpeg(cmd) })
 	}
 	waitErr := cmd.Wait()
 	close(exited)
