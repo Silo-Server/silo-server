@@ -8,6 +8,7 @@ const (
 	FFmpegCodecWebVTT = "webvtt"
 	FFmpegCodecSubRip = "subrip"
 	FFmpegCodecASS    = "ass"
+	FFmpegCodecPGS    = "hdmv_pgs_subtitle"
 )
 
 // ffmpegSubtitleCodecs mirrors the subtitle rows of FFmpeg's
@@ -26,7 +27,7 @@ var ffmpegSubtitleCodecs = []struct{ prefix, codec string }{
 	{"S_SSA", FFmpegCodecASS},
 	{"S_VOBSUB", "dvd_subtitle"},
 	{"S_DVBSUB", "dvb_subtitle"},
-	{"S_HDMV/PGS", "hdmv_pgs_subtitle"},
+	{"S_HDMV/PGS", FFmpegCodecPGS},
 	{"S_HDMV/TEXTST", "hdmv_text_subtitle"},
 	{"S_ARIBSUB", "arib_caption"},
 }

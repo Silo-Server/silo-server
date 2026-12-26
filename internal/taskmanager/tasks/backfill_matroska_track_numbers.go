@@ -22,14 +22,16 @@ type MatroskaTrackBackfiller interface {
 
 // BackfillMatroskaTrackNumbersTask gives embedded MKV subtitle tracks scanned
 // before Silo read Matroska track numbers their container track ID, so native
-// clients can render them from the stream they direct play. Scans record the
-// ID themselves; this task covers files no scan has reprobed since.
+// clients can render them from the stream they direct play and the server can
+// read them through the file's index. Scans record the ID themselves; this
+// task covers files no scan has reprobed since.
 //
 // It runs at startup. It reads only files with a text subtitle track a client
-// could play by its track number, and each file once until the file or its
-// stored tracks change, so after the first pass it reads only new or changed
-// files. Every API process runs the task manager, so an advisory lock keeps
-// one pass reading media across the cluster.
+// could play by its track number, or a PGS track the server reads through the
+// index, and each file once until the file or its stored tracks change, so
+// after the first pass it reads only new or changed files. Every API process
+// runs the task manager, so an advisory lock keeps one pass reading media
+// across the cluster.
 type BackfillMatroskaTrackNumbersTask struct {
 	backfiller MatroskaTrackBackfiller
 	lock       clusterLock
