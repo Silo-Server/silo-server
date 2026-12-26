@@ -128,19 +128,6 @@ describe("useSubtitlePlaceDraft", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("sends a move again when the closing page has just failed its save", async () => {
-    const { save, requests, move, rest } = setup();
-    move(10);
-    await rest();
-    await act(async () => requests[0]!.reject(new Error("Failed to fetch")));
-    window.dispatchEvent(new Event("pagehide"));
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ positionY: 10 }),
-      expect.anything(),
-      true,
-    );
-  });
-
   it("saves at once when the editor goes away", () => {
     const { requests, move, unmount } = setup();
     move(10);

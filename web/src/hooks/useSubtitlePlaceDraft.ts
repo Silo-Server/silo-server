@@ -18,11 +18,9 @@ export function subtitlePlaceChange(place: SubtitlePlace): Partial<SubtitlePlace
   return isDefaultSubtitlePlace(place) ? { position, ...coordinates } : coordinates;
 }
 
-type SavePlace = (
+export type SavePlace = (
   change: Partial<SubtitlePlace>,
   authority: ProfileRequestContextSnapshot | null,
-  /** The page is going away: nothing can be read first. */
-  leaving?: boolean,
 ) => Promise<unknown>;
 
 /**
@@ -105,9 +103,7 @@ function send(d: Draft) {
   };
   d.save(change, d.authority).then(
     () => settle(),
-    // A closing page fails its requests just before it says it is closing. The
-    // change must still be here then, and a page that goes away runs no timer.
-    (error: unknown) => setTimeout(() => settle({ error })),
+    (error: unknown) => settle({ error }),
   );
 }
 
@@ -129,7 +125,9 @@ export function discardSubtitlePlace(scope: string) {
  * text rests, on `flush`, and when an editor goes away. Saves go out one at a
  * time and only ever carry the latest place. When that one fails the text
  * returns to the saved place and the viewer is told; an older failed save is
- * left to the newer one behind it.
+ * left to the newer one behind it. A page closed before the text rests loses
+ * that move, like any other setting still being saved: writing it without
+ * reading first could put back an older style.
  */
 export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
   const d = draftFor(adminAuthorityScope());
@@ -148,19 +146,7 @@ export function useSubtitlePlaceDraft(saved: SubtitlePlace, save: SavePlace) {
 
   const move = useCallback((next: SubtitlePlace) => moveTo(d, next, save), [d, save]);
 
-  useEffect(() => {
-    // Also repeats a save in flight, which ends with the page.
-    const leave = () => {
-      if (d.sent || d.unsent) {
-        void d.save({ ...d.sent, ...d.unsent }, d.authority, true).catch(() => undefined);
-      }
-    };
-    window.addEventListener("pagehide", leave);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      flush();
-    };
-  }, [d, flush]);
+  useEffect(() => flush, [flush]);
 
   return { place: place ?? saved, move, flush };
 }
