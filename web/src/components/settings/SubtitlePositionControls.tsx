@@ -7,6 +7,7 @@ import {
   nudgeSubtitlePlace,
   subtitleHeight,
   SUBTITLE_MOVE_LABELS,
+  type SubtitleMoveDirection,
   type SubtitlePlace,
 } from "@/lib/subtitlePosition";
 
@@ -18,16 +19,39 @@ interface PlaceControlProps {
   labelId: string;
 }
 
-const AXES = {
-  height: [
-    ["down", ArrowDown],
-    ["up", ArrowUp],
-  ],
-  horizontal: [
-    ["left", ArrowLeft],
-    ["right", ArrowRight],
-  ],
-} as const;
+const ICONS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
+
+/** One step in a direction, off when the text can go no further that way. */
+export function SubtitleNudgeButton({
+  direction,
+  place,
+  measured,
+  onNudge,
+  className,
+}: {
+  direction: SubtitleMoveDirection;
+  place: SubtitlePlace;
+  /** Where the text is drawn while no height is chosen. */
+  measured?: number;
+  onNudge: (direction: SubtitleMoveDirection) => void;
+  className: string;
+}) {
+  const t = useT();
+  const Icon = ICONS[direction];
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={t(SUBTITLE_MOVE_LABELS[direction])}
+      disabled={!canNudgeSubtitlePlace(place, direction, measured)}
+      onClick={() => onNudge(direction)}
+    >
+      <Icon className="size-4" />
+    </button>
+  );
+}
+
+const AXES = { height: ["down", "up"], horizontal: ["left", "right"] } as const;
 
 /** Moves subtitles one step at a time along one axis. */
 export function SubtitlePlaceStepper({
@@ -37,23 +61,19 @@ export function SubtitlePlaceStepper({
   buttonClassName,
   labelId,
 }: PlaceControlProps & { axis: keyof typeof AXES }) {
-  const t = useT();
   const x = place.positionX ?? 0;
   const value =
     axis === "height"
       ? numberText(subtitleHeight(place))
       : `${x > 0 ? "+" : x < 0 ? "−" : ""}${numberText(Math.abs(x))}`;
-  const [back, forward] = AXES[axis].map(([direction, Icon]) => (
-    <button
+  const [back, forward] = AXES[axis].map((direction) => (
+    <SubtitleNudgeButton
       key={direction}
-      type="button"
+      direction={direction}
+      place={place}
+      onNudge={() => onChange(nudgeSubtitlePlace(place, direction))}
       className={buttonClassName}
-      aria-label={t(SUBTITLE_MOVE_LABELS[direction])}
-      disabled={!canNudgeSubtitlePlace(place, direction)}
-      onClick={() => onChange(nudgeSubtitlePlace(place, direction))}
-    >
-      <Icon className="h-4 w-4" />
-    </button>
+    />
   ));
   return (
     // Left and right are physical, so they keep their order in every language.

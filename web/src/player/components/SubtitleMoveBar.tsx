@@ -1,23 +1,18 @@
 import { useEffect, useRef } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import {
+  SubtitleNudgeButton,
+  SubtitlePlaceReset,
+} from "@/components/settings/SubtitlePositionControls";
 import { REMOTE_BACK_KEYS } from "@/hooks/useRemoteBackKey";
 import { useT } from "@/i18n";
 import {
-  canNudgeSubtitlePlace,
-  isDefaultSubtitlePlace,
   subtitleHeight,
   subtitlePlaceText,
-  SUBTITLE_MOVE_LABELS,
   type SubtitleMoveDirection,
   type SubtitlePlace,
 } from "@/lib/subtitlePosition";
 
-const BUTTONS = [
-  ["left", ArrowLeft],
-  ["down", ArrowDown],
-  ["up", ArrowUp],
-  ["right", ArrowRight],
-] as const;
+const DIRECTIONS = ["left", "down", "up", "right"] as const;
 
 const ARROW_KEYS: Partial<Record<string, SubtitleMoveDirection>> = {
   ArrowUp: "up",
@@ -114,17 +109,15 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
         <div className="flex flex-wrap items-center justify-center gap-2">
           {/* The directions are physical, so they keep their order in every language. */}
           <div dir="ltr" className="flex gap-1.5">
-            {BUTTONS.map(([direction, Icon]) => (
-              <button
+            {DIRECTIONS.map((direction) => (
+              <SubtitleNudgeButton
                 key={direction}
-                type="button"
+                direction={direction}
+                place={place}
+                measured={measured}
+                onNudge={onNudge}
                 className="hud-mini-btn size-11!"
-                aria-label={t(SUBTITLE_MOVE_LABELS[direction])}
-                disabled={!canNudgeSubtitlePlace(place, direction, measured)}
-                onClick={() => onNudge(direction)}
-              >
-                <Icon />
-              </button>
+              />
             ))}
           </div>
           <output
@@ -134,14 +127,11 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
             {subtitlePlaceText(t, place, measured)}
           </output>
           <div className="flex gap-1.5">
-            <button
-              type="button"
+            <SubtitlePlaceReset
+              place={place}
+              onChange={onReset}
               className="hud-mini-btn h-11! px-4!"
-              disabled={isDefaultSubtitlePlace(place)}
-              onClick={onReset}
-            >
-              {t("web.subtitles.move.reset")}
-            </button>
+            />
             <button
               type="button"
               className="hud-mini-btn h-11! bg-white! px-4! text-black!"
