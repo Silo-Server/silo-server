@@ -97,6 +97,7 @@ func TestReplanPlaybackV2DoesNotRepeatXHEAACAfterDecoderError(t *testing.T) {
 	}{
 		{name: "then another failure", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "startup_timeout", output: "route-1", want: audioRefusedV3},
 		{name: "after a seek", failure: playback.ReplanOperationSeekFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "startup_timeout", output: "route-1", want: audioRefusedV3},
+		{name: "then a refresh of the same output", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationOutputChangeV3, output: "route-1", want: audioConvertedV3},
 		{name: "then a new output", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationOutputChangeV3, output: "route-2", want: audioCopiedV3},
 		{name: "then a new output reported as a failure", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "output_route_changed", output: "route-2", want: audioCopiedV3},
 	} {
