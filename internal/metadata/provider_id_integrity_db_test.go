@@ -86,6 +86,41 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 	}
 }
 
+// Canonicalization drops the source cutoff. Only the source play was removed,
+// even though the target has a play by the same profile at the same time.
+func TestCanonicalizePreservesHistoryRemovalPostgres(t *testing.T) {
+	tx, source, canonical := beginMergeTestTx(t)
+	ctx := t.Context()
+	var userID int
+	if err := tx.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, source).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
+		VALUES ($1, 'viewer', $2, now())`, userID, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ($2, $1, 'viewer', $2, 1, 'direct_play', now(), now()),
+		       ($3, $1, 'viewer', $3, 2, 'direct_play', now(), now())`, userID, source, canonical); err != nil {
+		t.Fatal(err)
+	}
+	if err := canonicalizeMediaItemReferencesTx(ctx, tx, source, canonical); err != nil {
+		t.Fatal(err)
+	}
+	var total int
+	var correct bool
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*), bool_and(history_removed = (session_id = $2))
+		FROM admin_playback_history WHERE media_item_id = $1`, canonical, source).Scan(&total, &correct); err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || !correct {
+		t.Errorf("got %d plays, removal preserved %v; want both and only the source play removed", total, correct)
+	}
+}
+
 // A drift repair of an item waits for an admin's ID edit holding that item, and
 // then leaves the edited ID alone instead of writing back the ID it read before
 // the edit.

@@ -35,6 +35,26 @@ type WrappedImport struct {
 	CompletedAt Instant `json:"completed_at" doc:"Completion time of the first recorded successful import from this service that added watch history"`
 }
 
+type WrappedTitle struct {
+	Title        string  `json:"title"`
+	Kind         string  `json:"kind" enum:"movie,series"`
+	Year         int     `json:"year,omitempty"`
+	PosterURL    string  `json:"poster_url,omitempty" format:"uri-reference"`
+	WatchSeconds float64 `json:"watch_seconds,omitempty" minimum:"0"`
+	Episodes     int     `json:"episodes,omitempty" minimum:"1"`
+	Day          string  `json:"day,omitempty" format:"date"`
+	Month        int     `json:"month,omitempty" minimum:"1" maximum:"12" doc:"Calendar month from 1 to 12"`
+	Watches      int     `json:"watches,omitempty" minimum:"1"`
+}
+
+func wrappedTitles(titles []handlers.WrappedTitle) []WrappedTitle {
+	out := make([]WrappedTitle, len(titles))
+	for i, title := range titles {
+		out[i] = WrappedTitle(title)
+	}
+	return out
+}
+
 type WrappedReport struct {
 	Year              int             `json:"year"`
 	TZ                string          `json:"tz"`
@@ -48,6 +68,20 @@ type WrappedReport struct {
 	Episodes          int             `json:"episodes" doc:"Distinct episodes counted by the same rule as movies"`
 	FirstWatchedAt    *Instant        `json:"first_watched_at,omitempty" doc:"Start of the earliest visible movie or episode stream with recorded watch time across all years"`
 	Imports           []WrappedImport `json:"imports" doc:"First recorded imports by service across all years, earliest first"`
+	FirstTitle        *WrappedTitle   `json:"first_title,omitempty" doc:"First qualifying movie or series in the selected year"`
+	LatestTitle       *WrappedTitle   `json:"latest_title,omitempty" doc:"Most recent qualifying movie or series in the selected year"`
+	EpisodeRun        *WrappedTitle   `json:"episode_run,omitempty" doc:"Most distinct episodes of one series in a local day, starting at three"`
+	Rewatch           *WrappedTitle   `json:"rewatch,omitempty" doc:"Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start"`
+	TopMovies         []WrappedTitle  `json:"top_movies,omitempty" maxItems:"3" doc:"Movies by watch time, highest first"`
+	TopSeries         []WrappedTitle  `json:"top_series,omitempty" maxItems:"3" doc:"Series by watch time, highest first"`
+	MonthlyWinners    []WrappedTitle  `json:"monthly_winners,omitempty" maxItems:"12" doc:"Leading movie or series by watch time in each qualifying month, in calendar order"`
+	Actor             string          `json:"actor,omitempty"`
+	ActorTitles       int             `json:"actor_titles,omitempty" minimum:"1" doc:"Distinct movies and series featuring this actor"`
+	Genre             string          `json:"genre,omitempty" doc:"Genre with the most watch time"`
+	Decade            int             `json:"decade,omitempty" doc:"First year of the release decade with the most watch time"`
+	LongestStreak     int             `json:"longest_streak,omitempty" minimum:"1" maximum:"366" doc:"Most consecutive local viewing days"`
+	StreakStart       string          `json:"streak_start,omitempty" format:"date"`
+	UsualHour         *int            `json:"usual_hour,omitempty" minimum:"0" maximum:"23" doc:"Local hour with the most session starts, earliest on ties"`
 }
 
 type WrappedOutput struct {
@@ -107,7 +141,13 @@ func (reg *Registry) getWrapped(ctx context.Context, in *WrappedInput) (*Wrapped
 		Year: r.Year, TZ: r.TZ, WatchSeconds: r.WatchSeconds, Estimated: r.Estimated,
 		ActiveDays: r.ActiveDays, BusiestDay: r.BusiestDay, BusiestDaySeconds: r.BusiestDaySeconds,
 		Months: r.Months, Movies: r.Movies, Episodes: r.Episodes, FirstWatchedAt: instantPtr(r.FirstWatchedAt),
-		Imports: make([]WrappedImport, len(r.Imports)),
+		Imports:    make([]WrappedImport, len(r.Imports)),
+		FirstTitle: (*WrappedTitle)(r.FirstTitle), LatestTitle: (*WrappedTitle)(r.LatestTitle),
+		EpisodeRun: (*WrappedTitle)(r.EpisodeRun), Rewatch: (*WrappedTitle)(r.Rewatch),
+		TopMovies: wrappedTitles(r.TopMovies), TopSeries: wrappedTitles(r.TopSeries),
+		MonthlyWinners: wrappedTitles(r.MonthlyWinners),
+		Actor:          r.Actor, ActorTitles: r.ActorTitles, Genre: r.Genre, Decade: r.Decade,
+		LongestStreak: r.LongestStreak, StreakStart: r.StreakStart, UsualHour: r.UsualHour,
 	}
 	for i, run := range r.Imports {
 		out.Imports[i] = WrappedImport{Source: run.Source, CompletedAt: NewInstant(run.CompletedAt)}

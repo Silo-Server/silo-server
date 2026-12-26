@@ -85721,6 +85721,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "actor": {
+            "type": "string"
+          },
+          "actor_titles": {
+            "description": "Distinct movies and series featuring this actor",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "busiest_day": {
             "description": "Local date with the most watch time, earliest on ties",
             "format": "date",
@@ -85731,6 +85740,15 @@
             "minimum": 0,
             "type": "number"
           },
+          "decade": {
+            "description": "First year of the release decade with the most watch time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "episode_run": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Most distinct episodes of one series in a local day, starting at three"
+          },
           "episodes": {
             "description": "Distinct episodes counted by the same rule as movies",
             "format": "int64",
@@ -85740,6 +85758,10 @@
             "description": "At least one counted session in the selected year uses estimated watch time because it predates measurement or lacked progress samples",
             "type": "boolean"
           },
+          "first_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "First qualifying movie or series in the selected year"
+          },
           "first_watched_at": {
             "description": "Start of the earliest visible movie or episode stream with recorded watch time across all years",
             "format": "date-time",
@@ -85747,11 +85769,34 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "genre": {
+            "description": "Genre with the most watch time",
+            "type": "string"
+          },
           "imports": {
             "description": "First recorded imports by service across all years, earliest first",
             "items": {
               "$ref": "#/components/schemas/WrappedImport"
             },
+            "type": "array"
+          },
+          "latest_title": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Most recent qualifying movie or series in the selected year"
+          },
+          "longest_streak": {
+            "description": "Most consecutive local viewing days",
+            "format": "int64",
+            "maximum": 366,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "monthly_winners": {
+            "description": "Leading movie or series by watch time in each qualifying month, in calendar order",
+            "items": {
+              "$ref": "#/components/schemas/WrappedTitle"
+            },
+            "maxItems": 12,
             "type": "array"
           },
           "months": {
@@ -85769,8 +85814,39 @@
             "format": "int64",
             "type": "integer"
           },
+          "rewatch": {
+            "$ref": "#/components/schemas/WrappedTitle",
+            "description": "Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start"
+          },
+          "streak_start": {
+            "format": "date",
+            "type": "string"
+          },
+          "top_movies": {
+            "description": "Movies by watch time, highest first",
+            "items": {
+              "$ref": "#/components/schemas/WrappedTitle"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "top_series": {
+            "description": "Series by watch time, highest first",
+            "items": {
+              "$ref": "#/components/schemas/WrappedTitle"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
           "tz": {
             "type": "string"
+          },
+          "usual_hour": {
+            "description": "Local hour with the most session starts, earliest on ties",
+            "format": "int64",
+            "maximum": 23,
+            "minimum": 0,
+            "type": "integer"
           },
           "watch_seconds": {
             "description": "Seconds streamed in visible movie and episode sessions that started in the selected year",
@@ -85794,6 +85870,60 @@
           "movies",
           "episodes",
           "imports"
+        ],
+        "type": "object"
+      },
+      "WrappedTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "episodes": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          },
+          "month": {
+            "description": "Calendar month from 1 to 12",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "poster_url": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "watch_seconds": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "watches": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "kind"
         ],
         "type": "object"
       }

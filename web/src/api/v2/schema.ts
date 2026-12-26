@@ -54478,6 +54478,12 @@ export interface components {
     WrappedReport: {
       /** Format: int64 */
       active_days: number;
+      actor?: string;
+      /**
+       * Format: int64
+       * @description Distinct movies and series featuring this actor
+       */
+      actor_titles?: number;
       /**
        * Format: date
        * @description Local date with the most watch time, earliest on ties
@@ -54487,18 +54493,38 @@ export interface components {
       busiest_day_seconds: number;
       /**
        * Format: int64
+       * @description First year of the release decade with the most watch time
+       */
+      decade?: number;
+      /** @description Most distinct episodes of one series in a local day, starting at three */
+      episode_run?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
        * @description Distinct episodes counted by the same rule as movies
        */
       episodes: number;
       /** @description At least one counted session in the selected year uses estimated watch time because it predates measurement or lacked progress samples */
       estimated: boolean;
+      /** @description First qualifying movie or series in the selected year */
+      first_title?: components["schemas"]["WrappedTitle"];
       /**
        * Format: date-time
        * @description Start of the earliest visible movie or episode stream with recorded watch time across all years
        */
       first_watched_at?: string;
+      /** @description Genre with the most watch time */
+      genre?: string;
       /** @description First recorded imports by service across all years, earliest first */
       imports: components["schemas"]["WrappedImport"][];
+      /** @description Most recent qualifying movie or series in the selected year */
+      latest_title?: components["schemas"]["WrappedTitle"];
+      /**
+       * Format: int64
+       * @description Most consecutive local viewing days
+       */
+      longest_streak?: number;
+      /** @description Leading movie or series by watch time in each qualifying month, in calendar order */
+      monthly_winners?: components["schemas"]["WrappedTitle"][];
       /** @description Watch seconds from January through December, including zeroes */
       months: number[];
       /**
@@ -54506,7 +54532,20 @@ export interface components {
        * @description Distinct movies completed or streamed for at least 30 seconds in the year
        */
       movies: number;
+      /** @description Movie with the most verified separate viewings, starting at two measured sessions that reach at least 90% from near the start */
+      rewatch?: components["schemas"]["WrappedTitle"];
+      /** Format: date */
+      streak_start?: string;
+      /** @description Movies by watch time, highest first */
+      top_movies?: components["schemas"]["WrappedTitle"][];
+      /** @description Series by watch time, highest first */
+      top_series?: components["schemas"]["WrappedTitle"][];
       tz: string;
+      /**
+       * Format: int64
+       * @description Local hour with the most session starts, earliest on ties
+       */
+      usual_hour?: number;
       /**
        * Format: double
        * @description Seconds streamed in visible movie and episode sessions that started in the selected year
@@ -54514,6 +54553,28 @@ export interface components {
       watch_seconds: number;
       /** Format: int64 */
       year: number;
+    };
+    WrappedTitle: {
+      /** Format: date */
+      day?: string;
+      /** Format: int64 */
+      episodes?: number;
+      /** @enum {string} */
+      kind: "movie" | "series";
+      /**
+       * Format: int64
+       * @description Calendar month from 1 to 12
+       */
+      month?: number;
+      /** Format: uri-reference */
+      poster_url?: string;
+      title: string;
+      /** Format: double */
+      watch_seconds?: number;
+      /** Format: int64 */
+      watches?: number;
+      /** Format: int64 */
+      year?: number;
     };
   };
   responses: never;

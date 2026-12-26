@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -16,6 +18,9 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 		CREATE TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		CREATE TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
 		CREATE TABLE history_import_runs (LIKE public.history_import_runs INCLUDING ALL);
+		CREATE TABLE item_people (LIKE public.item_people INCLUDING ALL);
+		CREATE TABLE people (LIKE public.people INCLUDING ALL);
+		CREATE TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING ALL);
 		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES
 		    (1, 'default', 'Viewer', '2022-01-01Z'), (1, 'other', 'Other', '2022-01-01Z'), (2, 'default', 'Other', '2022-01-01Z');
 		INSERT INTO media_items (content_id, type, title, content_rating_age) VALUES
@@ -52,6 +57,12 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 		      ('sibling', 1, 'other', 'movie', '2024-04-01Z', true, 50, true),
 		      ('another account', 2, 'default', 'movie', '2024-05-01Z', true, 50, true)
 		    ) s(id,uid,profile,item,started,measured,seconds,done);
+		-- These sessions belonged to a removed item before a catalog split.
+		-- The destination's cutoff alone would allow both back into the recap.
+		INSERT INTO admin_playback_history
+		    (session_id, user_id, profile_id, media_item_id, started_at, ended_at, measured, played_seconds, history_removed, media_file_id, play_method)
+		    SELECT id, 1, 'default', 'movie', started, started + interval '1 minute', true, 60, true, 1, 'direct'
+		    FROM (VALUES ('removed first', timestamptz '2023-02-01Z'), ('removed in year', '2024-06-01Z')) s(id, started);
 		INSERT INTO history_import_runs (id, user_id, profile_id, source_type, connection_mode, completed_at, status, history_created) VALUES
 		    ('no watches', 1, 'default', 'plex', 'plex_oauth', '2022-03-01Z', 'completed', 0),
 		    ('partial', 1, 'default', 'plex', 'plex_oauth', '2022-04-01Z', 'failed', 5),
@@ -78,6 +89,14 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 		len(got.Imports) != 1 || got.Imports[0].Source != "plex" || !got.Imports[0].CompletedAt.Equal(time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("unexpected lifetime milestones: %+v", got)
 	}
+	if got.FirstTitle == nil || got.FirstTitle.Title != "Resumed film" || got.FirstTitle.Day != "2024-01-01" ||
+		got.LatestTitle == nil || got.LatestTitle.Title != "Series" || got.LatestTitle.Day != "2024-12-31" ||
+		len(got.TopMovies) != 2 || got.TopMovies[0].Title != "Film" || got.TopMovies[0].WatchSeconds != 60 ||
+		len(got.TopSeries) != 1 || got.TopSeries[0].Episodes != 1 || got.TopSeries[0].WatchSeconds != 15 ||
+		len(got.MonthlyWinners) != 2 || got.MonthlyWinners[0].Month != 1 || got.MonthlyWinners[1].Month != 12 ||
+		got.EpisodeRun != nil || got.Rewatch != nil || got.UsualHour == nil || *got.UsualHour != 0 {
+		t.Errorf("hidden, removed, cross-profile or false starts in highlights: %+v", got)
+	}
 	viewer.Access = catalog.AccessFilter{}
 	unrestricted, err := svc.Read(ctx, viewer, 2024, "America/Los_Angeles")
 	if err != nil || unrestricted.Episodes != 3 {
@@ -85,7 +104,7 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 	}
 	viewer.Access.AllowedLibraryIDs = []int{}
 	empty, err := svc.Read(ctx, viewer, 2024, "UTC")
-	if err != nil || empty.WatchSeconds != 0 || empty.FirstWatchedAt != nil || empty.ActiveDays != 0 || len(empty.Imports) != 1 {
+	if err != nil || empty.WatchSeconds != 0 || empty.FirstWatchedAt != nil || empty.ActiveDays != 0 || len(empty.Imports) != 1 || empty.UsualHour != nil || empty.FirstTitle != nil || len(empty.TopSeries) != 0 {
 		t.Errorf("import without visible sessions: %+v, %v", empty, err)
 	}
 	if _, err := svc.Read(ctx, viewer, time.Now().UTC().Year()+1, "UTC"); !errors.Is(err, ErrInvalidInsightsQuery) {
@@ -94,8 +113,122 @@ func TestWrappedProfileHistoryDB(t *testing.T) {
 	if _, err := svc.Read(ctx, viewer, 2024, "Local"); !errors.Is(err, ErrInvalidInsightsQuery) {
 		t.Errorf("server-local time: %v, want invalid query", err)
 	}
+	t.Run("multipart and brief episodes", func(t *testing.T) { checkWrappedPeriodRanking(t, svc) })
+	t.Run("highlights", func(t *testing.T) { checkWrappedHighlights(t, svc) })
 	svc.Stores = testUserStoreProvider{store: newProfileTestStore(t)}
 	if _, err := svc.Read(ctx, viewer, 2024, "UTC"); !errors.Is(err, ErrWrappedUnavailable) {
 		t.Errorf("external profile read: %v, want unavailable", err)
+	}
+}
+
+// The recording crosses the spring clock change. The two full watches
+// overlap a duplicate stream and a resume, neither of which is a new watch.
+func checkWrappedHighlights(t *testing.T, svc *WrappedService) {
+	t.Helper()
+	ctx := t.Context()
+	_, err := svc.Pool.Exec(ctx, `
+		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES (3, 'default', 'Viewer', '2022-01-01Z');
+		INSERT INTO media_files (id, content_id, media_folder_id, file_path) VALUES (1, 'movie', 1, '/movie.mkv');
+		INSERT INTO episodes (content_id, series_id, title, season_number, episode_number)
+		    VALUES ('ep2', 'show', 'Two', 1, 5), ('ep3', 'show', 'Three', 1, 6);
+		INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ('ep2', 1), ('ep3', 1);
+		UPDATE media_items SET year=1989, genres=ARRAY['Drama', 'Mystery'], poster_path='movie/poster/w780.jpg' WHERE content_id='movie';
+		UPDATE media_items SET year=2002, genres=ARRAY['Comedy','Drama'], poster_path='https://example.com/poster' WHERE content_id='show';
+		INSERT INTO people (id, name) VALUES (1, 'Lead'), (2, 'One title'), (3, 'Director');
+		INSERT INTO item_people (id, content_id, person_id, kind, "character") VALUES
+		    (1, 'movie', 1, 1, ''), (2, 'show', 1, 1, ''), (3, 'private', 1, 1, ''),
+		    (4, 'movie', 2, 1, 'One'), (5, 'movie', 2, 1, 'Two'), (6, 'movie', 2, 1, 'Three'),
+		    (7, 'movie', 3, 2, ''), (8, 'show', 3, 2, '');
+		INSERT INTO admin_playback_history
+		    (session_id,user_id,profile_id,media_item_id,started_at,ended_at,measured,played_seconds,
+		     duration_seconds,start_position_seconds,completed,media_file_id,play_method)
+		    SELECT id,3,'default',item,started,started+interval '100 seconds',true,seconds,100,position_sec,true,1,'direct'
+		    FROM (VALUES
+		        ('watch', 'movie', timestamptz '2024-03-10 03:00Z', 100, 0),
+		        ('overlap', 'movie', '2024-03-10 03:01Z', 100, 0),
+		        ('resumed', 'movie', '2024-03-10 06:00Z', 100, 65),
+		        ('again', 'movie', '2024-03-11 02:00Z', 100, 0),
+		        ('private title', 'private', '2024-03-11 02:00Z', 900, 0),
+		        ('run one', 'ep', '2024-03-12 02:00Z', 40, 0),
+		        ('run two', 'ep2', '2024-03-12 03:00Z', 50, 0),
+		        ('run three', 'ep3', '2024-03-12 04:00Z', 60, 0),
+		        ('run repeat', 'ep3', '2024-03-12 05:00Z', 50, 0),
+		        ('later', 'ep', '2024-04-02 02:00Z', 100, 0),
+		        ('earliest tied', 'short', '2024-07-01 17:00Z', 100, 0),
+		        ('later tied', 'resume', '2024-07-01 18:00Z', 100, 0),
+		        ('last tied', 'adult', '2024-07-01 19:00Z', 100, 0)
+		    ) s(id,item,started,seconds,position_sec);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewMediaItemLocalizationRepository(svc.Pool).Upsert(ctx, &models.MediaItemLocalization{
+		ContentID: "movie", Language: "fr", Title: "Cinéma",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	signer := artworkurl.NewSigner("wrapped-test", time.Hour)
+	svc.Posters = artworkurl.NewItemPosters("wrapped-test", time.Hour, nil, signer)
+	svc.Details = catalog.NewDetailService(catalog.NewItemRepository(svc.Pool), nil, nil, nil, nil)
+	viewer := PersonalListViewer{UserID: 3, ProfileID: "default", Access: catalog.AccessFilter{DisabledLibraryIDs: []int{2}, ProfilePreferredLanguage: "fr"}}
+	got, err := svc.Read(ctx, viewer, 2024, "America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Rewatch == nil || got.Rewatch.Title != "Cinéma" || got.Rewatch.Watches != 2 ||
+		got.EpisodeRun == nil || got.EpisodeRun.Day != "2024-03-11" || got.EpisodeRun.Episodes != 3 ||
+		len(got.TopSeries) != 1 || got.TopSeries[0].Episodes != 3 || got.TopSeries[0].WatchSeconds != 300 ||
+		len(got.TopMovies) != 3 || got.TopMovies[1].Title != "Short" || got.TopMovies[2].Title != "Resumed film" ||
+		len(got.MonthlyWinners) != 3 || got.MonthlyWinners[2].Title != "Short" ||
+		got.MonthlyWinners[0].Title != "Cinéma" || got.MonthlyWinners[1].Title != "Series" || got.MonthlyWinners[1].WatchSeconds != 100 {
+		t.Fatalf("unexpected title highlights: %+v", got)
+	}
+	if _, ok := signer.SignedKey(got.Rewatch.PosterURL, time.Now()); !ok || got.TopSeries[0].PosterURL != "" {
+		t.Error("only stored artwork should receive a signed URL")
+	}
+	if got.Actor != "Lead" || got.ActorTitles != 2 || got.Decade != 1980 || got.Genre != "Drama" ||
+		got.LongestStreak != 3 || got.StreakStart != "2024-03-09" || got.UsualHour == nil || *got.UsualHour != 19 {
+		t.Errorf("unexpected cast, genres or local time highlights: %+v", got)
+	}
+}
+
+// The series leads on time (50 + 20 seconds), but only its middle episode
+// qualifies. The movie was watched once in two individually completed parts.
+func checkWrappedPeriodRanking(t *testing.T, svc *WrappedService) {
+	t.Helper()
+	ctx := t.Context()
+	_, err := svc.Pool.Exec(ctx, `
+		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES (4, 'default', 'Movie night', '2022-01-01Z');
+		INSERT INTO media_files (id, content_id, media_folder_id, file_path, presentation_kind, presentation_part_index, presentation_part_total)
+		    VALUES (10, 'movie', 1, '/film-cd1.mkv', 'multipart_movie', 1, 2),
+		           (11, 'movie', 1, '/film-cd2.mkv', 'multipart_movie', 2, 2),
+		           (12, 'movie', 1, '/film.mkv', '', NULL, NULL);
+		INSERT INTO admin_playback_history
+		    (session_id,user_id,profile_id,media_item_id,started_at,ended_at,measured,played_seconds,
+		     duration_seconds,completed,media_file_id,effective_media_file_id,play_method)
+		    SELECT id,4,'default',item,started,started+interval '1 minute',true,seconds,30,
+		        item='movie',requested,delivered,'direct'
+		    FROM (VALUES
+		        ('preview', 'mixed', timestamptz '2024-05-01Z', 10, 9, NULL),
+		        ('part one', 'movie', '2024-05-02Z', 30, 12, 10),
+		        ('middle', 'ep', '2024-05-03Z', 50, 8, NULL),
+		        ('part two', 'movie', '2024-05-04Z', 30, 11, NULL),
+		        ('later preview', 'mixed', '2024-05-05Z', 10, 9, NULL)
+		    ) s(id,item,started,seconds,requested,delivered);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Read(ctx, PersonalListViewer{UserID: 4, ProfileID: "default"}, 2024, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Rewatch != nil || got.WatchSeconds != 130 || len(got.TopMovies) != 1 || got.TopMovies[0].WatchSeconds != 60 {
+		t.Errorf("two parts counted as repeat viewings or lost time: %+v", got)
+	}
+	if len(got.MonthlyWinners) != 1 || got.MonthlyWinners[0].Kind != "series" || got.MonthlyWinners[0].WatchSeconds != 70 ||
+		len(got.TopSeries) != 1 || got.TopSeries[0].WatchSeconds != 70 || got.TopSeries[0].Episodes != 1 ||
+		got.FirstTitle == nil || got.FirstTitle.Day != "2024-05-02" || got.LatestTitle == nil || got.LatestTitle.Day != "2024-05-04" {
+		t.Errorf("incorrect ranking or brief episode leaked into qualifying dates: %+v", got)
 	}
 }

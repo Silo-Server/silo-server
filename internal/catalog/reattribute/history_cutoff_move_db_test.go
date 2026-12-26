@@ -98,4 +98,39 @@ func TestMovedHistoryKeepsItsCutoffsDB(t *testing.T) {
 			t.Fatalf("source watched-state cutoff = %s, want it kept at %s", hidden, unmarked)
 		}
 	})
+	t.Run("removed play stays private across a split and a merge", func(t *testing.T) {
+		from := fmt.Sprintf("reattr-removed-%d", env.suffix)
+		split, merged := from+"-split", from+"-merged"
+		// The original play was removed. A later play was only unmarked.
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before)
+			VALUES ($1, $2, $3, $5, $4), ($1, $2, $6, $4, '-infinity')`,
+			env.userID, env.profileID, from, older, unmarked, merged); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+			VALUES ($3, $1, $2, $3, 1, 'direct_play', $5, $5),
+			       ($3 || '-later', $1, $2, $3, 1, 'direct_play', $6, $6),
+			       ($4, $1, $2, $4, 2, 'direct_play', $5, $5)`,
+			env.userID, env.profileID, from, merged, older, unmarked); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Run(ctx, tx, Options{FromContentID: from, ToContentID: split, MovedFileIDs: []int{1}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Run(ctx, tx, Options{FromContentID: split, ToContentID: merged, WholeItem: true}); err != nil {
+			t.Fatal(err)
+		}
+		var all, removed int
+		var original bool
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*), count(*) FILTER (WHERE history_removed), bool_or(history_removed AND session_id = $2)
+			FROM admin_playback_history WHERE media_item_id = $1`, merged, from).Scan(&all, &removed, &original); err != nil {
+			t.Fatal(err)
+		}
+		if all != 3 || removed != 1 || !original {
+			t.Fatalf("got %d plays, %d removed, original removed %v; want all 3 plays and only the original removed", all, removed, original)
+		}
+	})
 }

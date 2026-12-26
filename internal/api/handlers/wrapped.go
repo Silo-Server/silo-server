@@ -10,15 +10,19 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 var ErrWrappedUnavailable = errors.New("wrapped unavailable")
 
 type WrappedService struct {
-	Pool   *pgxpool.Pool
-	Stores userstore.UserStoreProvider
+	Pool    *pgxpool.Pool
+	Stores  userstore.UserStoreProvider
+	Details *catalog.DetailService
+	Posters *artworkurl.ItemPosters
 }
 
 type WrappedReport struct {
@@ -34,6 +38,32 @@ type WrappedReport struct {
 	Episodes          int
 	FirstWatchedAt    *time.Time
 	Imports           []WrappedImport
+	FirstTitle        *WrappedTitle
+	LatestTitle       *WrappedTitle
+	EpisodeRun        *WrappedTitle
+	Rewatch           *WrappedTitle
+	TopMovies         []WrappedTitle
+	TopSeries         []WrappedTitle
+	MonthlyWinners    []WrappedTitle
+	Actor             string
+	ActorTitles       int
+	Genre             string
+	Decade            int
+	LongestStreak     int
+	StreakStart       string
+	UsualHour         *int
+}
+
+type WrappedTitle struct {
+	Title        string
+	Kind         string
+	Year         int
+	PosterURL    string
+	WatchSeconds float64
+	Episodes     int
+	Day          string
+	Month        int
+	Watches      int
 }
 
 type WrappedImport struct {
@@ -81,9 +111,12 @@ func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, ye
 	}
 
 	report := WrappedReport{Year: year, TZ: win.TZ, Months: make([]float64, 12)}
+	var picks []wrappedPick
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	err = pgx.BeginTxFunc(ctx, s.Pool, opts, func(tx pgx.Tx) error {
-		if err := report.readViewing(ctx, tx, viewer, win); err != nil {
+		var err error
+		picks, err = report.readViewing(ctx, tx, viewer, win)
+		if err != nil {
 			return fmt.Errorf("reading wrapped viewing: %w", err)
 		}
 		rows, err := tx.Query(ctx, `
@@ -104,15 +137,18 @@ func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, ye
 	if err != nil {
 		return WrappedReport{}, err
 	}
+	if err := s.present(ctx, viewer.Access, picks, &report); err != nil {
+		return WrappedReport{}, err
+	}
 	return report, nil
 }
 
 // Keep the lifetime milestone and the year behind the same access checks.
-// Removal hides past sessions; marking unwatched leaves them in History.
+// Removal hides past sessions. Marking unwatched leaves them in History.
 // Time includes every positive session. A brief start alone doesn't count
 // a distinct title, but multiple sittings of the same title can qualify it.
-func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) error {
-	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds}
+func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) {
+	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds, models.PersonKindActor}
 	idx := len(args) + 1
 	conditions := []string{"h.user_id = $1", "h.profile_id = $2"}
 	catalog.ApplyListedLibraryAccessFilter("mi.content_id", viewer.Access, &conditions, &args, &idx)
@@ -125,15 +161,23 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 	conditions = append(conditions, "(ep.content_id IS NULL OR ("+strings.Join(episode, " AND ")+"))")
 	// The same query can read a handful of sessions or years of activity.
 	// Plan with the actual profile and library lists, as catalog search does.
-	rows, err := tx.Query(ctx, `
+	var days []time.Time
+	var times []float64
+	var picks []wrappedPick
+	err := tx.QueryRow(ctx, `
 		WITH visible AS (
-			SELECT h.started_at, h.media_item_id, h.measured, h.completed,
+			SELECT h.started_at, h.ended_at, h.session_id, h.media_item_id, mi.content_id AS title_id, h.measured, h.completed,
+			    COALESCE(h.effective_media_file_id, h.media_file_id) AS file_id,
+			    (ep.content_id IS NULL AND h.measured AND h.completed AND h.end_reason IS DISTINCT FROM 'replaced'
+			        AND h.duration_seconds > 0 AND h.start_position_seconds <= h.duration_seconds * 0.1
+			        AND h.played_seconds >= h.duration_seconds * 0.9 AND h.ended_at > h.started_at) AS full_watch,
 			    ep.content_id IS NOT NULL AS episode, `+adminPlaybackWatchTimeSQL("h")+` AS seconds
 			FROM admin_playback_history h
 			JOIN user_profiles p ON p.user_id = h.user_id AND p.id = h.profile_id
 			LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 			JOIN media_items mi ON mi.content_id = COALESCE(ep.series_id, h.media_item_id)
 			WHERE `+strings.Join(conditions, " AND ")+`
+			  AND NOT h.history_removed
 			  AND h.started_at BETWEEN p.created_at AND now()
 			  AND h.ended_at >= p.created_at
 			  AND (mi.type = 'movie' OR (mi.type = 'series' AND ep.content_id IS NOT NULL))
@@ -144,43 +188,175 @@ func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer Perso
 			      AND h.started_at <= COALESCE(hi.removed_before, hi.hidden_before)
 			  )
 		), annual AS (
-			SELECT *, (started_at AT TIME ZONE $5)::date AS day FROM visible
-			WHERE started_at >= $3 AND started_at < $4 AND seconds > 0
-		), items AS (
-			SELECT media_item_id, episode FROM annual
-			GROUP BY media_item_id, episode
-			HAVING BOOL_OR(completed) OR SUM(seconds) >= $6
-		), totals AS (
-			SELECT COUNT(*) FILTER (WHERE NOT episode) AS movies, COUNT(*) FILTER (WHERE episode) AS episodes
-			FROM items
+			SELECT *, (started_at AT TIME ZONE $5)::date AS day,
+			    EXTRACT(MONTH FROM started_at AT TIME ZONE $5)::int AS month,
+			    EXTRACT(HOUR FROM started_at AT TIME ZONE $5)::int AS hour
+			FROM visible WHERE started_at >= $3 AND started_at < $4 AND seconds > 0
 		), daily AS (
 			SELECT day, SUM(seconds) AS seconds, BOOL_OR(NOT measured) AS estimated
 			FROM annual GROUP BY day
+		), items AS (
+			-- Both day and month are NULL on the whole-year rows.
+			SELECT title_id, episode, day, month, SUM(seconds) AS seconds,
+			    BOOL_OR(completed) OR SUM(seconds) >= $6 AS qualifies,
+			    MIN(started_at) AS first_at, MAX(started_at) AS last_at
+			FROM annual
+			GROUP BY title_id, media_item_id, episode, GROUPING SETS ((), (month), (day))
+		), titles AS (
+			-- A qualifying series gets all its viewing time. Brief starts on
+			-- other episodes change neither the episode count nor the dates.
+			SELECT title_id, episode, day, month, SUM(seconds) AS seconds,
+			    COUNT(*) FILTER (WHERE episode AND qualifies) AS episodes,
+			    MIN(first_at) FILTER (WHERE qualifies) AS first_at,
+			    MAX(last_at) FILTER (WHERE qualifies) AS last_at
+			FROM items GROUP BY title_id, episode, day, month
+			HAVING BOOL_OR(qualifies)
+		), yearly AS (
+			SELECT * FROM titles WHERE month IS NULL AND day IS NULL
+		), full_watches AS (
+			-- A multipart session can finish just one file. Only count
+			-- completions whose delivered file still identifies a whole movie.
+			SELECT title_id, started_at,
+			    MAX(ended_at) OVER (PARTITION BY title_id ORDER BY started_at, ended_at, session_id
+			        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prior_end
+			FROM annual a WHERE full_watch AND EXISTS (
+			    SELECT 1 FROM media_files f WHERE f.id = a.file_id AND f.content_id = a.title_id
+			      AND f.presentation_kind NOT IN ('multipart_movie', 'split_episode')
+			      AND COALESCE(f.presentation_part_total, 1) <= 1
+			)
+		), revisited AS (
+			SELECT title_id, COUNT(*) AS watches, MIN(started_at) AS first_full_at
+			FROM full_watches WHERE prior_end IS NULL OR started_at >= prior_end
+			GROUP BY title_id HAVING COUNT(*) >= 2
+		), picks AS (
+			(SELECT 'first' AS slot, 0 AS watches, y.* FROM yearly y ORDER BY first_at, title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'latest', 0, y.* FROM yearly y ORDER BY last_at DESC, first_at, title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'movie', 0, y.* FROM yearly y WHERE NOT episode ORDER BY seconds DESC, first_at, title_id LIMIT 3)
+			UNION ALL
+			(SELECT 'series', 0, y.* FROM yearly y WHERE episode ORDER BY seconds DESC, first_at, title_id LIMIT 3)
+			UNION ALL
+			(SELECT 'rewatch', watches, y.* FROM yearly y JOIN revisited USING (title_id)
+			    ORDER BY watches DESC, first_full_at, title_id LIMIT 1)
+			UNION ALL
+			(SELECT 'run', 0, t.* FROM titles t WHERE day IS NOT NULL AND episodes >= 3
+			    ORDER BY episodes DESC, first_at, title_id LIMIT 1)
+			UNION ALL
+			(SELECT DISTINCT ON (month) 'month', 0, t.* FROM titles t WHERE month IS NOT NULL
+			    ORDER BY month, seconds DESC, first_at, title_id LIMIT 12)
+		), cards AS (
+			SELECT p.slot, p.watches, p.seconds, p.episodes, p.month,
+			    CASE p.slot WHEN 'first' THEN (p.first_at AT TIME ZONE $5)::date
+			              WHEN 'latest' THEN (p.last_at AT TIME ZONE $5)::date
+			              ELSE p.day END AS day,
+			    jsonb_build_object('ContentID', m.content_id, 'Type', m.type, 'Title', m.title, 'Year', m.year,
+			        'DefaultMetadataLanguage', m.default_metadata_language, 'OriginalLanguage', m.original_language,
+			        'locked_fields', m.locked_fields, 'PosterPath', m.poster_path, 'PosterSourcePath', m.poster_source_path) AS item
+			FROM picks p JOIN media_items m ON m.content_id = p.title_id
+			ORDER BY p.month, p.seconds DESC, p.first_at, p.title_id
+		), credits AS (
+			-- Several roles in one title are a single credit for the actor.
+			SELECT ip.person_id, COUNT(DISTINCT y.title_id) AS titles, MIN(y.first_at) AS first_at
+			FROM yearly y JOIN item_people ip ON ip.content_id = y.title_id AND ip.kind = $7
+			GROUP BY ip.person_id HAVING COUNT(DISTINCT y.title_id) >= 2
+		), actor AS (
+			SELECT p.name, c.titles FROM credits c JOIN people p ON p.id = c.person_id
+			WHERE TRIM(p.name) <> '' ORDER BY c.titles DESC, c.first_at, p.id LIMIT 1
+		), genre AS (
+			SELECT g.name FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			CROSS JOIN LATERAL (SELECT DISTINCT TRIM(v) AS name FROM unnest(m.genres) v WHERE TRIM(v) <> '') g
+			GROUP BY g.name ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), g.name LIMIT 1
+		), era AS (
+			SELECT (m.year / 10) * 10 AS decade FROM yearly y JOIN media_items m ON m.content_id = y.title_id
+			WHERE m.year BETWEEN 1000 AND 9999
+			GROUP BY 1 ORDER BY SUM(y.seconds) DESC, MIN(y.first_at), decade LIMIT 1
 		)
-		SELECT (SELECT MIN(started_at) FROM visible WHERE seconds > 0), movies, episodes,
-			day, COALESCE(seconds, 0), COALESCE(estimated, false)
-		FROM totals LEFT JOIN daily ON true ORDER BY day`, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
+		SELECT (SELECT MIN(started_at) FROM visible WHERE seconds > 0),
+		    (SELECT COUNT(*) FROM yearly WHERE NOT episode), (SELECT COALESCE(SUM(episodes), 0)::bigint FROM yearly),
+		    ARRAY_AGG(day ORDER BY day), ARRAY_AGG(seconds ORDER BY day), COALESCE(BOOL_OR(estimated), false),
+		    (SELECT hour FROM annual GROUP BY hour ORDER BY COUNT(*) DESC, hour LIMIT 1),
+		    COALESCE((SELECT name FROM actor), ''), COALESCE((SELECT titles FROM actor), 0),
+		    COALESCE((SELECT name FROM genre), ''), COALESCE((SELECT decade FROM era), 0),
+		    (SELECT jsonb_agg(cards) FROM cards)
+		FROM daily
+		`, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...).Scan(
+		&r.FirstWatchedAt, &r.Movies, &r.Episodes, &days, &times, &r.Estimated, &r.UsualHour,
+		&r.Actor, &r.ActorTitles, &r.Genre, &r.Decade, &picks)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var day *time.Time
-		var seconds float64
-		var estimated bool
-		if err := rows.Scan(&r.FirstWatchedAt, &r.Movies, &r.Episodes, &day, &seconds, &estimated); err != nil {
-			return err
-		}
-		if day == nil {
-			continue
-		}
-		r.ActiveDays++
+	r.ActiveDays = len(days)
+	streak := 0
+	for i, day := range days {
+		seconds := times[i]
 		r.WatchSeconds += seconds
 		r.Months[day.Month()-1] += seconds
-		r.Estimated = r.Estimated || estimated
 		if seconds > r.BusiestDaySeconds {
 			r.BusiestDay, r.BusiestDaySeconds = day.Format(time.DateOnly), seconds
 		}
+		if i == 0 || !day.Equal(days[i-1].AddDate(0, 0, 1)) {
+			streak = 0
+		}
+		streak++
+		if streak > r.LongestStreak {
+			r.LongestStreak, r.StreakStart = streak, days[i-streak+1].Format(time.DateOnly)
+		}
 	}
-	return rows.Err()
+	return picks, nil
+}
+
+type wrappedPick struct {
+	Slot     string
+	Watches  int
+	Seconds  float64
+	Episodes int
+	Month    int
+	Day      string
+	Item     models.MediaItem
+}
+
+// Localize only the winners, after releasing the snapshot's connection.
+// A missing cached image leaves the scene without a poster. A provider URL
+// or an item-poster fallback could send the request outside this server.
+func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilter, picks []wrappedPick, report *WrappedReport) error {
+	items := make([]*models.MediaItem, len(picks))
+	for i := range picks {
+		items[i] = &picks[i].Item
+	}
+	if s.Details != nil {
+		localized, err := s.Details.LocalizeItemModels(ctx, items, withProfileMetadataLanguage(ctx, access))
+		if err != nil {
+			return fmt.Errorf("localizing wrapped titles: %w", err)
+		}
+		items = localized
+	}
+	for i, p := range picks {
+		item := items[i]
+		title := WrappedTitle{
+			Title: item.Title, Kind: item.Type, Year: item.Year, WatchSeconds: p.Seconds,
+			Day: p.Day, Month: p.Month, Episodes: p.Episodes, Watches: p.Watches,
+		}
+		if artworkurl.IsStoredArtworkPath(item.PosterPath) {
+			// No owner ID means only the stored-artwork route can be signed.
+			title.PosterURL = s.Posters.URL(ctx, "", item.PosterPath)
+		}
+		switch p.Slot {
+		case "first":
+			report.FirstTitle = &title
+		case "latest":
+			report.LatestTitle = &title
+		case "run":
+			report.EpisodeRun = &title
+		case "rewatch":
+			report.Rewatch = &title
+		case "movie":
+			report.TopMovies = append(report.TopMovies, title)
+		case "series":
+			report.TopSeries = append(report.TopSeries, title)
+		case "month":
+			report.MonthlyWinners = append(report.MonthlyWinners, title)
+		}
+	}
+	return nil
 }
