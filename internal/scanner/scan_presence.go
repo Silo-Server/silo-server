@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
@@ -86,20 +88,17 @@ func restoreEpisodeMembershipsSQL(filePredicate string) string {
 	`
 }
 
-// scanPresence is the part of a cataloged file's row a full scan needs to
-// reconcile files that are gone from disk. A full scan lists it for every file
-// under a root before walking, so it stays this small; the rest of a file's
-// scan state is read a batch at a time (GetScanStateByFolderAndPaths).
+// scanPresence is the part of a cataloged file's row a scan needs to
+// reconcile files that are gone from disk.
 type scanPresence struct {
 	ID           int
 	FilePath     string
 	MissingSince *time.Time
 }
 
-// ListScanPresenceByFolderAndPathPrefix returns the presence rows of a folder
-// subtree: the same files GetScanStateByFolderAndPathPrefix returns, in the
-// same order.
-func (r *FileRepository) ListScanPresenceByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]scanPresence, error) {
+// ListScanPresenceByFolderAndPathPrefix snapshots the same files as
+// GetScanStateByFolderAndPathPrefix, in the same order.
+func (r *FileRepository) ListScanPresenceByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (*scanInventory, error) {
 	query, args := folderPathPrefixQuery(`id, file_path, missing_since`, folderID, pathPrefix)
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -135,10 +134,7 @@ func (r *FileRepository) ListScanPresenceWrittenBefore(ctx context.Context, fold
 	if err != nil {
 		return nil, fmt.Errorf("querying scan presence written before %s: %w", before, err)
 	}
-	return scanPresenceRows(rows)
-}
 
-func scanPresenceRows(rows pgx.Rows) ([]scanPresence, error) {
 	defer rows.Close()
 	files := make([]scanPresence, 0)
 	for rows.Next() {
@@ -178,20 +174,101 @@ func scanPresenceOf(files []*scanStateFile) []scanPresence {
 	return presence
 }
 
-// unseenScanPresence returns the cataloged files a walk did not see, in their
-// listed order.
-func unseenScanPresence(existing []scanPresence, walkedPaths []string) []scanPresence {
-	seen := make(map[string]struct{}, len(walkedPaths))
-	for _, path := range walkedPaths {
-		seen[path] = struct{}{}
+// A full video scan needs a snapshot from before the walk, without tying up
+// a database connection while it reads the filesystem. Adjacent catalog paths
+// usually share a directory and title. Store only the bytes that changed, in
+// blocks so growing the snapshot never copies the entire inventory.
+type scanInventory struct {
+	count  int
+	blocks []presenceBlock
+}
+
+type presenceBlock struct {
+	rows     []presenceRow
+	suffixes []byte
+}
+
+type presenceRow struct {
+	id           int
+	shared       int // prefix bytes to keep from the preceding path
+	end          int // end of this row's suffix in the block
+	missingSince *time.Time
+}
+
+func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
+	defer rows.Close()
+	var inventory scanInventory
+	var id int
+	var path pgtype.DriverBytes
+	var since *time.Time
+	dest := []any{&id, &path, &since}
+	var previous []byte
+	var block *presenceBlock
+	for rows.Next() {
+		if err := rows.Scan(dest...); err != nil {
+			return nil, fmt.Errorf("scanning scan presence row: %w", err)
+		}
+		if block == nil || len(block.rows) == cap(block.rows) {
+			inventory.blocks = append(inventory.blocks, presenceBlock{rows: make([]presenceRow, 0, 1024)})
+			block = &inventory.blocks[len(inventory.blocks)-1]
+		}
+		shared := 0
+		for shared < len(previous) && shared < len(path) && previous[shared] == path[shared] {
+			shared++
+		}
+		// Both copies must outlive the driver's buffer, reused by Next.
+		block.suffixes = append(block.suffixes, path[shared:]...)
+		block.rows = append(block.rows, presenceRow{id, shared, len(block.suffixes), since})
+		previous = append(previous[:shared], path[shared:]...)
+		inventory.count++
 	}
-	unseen := make([]scanPresence, 0)
-	for _, file := range existing {
-		if _, ok := seen[file.FilePath]; !ok {
-			unseen = append(unseen, file)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating scan presence rows: %w", err)
+	}
+	return &inventory, nil
+}
+
+// unseenScanPresence returns cataloged files the walk missed in query order.
+// One root's walk is sorted bytewise. Try the next entry first, then search
+// the entire walk on a mismatch: the database collation can differ from Go's.
+func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPresence {
+	if !slices.IsSorted(walkedPaths) {
+		// Multiple walk roots are sorted individually. Preserve their
+		// original ordering for file processing.
+		walkedPaths = slices.Clone(walkedPaths)
+		slices.Sort(walkedPaths)
+	}
+	var path []byte
+	unseen := make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
+	next := 0
+	for _, block := range existing.blocks {
+		start := 0
+		for _, row := range block.rows {
+			path = append(path[:row.shared], block.suffixes[start:row.end]...)
+			start = row.end
+			if next < len(walkedPaths) && walkedPaths[next] == string(path) {
+				next++
+				continue
+			}
+			if i, ok := slices.BinarySearchFunc(walkedPaths, path, compareWalkPath); ok {
+				next = i + 1
+				continue
+			}
+			unseen = append(unseen, scanPresence{ID: row.id, FilePath: string(path), MissingSince: row.missingSince})
 		}
 	}
 	return unseen
+}
+
+// Compare directly so a collation mismatch doesn't allocate a string per row.
+func compareWalkPath(name string, path []byte) int {
+	if name < string(path) {
+		return -1
+	}
+	if name > string(path) {
+		return 1
+	}
+	return 0
 }
 
 // scopedScanKey marks a scan of part of a library: a subtree or one file.
