@@ -3231,20 +3231,18 @@ the estimate and a slow link stalls and is learned again, while a wrong limit
 lowers every file the device plays for a day. The read is made only for a
 replan that would otherwise record.
 
-An Auto start or replan without `bandwidth_estimate_kbps` plans with the
-connection's current reading, the one `GET /api/v2/playback/connection`
-reports, as a `probe` estimate, so a client that starts before it has read its
-reading still plans under it. A request served over the direct path reads the
-device's direct connection instead, and takes its reading only when that
-connection holds a current probe: a `playback_sample` there raises the probe
-but gives no estimate alone, because it is a lower bound and clients store a
-direct probe only from a test the viewer starts. A seek replay keeps the stored
-request, a
-request with `learned_limit: "ignore"` gets no reading (a Cast start sends
-`ignore` and no estimate, and the sender's reading is not the receiver's
-link), and the reading is never recorded. Auto plans with the lower of the
-request estimate and the unexpired limit, or the limit alone when the request
-has none. Fixed qualities ignore the limit.
+An Auto start or replan without `bandwidth_estimate_kbps` gets a server
+`probe` estimate only when the connection holds a current probe, including a
+lower-bound quick probe. A higher current `playback_sample` raises it. A lone
+sample supplies no estimate because it can reflect the player's read rate. A
+direct-path request reads the device's direct connection instead of the
+regular one, under the same rule. A client estimate still counts as the
+request input even if it matches a lone sample, and some existing clients
+still send one. A seek replay keeps the stored request. A request with
+`learned_limit: "ignore"` gets no server estimate (Cast sends `ignore` and no
+estimate), and a server estimate is never recorded. Auto plans with the lower
+of the estimate and any unexpired limit, or the limit alone when there is no
+estimate. Fixed qualities ignore the limit.
 `ignore` plans without the limit, records nothing and leaves the limit
 stored; `clear` deletes it before planning. The 80% margin and the
 administrator and client caps still apply. When any estimate or learned limit
@@ -3278,7 +3276,7 @@ when it is higher than the kept one or the kept one has outlived the reading
 lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
 single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
 server, before it answers, clears an active first-strike learned limit (keeping
-strike history) and replaces a stale sub-target settled probe with a lower
+strike history) and replaces a current sub-target settled probe with a lower
 bound at `headroom_kbps` measured now, for each constraint that predates the
 server-anchored clean interval (`observed_at` or `measured_at <=
 min(now(), plan_end_at) - clean_played_ms`) and is outgrown (`headroom_kbps >=

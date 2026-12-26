@@ -15,6 +15,8 @@ export interface KeptReading {
   kbps: number;
   measuredAt: number;
   maxAgeMs: number;
+  /** Only server readings have a source. Device measurements are always probes. */
+  source?: "probe" | "playback_sample";
   /** True for a lower-bound quick probe or playback sample; false/absent for a settled probe. */
   lowerBound?: boolean;
   /**
@@ -25,10 +27,7 @@ export interface KeptReading {
   network?: string;
 }
 
-/**
- * What the app keeps for playback starts: every current reading, so one that
- * outlives the best still counts once the best expires.
- */
+/** Keep both readings so a probe still counts when a higher sample expires. */
 interface StoredEntry {
   readings: KeptReading[];
   writtenAt: number;
@@ -63,6 +62,9 @@ function parseStored(raw: string | null | undefined): StoredEntry | undefined {
         typeof reading?.kbps === "number" &&
         typeof reading.measuredAt === "number" &&
         typeof reading.maxAgeMs === "number" &&
+        (reading.source === undefined ||
+          reading.source === "probe" ||
+          reading.source === "playback_sample") &&
         (reading.lowerBound === undefined || typeof reading.lowerBound === "boolean") &&
         (reading.network === undefined || typeof reading.network === "string"),
     );
@@ -87,9 +89,9 @@ function writeStored(readings: KeptReading[]): void {
 }
 
 /**
- * The highest kept reading that is current at `now`: within its lifetime, not
- * dated ahead of `now`, within the estimate's bounds, and, for one this
- * device measured itself, taken on the connection type in use.
+ * Check for a current probe at start time. It can expire while the page is
+ * open, leaving only a sample. Older tabs can also write server readings
+ * without a source, which cannot establish that a probe exists.
  */
 function bestKeptKbps(
   readings: readonly KeptReading[],
@@ -98,13 +100,15 @@ function bestKeptKbps(
 ): number | undefined {
   const network = currentNetwork();
   let best: number | undefined;
+  let hasProbe = false;
   for (const reading of readings) {
     if (reading.measuredAt > now || now - reading.measuredAt > reading.maxAgeMs) continue;
     if (!withinProbeBounds(reading.kbps) || !include(reading)) continue;
     if (reading.network !== undefined && reading.network !== network) continue;
+    if (reading.network !== undefined || reading.source === "probe") hasProbe = true;
     if (best === undefined || reading.kbps > best) best = reading.kbps;
   }
-  return best;
+  return hasProbe ? best : undefined;
 }
 
 /** Drops the kept readings, in this page and in localStorage. */
@@ -125,7 +129,7 @@ export function forgetServerReadings(): void {
   serverReadingConfirmed = false;
 }
 
-/** The highest current reading in kbps, for a playback start to send. */
+/** The current probe, raised by a higher current sample, for a playback start. */
 export function readMeasuredBandwidthKbps(now = Date.now()): number | undefined {
   return bestKeptKbps(
     readStored()?.readings ?? [],
@@ -169,7 +173,7 @@ function recoveryThresholdKbps(kbps: number): number {
 
 /**
  * Mirrors the server's playback recovery (docs/playback-api.md) on the kept
- * readings, so the next start does not send a stale slow probe: each kept
+ * readings, so the next start does not send a stale slow probe: each current
  * settled probe for `sourceNetwork`, or for the server's connection, that
  * predates the `cleanPlayedMs` interval ending `now`, is below `targetKbps`
  * when that is known, and is outgrown by `headroomKbps` (at least
@@ -195,6 +199,7 @@ export function replaceOutgrownSettledProbe(
       (reading.network !== undefined && reading.network !== sourceNetwork) ||
       reading.lowerBound === true ||
       reading.measuredAt > cutoff ||
+      now - reading.measuredAt > reading.maxAgeMs ||
       (targetKbps && reading.kbps >= targetKbps) ||
       headroomKbps < recoveryThresholdKbps(reading.kbps)
     )
@@ -205,7 +210,7 @@ export function replaceOutgrownSettledProbe(
   if (replaced) writeStored(readings);
 }
 
-/** Whether any kept reading is current at `now`. */
+/** Whether a probe is current at `now` on a server without connection_speed_v1. */
 export function keptReadingCurrent(now = Date.now()): boolean {
   return bestKeptKbps(readStored()?.readings ?? [], now) !== undefined;
 }

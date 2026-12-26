@@ -282,7 +282,7 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	}
 	// A fresh limit observed 10 seconds ago must NOT be cleared by a 2-minute
 	// clean window (out-of-order late summary guard).
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if limit, err := s.Get(ctx, user, "device", "local"); err != nil || limit == nil {
@@ -297,7 +297,7 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	if err := pool.QueryRow(ctx, `SELECT now() - interval '8 minutes'`).Scan(&ended8mAgo); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, ended8mAgo); err != nil {
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, ended8mAgo, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.LearnedLimit == nil || c.Probe == nil {
@@ -306,7 +306,7 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	// Once both limit and slow probe predate the clean window, headroom clears
 	// the limit and replaces the probe with a lower bound at the headroom,
 	// without writing headroom into playback_sample.
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.Connection(ctx, user, "device", "local")
@@ -325,7 +325,7 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET limit_strikes=2, observed_at=now()-interval '5 minutes', limit_expiry_observed_at=now()-interval '5 minutes', limit_expires_at=now()+interval '4 hours', measured_at=now()-interval '5 minutes' WHERE user_id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	c, err = s.Connection(ctx, user, "device", "local")
@@ -333,6 +333,19 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 		t.Fatalf("strike 2 recovery state = %+v (%v), want the limit kept", c, err)
 	}
 	checkRecoveredProbe(t, pool, user, 80000)
+
+	// Headroom can clear a first strike even after the test expires. It
+	// cannot turn that expired test into a new estimate for the next start.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET limit_strikes=1, probe_kbps=10000, probe_lower_bound=false, measured_at=now()-interval '2 days' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 16000, 2*time.Minute, 100000, time.Time{}, 24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	c, err = s.Connection(ctx, user, "device", "local")
+	if err != nil || c == nil || c.LearnedLimit != nil || c.Probe == nil || c.Probe.Kbps != 10000 || c.Probe.LowerBound {
+		t.Fatalf("recovery should clear the limit and leave the expired probe alone: %+v (%v)", c, err)
+	}
 }
 
 // checkRecoveredProbe asserts that recovery replaced the stale settled probe

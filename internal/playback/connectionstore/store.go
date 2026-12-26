@@ -270,34 +270,18 @@ func (s *Store) Cleanup(ctx context.Context) error {
 	return err
 }
 
-// Reading is the connection's measured speed: the higher of the probe and the
-// playback sample, or 0 without either. Callers pass only those within their
-// lifetime.
-func Reading(probe *Probe, sample *Sample) int {
-	kbps := 0
-	if probe != nil {
-		kbps = probe.Kbps
-	}
-	if sample != nil && sample.Kbps > kbps {
-		kbps = sample.Kbps
-	}
-	return kbps
-}
-
-// PlanningReading is the reading an Auto request without an estimate plans
-// under on the connection key: the Reading, except that on a direct connection
-// a playback sample counts only beside a probe. A sample is a lower bound, at
-// least the rate one title's player read at, so it can raise a probe but cannot
-// say the link is short. Clients never run the automatic test over a direct
-// connection, only a test the viewer starts, so a sample there is usually
-// alone, and treating it as the link's speed would cap Auto at 80% of what
-// the last title happened to read. Callers pass only readings within their
-// lifetime.
-func PlanningReading(key string, probe *Probe, sample *Sample) int {
-	if probe == nil && isDirectKey(key) {
+// PlanningReading supplies Auto's missing estimate and the displayed budget.
+// A playback sample can raise a probe, but the player may have stopped reading
+// when its buffer filled, so the sample alone cannot cap the next title.
+// Callers pass only current readings from the same connection.
+func PlanningReading(probe *Probe, sample *Sample) int {
+	if probe == nil {
 		return 0
 	}
-	return Reading(probe, sample)
+	if sample != nil {
+		return max(probe.Kbps, sample.Kbps)
+	}
+	return probe.Kbps
 }
 
 // isDirectKey reports whether key is a direct connection's: the key Key
@@ -307,10 +291,10 @@ func isDirectKey(key string) bool {
 }
 
 // Budget uses the same margin as Auto (playback.StreamBudgetKbpsV3): 80% of
-// the lower of the Reading and the learned limit, capped by capKbps. A missing
-// measurement is not a zero-speed link.
+// the lower of the planning estimate and the learned limit, capped by capKbps.
+// A missing measurement is not a zero-speed link.
 func Budget(probe *Probe, sample *Sample, limit *Limit, capKbps int) *int {
-	kbps := Reading(probe, sample)
+	kbps := PlanningReading(probe, sample)
 	if limit != nil && (kbps == 0 || limit.Kbps < kbps) {
 		kbps = limit.Kbps
 	}
@@ -403,13 +387,13 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 // a clean plan summary. A constraint outgrows it when it predates the clean
 // interval and headroom is at least 25% above it. An outgrown active learned
 // limit at no more than MaxAutoClearStrikes is cleared (preserving strike
-// history). An outgrown sub-target settled probe is replaced with a lower-bound
-// reading of headroomKbps measured now, keeping its transport, so recovery never
-// lowers the reading the next start plans with. When cleanEndAt is non-zero,
+// history). Only a current settled probe below the target can be raised to a
+// lower bound at headroomKbps. Reviving an expired probe would let playback
+// alone cap the next start. When cleanEndAt is non-zero,
 // the clean interval ends at LEAST(now(), cleanEndAt) so delayed summaries
 // cannot touch constraints recorded after the summarized playback ended. It
 // never writes headroom into the 7-day playback_sample.
-func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, key string, headroomKbps int, cleanPlayed time.Duration, targetKbps int, cleanEndAt time.Time) error {
+func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, key string, headroomKbps int, cleanPlayed time.Duration, targetKbps int, cleanEndAt time.Time, lifetime time.Duration) error {
 	if s == nil || device == "" || key == "" || headroomKbps < 100 || cleanPlayed < RecoveryMinCleanPlayed {
 		return nil
 	}
@@ -443,31 +427,31 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 		         AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8
 		        THEN NULL ELSE limit_expiry_observed_at END,
 		    probe_kbps = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN $4 ELSE probe_kbps END,
 		    probe_bytes = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_bytes END,
 		    probe_duration_ms = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_duration_ms END,
 		    probe_lower_bound = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN true ELSE probe_lower_bound END,
 		    measured_at = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
@@ -479,12 +463,12 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 		       AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		       AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8)
 		      OR
-		      (probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
+		      (probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at >= now() - $9::interval
 		       AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		       AND ($6 <= 0 OR probe_kbps < $6)
 		       AND $4 >= (probe_kbps * 5 + 3) / 4)
 		  )`,
-		user, device, key, headroomKbps, cleanPlayed, targetKbps, endBound, MaxAutoClearStrikes)
+		user, device, key, headroomKbps, cleanPlayed, targetKbps, endBound, MaxAutoClearStrikes, lifetime)
 	return err
 }
 

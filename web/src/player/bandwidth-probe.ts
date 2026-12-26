@@ -150,6 +150,7 @@ async function probeSchedule(): Promise<ProbeSchedule> {
 
 /** A probe or playback sample the server keeps; a sample is always a lower bound. */
 interface ServerReading {
+  source: "probe" | "playback_sample";
   kbps: number;
   lowerBound: boolean;
   measuredAt: number;
@@ -187,12 +188,14 @@ async function readServerReading(schedule: ProbeSchedule): Promise<ServerReading
   const readings: ServerReading[] = [];
   if (connection.probe)
     readings.push({
+      source: "probe",
       kbps: connection.probe.kbps,
       lowerBound: connection.probe.lower_bound,
       measuredAt: Date.parse(connection.probe.measured_at),
     });
   if (connection.playback_sample)
     readings.push({
+      source: "playback_sample",
       kbps: connection.playback_sample.kbps,
       lowerBound: true,
       measuredAt: Date.parse(connection.playback_sample.measured_at),
@@ -205,10 +208,9 @@ async function readServerReading(schedule: ProbeSchedule): Promise<ServerReading
   // read as from the future and be dropped.
   keepServerReadings(
     current.map((reading) => ({
-      kbps: reading.kbps,
+      ...reading,
       measuredAt: Math.min(reading.measuredAt, now),
       maxAgeMs: schedule.maxAgeMs,
-      lowerBound: reading.lowerBound,
     })),
   );
   const activeLimit = connection.learned_limit != null;

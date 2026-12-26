@@ -80,6 +80,32 @@ describe("bandwidth-probe recovery scheduling", () => {
     return { kbps: 8_000, observed_at: observedAt, expires_at: expiresAt };
   }
 
+  it("lets a playback sample raise a quick probe only until that probe expires", async () => {
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        return {
+          connection: "local",
+          probe: {
+            kbps: 50_000,
+            lower_bound: true,
+            measured_at: "2026-12-03T12:00:01Z",
+            transport: "ethernet",
+          },
+          playback_sample: { kbps: 60_000, measured_at: "2026-12-10T11:59:00Z" },
+          learned_limit: null,
+        };
+      }
+      throw new Error(`unexpected ${endpoint}`);
+    });
+
+    scheduleBandwidthProbe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readMeasuredBandwidthKbps()).toBe(60_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+  });
+
   it("defers automatic re-probing until retest_after and wakes up once the deadline arrives", async () => {
     let connectionCalls = 0;
     v2Mock.mockImplementation(async (endpoint: string) => {
@@ -170,5 +196,10 @@ describe("bandwidth-probe recovery scheduling", () => {
 
     notePlaybackRecovery(40_000, 180_000, staleSource);
     expect(readMeasuredBandwidthKbps()).toBe(10_000);
+
+    // A clean window that ends after the probe expires cannot revive it.
+    const later = Date.now() + maxAgeMs;
+    replaceOutgrownSettledProbe(40_000, 180_000, "ethernet", undefined, later);
+    expect(readMeasuredBandwidthKbps(later)).toBeUndefined();
   });
 });

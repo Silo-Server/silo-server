@@ -344,8 +344,9 @@ combined rate is local to the client.
 The web app reads the connection endpoint as soon as a profile is active, when
 a tab hidden for a minute or more is shown again, after the browser reports a
 new connection type, and when it comes back online, so a playback start in the
-first seconds already sends the reading. A start sends a reading the server
-kept only after this page has read it, never one left from an earlier visit. A
+first seconds can already send an estimate. A start sends a current probe
+(raised by a higher current sample, never a lone sample) only after this page
+has read it, never one left from an earlier visit. A
 tab back from a shorter switch sends nothing unless the hide stopped a test it
 owed, which it then resumes without reading again. A few seconds later it runs
 the quick test only when no current reading proves the link (any reading does
@@ -1386,10 +1387,10 @@ nullable `learned_limit: {kbps, observed_at, expires_at}`. With
 optional `playback_sample: {kbps, measured_at}`, the best recent playback
 throughput, a lower bound. Both are returned until row retention removes them;
 clients judge them against `bandwidth_probe_max_age_seconds`. It also adds
-`auto_budget_kbps`: 80% of the lower of the reading and the unexpired learned
-limit, then capped by the administrator limit, where the reading is the higher
-of the probe and the sample within their lifetime. Without either observation
-the budget is absent. With `connection_recovery_v1` it adds optional
+`auto_budget_kbps`, 80% of the lower of a current `probe` (raised by a higher
+current sample) and any unexpired limit, up to the admin cap. A lone sample or
+admin cap sets no budget, so the field is absent without a current `probe` or
+unexpired limit. With `connection_recovery_v1` it adds optional
 `retest_after`, an RFC 3339 timestamp 10 minutes after the later of
 `learned_limit.observed_at` and `probe.measured_at`. It is present only while
 automatic probes are enabled, a target bitrate is known, and an active
@@ -1458,12 +1459,12 @@ clean interval (`observed_at` or `measured_at <= min(now(), plan_end_at) -
 clean_played_ms`, where `plan_end_at` is bounded by the server's recorded stop,
 pause, or replan supersession time, and stale unstopped attempts are rejected)
 and `headroom_kbps >= ceil(constraint_kbps * 1.25)`. An outgrown active
-first-strike `learned_limit` is cleared, keeping its strike history. An
-outgrown settled `probe` below the probe target is replaced with a lower bound:
-`kbps` becomes `headroom_kbps`, `lower_bound` becomes true and `measured_at`
-the time of the write, and its `transport` stays. Recovery never lowers the
-reading the next start plans with. `headroom_kbps` is never written to
-`playback_sample`.
+first-strike `learned_limit` is cleared, keeping its strike history. If a
+settled `probe` is still current, below the probe target and outgrown, the
+server replaces it with a lower bound. `kbps` becomes `headroom_kbps`,
+`lower_bound` becomes true and `measured_at` the time of the write, and its
+`transport` stays. Recovery never lowers the reading the next start plans
+with. `headroom_kbps` is never written to `playback_sample`.
 
 The next start is planned from what the server holds, so a client sends the
 ending plan's `plan_summary` before the next `POST /api/v2/playback/start`.

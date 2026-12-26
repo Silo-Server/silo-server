@@ -8478,7 +8478,7 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 				}
 			}
 			if !event.RecoveryApplied && event.RecoveryHeadroomKbps > 0 {
-				if err := connections.ReportPlaybackRecovery(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, event.RecoveryHeadroomKbps, event.RecoveryCleanPlayed, event.RecoveryTargetKbps, event.RecoveryCleanEndAt); err != nil {
+				if err := connections.ReportPlaybackRecovery(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, event.RecoveryHeadroomKbps, event.RecoveryCleanPlayed, event.RecoveryTargetKbps, event.RecoveryCleanEndAt, event.SampleLifetime); err != nil {
 					slog.Warn("playback connection recovery retry failed", "error", err)
 				}
 			}
@@ -9381,7 +9381,7 @@ func (h *PlaybackHandler) applyPlanSummaryConnectionUpdatesV3(ctx context.Contex
 	if record.RecoveryHeadroomKbps == 0 {
 		return
 	}
-	if err := h.Connections.ReportPlaybackRecovery(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, record.RecoveryHeadroomKbps, record.RecoveryCleanPlayed, record.RecoveryTargetKbps, record.RecoveryCleanEndAt); err != nil {
+	if err := h.Connections.ReportPlaybackRecovery(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, record.RecoveryHeadroomKbps, record.RecoveryCleanPlayed, record.RecoveryTargetKbps, record.RecoveryCleanEndAt, record.SampleLifetime); err != nil {
 		slog.WarnContext(ctx, "playback connection recovery write failed", "error", err)
 	} else {
 		record.RecoveryApplied = true

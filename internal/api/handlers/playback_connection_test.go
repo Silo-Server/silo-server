@@ -209,8 +209,22 @@ func TestConnectionReadingsDB(t *testing.T) {
 	if got := estimated(nil, playback.LearnedLimitIgnoreV3); got != nil {
 		t.Fatalf("ignore planned under %d, want no estimate", *got)
 	}
-	// Past the 7-day lifetime the probe is still shown but no longer counts.
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET measured_at = now() - interval '8 days', sample_at = now() - interval '8 days' WHERE user_id = $1`, user); err != nil {
+	// A probe can expire during playback. The newer sample still describes
+	// that play, but it cannot set the next start's estimate or budget.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET measured_at = now() - interval '8 days' WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.PlaybackConnection(remote, "tv-1", false)
+	if err != nil || state.Probe == nil || state.PlaybackSample == nil || state.PlaybackSample.Kbps != 60000 || state.AutoBudgetKbps != nil {
+		t.Errorf("expired probe with a current sample: %+v (%v)", state, err)
+	}
+	if got := estimated(nil, ""); got != nil {
+		t.Errorf("playback sample alone supplied a %d estimate", *got)
+	}
+	if got := estimated(new(60000), ""); got == nil || *got != 60000 {
+		t.Errorf("lost a client estimate equal to the sample")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET sample_at = now() - interval '8 days' WHERE user_id = $1`, user); err != nil {
 		t.Fatal(err)
 	}
 	state, err = h.PlaybackConnection(remote, "tv-1", false)

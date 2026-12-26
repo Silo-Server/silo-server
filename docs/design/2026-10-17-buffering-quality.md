@@ -56,7 +56,7 @@ Settled on 2026-10-18, for the connection speed test:
 | How often do clients test? | Only when the server holds no current reading for this device and network, or the viewer taps **Test speed**. A reading lasts 7 days by default. No periodic test. |
 | How many tests at once? | 4 per server, refused beyond that with `429` and `Retry-After`. |
 | Can an admin turn automatic tests off? | Yes, with a server setting that also sets the reading lifetime. |
-| Does playback count as a measurement? | Yes: the throughput a plan saw is a lower bound the server keeps like a test result. |
+| Does playback count as a measurement? | Yes, as a lower bound for display, probe scheduling, and raising a current probe, never as a standalone Auto estimate or budget. |
 
 Settled on 2026-10-22, after testing the first implementation on an Apple TV,
 an Android TV emulator, a Pixel phone and the web. These replace the earlier
@@ -68,7 +68,7 @@ answers where they differ:
 | When is a wait with media buffered a stall? | A renderer wait whose buffer stays under the player's own resume amount becomes a stall after `RENDERER_WAIT_MAX_MS = 3000`. On a player that resumes at an explicit buffered amount (Media3, tunneled or not, and Apple's software route) or as soon as data reaches the playhead (browsers), a wait with more buffered than its ample threshold is a renderer wait from that moment: the device, not the network, is behind. The threshold is 5000 ms in browsers and on Apple's software route, which resumes at a fixed 2000 ms lead, and twice the resume amount on Media3 (10000 ms). AVPlayer has none. |
 | What does a lowering send? | The step-down estimate, as before, plus `observed_throughput_kbps`, the throughput the plan that kept buffering measured. The server plans with, and learns, the lower figure. |
 | How low can Auto go? | Until a stream fits a 500 kbps link. The menu gains 480p Low (800 kbps) and 360p (300 kbps). An Auto encode fits video and audio together within its budget, in stereo once the audio share drops below 192 kbps. |
-| What if a start or replan sends no estimate? | On Auto, the server uses the connection's current reading in its place. It replaces "the server plans only from the estimate a request carries". |
+| What if a start or replan sends no estimate? | On Auto, the server supplies a current probe (raised by a higher current sample) as a `probe` estimate. A lone sample supplies none, while an unexpired limit still applies. |
 | When does Auto try a lower version? | Under any Auto budget, not only after buffering. Of the versions that fit, one that keeps the source's dynamic range comes first, then the highest bitrate. |
 | What does an Auto encode target? | Its budget, up to the bitrate of its class's highest menu rung, and never more than that rung even without an estimate, except on the local network with neither an estimate nor a cap. |
 | How long a learned limit lasts | 24 hours from the latest observation, not 7 days. A **Test speed** result above the limit clears it. |
@@ -95,7 +95,7 @@ replaces the earlier answer where it differs:
 
 | Question | Decision |
 | --- | --- |
-| What does a start without an estimate plan with over a direct connection? | The direct connection's reading only when it holds a current probe, raised by a higher playback sample. A sample alone gives no estimate. Clients store a probe there only from a test the viewer starts, never from the automatic test, so a sample is usually alone. It is a lower bound, and the rate one title's player read at would otherwise cap Auto at 80% of it: a 5 Mbps title's sample left a 38.6 Mbps title transcoded to 10 Mbps. A regular connection keeps the higher of the two. |
+| What does a start without an estimate plan with over a direct connection? | Only the direct connection's current probe, raised by a higher playback sample. A sample alone gives no estimate. Direct probes come only from viewer tests, so samples are usually alone. A sample can reflect the player's read rate, and capping Auto at 80% of a 5 Mbps title's sample once transcoded a 38.6 Mbps title to 10 Mbps. |
 
 ## Motivation
 
@@ -828,12 +828,12 @@ return to connectivity after none. A client that cannot observe network changes
 - A client may keep its own result for playback starts only if the server
   accepted it, or the POST failed for a transport reason. A result the server
   refused is never kept.
-- A playback start sends the highest current reading as
-  `bandwidth_estimate_kbps` with `bandwidth_estimate_source: "probe"`. This holds
-  for as long as the reading is current; the 30-minute expiry is gone. A start
-  sends a reading only to the server that holds it, taken on the route the
-  start's media uses. On a metered or cellular link it sends none, and the
-  cellular quality settings apply.
+- A playback start sends `bandwidth_estimate_kbps` with
+  `bandwidth_estimate_source: "probe"` only with a current probe (including a
+  quick lower bound), raised by a higher current sample. Omit a lone sample.
+  Web follows this rule, while other clients may still send one. Send a
+  reading only to the server and route that hold it, and none on metered or
+  cellular links, where cellular quality settings apply.
 - Replans never send the reading. A replan the client sends for its own reasons
   carries the kept step-down estimate or no estimate (see *Later replans after a
   lowering*).
@@ -841,30 +841,28 @@ return to connectivity after none. A client that cannot observe network changes
   test without a target against `/api/v2/playback/bandwidth-probe`, and keep
   the result on the device for 7 days per network.
 
-A client can start before its connection read has finished, so the server
-fills in a missing estimate. An Auto start or replan from a
-`buffering_quality_v1` client on `/api/v2` that carries no
-`bandwidth_estimate_kbps` plans with the connection's current reading in its
-place, as a `probe` estimate: the reading `GET /api/v2/playback/connection`
-reports, the higher of the probe and the playback sample within their
-lifetime. It records nothing, and a seek replan that replays the stored request
-is unchanged. A request with `learned_limit: "ignore"` gets none: a Cast start
-sends `ignore` and no estimate, and the sender's reading is not the receiver's
-link. Clients run no tests on a metered link, so the server usually holds no
-reading there; a playback sample from that link still applies.
+A client can start before its connection read finishes. For an Auto start or
+replan from a `buffering_quality_v1` client on `/api/v2` without
+`bandwidth_estimate_kbps`, the server supplies the connection's current probe
+(including a quick lower bound), raised by a higher current `playback_sample`,
+as a `probe` estimate. A lone sample gives no server estimate on regular or
+direct connections. Auto then plans without one while keeping any unexpired
+learned limit and active caps. A sample is a lower bound that can reflect the
+player's read rate, such as a progressive body pausing once the buffer fills,
+so capping Auto at 80% of it would let one low-bitrate title lower later
+titles. A step-down with `observed_rebuffer` still records a learned limit on
+a slow link. A client estimate still counts as the request input even if it
+matches a lone sample. A server estimate is never recorded, and a seek replay
+keeps its stored request. A request with `learned_limit: "ignore"` gets no
+server estimate. Cast sends `ignore` and no estimate because the sender's
+reading does not describe the receiver's link. Clients run no tests on
+metered or cellular links, so a sample there gives no server estimate either.
 
-A start or replan over a direct connection reads that connection's reading,
-never the regular one, and takes it only when it holds a current probe: the
-probe, or a higher playback sample. A sample alone gives no estimate there, so
-Auto plans as it does without a reading, under a learned limit if one is
-stored. Clients never copy the regular reading into a direct start and never
-run the automatic test over the direct path, so a probe reaches a direct
-connection only from a test the viewer starts, and a sample is usually alone. A sample is a lower bound, and it reads
-low when the player stops reading a progressive body once its buffer is full,
-so capping Auto at 80% of it would let one play of a low-bitrate title lower
-every later title on that path. A link that really is slow stalls, and the
-lowering's `observed_rebuffer` estimate records a learned limit under the direct
-connection, as on any other.
+A direct-connection start or replan reads only the device's direct connection,
+never the regular one, under the same rule. Clients never copy regular
+readings into direct starts or run automatic tests over direct paths, so a
+direct probe comes only from a viewer test and samples there are usually
+alone. Direct stalls record learned limits under the direct connection only.
 
 ### Media path and limits
 
@@ -934,9 +932,9 @@ stripe, so their rule does not change.
 The server keeps one sample per device and connection as `playback_sample`. A
 new sample replaces it when it is higher, or when the kept one is older than the
 reading lifetime. Like a quick test that reached its target, it is a lower
-bound. A **Test speed** result clears it (see *Probe results*); an automatic
-test does not. On a direct connection a sample only raises a probe beside it
-and plans nothing alone (see *When to test*).
+bound. A **Test speed** result clears it (see *Probe results*). An automatic
+test keeps it. On any connection, a sample only raises a current probe and
+sets no estimate or budget alone (see *When to test*).
 
 ## Reporting and display
 
@@ -981,11 +979,11 @@ The server returns the latest probe and playback sample until row retention
 removes them, current or not, and clients judge whether they are current (see
 *When to test*).
 
-`auto_budget_kbps` is computed by the server: 80% of the lower of the reading
-and the learned limit, then capped by the admin bitrate cap. The reading is the
-higher of the current probe and the current playback sample. A **Test speed**
-result clears the sample, so until playback reports a new one the reading is
-that result. Clients display the budget and never compute it.
+`auto_budget_kbps` is 80% of the lower of a current probe (raised by a higher
+current sample) and any unexpired learned limit, up to the admin cap. A lone
+sample or admin cap sets no budget, so the field is omitted without a current
+probe or unexpired limit. **Test speed** clears the sample. Clients display
+the budget and never compute it.
 
 `DELETE /api/v2/playback/connection/learned-limit` resets the limit. It
 requires `X-Silo-Device-Id`, the device whose limit it resets; without one it

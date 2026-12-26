@@ -62,10 +62,7 @@ func (h *PlaybackHandler) currentReadings(probe *connectionstore.Probe, sample *
 }
 
 // applyConnectionReading gives an Auto request without an estimate the
-// connection's current reading as a probe estimate, so a client that starts
-// before it has read its reading still plans under it. On a regular connection
-// that is the reading GET /api/v2/playback/connection reports; on a direct
-// connection a sample alone gives none (see connectionstore.PlanningReading).
+// connection's current probe, raised by a higher current playback sample.
 // Call it only for the request the client sent; a seek replay keeps the stored
 // request. A request that ignores the learned limit gets none, because a Cast
 // start sends ignore and no estimate on purpose: the sender's reading is not
@@ -93,7 +90,7 @@ func (h *PlaybackHandler) applyConnectionReadingRow(r *http.Request, req *playba
 		return nil, true, nil
 	}
 	probe, sample := h.currentReadings(c.Probe, c.PlaybackSample)
-	if kbps := connectionstore.PlanningReading(key, probe, sample); kbps > 0 {
+	if kbps := connectionstore.PlanningReading(probe, sample); kbps > 0 {
 		req.BandwidthEstimateKbps, req.BandwidthEstimateSource = &kbps, playback.BandwidthEstimateProbeV3
 	}
 	return c, true, nil
