@@ -1,0 +1,2 @@
+# A completed scan with all counters zero still reports a result.
+./internal/scanqueue TestScanResultStoragePreservesZeroOutcomeDB
