@@ -76,6 +76,75 @@ stays readable and forwardable after the title leaves the library. A target is
 not a foreign key. Numbering is the provider whose season order the library
 follows (`catalog.EpisodeNumberingSQL`, which markers share).
 
+### When a title's content ID changes
+
+A corrected match renames a title or merges it into another
+([deterministic-content-id.md](deterministic-content-id.md)), and its issues
+follow in the same transaction. No foreign key does this, so code that
+replaces a content ID calls `issues.MoveContentIDs`, or
+`issues.RenameContentIDs` when the title keeps its row, and a file split calls
+`issues.MoveSplitFiles`. `silo_rename_content_ids` deliberately skips these
+columns: it deletes any row that collides on the new ID, which would drop an
+issue's reports.
+
+- A season follows its series by number, and so does an episode with no known
+  new ID. When the new series lacks that season or episode, the issue waits on
+  the ID for those numbers and reads as a receipt until a scan finds its files
+  there. For an episode, a scan produces that ID only when the file is named
+  with the same numbers the series displayed when the problem was reported. An
+  episode that cannot be paired with a new ID stays a receipt under an
+  unused ID. That way, scanning the old show again cannot attach the report
+  to an unrelated episode. A correction keeps reported seasons and
+  episodes even when no file links to them.
+- When both titles have an open issue for the same version and category, the
+  reports and timeline of one move to the other, as if everyone had reported on
+  one title. An issue with a live tracker copy survives, since nothing is filed
+  for it again. Otherwise, an issue that stays in Silo (never bound for a
+  tracker, or detached) survives over one waiting to be filed, which would send
+  its oldest report. Merging never sends a report to a tracker it was not bound
+  for. Between two issues waiting to be filed, one with an unanswered create
+  gives way. Once dismissed, it looks for and closes any copy that create may
+  have left. If the two wait for different trackers, the survivor is detached
+  so reports do not go to the wrong tracker. If both also had an unanswered
+  create, Silo does not look for a copy the survivor's create may have left.
+  The other issue is deleted, or dismissed with a note when a tracker may hold
+  a copy of it, which closes a copy still mirrored. Words queued for a deleted
+  issue's tracker stay in Silo. Reports that joined an issue already filed, or
+  one that stays in Silo, are not sent. When both issues still wait for the
+  same tracker, the survivor files its oldest report, which can be one that
+  joined.
+- In a split, an issue that names a moved file goes with it, and so does an
+  issue on an episode left without a file. Other issues stay on the source. So
+  do episode issues when Silo cannot tell which target episode is meant: the
+  target series has no provider match, or an order change gave the episode's ID
+  to another one.
+
+When a correction separates one library from a series shared by several
+libraries, series and season issues stay with the source series, so a reporter
+who can open only the separated library sees a receipt. When a rescan or
+refresh links files to a different title without replacing a content ID, issues
+stay on the old title, as watch progress does.
+
+A single report keeps the title, year, numbers and provider IDs recorded when
+it was filed. When another report joins the issue, directly or through a merge,
+the issue takes the current title. The old title may be one the new reporter
+could never open. If a scan hasn't found the season or episode yet, the issue
+uses its series title.
+
+A rename moves the ID before the catalog saves the new match. When issues
+join during a rename, the destination's recorded title can itself come from an
+earlier correction. If its provider ID doesn't match the new ID or all its
+reports were withdrawn, Silo leaves the title blank until it saves the match.
+That write refreshes blank and shared snapshots, including when an
+administrator retries a correction.
+After a show's episodes are saved, Silo reads their details again.
+
+Silo reads the report and timeline from one database snapshot, then checks
+access to that title before returning the report. Before saving a reporter's
+comment or status change, Silo locks the issue and checks the title, series
+and reporter's access again. A queued reply follows its timeline entry to
+the surviving issue.
+
 ## Versions
 
 The version is part of the issue: a report names a file or all versions and

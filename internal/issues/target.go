@@ -11,15 +11,42 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
+// The issue lock keeps the target stable while a reporter writes. A merge
+// can also keep the ID but add a restricted library or an excluded tag.
+type reportTarget struct {
+	snapshot *Snapshot
+	viewer   *Viewer
+}
+
+func (t reportTarget) check(ctx context.Context, tx pgx.Tx, contentID, seriesID string) error {
+	if t.snapshot == nil || t.viewer == nil || t.snapshot.ContentID != contentID || t.snapshot.SeriesContentID != seriesID {
+		return ErrNotFound
+	}
+	id := t.snapshot.AccessContentID()
+	v := t.viewer
+	visible, err := catalog.FilterDetailContentIDs(ctx, tx, []string{id}, access.Scope{
+		UserID: v.UserID, ProfileID: v.ProfileID, AllowedLibraryIDs: v.Access.AllowedLibraryIDs,
+		DisabledLibraryIDs: v.Access.DisabledLibraryIDs, MaturityLimits: v.Access.MaturityLimits,
+	})
+	if err != nil {
+		return err
+	}
+	if !visible[id] {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // resolveTarget reads what the catalog knows about a target. It answers
 // ErrNotFound when the target is not in the catalog or is not of the kind
 // named.
-func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, error) {
+func resolveTarget(ctx context.Context, q rowQuerier, target Target) (Snapshot, error) {
 	snap := Snapshot{Kind: target.Kind, ContentID: target.ContentID}
 	var (
 		title, tmdb, tvdb, imdb string
@@ -28,7 +55,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 	)
 	switch target.Kind {
 	case KindMovie, KindSeries:
-		err := s.pool.QueryRow(ctx, `
+		err := q.QueryRow(ctx, `
 			SELECT type, COALESCE(title, ''), year, COALESCE(tmdb_id, ''), COALESCE(tvdb_id, ''), COALESCE(imdb_id, '')
 			FROM media_items WHERE content_id = $1`, target.ContentID).
 			Scan(&itemType, &title, &year, &tmdb, &tvdb, &imdb)
@@ -48,7 +75,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 		var seriesID string
 		var season int
 		var etmdb, etvdb, eimdb string
-		err := s.pool.QueryRow(ctx, `
+		err := q.QueryRow(ctx, `
 			SELECT s.series_id, s.season_number,
 			       COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, ''),
 			       COALESCE(s.tmdb_id, ''), COALESCE(s.tvdb_id, ''), COALESCE(s.imdb_id, '')
@@ -56,7 +83,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 			WHERE s.content_id = $1`, target.ContentID).
 			Scan(&seriesID, &season, &title, &year, &tmdb, &tvdb, &imdb, &etmdb, &etvdb, &eimdb)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return s.syntheticSeason(ctx, snap)
+			return syntheticSeason(ctx, q, snap)
 		}
 		if err != nil {
 			return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
@@ -64,7 +91,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 		snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
 		snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
 		snap.EpisodeProviderIDs = providerIDs(etmdb, etvdb, eimdb)
-		snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
+		snap.Numbering = seasonNumbering(ctx, q, seriesID, season)
 		return snap, nil
 
 	case KindEpisode:
@@ -72,7 +99,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 		var season, episode int
 		var airDate *time.Time
 		var etmdb, etvdb, eimdb, numbering string
-		err := s.pool.QueryRow(ctx, `
+		err := q.QueryRow(ctx, `
 			SELECT e.series_id, e.season_number, e.episode_number, COALESCE(e.title, ''), e.air_date,
 			       COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, ''),
 			       COALESCE(e.tmdb_id, ''), COALESCE(e.tvdb_id, ''), COALESCE(e.imdb_id, ''),
@@ -105,9 +132,9 @@ const episodeFolderSQL = `COALESCE(
 
 // seasonNumbering is the numbering of the season's first episode that has a
 // provider id, or empty.
-func (s *Store) seasonNumbering(ctx context.Context, seriesID string, season int) string {
+func seasonNumbering(ctx context.Context, q rowQuerier, seriesID string, season int) string {
 	var numbering string
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT `+catalog.EpisodeNumberingSQL(episodeFolderSQL)+`
 		FROM episodes e
 		WHERE e.series_id = $1 AND e.season_number = $2
@@ -122,14 +149,14 @@ func (s *Store) seasonNumbering(ctx context.Context, seriesID string, season int
 
 // syntheticSeason resolves a season the catalog serves from its episodes
 // alone, with no seasons row (catalog.ParseSyntheticSeasonID).
-func (s *Store) syntheticSeason(ctx context.Context, snap Snapshot) (Snapshot, error) {
+func syntheticSeason(ctx context.Context, q rowQuerier, snap Snapshot) (Snapshot, error) {
 	seriesID, season, ok := catalog.ParseSyntheticSeasonID(snap.ContentID)
 	if !ok {
 		return Snapshot{}, ErrNotFound
 	}
 	var title, tmdb, tvdb, imdb string
 	var year *int
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, '')
 		FROM media_items mi
 		WHERE mi.content_id = $1 AND mi.type = 'series'
@@ -145,7 +172,7 @@ func (s *Store) syntheticSeason(ctx context.Context, snap Snapshot) (Snapshot, e
 	snap.ContentID = canonicalContentID(KindSeason, snap.ContentID)
 	snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
 	snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
-	snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
+	snap.Numbering = seasonNumbering(ctx, q, seriesID, season)
 	return snap, nil
 }
 

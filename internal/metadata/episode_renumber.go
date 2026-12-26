@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -555,8 +556,8 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 // applyEpisodeMerges folds each duplicate row into the row of the same
 // episode, inside tx: user state moves (reattribute.MovePairs, after the
 // history cutoffs merge), files and library memberships relink to the
-// surviving row (a file keeps the numbers its name gives), and the duplicate
-// row is deleted.
+// surviving row (a file keeps the numbers its name gives), the duplicate row
+// is deleted, and reported issues follow it (issues.MoveContentIDs).
 func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges []episodeMerge) error {
 	if len(merges) == 0 {
 		return nil
@@ -607,6 +608,9 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 			merge.From, seriesID); err != nil {
 			return fmt.Errorf("renumber merge: delete duplicate %s: %w", merge.From, err)
 		}
+	}
+	if err := issues.MoveContentIDs(ctx, tx, pairs); err != nil {
+		return fmt.Errorf("renumber merge: %w", err)
 	}
 	// Deleting episodes can lower the series' last air date.
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
@@ -867,6 +871,7 @@ func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep [
 		WHERE s.series_id = $1
 		  AND NOT (s.season_number = ANY($2::int[]))
 		  AND cardinality(s.locked_fields) = 0
+		  AND NOT EXISTS (SELECT 1 FROM media_issues i WHERE i.target_kind = 'season' AND i.target_content_id = s.content_id)
 		  AND NOT EXISTS (
 			SELECT 1 FROM episodes e
 			WHERE e.season_id = s.content_id
@@ -920,6 +925,7 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 		WHERE e.series_id = $1
 		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
 		  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
+		  AND NOT EXISTS (SELECT 1 FROM media_issues i WHERE i.target_kind = 'episode' AND i.target_content_id = e.content_id)
 		  AND NOT `+reattribute.HasUserStateSQL("e.content_id"), seriesID)
 	if err != nil {
 		return fmt.Errorf("correction: delete the previous show's episodes of %s: %w", seriesID, err)

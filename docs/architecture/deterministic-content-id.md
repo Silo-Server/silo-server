@@ -267,7 +267,8 @@ Per-user rows outlive a deleted item, so a profile can already hold a row on a
 new id. `silo_rename_content_ids` merges such a row instead of failing the move:
 watch progress keeps the newer row, and every other unique-keyed table keeps
 the row already on the new id, the same policies `internal/catalog/reattribute`
-applies to a merge.
+applies to a merge. Reported issues move separately, so that none is dropped
+([media-issues.md](media-issues.md#when-a-titles-content-id-changes)).
 
 When the corrected id already belongs to an item, the series merges into it
 instead (`rebindItemToExistingItem`). Episode state moves to the target episode

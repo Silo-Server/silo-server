@@ -106,7 +106,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, in CreateInput) (ReportV
 	if err := s.ensureEnabled(ctx); err != nil {
 		return ReportView{}, err
 	}
-	snap, err := s.store.resolveTarget(ctx, in.Target)
+	snap, err := resolveTarget(ctx, s.store.pool, in.Target)
 	if err != nil {
 		return ReportView{}, err
 	}
@@ -191,29 +191,16 @@ func (s *Service) Get(ctx context.Context, v Viewer, reportID string) (ReportVie
 	if err := s.ensureEnabled(ctx); err != nil {
 		return ReportView{}, err
 	}
-	report, issue, err := s.store.viewerReport(ctx, v.UserID, v.ProfileID, reportID)
+	view, err := s.store.reportView(ctx, v, reportID)
 	if err != nil {
 		return ReportView{}, err
 	}
-	view := ReportView{Report: report, Issue: issue}
-	ok, err := s.canOpen(ctx, v, issue.Snapshot)
+	ok, err := s.canOpen(ctx, v, view.Issue.Snapshot)
 	if err != nil {
 		return ReportView{}, err
 	}
 	if !ok {
 		return receipt(view), nil
-	}
-	ids, err := s.store.viewerReportIDs(ctx, issue.ID, v.UserID, v.ProfileID)
-	if err != nil {
-		return ReportView{}, err
-	}
-	// Withdrawn since it was read. The timeline is filtered by these ids, so
-	// none must never mean unfiltered.
-	if len(ids) == 0 {
-		return ReportView{}, ErrNotFound
-	}
-	if view.Activity, err = s.store.activity(ctx, issue.ID, ids); err != nil {
-		return ReportView{}, err
 	}
 	hideOtherReporters(view.Activity, v)
 	return view, nil
@@ -335,7 +322,7 @@ func (s *Service) requireOpenable(ctx context.Context, v Viewer, reportID string
 	if err := s.ensureEnabled(ctx); err != nil {
 		return Report{}, Issue{}, err
 	}
-	report, issue, err := s.store.viewerReport(ctx, v.UserID, v.ProfileID, reportID)
+	report, issue, err := viewerReport(ctx, s.store.pool, v.UserID, v.ProfileID, reportID)
 	if err != nil {
 		return Report{}, Issue{}, err
 	}
@@ -367,7 +354,7 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string, 
 	act, err := s.store.addComment(ctx, Activity{
 		IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 		AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: body,
-	}, commentOptions{limit: MaxCommentsPerReport, relay: sharingShown})
+	}, commentOptions{checked: reportTarget{&issue.Snapshot, &v}, limit: MaxCommentsPerReport, relay: sharingShown})
 	if err != nil {
 		return Activity{}, err
 	}
@@ -391,7 +378,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, reportID string) (Repor
 	uid := v.UserID
 	_, err = s.store.setStatus(ctx, statusChange{
 		IssueID: issue.ID, From: []string{StatusOpen}, To: StatusResolved, Actor: AuthorReporter,
-		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, SoleReporter: true,
+		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, Checked: reportTarget{&issue.Snapshot, &v}, SoleReporter: true,
 	})
 	switch {
 	case errors.Is(err, ErrNotSoleReporter):
@@ -399,7 +386,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, reportID string) (Repor
 		if _, err := s.store.addComment(ctx, Activity{
 			IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 			AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: FixedForMeNote,
-		}, commentOptions{skipRepeat: true}); err != nil {
+		}, commentOptions{checked: reportTarget{&issue.Snapshot, &v}, skipRepeat: true}); err != nil {
 			return ReportView{}, err
 		}
 	case errors.Is(err, ErrInvalidState):
@@ -427,7 +414,7 @@ func (s *Service) Reopen(ctx context.Context, v Viewer, reportID string) (Report
 	uid := v.UserID
 	_, err = s.store.setStatus(ctx, statusChange{
 		IssueID: issue.ID, From: []string{StatusResolved, StatusDismissed}, To: StatusOpen, Actor: AuthorReporter,
-		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID,
+		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, Checked: reportTarget{&issue.Snapshot, &v},
 	})
 	switch {
 	case errors.Is(err, ErrInvalidState):
@@ -472,7 +459,7 @@ func (s *Service) AdminGet(ctx context.Context, id string) (IssueDetail, error) 
 	if err != nil {
 		return IssueDetail{}, err
 	}
-	activity, err := s.store.activity(ctx, id, nil)
+	activity, err := activity(ctx, s.store.pool, id, nil)
 	if err != nil {
 		return IssueDetail{}, err
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
@@ -3825,6 +3826,10 @@ func (s *MetadataService) mergeAndPersist(
 	if isCanonicalWrite {
 		sidecarRecord = req.sidecarMatch
 	}
+	// An earlier attempt may have committed the rename but failed to
+	// save the corrected identity. The retry already has the new ID.
+	refreshIssueTitles := corrected || req.Mode == ModeIdentify || req.Mode == ModeManualRefresh ||
+		(!isNew && contentID != req.ContentID)
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
 		item,
@@ -3838,6 +3843,7 @@ func (s *MetadataService) mergeAndPersist(
 			movieFileID:        req.movieFileID,
 			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
+			refreshIssueTitles: refreshIssueTitles,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
 			resetLocks:         resetsRow,
@@ -4144,6 +4150,16 @@ func (s *MetadataService) mergeAndPersist(
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
+		// The identity write cleared the previous show's child details.
+		// Read again after the new episode titles and IDs are available.
+		if s.dbPool != nil && !isNew && (refreshIssueTitles || persistedContentID != req.ContentID) &&
+			(len(seasons) > 0 || len(episodes) > 0) {
+			if err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
+				return issues.RefreshJoinedTitles(ctx, tx, contentID)
+			}); err != nil {
+				return nil, err
+			}
+		}
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
@@ -4192,8 +4208,9 @@ type itemWriteSteps struct {
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
-	sidecar        *matchSidecars
-	identityChosen bool
+	sidecar            *matchSidecars
+	identityChosen     bool
+	refreshIssueTitles bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
 	clearLocalizations *localizationClear
@@ -4216,6 +4233,7 @@ type itemWriteSteps struct {
 // recovery merged into holds its own edits and locks; a retry on the same row
 // still owes the clears its first attempt rolled back.
 func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
+	w.refreshIssueTitles = true
 	if !sameRow {
 		w.clearLocalizations = nil
 		// A row recovery merged into is another item's: the files this match
@@ -4429,6 +4447,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	if lc := steps.clearLocalizations; lc != nil {
 		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepText); err != nil {
+			return err
+		}
+	}
+	if steps.refreshIssueTitles {
+		if err := issues.RefreshJoinedTitles(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}
@@ -11002,6 +11025,11 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
+	}
+	// After the source's seasons and episodes are gone, so an issue on one the
+	// pairs don't cover finds the target's by number.
+	if err := issues.MoveContentIDs(ctx, tx, append(slices.Clone(episodePairs), reattribute.IDPair{From: fromContentID, To: toContentID})); err != nil {
+		return err
 	}
 	if markIdentity {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {
