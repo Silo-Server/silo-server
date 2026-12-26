@@ -11,9 +11,11 @@ store. Literary-work matching neither offers nor links an edition in no
 library, and scheduled ebook enrichment neither counts nor claims one. Counts
 follow the same rule: collection item counts, a person's credit counts, and
 the admin dashboard totals count titles in a library, and the dashboard's file
-and storage totals count present files only. Only a read by ID still opens
-such an item (or a person credited only on it) for a viewer whose library
-access is unrestricted. The scanner marks a vanished file
+and storage totals count present files only.
+For a viewer whose library access is unrestricted, a read by ID still opens
+such an item (or a person credited only on it), and History can show played
+movies and shows with no library membership while existing access filters apply.
+The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.
 
@@ -35,8 +37,18 @@ same file returning, within the grace restores the title as it was:
   grace (`LibraryItemRepository.WithRemovalGrace`). The item is hidden, but its
   collections, manual metadata, artwork, progress, reader settings and
   annotations, and root claim survive, so a replacement file relinks to it
-  without a new match. A reconciliation after the grace deletes it. A zero
-  grace deletes at once. Manga chapters are deleted at once regardless: a
+  without a new match.
+  After the grace (or at once with a zero grace), reconciliation deletes the
+  item unless it is a movie or series kept for playback history. Both
+  missing-file reconciliation and removing a title's last library
+  (`FolderRepository.DeleteWithStats`) retain movie or series metadata and
+  episodes when PostgreSQL `admin_playback_history`, `user_watch_history`, or
+  `user_watch_progress` references the title directly or through an episode
+  (`HasVideoPlaybackSQL`). Watch data stored only in SQLite outside PostgreSQL
+  is not itself a hold. Retained titles have no library membership, stay out of
+  browse and search, and cannot start new playback. Previously deleted titles
+  are not backfilled, and relinks are unchanged.
+  Manga chapters are deleted at once regardless: a
   series' chapter list reads `manga_chapters`, which only an item delete
   clears. A chapter whose scan stopped before it wrote that link is told
   apart by its file's manga library, and is deleted at once too. Book listings
@@ -82,9 +94,12 @@ removals that leave a missing file behind are held, so relinking a present
 file to another title does not carry the old date over.
 
 The trash sweep (`FileRepository.DeleteMissingByFolder`) keeps the rows of an
-item that exists without any membership, whatever their age. Reconciliation
-runs first and deletes every orphan it may, so such an item is held or under
-an unreachable root, and its next orphan check needs those rows to find it.
+item that exists without any membership, whatever their age, except for movies
+and series retained for playback history (`HasVideoPlaybackSQL`).
+Reconciliation runs first and deletes every orphan it may, so any other
+unlisted item is held by the removal grace or under an unreachable root and
+needs its missing rows for the next orphan check. Movies and series retained
+for playback history still go through normal missing-file cleanup.
 
 A scan never marks files missing where its walk failed: an entry it could not
 read or resolve (permission or I/O error, dangling symlink) protects what is
