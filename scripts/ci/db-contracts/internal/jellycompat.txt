@@ -11,6 +11,8 @@
 ./internal/jellycompat TestLibraryImageReadFailuresDB
 # A ping makes a play that failed to start appear active in the session list.
 ./internal/jellycompat TestPingDoesNotPublishFailedAttachmentDB
+# A concurrent lookup forgets a ping or loses a play moved to another session.
+./internal/jellycompat TestPlaybackLookupOverlappingActivityDB
 # A restricted profile's watched list repeats or drops titles between pages, or
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB

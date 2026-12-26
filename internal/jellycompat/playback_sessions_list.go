@@ -87,50 +87,43 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	if tag.RowsAffected() == 0 {
 		return ErrSessionNotFound
 	}
-	// The cache may be empty on a different API node. Updating an existing entry
-	// preserves its fields; a later Get rehydrates absent entries from Postgres.
-	_ = d.mem.TouchActiveForToken(ctx, id, token)
+	// Invalidate overlapping reads only when we changed the cached play.
+	// After eviction, the read in flight may be the one reloading it.
+	d.cacheMutationMu.RLock()
+	defer d.cacheMutationMu.RUnlock()
+	if err := d.mem.TouchActiveForToken(ctx, id, token); err == nil {
+		d.bumpCacheGenerations(id, token)
+	}
 	return nil
 }
 
-func (s *PlaybackSessionStore) RefreshStreamGrant(ctx context.Context, id, token string) error {
-	return s.TouchActiveForToken(ctx, id, token)
+func (s *PlaybackSessionStore) RefreshStreamGrant(ctx context.Context, play *PlaybackSession) error {
+	return s.TouchActiveForToken(ctx, play.ID, play.CompatToken)
 }
 
 // Only progress on a started play retries queued changes. An explicit ping can
 // also name a negotiation whose failed attachment stopped the native session.
-func (d *DurableCompatPlaybackStore) RefreshStreamGrant(ctx context.Context, id, token string) error {
+func (d *DurableCompatPlaybackStore) RefreshStreamGrant(ctx context.Context, play *PlaybackSession) error {
 	if d.pool == nil {
-		return d.mem.RefreshStreamGrant(ctx, id, token)
+		return d.mem.RefreshStreamGrant(ctx, play)
 	}
+	id, token := play.ID, play.CompatToken
 	unlock := d.lockSessionMutation(id)
 	defer unlock()
+	if !d.hasPendingUpdates(id) {
+		return d.TouchActiveForToken(ctx, id, token)
+	}
+
 	d.cacheMutationMu.RLock()
 	defer d.cacheMutationMu.RUnlock()
-
-	var err error
-	if d.hasPendingUpdates(id) {
-		err = d.touchWithPendingUpdates(ctx, id, token)
-	} else {
-		err = d.TouchActiveForToken(ctx, id, token)
-	}
-	// Discard older snapshots only after a successful write. A rejected
-	// refresh must still accept a concurrent read of another server's stop.
-	if err == nil {
-		d.bumpCacheGenerations(id, token)
-	}
-	return err
-}
-
-// Commit the refresh and the owed writes together. Advancing either timestamp
-// before replay succeeds would suppress retries for the next ten minutes.
-// The caller holds the session and cache mutation locks.
-func (d *DurableCompatPlaybackStore) touchWithPendingUpdates(ctx context.Context, id, token string) error {
-	// A failed retirement can leave writes queued for a hidden play. Only
-	// the retirement retry may replay those writes.
-	if play, ok := d.mem.Get(id); !ok || play.CompatToken != token {
+	// A switch or retirement may have failed since the report read the play.
+	// Don't publish a stopped replacement or replay a hidden play's writes.
+	current, ok := d.mem.Get(id)
+	if !ok || current.CompatToken != token || current.UpstreamSessionID != play.UpstreamSessionID {
 		return ErrSessionNotFound
 	}
+	// Commit the refresh and the owed writes together. Advancing either
+	// timestamp before replay succeeds would suppress the next retry.
 	pending := d.pendingUpdatesSnapshot(id)
 	var session PlaybackSession
 	err := pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
@@ -171,5 +164,6 @@ func (d *DurableCompatPlaybackStore) touchWithPendingUpdates(ctx context.Context
 		return err
 	}
 	d.cacheCommittedUpdate(session, pending)
+	d.bumpCacheGenerations(id, token)
 	return nil
 }

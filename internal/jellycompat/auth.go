@@ -679,7 +679,7 @@ func touchStaticStreamGrant(store CompatPlaybackStore, playSession *PlaybackSess
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	_ = store.RefreshStreamGrant(ctx, playSession.ID, playSession.CompatToken)
+	_ = store.RefreshStreamGrant(ctx, playSession)
 }
 
 func playbackGrantMatchesRequest(r *http.Request, session *PlaybackSession) bool {
