@@ -155,14 +155,15 @@ func (r SourceRequests) Request(ctx context.Context, c Candidate) (Request, erro
 		}
 		switch {
 		case config.Playlist != nil:
-			return Request{Policy: livetv.AddressPolicy{AllowPrivate: config.Playlist.AllowPrivate},
-				Origin: parse(config.Playlist.Location.URL), Headers: config.Playlist.Headers}, nil
+			base := parse(config.Playlist.Location.URL)
+			return Request{Policy: livetv.AddressPolicy{AllowPrivate: config.Playlist.AllowPrivate}.ForSource(base),
+				Origin: base, Headers: config.Playlist.Headers}, nil
 		case config.Tuner != nil:
 			base := parse(config.Tuner.BaseURL)
 			if base == nil {
 				return Request{}, livetv.ErrBlockedAddress
 			}
-			return Request{Policy: livetv.AddressPolicy{AllowPrivate: true, DeviceHost: base.Hostname()}, Origin: base}, nil
+			return Request{Policy: livetv.AddressPolicy{AllowPrivate: true, DeviceHost: base.Hostname()}.ForSource(base), Origin: base}, nil
 		}
 		return Request{}, livetv.ErrInvalid
 	case OriginGuide:
@@ -183,8 +184,9 @@ func (r SourceRequests) Request(ctx context.Context, c Candidate) (Request, erro
 		if err != nil {
 			return Request{}, err
 		}
-		return Request{Policy: livetv.AddressPolicy{AllowPrivate: config.AllowPrivate},
-			Origin: parse(config.Location.URL), Headers: config.Headers}, nil
+		base := parse(config.Location.URL)
+		return Request{Policy: livetv.AddressPolicy{AllowPrivate: config.AllowPrivate}.ForSource(base),
+			Origin: base, Headers: config.Headers}, nil
 	}
 	return Request{}, livetv.ErrInvalid
 }

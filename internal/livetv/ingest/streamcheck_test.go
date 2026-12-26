@@ -115,3 +115,39 @@ func TestTheSampleCountsAHostOnceHoweverItIsSpelled(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaylistLocalStreamsStayOnConfiguredEndpoint(t *testing.T) {
+	for _, addr := range livetv.OwnAddresses() {
+		if !addr.IsGlobalUnicast() || !(livetv.AddressPolicy{AllowPrivate: true}).Allows(addr, nil) {
+			continue
+		}
+		local := func(port string) string { return "http://" + net.JoinHostPort(addr.String(), port) }
+		source := livetv.Location{URL: livetv.NewSecret(local("9191") + "/output/m3u")}
+		defaultSource := livetv.Location{URL: livetv.NewSecret(local("80") + "/output/m3u")}
+		policy := playlistPolicy(&livetv.PlaylistConfig{Location: defaultSource, AllowPrivate: true})
+		mixed := []livetv.LineupChannel{
+			{Locator: livetv.NewSecret(strings.TrimSuffix(local("80"), ":80") + "/allowed")},
+			{Locator: livetv.NewSecret(local("9192") + "/other")},
+		}
+		if blocked, err := refusedStreamAddress(t.Context(), policy, mixed); err != nil || !blocked {
+			t.Errorf("mixed ports: blocked %t, %v", blocked, err)
+		}
+		for _, tc := range []struct {
+			location livetv.Location
+			port     string
+			blocked  bool
+		}{
+			{source, "9191", false}, {source, "9192", true},
+			{livetv.Location{File: "local.m3u"}, "9191", true},
+			{livetv.Location{URL: livetv.NewSecret("https://tv.example:9191/list")}, "9191", true},
+		} {
+			policy := playlistPolicy(&livetv.PlaylistConfig{Location: tc.location, AllowPrivate: true})
+			blocked, err := refusedStreamAddress(t.Context(), policy, []livetv.LineupChannel{{Locator: livetv.NewSecret(local(tc.port) + "/proxy/ts/stream/news")}})
+			if err != nil || blocked != tc.blocked {
+				t.Errorf("stream port %s: blocked %t, %v, want %t", tc.port, blocked, err, tc.blocked)
+			}
+		}
+		return
+	}
+	t.Skip("requires a non-loopback network interface")
+}

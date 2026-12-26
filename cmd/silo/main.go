@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -93,6 +94,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -799,6 +801,36 @@ func normalizeLoadedConfig(cfg *config.Config) {
 	cfg.Playback.FFmpegPath = playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath)
 }
 
+// Keep Live TV sources away from this node's own services even when
+// their configured ports differ from the defaults.
+func reserveLiveTVPorts(ctx context.Context, cfg *config.Config, db *pgx.ConnConfig, searchURL string) {
+	addresses := []string{cfg.Server.Listen, cfg.JellyfinCompat.Listen, cfg.AudiobookshelfCompat.Listen, metricsListenAddress()}
+	if u, err := url.Parse(searchURL); err == nil && u.Hostname() != "" {
+		addresses = append(addresses, net.JoinHostPort(u.Hostname(), livetv.HTTPPort(u)))
+	}
+	if opts, failover, err := cfg.Redis.Options(); err == nil {
+		if failover != nil {
+			addresses = append(addresses, failover.SentinelAddrs...)
+		} else if opts != nil {
+			addresses = append(addresses, opts.Addr)
+		}
+	} else {
+		// The Redis event bus also accepts a bare host:port.
+		addresses = append(addresses, cfg.Redis.URL)
+	}
+	livetv.ReserveLocalPorts(db.Port)
+	for _, fallback := range db.Fallbacks {
+		livetv.ReserveLocalPorts(fallback.Port)
+	}
+	for _, address := range addresses {
+		if _, port, err := net.SplitHostPort(address); err == nil {
+			if n, err := net.DefaultResolver.LookupPort(ctx, "tcp", port); err == nil && n > 0 && n <= 65535 {
+				livetv.ReserveLocalPorts(uint16(n))
+			}
+		}
+	}
+}
+
 // applyBootstrapOverrides replaces the settings the process environment owns
 // in a config built from the database.
 func applyBootstrapOverrides(cfg *config.Config, bc *config.BootstrapConfig) {
@@ -1230,6 +1262,7 @@ func main() {
 		catalogSearchStartupSettings = catalog.DefaultCatalogSearchSettings()
 	}
 	activeCatalogSearchProvider := catalog.ActiveCatalogSearchProvider(catalogSearchStartupSettings)
+	reserveLiveTVPorts(ctx, cfg, pool.Config().ConnConfig, catalogSearchStartupSettings.MeilisearchURL)
 
 	// Step 8: Validate
 	if err := cfg.Validate(); err != nil {

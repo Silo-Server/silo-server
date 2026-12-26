@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,8 +28,8 @@ import (
 // Refused always, whatever the flag: loopback, link-local, unspecified,
 // multicast and broadcast addresses; the cloud metadata addresses, which are
 // link-local at most providers and listed by name where they are not
-// (metadataRanges); and every address of the server's own interfaces. A
-// source is never the server itself.
+// (metadataRanges). On the server's own interfaces only the source's
+// explicitly configured host and port can qualify (ForSource).
 //
 // Refused unless AllowPrivate: private-network addresses (10/8, 172.16/12,
 // 192.168/16, fc00::/7, fec0::/10) and the carrier and benchmark ranges
@@ -48,8 +49,8 @@ import (
 // so that every connection it opens, for the first request or after a
 // redirect, during a refresh or a tune, goes to an address of the device
 // and nowhere else. The rest of the rule applies as to any source: a device
-// "at" a loopback address, a metadata address or one of the server's own is
-// refused.
+// "at" a loopback or metadata address is refused. A device on this
+// server is held to the configured port too.
 //
 // An IPv6 address that carries an IPv4 address is judged by the address it
 // carries: IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d),
@@ -62,13 +63,54 @@ import (
 // Everything else, a public address, is allowed.
 type AddressPolicy struct {
 	AllowPrivate bool
+	// Only ForSource sets these. A playlist entry, redirect, or discovery
+	// reply cannot grant itself access to another service on this server.
+	localHost, localPort string
 	// DeviceHost, when set, holds a client to one device: it connects only
 	// to the addresses this host name or address literal resolves to, on
-	// any port. A tuner source sets it to its base address's host.
+	// any otherwise permitted port. A tuner sets it to its base host.
 	DeviceHost string
 	// allowLoopback lets this package's tests reach an httptest server. It is
 	// unexported, so nothing else can set it.
 	allowLoopback bool
+}
+
+var reservedLocalPorts sync.Map // uint16 -> struct{}
+
+// ReserveLocalPorts records this node's listeners and backing services at
+// startup. Port numbers are compared numerically, including in URLs.
+func ReserveLocalPorts(ports ...uint16) {
+	for _, port := range ports {
+		reservedLocalPorts.Store(port, struct{}{})
+	}
+}
+
+// ForSource binds the same-host exception to the address an administrator
+// supplied. Call only with the configured URL, never a downstream URL.
+func (p AddressPolicy) ForSource(base *url.URL) AddressPolicy {
+	p.localHost, p.localPort = "", ""
+	if p.AllowPrivate && base != nil && base.Port() != "" {
+		p.localHost, p.localPort = base.Hostname(), base.Port()
+	}
+	return p
+}
+
+// PermitsLocal reports whether the destination qualifies for the source's
+// local port exception. The address itself still has to pass the policy.
+func (p AddressPolicy) PermitsLocal(host, port string) bool {
+	if !p.AllowPrivate || p.localHost == "" || !strings.EqualFold(host, p.localHost) || port != p.localPort {
+		return false
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return false
+	}
+	switch number {
+	case 0, 8080, 8096, 13378, 5432, 6379, 26379, 7700: // standard listeners, PostgreSQL, Redis, Sentinel, Meilisearch
+		return false
+	}
+	_, reserved := reservedLocalPorts.Load(uint16(number))
+	return !reserved
 }
 
 // MaxRedirects is how many redirects a guarded request follows.
@@ -151,16 +193,18 @@ func SameHost(base, candidate *url.URL) bool {
 	if base == nil || candidate == nil {
 		return false
 	}
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" {
-			return p
-		}
-		if u.Scheme == schemeHTTPS {
-			return "443"
-		}
-		return "80"
+	return base.Hostname() != "" && strings.EqualFold(base.Hostname(), candidate.Hostname()) && HTTPPort(base) == HTTPPort(candidate)
+}
+
+// HTTPPort returns the explicit port or the HTTP scheme default.
+func HTTPPort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
 	}
-	return base.Hostname() != "" && strings.EqualFold(base.Hostname(), candidate.Hostname()) && port(base) == port(candidate)
+	if u.Scheme == schemeHTTPS {
+		return "443"
+	}
+	return "80"
 }
 
 func mustPrefixes(cidrs ...string) []netip.Prefix {
@@ -180,9 +224,13 @@ func inAny(addr netip.Addr, ranges []netip.Prefix) bool {
 	return false
 }
 
-// Allows reports whether the policy lets the server connect to addr. own are
-// the server's own addresses (OwnAddresses).
+// Allows checks an IP without a destination port. An address on this server
+// requires a full endpoint check and is always refused here.
 func (p AddressPolicy) Allows(addr netip.Addr, own []netip.Addr) bool {
+	return p.allowsEndpoint(addr, own, "", "")
+}
+
+func (p AddressPolicy) allowsEndpoint(addr netip.Addr, own []netip.Addr, host, port string) bool {
 	addr = addr.Unmap().WithZone("")
 	if !addr.IsValid() {
 		return false
@@ -200,7 +248,7 @@ func (p AddressPolicy) Allows(addr netip.Addr, own []netip.Addr) bool {
 	}
 	for _, mine := range own {
 		if mine.Unmap().WithZone("") == addr {
-			return false
+			return p.PermitsLocal(host, port)
 		}
 	}
 	if addr.IsPrivate() || inAny(addr, privateRanges) || siteLocal.Contains(addr) {
@@ -268,7 +316,7 @@ func (p AddressPolicy) admitted(ctx context.Context, lookup lookupFunc, host, po
 	}
 	own := OwnAddresses()
 	for _, addr := range addrs {
-		if !p.Allows(addr, own) && !testServerAllowed(addr, port) {
+		if !p.allowsEndpoint(addr, own, host, port) && !testServerAllowed(addr, port) {
 			return nil, ErrBlockedAddress
 		}
 	}
@@ -329,13 +377,7 @@ func checkAddress(ctx context.Context, lookup lookupFunc, timeout time.Duration,
 	if err := CheckURL(u); err != nil {
 		return err
 	}
-	port := u.Port()
-	if port == "" {
-		port = "80"
-		if u.Scheme == schemeHTTPS {
-			port = "443"
-		}
-	}
+	port := HTTPPort(u)
 	resolving, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// A name resolved while the caller's context ended gets no verdict,
@@ -652,9 +694,8 @@ func ValidateAddress(field string, address Secret, policy AddressPolicy) error {
 	if err != nil || CheckURL(u) != nil {
 		return &FieldError{Field: field, Detail: "must be an http or https address with a host and no user information"}
 	}
-	if literal, err := netip.ParseAddr(u.Hostname()); err == nil && !policy.Allows(literal, OwnAddresses()) {
-		return &FieldError{Field: field, Detail: "is an address this server may not reach: loopback, link-local, metadata and the server's own " +
-			"are refused, and a private network address needs allow_private"}
+	if literal, err := netip.ParseAddr(u.Hostname()); err == nil && !policy.ForSource(u).allowsEndpoint(literal, OwnAddresses(), u.Hostname(), u.Port()) {
+		return &FieldError{Field: field, Detail: "is an address or port this server may not reach, such as loopback, a blocked port, or a private network without allow_private"}
 	}
 	return nil
 }

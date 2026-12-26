@@ -152,14 +152,19 @@ to source ID and configuration generation. `Forget` closes idle connections
 when the source changes or is removed.
 
 - A tuner answers `discover.json` and `lineup.json` and serves HTTP
-  transport streams. `Discoverer.Discover` uses the responding device's
-  address. The guide number identifies the channel (`KeyTuner`). A repeated
-  number keeps its first entry and counts later ones as `duplicate`. A refresh
-  reads the tuner count as `stream_limit`, up to 64. A `503` with device error
-  806, 807 or 811 (tune failed, no video data, content protection) is that
-  channel's own failure. Any other `503` is a device with no tuner free and
-  gives the source limit error. `SameDevice` and `AddressPolicy.DeviceHost`
-  restrict requests and redirects to the device's host across its ports.
+  transport streams. A manual base URL keeps its optional path prefix, such
+  as `/hdhr`, for `discover.json` and the fallback `lineup.json`, and still
+  honors a same-device advertised `LineupURL`. `Discoverer.Discover` uses the
+  responding device's address. The guide number identifies the channel
+  (`KeyTuner`). A repeated number keeps its first entry and counts later ones
+  as `duplicate`. A refresh reads the tuner count as `stream_limit`, up to
+  64. A `503` with device error 806, 807 or 811 (tune failed, no video data,
+  content protection) is that channel's own failure. Any other `503` is a
+  device with no tuner free and gives the source limit error. `SameDevice`
+  and `AddressPolicy.DeviceHost` keep requests and redirects on the device's
+  host. Remote tuner streams may use other ports. A manual tuner on an
+  address of this server may connect only to its configured host and explicit
+  port.
 - A playlist is an administrator supplied document read from an HTTP or
   HTTPS address or a file in `SILO_TV_IMPORT_DIR`. Streams may come from
   other hosts. The default stream limit is one and the administrator can
@@ -181,8 +186,14 @@ the server's own addresses and cloud metadata ranges, including
 `fd00:ec2::/32`, `fd20:ce::254`, `100.100.100.200` and `168.63.129.16`. Private
 and carrier ranges are blocked by default. A tuner admits its device's private
 addresses. A playlist or guide with `allow_private` admits **every** private
-address. That includes services on a container network and other hosts reached
-by redirects or later DNS answers. The other denials still apply.
+address, including container services and hosts reached through redirects or
+later DNS answers. Through `ForSource`, a manual tuner, or a URL playlist or
+guide with `allow_private`, may connect to an address of this server only on
+its configured host and explicit port, excluding reserved local ports for Silo
+listeners, databases and caches. File sources have no such exception. That
+host and port check applies to all subsequent fetches, including redirects,
+HLS, logos and streams. Loopback, link local, cloud metadata and all other
+denials still apply.
 
 IPv4 embedded in IPv6 is checked as IPv4 for mapped, compatible, translated,
 6to4 and well known NAT64 (`64:ff9b::/96`) forms. Teredo and local NAT64
