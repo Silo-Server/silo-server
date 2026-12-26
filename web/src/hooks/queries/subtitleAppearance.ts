@@ -9,7 +9,7 @@ import {
 } from "@/hooks/queries/profileSettingQueue";
 import { SETTING_KEYS, SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
-import { acceptsFreePosition, subtitleAppearanceForWrite } from "@/lib/subtitlePosition";
+import { acceptsFreePosition, withoutFreePosition } from "@/lib/subtitlePosition";
 
 /**
  * The one place subtitle appearance is read and written.
@@ -31,7 +31,9 @@ const KEYS = [KEY];
 /**
  * Whether this server stores a free subtitle position, and the appearance as it
  * accepts it. `forWrite` answers for the moment it is called, so a queued save
- * can use it after the render that queued it.
+ * can use it after the render that queued it. While the revision is unknown
+ * nothing can be moved, so coordinates can only be ones the server stored:
+ * they stay.
  */
 export function useSubtitlePositionGate() {
   const { data } = useSettingsCapabilities();
@@ -42,7 +44,9 @@ export function useSubtitlePositionGate() {
   }, [revision]);
   const forWrite = useCallback(
     <T extends Partial<SubtitleAppearance>>(appearance: T) =>
-      subtitleAppearanceForWrite(appearance, revisionRef.current),
+      revisionRef.current === undefined || acceptsFreePosition(revisionRef.current)
+        ? appearance
+        : withoutFreePosition(appearance),
     [],
   );
   return { canMove: acceptsFreePosition(revision), forWrite };

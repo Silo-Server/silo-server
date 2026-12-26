@@ -101,4 +101,14 @@ describe("useSubtitleAppearanceSetting", () => {
     expect(stored[0]!.value).not.toHaveProperty("positionX");
     expect(stored[0]!.value).not.toHaveProperty("positionY");
   });
+
+  it("keeps a stored free position while the server's revision is unknown", async () => {
+    const stored = fakeSettingsServer([row("profile", { positionX: -6, positionY: 30 })]);
+    const { wrapper } = createHarness();
+    const { result } = renderHook(() => useSubtitleAppearanceSetting(), { wrapper });
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+    expect(result.current.canMove).toBe(false);
+    await result.current.save({ fontSize: "large" });
+    expect(stored[0]!.value).toEqual({ positionX: -6, positionY: 30, fontSize: "large" });
+  });
 });
