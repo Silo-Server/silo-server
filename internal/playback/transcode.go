@@ -6561,6 +6561,11 @@ func (s *TranscodeSession) restart(
 		close(flight.done)
 		return flight.err
 	}
+	if latest := s.opts.shortAudio; latest != nil && latest.track == max(opts.AudioTrackIndex, 0) {
+		// The replaced run may have been dropped since this restart began. Its
+		// monitor is done, so nothing changes this any more.
+		opts.shortAudio = latest
+	}
 	s.running = false
 	s.waitErr = nil
 	if s.stderr != nil {

@@ -1337,7 +1337,8 @@ segments that were not handed out.
 A second input that cannot be opened, or that delivers nothing within ten seconds,
 ends the run the same way, before the first playlist. A start then runs once more
 without the silent input, within the same startup wait, before it reports a
-failure.
+failure. A restart that was already under way when the run it replaces ended this
+way starts without the silent input too.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not

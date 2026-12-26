@@ -153,6 +153,74 @@ func TestSeekKeepsNoSilenceOfAFailedRead(t *testing.T) {
 	}
 }
 
+// A restart takes the session's options, then stops the old run. If that run is
+// dropped in between, the restart must not go back to the read that failed.
+func TestRestartKeepsTheDropOfTheRunItReplaces(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	fail := make(chan struct{})
+	var requests atomic.Int32
+	opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", false, func(data []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			requests.Add(1)
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			_, _ = w.Write(data[:len(data)/4])
+			w.(http.Flusher).Flush()
+			select {
+			case <-fail:
+			case <-r.Context().Done():
+			}
+			panic(http.ErrAbortHandler)
+		}
+	})
+	session, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	if segment, err := session.WaitForOpenSegmentContext(ctx, "seg_00000.ts", time.Minute); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = segment.Close()
+	}
+
+	// The restart stops the throttler between the two, and waits for it here.
+	throttler := NewTranscodeThrottler(session, nil, minThresholdSeconds, 2)
+	throttler.mu.Lock()
+	session.mu.Lock()
+	session.throttler = throttler
+	session.mu.Unlock()
+	restarted := make(chan error, 1)
+	go func() { restarted <- session.Restart(ctx, 0, 0) }()
+	for taken := false; !taken; {
+		select {
+		case <-ctx.Done():
+			t.Fatal("the restart did not stop the throttler")
+		case <-time.After(outputPollInterval):
+		}
+		session.mu.Lock()
+		taken = session.throttler == nil
+		session.mu.Unlock()
+	}
+	oldRun := session.Done()
+	close(fail)
+	select {
+	case <-oldRun:
+	case <-ctx.Done():
+		t.Fatal("the failed read did not end the run")
+	}
+	before := requests.Load()
+	throttler.mu.Unlock()
+	if err := <-restarted; err != nil {
+		t.Fatal(err)
+	}
+	checkRunSound(ctx, t, session, 0, 30, 15, 15)
+	if again := requests.Load() - before; again != 0 {
+		t.Errorf("the restart went back to the failed read: %d requests", again)
+	}
+}
+
 // failingShortAudio returns options for a 30-second file whose second audio
 // track has 15 seconds of sound. FFmpeg reads the file normally the first time
 // it is an input, and from the handler the second time.
