@@ -284,7 +284,7 @@ type AdminDownloadRevokeInput struct {
 		ProfileID     string   `json:"profile_id,omitempty" maxLength:"1024"`
 		DeviceID      string   `json:"device_id,omitempty" maxLength:"128"`
 		PauseMonitors bool     `json:"pause_monitors,omitempty" doc:"Whole-device revoke only: also pause the device's series monitors"`
-		Remove        bool     `json:"remove,omitempty" doc:"Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there."`
+		Remove        bool     `json:"remove,omitempty" doc:"Whole-device revoke of a signed-out device only: delete its downloads from the server at once, without waiting for the device to confirm. Copies on the device itself stay there."`
 		Reason        string   `json:"reason,omitempty" maxLength:"500" doc:"Kept in the clean-up history"`
 	}
 }

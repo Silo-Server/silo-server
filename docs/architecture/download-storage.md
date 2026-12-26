@@ -176,9 +176,9 @@ ends. Newer sessions without a device don't: they come from Jellyfin and Audiobo
 apps, approved apps, and an administrator viewing as the account. A device that syncs with
 an API key counts as signed out.
 
-A signed-out device cannot confirm a revocation, so an administrator can remove its rows
-outright. Files still on the device stay there, and after a new sign-in the server doesn't
-know about them.
+A signed-out device can't confirm a revocation, unless it syncs with an API key, so an
+administrator can remove its rows outright. Files still on the device stay there, and after
+a new sign-in the server doesn't know about them.
 
 Once a signed-out device is also unseen for 14 days, the stale sweep fails its unfinished
 downloads that need a prepared file, which releases the file and the download slot. It

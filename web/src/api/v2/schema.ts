@@ -23246,7 +23246,7 @@ export interface components {
       profile_id?: string;
       /** @description Kept in the clean-up history */
       reason?: string;
-      /** @description Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there. */
+      /** @description Whole-device revoke of a signed-out device only: delete its downloads from the server at once, without waiting for the device to confirm. Copies on the device itself stay there. */
       remove?: boolean;
       user_id?: string;
     };
