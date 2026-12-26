@@ -460,12 +460,37 @@ func (s *TranscodeSession) subtitleSpanOrigin(ctx context.Context, file string, 
 	if first < 0 && fallback < 0 {
 		return span
 	}
+	// An on-demand subtitle request can beat the first video segment after
+	// a seek. Until FFmpeg publishes a segment we can probe, neither a
+	// missing segment nor a pending copy start is a failed observation.
+	if span.end < 0 {
+		pending := func(number int) bool {
+			if number < 0 {
+				return true
+			}
+			_, err := s.GetSegment(segmentFilename(number, opts))
+			return errors.Is(err, ErrSegmentNotFound)
+		}
+		if pending(first) && pending(fallback) {
+			return span
+		}
+	}
 	// A copy's mux shift needs the video start its generation recorded. It is
 	// read first, so a missing record costs no ffprobe run, and after
 	// subtitleVideoStartReads misses the origin is taken without a shift:
 	// cues may then show the lead early, but they are placed.
 	videoStart, shiftKnown := 0.0, false
 	if copyMuxShiftsVideo(opts) {
+		// A planned copy can retain later segments across a backward seek.
+		// Wait for the new run's first keyframe before reading its start:
+		// the retained segment alone cannot tell us the run's lead.
+		lead, leadKnown := span.lead, span.leadKnown
+		if s.copyGroups != nil && span.end < 0 {
+			lead, leadKnown = s.copyGroups.runLead()
+			if !leadKnown {
+				return span
+			}
+		}
 		var err error
 		videoStart, err = s.generationVideoStart(file)
 		shiftKnown = err == nil
@@ -475,12 +500,8 @@ func (s *TranscodeSession) subtitleSpanOrigin(ctx context.Context, file string, 
 		if shiftKnown && s.copyGroups != nil {
 			// A planned generation's first frame can be a keyframe before
 			// its first segment; measure the shift from the segment's start.
-			lead, ok := span.lead, span.leadKnown
-			if !ok && span.end < 0 {
-				lead, ok = s.copyGroups.runLead()
-			}
 			videoStart += lead
-			shiftKnown = ok
+			shiftKnown = leadKnown
 		}
 	}
 
