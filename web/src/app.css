@@ -3031,12 +3031,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   /* Pages scroll the document, so moving between a short page and a long one
      added or dropped the scrollbar and shifted the whole layout sideways.
      Reserve its space while either shell is mounted. The full-screen players
-     cover the page, so they get the whole window. Radix's scroll lock measures
-     the scrollbar as the window width minus the document width, which the
-     reserved gutter now always is, and would add that much body margin when a
-     dialog or sheet opens; the gutter already holds the page in place, so drop
-     the margin. */
-  :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed)) {
+     cover the page, so they get the whole window. So does a trailer in the
+     browser's own fullscreen, which Chromium keeps out of the reserved space.
+     Radix's scroll lock measures the scrollbar as the window width minus the
+     document width, which the reserved gutter now always is, and would add
+     that much body margin when a dialog or sheet opens; the gutter already
+     holds the page in place, so drop the margin. */
+  :root:is([data-admin-shell], [data-app-shell]):not(
+      :has(.audiobook-player, .hud.fixed, :fullscreen)
+    ) {
     scrollbar-gutter: stable;
   }
   /* The audiobook player opens over a page that may still scroll, and the
@@ -3065,7 +3068,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   /* Safari before 18.2 reserves no gutter, so there the margin has to stay. */
   @supports (scrollbar-gutter: stable) {
-    :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
+    :root:is([data-admin-shell], [data-app-shell]):not(
+        :has(.audiobook-player, .hud.fixed, :fullscreen)
+      )
       body[data-scroll-locked] {
       margin-right: 0 !important;
     }
