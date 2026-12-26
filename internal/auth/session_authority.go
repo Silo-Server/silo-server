@@ -152,11 +152,25 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {
 		// These predate the record of how sessions are opened: every
-		// other session keeps what the operation's own rule gives it.
-		return true
+		// session this build knows keeps what the operation's own rule
+		// gives it. An origin it doesn't know, one a newer release writes
+		// during a rolling deploy, is refused: it may be one that must not
+		// mint access outliving it.
+		return knownSessionOrigin(o.OpenedVia)
 	}
 	switch o.OpenedVia {
 	case models.SessionOpenedPassword, models.SessionOpenedProvider, models.SessionOpenedAppKey:
+		return true
+	}
+	return false
+}
+
+// knownSessionOrigin reports whether openedVia is an origin this build
+// knows, or none recorded (a session older than the record).
+func knownSessionOrigin(openedVia string) bool {
+	switch openedVia {
+	case "", models.SessionOpenedPassword, models.SessionOpenedProvider, models.SessionOpenedDeviceLogin,
+		models.SessionOpenedAppKey, models.SessionOpenedImpersonation, models.SessionOpenedDemo:
 		return true
 	}
 	return false
