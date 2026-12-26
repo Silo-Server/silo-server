@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import type { AdminDeviceSetting } from "@/hooks/queries/admin/users";
 import { SETTINGS_API_VERSION } from "@/lib/settingsContract";
@@ -43,10 +43,11 @@ function renderDialog(
   onSave: (s: AdminDeviceSetting, value: string) => Promise<unknown>,
   onReset = vi.fn(),
   inherited?: string,
+  value = setting.value,
 ) {
   return render(
     <AdminSubtitleAppearanceDialog
-      setting={setting}
+      setting={{ ...setting, value }}
       isOverride
       onClose={vi.fn()}
       onSave={onSave}
@@ -113,4 +114,44 @@ it.each([
 
   await act(async () => settle(first));
   expect(onReset).toHaveBeenCalledTimes(1);
+});
+
+describe("moving the text", () => {
+  const stored = { fontFamily: "Avenir Next", positionY: 30 };
+  const up = () => fireEvent.click(screen.getByRole("button", { name: "Move up" }));
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("saves once, when the text rests, over the stored style", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderDialog(onSave, undefined, undefined, JSON.stringify(stored));
+    up();
+    up();
+    up();
+    expect(onSave).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(savedValue(onSave, 0)).toEqual({ ...stored, positionY: 33 });
+  });
+
+  it("saves at once when the editor closes", () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = renderDialog(onSave, undefined, undefined, JSON.stringify(stored));
+    up();
+    unmount();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(savedValue(onSave, 0)).toMatchObject({ positionY: 31 });
+  });
+
+  it("drops a step still waiting when the override is reset", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onReset = vi.fn();
+    renderDialog(onSave, onReset, undefined, JSON.stringify(stored));
+    up();
+    fireEvent.click(screen.getByRole("button", { name: "Reset override" }));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });

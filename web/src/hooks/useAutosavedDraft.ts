@@ -9,9 +9,11 @@ interface Machine<T> {
   confirmed: T;
   /** Patch whose save is in flight. */
   sending: Partial<T> | null;
-  /** Edits made while a save was in flight, merged, with the save to send them. */
+  /** Edits not sent yet, merged, with the save to send them. */
   queued: Partial<T> | null;
   queuedSave: SavePatch<T> | null;
+  /** Holds the queued edits back until steps that follow each other quickly end. */
+  timer: ReturnType<typeof setTimeout> | undefined;
   /** Shows the machine's state in the editor mounted on it, if any. */
   publish: ((m: Machine<T>) => void) | null;
   /** A clear of the stored value waiting for the request in flight (clear). */
@@ -31,15 +33,13 @@ function run<T>(m: Machine<T>, sending: Partial<T>, request: () => Promise<void>
   if (m.key !== undefined) inFlight.set(m.key, m);
   void request().finally(() => {
     m.sending = null;
-    const { queued, queuedSave, queuedClear } = m;
+    const { queuedClear } = m;
     // A clear goes first: it was asked for before any edit still queued.
     if (queuedClear) {
       m.queuedClear = null;
       run(m, {}, queuedClear);
-    } else if (queued && queuedSave) {
-      m.queued = null;
-      m.queuedSave = null;
-      send(m, queued, queuedSave);
+    } else if (m.queued && m.timer === undefined) {
+      sendQueued(m);
     } else if (m.key !== undefined && inFlight.get(m.key) === m) {
       inFlight.delete(m.key);
     }
@@ -60,9 +60,27 @@ function send<T>(m: Machine<T>, patch: Partial<T>, save: SavePatch<T>) {
   );
 }
 
+/** Sends the queued edits now, or behind the request in flight. */
+function sendQueued<T>(m: Machine<T>) {
+  clearTimeout(m.timer);
+  m.timer = undefined;
+  const { queued, queuedSave } = m;
+  if (m.sending || !queued || !queuedSave) return;
+  m.queued = null;
+  m.queuedSave = null;
+  send(m, queued, queuedSave);
+}
+
+function dropQueued<T>(m: Machine<T>) {
+  clearTimeout(m.timer);
+  m.timer = undefined;
+  m.queued = null;
+  m.queuedSave = null;
+}
+
 const viewOf = <T>(m: Machine<T>) => ({
   value: { ...m.confirmed, ...m.sending, ...m.queued } as T,
-  saving: m.sending !== null,
+  saving: m.sending !== null || m.queued !== null,
 });
 
 /**
@@ -74,7 +92,8 @@ const viewOf = <T>(m: Machine<T>) => ({
  * in flight merge into a single queued patch. Every request is built when it
  * is sent, from the last acknowledged value plus that patch, so a rejected edit
  * is dropped instead of riding along in the next save, and two requests never
- * race at the server. A failed save puts its fields back to the last
+ * race at the server. An edit given a delay waits that long for the next one
+ * first; `flush` sends it at once. A failed save puts its fields back to the last
  * acknowledged value without undoing newer edits; callers report the failure
  * themselves (the save function may toast and rethrow).
  *
@@ -83,8 +102,7 @@ const viewOf = <T>(m: Machine<T>) => ({
  * a save already in flight still completes. With `sendQueuedOnUnmount` they go
  * out behind that save instead, for an editor with controls pressed faster than
  * saves settle; it needs a `key`, so a reopened editor still joins them. Reset
- * the stored value through
- * `clear`, which orders the reset after that save.
+ * the stored value through `clear`, which orders the reset after that save.
  *
  * With a `key` naming the stored value, an editor opened while an earlier
  * one's save for that key is still in flight starts from that save, not from
@@ -104,6 +122,7 @@ export function useAutosavedDraft<T extends object>(
         sending: null,
         queued: null,
         queuedSave: null,
+        timer: undefined,
         publish: null,
         queuedClear: null,
       },
@@ -122,35 +141,39 @@ export function useAutosavedDraft<T extends object>(
     return () => {
       if (m.publish !== publish) return;
       m.publish = null;
-      if (sendQueuedOnUnmount && m.key !== undefined) return;
-      m.queued = null;
-      m.queuedSave = null;
+      if (sendQueuedOnUnmount && m.key !== undefined) sendQueued(m);
+      else dropQueued(m);
     };
   }, [publish, sendQueuedOnUnmount]);
 
   /** Save only the edited fields and confirm the value the caller resolved. */
   const editPatch = useCallback(
-    (patch: Partial<T>, save: SavePatch<T>) => {
+    (patch: Partial<T>, save: SavePatch<T>, delayMs = 0) => {
       const m = machine.current;
-      if (m.sending) {
-        m.queued = { ...m.queued, ...patch };
-        m.queuedSave = save;
-      } else {
-        send(m, patch, save);
-      }
+      m.queued = { ...m.queued, ...patch };
+      m.queuedSave = save;
+      clearTimeout(m.timer);
+      if (delayMs > 0) m.timer = setTimeout(() => sendQueued(m), delayMs);
+      else sendQueued(m);
       publish(m);
     },
     [publish],
   );
 
   const edit = useCallback(
-    (patch: Partial<T>, save: (next: T) => Promise<unknown>) =>
-      editPatch(patch, async (_patch, next) => {
-        await save(next);
-        return next;
-      }),
+    (patch: Partial<T>, save: (next: T) => Promise<unknown>, delayMs?: number) =>
+      editPatch(
+        patch,
+        async (_patch, next) => {
+          await save(next);
+          return next;
+        },
+        delayMs,
+      ),
     [editPatch],
   );
+
+  const flush = useCallback(() => sendQueued(machine.current), []);
 
   /** Start from a freshly read server value; pending edits stay on top of it. */
   const reset = useCallback(
@@ -168,8 +191,7 @@ export function useAutosavedDraft<T extends object>(
    */
   const discardQueued = useCallback(() => {
     const m = machine.current;
-    m.queued = null;
-    m.queuedSave = null;
+    dropQueued(m);
     publish(m);
   }, [publish]);
 
@@ -188,8 +210,7 @@ export function useAutosavedDraft<T extends object>(
   const clear = useCallback(
     (request: () => Promise<unknown>, cleared: () => T) => {
       const m = machine.current;
-      m.queued = null;
-      m.queuedSave = null;
+      dropQueued(m);
       const op = () =>
         request().then(
           () => {
@@ -200,8 +221,7 @@ export function useAutosavedDraft<T extends object>(
             // queued behind it don't go out built on a guess. Edits made
             // after a later reset belong to that reset and wait for it.
             if (m.queuedClear) return;
-            m.queued = null;
-            m.queuedSave = null;
+            dropQueued(m);
           },
         );
       if (m.sending) m.queuedClear = op;
@@ -211,5 +231,14 @@ export function useAutosavedDraft<T extends object>(
     [publish],
   );
 
-  return { value: view.value, saving: view.saving, edit, editPatch, reset, discardQueued, clear };
+  return {
+    value: view.value,
+    saving: view.saving,
+    edit,
+    editPatch,
+    flush,
+    reset,
+    discardQueued,
+    clear,
+  };
 }

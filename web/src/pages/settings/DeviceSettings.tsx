@@ -694,6 +694,7 @@ function DeviceDetail({
           appearance.edit(patch, save);
         }}
         onClose={() => {
+          appearance.flush();
           setAppearanceOpen(false);
         }}
         canReset={appearanceChangedHere}

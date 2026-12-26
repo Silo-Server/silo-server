@@ -1,6 +1,6 @@
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
-import { subtitlePlaceChange } from "@/hooks/useSubtitlePlaceDraft";
+import { SUBTITLE_PLACE_SAVE_DELAY_MS, subtitlePlaceChange } from "@/hooks/useSubtitlePlaceDraft";
 import {
   parseSubtitleAppearance,
   storedSubtitleAppearance,
@@ -12,8 +12,8 @@ import { subtitlePlaceOf } from "@/lib/subtitlePosition";
  * Autosaved draft of one device's subtitle appearance. Keyed by the signed-in
  * session and the stored row `target` names, so reopening during a save
  * continues from it, but a later sign-in or another server never joins a save
- * the earlier one started. Steps of the position come faster than
- * saves, so closing the editor still sends the last one. Every save is the stored object as it is with
+ * the earlier one started. Steps of the position save once, when the text
+ * rests or the editor closes. Every save is the stored object as it is with
  * the edited fields over it, so a font this app can't show survives.
  */
 export function useSubtitleAppearanceDraft(
@@ -32,7 +32,7 @@ export function useSubtitleAppearanceDraft(
   ) => {
     if ("position" in patch) {
       const place = subtitlePlaceOf({ ...value, ...patch });
-      draft.edit(subtitlePlaceChange(place), save);
+      draft.edit(subtitlePlaceChange(place), save, SUBTITLE_PLACE_SAVE_DELAY_MS);
     } else {
       draft.edit(patch, save);
     }
