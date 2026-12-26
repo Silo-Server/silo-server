@@ -232,9 +232,12 @@ func (f *fakeIntroRepository) LoadFingerprint(_ context.Context, candidate Candi
 	return &copied, nil
 }
 
-func (f *fakeIntroRepository) UpsertFingerprint(context.Context, Fingerprint) error {
+func (f *fakeIntroRepository) UpsertFingerprint(_ context.Context, fp Fingerprint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.fingerprints != nil {
+		f.fingerprints[fp.MediaFileID] = &fp
+	}
 	return nil
 }
 

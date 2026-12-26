@@ -1774,7 +1774,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	summary.FingerprintsComputed += counts.computed
 	summary.FingerprintExtractionErrors += counts.failed
 	settle := func(status string) { settleSeasonState(&state, status, counts) }
-	if err != nil {
+	fail := func(err error) (RunSummary, error) {
 		state.Status = seasonStatusFailed
 		state.LastError = err.Error()
 		if opts.persistState {
@@ -1782,6 +1782,9 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		}
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, err
+	}
+	if err != nil {
+		return fail(err)
 	}
 	if distinctFingerprintEpisodeCount(fingerprinted) < 2 {
 		state.LastError = "too few fingerprints"
@@ -1800,7 +1803,23 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	// source marked it, could be the partner that confirms it.
 	fingerprintsComplete := counts.failed == 0 && counts.deferred == 0
 	complete := fingerprintsComplete && !group.HeldOut
-	segments := group.seasonIntros(inputs, manualInputs, a.config, complete)
+	segments, needSilences := group.seasonIntros(inputs, manualInputs, a.config, complete)
+	if slices.ContainsFunc(needSilences, func(fileID int) bool { return shouldPatchGroupFile(fileID, opts.patchFileIDs) }) {
+		read, err := a.readMissingSilences(ctx, inputs)
+		summary.FingerprintsComputed += read.computed
+		summary.FingerprintExtractionErrors += read.failed
+		counts.failed += read.failed
+		if err != nil {
+			return fail(err)
+		}
+		// When an opening could not be read, the first comparison stands and
+		// the group is partial. Beside unsplit matches, split ones would lower
+		// the confidence of intros that are not in question. The openings that
+		// were read are stored, so the retry reads only the rest.
+		if read.failed == 0 && read.computed > 0 {
+			segments, _ = group.seasonIntros(inputs, manualInputs, a.config, complete)
+		}
+	}
 	var corrected map[int]bool
 	writeFailures := 0
 	for _, input := range inputs {
@@ -1824,13 +1843,14 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		if !complete && candidate.holdsRecapCorrection() && segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
-		if candidate.holdsDisplacedCorrection() && !markers.IsDisplacedIntro(segment.Algorithm) &&
+		restored := segment.Algorithm == ChapterAlgorithm
+		if candidate.holdsDisplacedCorrection() && !restored && !markers.IsDisplacedIntro(segment.Algorithm) &&
 			segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
 		patch := introPatch(candidate, segment)
 		// A revision depends on the same chapter evidence as the first correction.
-		patch.ReplaceScannerIntro = markers.IsDisplacedIntro(segment.Algorithm)
+		patch.ReplaceScannerIntro = restored || markers.IsDisplacedIntro(segment.Algorithm)
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			writeFailures++
@@ -1838,7 +1858,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			a.logger.WarnContext(ctx, "intro marker chromaprint patch failed", "file_id", candidate.FileID, "path", candidate.FilePath, "error", patchErr)
 			continue
 		}
-		if applied {
+		if applied && restored {
+			summary.ChapterMarkersWritten++
+			summary.ChromaprintMarkersWithdrawn++
+		} else if applied {
 			summary.ChromaprintMarkersWritten++
 			if patch.ReplaceScannerIntro && chapterClassIntro(candidate) {
 				summary.DisplacedChapterIntrosWithdrawn++
@@ -2062,6 +2085,35 @@ type fingerprintCounts struct {
 // or cancellation is returned as err. Credits inputs come from
 // ensureCreditsInputs.
 func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidate) ([]fingerprintInput, fingerprintCounts, error) {
+	return a.collectFingerprints(ctx, candidates, a.fingerprintLookupFunc())
+}
+
+// readMissingSilences reads the opening of every input cached before silences
+// were stored, and replaces the input and its cached row. An input whose
+// opening cannot be read stays as it is. The whole group is read, not only the
+// file in question: a theme split off its logo is shorter than the unsplit
+// matches of its partners, and would no longer count as season-consistent.
+func (a *Analyzer) readMissingSilences(ctx context.Context, inputs []fingerprintInput) (fingerprintCounts, error) {
+	var old []Candidate
+	index := map[int]int{}
+	for i, input := range inputs {
+		if !input.SilencesRead {
+			old = append(old, input.Candidate)
+			index[input.Candidate.FileID] = i
+		}
+	}
+	fresh, counts, err := a.collectFingerprints(ctx, old, func(context.Context, Candidate) (*Fingerprint, fingerprintLookup, error) {
+		return nil, fingerprintMissing, nil
+	})
+	for _, input := range fresh {
+		inputs[index[input.Candidate.FileID]] = input
+	}
+	return counts, err
+}
+
+// collectFingerprints is ensureFingerprints with lookupFingerprint as the
+// cache.
+func (a *Analyzer) collectFingerprints(ctx context.Context, candidates []Candidate, lookupFingerprint func(context.Context, Candidate) (*Fingerprint, fingerprintLookup, error)) ([]fingerprintInput, fingerprintCounts, error) {
 	var (
 		mu       sync.Mutex
 		inputs   []fingerprintInput
@@ -2083,7 +2135,6 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 		}
 		mu.Unlock()
 	}
-	lookupFingerprint := a.fingerprintLookupFunc()
 	acquire := a.ffmpegAcquirer()
 	var wg sync.WaitGroup
 	for _, candidate := range candidates {
@@ -2101,7 +2152,7 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 			}
 			switch lookup {
 			case fingerprintCached:
-				count(&counts.hits, &fingerprintInput{Candidate: candidate, Points: cached.Points, WindowStart: cached.WindowStartSeconds, Silences: cached.Silences})
+				count(&counts.hits, introInput(candidate, cached))
 				return
 			case fingerprintUnusable:
 				return
@@ -2149,7 +2200,7 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				setErr(err)
 				return
 			}
-			count(&counts.computed, &fingerprintInput{Candidate: candidate, Points: fp.Points, WindowStart: fp.WindowStartSeconds, Silences: fp.Silences})
+			count(&counts.computed, introInput(candidate, &fp))
 		}()
 	}
 	wg.Wait()

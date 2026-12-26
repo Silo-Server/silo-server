@@ -1,9 +1,162 @@
 package intromarkers
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"math"
+	"slices"
+	"sync/atomic"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/markers"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// openingExtractor reads the openings in fingerprints again, with the silences
+// around a studio logo, and fails on the files in unreadable.
+type openingExtractor struct {
+	benchExtractor
+	fingerprints map[int]Fingerprint
+	unreadable   []int
+	reads        atomic.Int32
+}
+
+func (e *openingExtractor) Extract(_ context.Context, c Candidate) (Fingerprint, bool, error) {
+	if slices.Contains(e.unreadable, c.FileID) {
+		return Fingerprint{}, false, errors.New("storage offline")
+	}
+	e.reads.Add(1)
+	return e.fingerprints[c.FileID], true, nil
+}
+
+// Fingerprints cached before silences were stored join a studio logo to the
+// theme, so the match starts at zero and a chapter that fits the theme looks
+// displaced (#6299). Such a match may not replace the chapter: the season's
+// openings are read again first, and only a chapter they still contradict is
+// corrected. File 2 of four has the chapter. The logo ends at 6.05 s and the
+// theme at 60.2 s.
+func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
+	cfg, scanner := DefaultConfig("ffmpeg"), models.MarkerSourceScanner
+	opening := randomPoints(488, 6299, 1)
+	intro := func(start, end float64) []models.MediaChapter {
+		return []models.MediaChapter{chapter("Intro", start, end), chapter("Part A", end, 1422)}
+	}
+	placed := func(start, end float64) Segment { return Segment{Start: start, End: end, Algorithm: ChapterAlgorithm} }
+	displaced := func(start, end float64) Segment {
+		return Segment{Start: start, End: end, Algorithm: markers.ChromaprintDisplacedAlgorithm}
+	}
+	fits, otherCut, theme := intro(7, 67.3), intro(30, 88), displaced(6.05, 60.2)
+
+	for _, tc := range []struct {
+		name     string
+		chapters []models.MediaChapter
+		stored   Segment
+		// fresh files already have silences in the cache.
+		fresh []int
+		// unreadable files fail in a first run, which must replace nothing
+		// and leave the season partial. The case then runs again.
+		unreadable []int
+		// manual marks file 4's intro by hand. target analyzes one episode.
+		manual bool
+		target string
+		// want is what replaced the file's stored intro, if anything.
+		want  Segment
+		reads int32
+	}{
+		{name: "a chapter that fits stays", chapters: fits, stored: placed(7, 67.3), reads: 4},
+		{name: "a chapter from another cut is corrected", chapters: otherCut, stored: placed(30, 88), want: theme, reads: 4},
+		{name: "a chapter that was wrongly replaced returns", chapters: fits, stored: displaced(0, 60.2), want: placed(7, 67.3), reads: 4},
+		{name: "it returns when it is also as long as the theme", chapters: intro(7, 62), stored: displaced(0, 56.5), want: placed(7, 62), reads: 4},
+		{name: "a chapter that hides a rejected one does not return", stored: displaced(0, 60.2), reads: 4,
+			chapters: []models.MediaChapter{chapter("Intro", 6.5, 75), chapter("Part A", 75, 90), chapter("Opening Credits", 90, 152), chapter("Part B", 152, 1422)}},
+
+		{name: "the chapter's file cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{2}, want: theme, reads: 4},
+		{name: "half the season cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{3, 4}, want: theme, reads: 4},
+		{name: "only the chapter's file can be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{1, 3, 4}, want: theme, reads: 4},
+		{name: "only the chapter's file was cached with silences", chapters: otherCut, stored: placed(30, 88), fresh: []int{2}, want: theme, reads: 3},
+		{name: "only the chapter's file was cached without", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 3, 4}, want: theme, reads: 1},
+
+		{name: "a chapter that fits the unsplit match is not in question", chapters: intro(0, 60.2), stored: placed(0, 60.2)},
+		{name: "a manual intro in the season leaves the chapter alone", chapters: otherCut, stored: placed(30, 88), manual: true},
+		{name: "another episode's analysis leaves the chapter alone", chapters: otherCut, stored: placed(30, 88), target: "ep3"},
+		{name: "the episode's own analysis corrects it", chapters: otherCut, stored: placed(30, 88), target: "ep2", want: theme, reads: 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeIntroRepository{enabledLibraries: 1, fingerprints: map[int]*Fingerprint{}, episodeCandidates: map[string][]Candidate{}}
+			extractor := &openingExtractor{fingerprints: map[int]Fingerprint{}, unreadable: tc.unreadable}
+			for id := 1; id <= 4; id++ {
+				c := Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), EpisodeNumber: id, SeasonID: "season1", MediaFolderID: 7,
+					FileHash: fmt.Sprintf("hash%d", id), FileSize: int64(id), DurationSeconds: 1422, CodecAudio: "aac"}
+				if id == 2 {
+					c.Chapters = tc.chapters
+					c.IntroStart, c.IntroEnd, c.IntroMarkersAlgorithm = &tc.stored.Start, &tc.stored.End, &tc.stored.Algorithm
+					c.IntroMarkersSource, c.IntroMarkersConfidence = &scanner, floatPtr(0.9)
+				}
+				if id == 4 && tc.manual {
+					c.IntroStart, c.IntroEnd, c.IntroMarkersSource = floatPtr(6), floatPtr(60), strPtr(models.MarkerSourceManual)
+				}
+				repo.eligibleCandidates = append(repo.eligibleCandidates, c)
+				repo.episodeCandidates[c.EpisodeID] = []Candidate{c}
+				cached := cachedFingerprint(c, cfg, pointsSharing(1300, uint64(id), opening, 0))
+				read := *cached
+				read.FingerprintFormat = chromaprintSilenceFormat
+				read.Silences = []mediasample.Interval{{Start: 0, End: 1.28}, {Start: 4.39, End: 6.05}}
+				extractor.fingerprints[id] = read
+				if slices.Contains(tc.fresh, id) {
+					cached = &read
+				}
+				repo.fingerprints[id] = cached
+			}
+			repo.groupCandidates = map[string][]Candidate{groupKey(7, "season1", repo.eligibleCandidates[0].AnalysisGroupKey()): repo.eligibleCandidates}
+			analyzer := &Analyzer{repo: repo, extractor: extractor, config: cfg, logger: slog.New(slog.DiscardHandler)}
+			// run returns what replaced file 2's stored intro and how the
+			// season was left.
+			run := func() (got Segment, status string) {
+				t.Helper()
+				repo.patches, repo.upsertedStates = nil, nil
+				var err error
+				if tc.target != "" {
+					_, err = analyzer.AnalyzeEpisodeKinds(t.Context(), tc.target, EpisodeMarkerKinds{Intro: true})
+				} else {
+					_, err = analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Intro: true}, nil)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, p := range repo.patches {
+					// The writer lets no other scanner result replace these.
+					if p.FileID == 2 && p.ReplaceScannerIntro {
+						got = Segment{Start: p.Start, End: p.End, Algorithm: p.Algorithm}
+					}
+				}
+				if n := len(repo.upsertedStates); n > 0 {
+					status = repo.upsertedStates[n-1].Status
+				}
+				return got, status
+			}
+
+			if tc.unreadable != nil {
+				if got, status := run(); got != (Segment{}) || status != seasonStatusPartial {
+					t.Errorf("with unreadable openings: stored intro replaced by %+v, season %q, want it kept and the season partial", got, status)
+				}
+				extractor.unreadable = nil
+			}
+			got, status := run()
+			if got.Algorithm != tc.want.Algorithm || math.Abs(got.Start-tc.want.Start) > 0.2 || math.Abs(got.End-tc.want.End) > 0.2 {
+				t.Errorf("stored intro replaced by %+v, want %+v", got, tc.want)
+			}
+			if tc.target == "" && status != seasonStatusComplete {
+				t.Errorf("season status = %q, want complete", status)
+			}
+			if reads := extractor.reads.Load(); reads != tc.reads {
+				t.Errorf("%d openings read, want %d", reads, tc.reads)
+			}
+		})
+	}
+}
 
 // Only a full-strength match over a window that contains the chapter may
 // displace it. A short cue a few episodes share scores 0.30, and a chapter past
