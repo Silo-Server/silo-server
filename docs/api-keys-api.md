@@ -282,13 +282,17 @@ answers any owner.
 | Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
 | Issues | `/admin/issues/counts` |
 
-The scope never returns filesystem paths, node addresses, storage keys, setting
-values or credentials. Operations that carry them stay outside it: item files, download
-storage other than its capabilities, settings, logs, API keys, audit, per-device setting values, node
-sessions, and the request integrations, settings and routes. The one setting value
-it returns is `requests_enabled` on `/admin/requests/counts`, the server-wide
-requests switch, so a monitor can tell a disabled feature from an empty queue. Five monitored
-reads withhold details from scoped keys:
+The two counts endpoints let a monitor distinguish a disabled feature from an
+empty queue. `/admin/requests/counts` returns the server-wide media request
+switch as `requests_enabled`. `/admin/issues/counts` returns the issue reporting
+switch as `enabled`.
+
+The scope excludes other settings, filesystem paths, node addresses, storage
+keys and credentials. It grants no access to item files, download storage beyond
+its capabilities, logs, API keys, audit records, per-device settings, node
+sessions, or request integrations, settings and routes.
+
+Five monitored reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.
 - `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
