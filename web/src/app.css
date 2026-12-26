@@ -593,19 +593,19 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      themes may override these if needed.
      ───────────────────────────────────────────────────────── */
   :root {
-    --success: oklch(0.75 0.18 145);
+    --success-base: oklch(0.75 0.18 145);
     --success-foreground: oklch(0.98 0.01 145);
-    --warning: oklch(0.8 0.15 85);
+    --warning-base: oklch(0.8 0.15 85);
     --warning-foreground: oklch(0.98 0.01 85);
-    --info: oklch(0.7 0.15 250);
+    --info-base: oklch(0.7 0.15 250);
     --info-foreground: oklch(0.98 0.01 250);
 
-    /* Small status-coloured labels on a 10% tint of their own colour, such
-       as the play-method tags, or on a plain surface. Red falls below 4.5:1
-       on the tint (3.8:1 on a hovered row), so its label mixes toward
-       --contrast-boost. High
-       contrast lightens the surfaces under every label, so it mixes each
-       one further (see the block below). */
+    /* Small status-coloured labels on a 10% or 15% tint of their own colour,
+       such as the play-method tags, or on a plain surface. Red falls below
+       4.5:1 on the tint (3.8:1 on a hovered row), so its label mixes toward
+       --contrast-boost. High contrast lightens the surfaces under every
+       label, so there the other three mix too (see the block below), and
+       red's follows the lightened --destructive. */
     --success-label: var(--success);
     --warning-label: var(--warning);
     --info-label: var(--info);
@@ -779,7 +779,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 
   /* ── Contrast-adjustable tokens ─────────────────────────────
-     These eight tokens are the ones high contrast mode lightens.
+     These eleven tokens are the ones high contrast mode lightens.
      Themes define the literal under `--<token>-base`; the semantic
      token is an alias. The indirection is required, not stylistic:
      a custom property whose value references itself is a dependency
@@ -800,6 +800,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-raised: var(--surface-raised-base);
     --accent: var(--accent-base);
     --destructive: var(--destructive-base);
+    --success: var(--success-base);
+    --warning: var(--warning-base);
+    --info: var(--info-base);
   }
 
   /* ── Midnight Cinema ────────────────────────────────────── */
@@ -1056,21 +1059,26 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-hover: color-mix(in srgb, var(--contrast-boost) 16%, var(--surface-hover-base));
     --surface-raised: color-mix(in srgb, var(--contrast-boost) 20%, var(--surface-raised-base));
     --accent: color-mix(in srgb, var(--contrast-boost) 14%, var(--accent-base));
-    /* Red text, icons and borders can sit on any surface above, so red
-       mixes far enough to keep 4.5:1 on the lightest, --surface-raised
-       (4.77:1). A red tint on --surface-raised drops red text to about
-       4:1; no red text sits there. */
+    /* Status text, icons and borders can sit on any surface above, so each
+       mixes far enough to keep 4.5:1 on the lightest, --surface-raised. */
     --destructive: color-mix(in srgb, var(--contrast-boost) 65%, var(--destructive-base));
-    /* Status labels: success, warning and info each mix just far enough to
-       keep 5:1 on a hovered row (--surface-hover), the lightest surface
-       under one, so each keeps as much of its colour as it can. Red's tint
-       comes from the lightened --destructive above, so its label is that
-       red, at 4.75:1 on the tint over a hovered row. */
-    --success-label: color-mix(in srgb, var(--contrast-boost) 40%, var(--success));
-    --warning-label: color-mix(in srgb, var(--contrast-boost) 35%, var(--warning));
-    --info-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--info));
-    --destructive-label: var(--destructive);
+    --success: color-mix(in srgb, var(--contrast-boost) 30%, var(--success-base));
+    --warning: color-mix(in srgb, var(--contrast-boost) 20%, var(--warning-base));
+    --info: color-mix(in srgb, var(--contrast-boost) 45%, var(--info-base));
+    /* Labels mix a quarter further, as red's already does at rest, to keep
+       4.5:1 on a 15% tint over --surface-hover. More would wash out the colour
+       that tells one status from another. */
+    --success-label: color-mix(in srgb, var(--contrast-boost) 25%, var(--success));
+    --warning-label: color-mix(in srgb, var(--contrast-boost) 25%, var(--warning));
+    --info-label: color-mix(in srgb, var(--contrast-boost) 25%, var(--info));
     --ambient-glow-opacity: 0.04;
+  }
+  /* A dragged row lifts onto --surface-raised with its tags, whose tint needs
+     lighter labels there to keep 4.5:1. No red tint sits on it. */
+  html[data-high-contrast="true"] .bg-surface-raised {
+    --success-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--success));
+    --warning-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--warning));
+    --info-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--info));
   }
   html[data-high-contrast="true"] .surface-panel-subtle,
   html[data-high-contrast="true"] .surface-panel,

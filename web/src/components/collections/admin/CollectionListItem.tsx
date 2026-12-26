@@ -29,7 +29,9 @@ function Tag({ collection, visible }: { collection: LibraryCollection; visible: 
   const tag = rowTag({ ...collection, visibility: visible ? "visible" : "hidden" });
   if (tag === "home")
     return (
-      <span className={cn(TAG, "bg-success/15 text-success ring-success/30 ring-1 ring-inset")}>
+      <span
+        className={cn(TAG, "bg-success/15 text-success-label ring-success/30 ring-1 ring-inset")}
+      >
         <Check aria-hidden className="size-3" />
         {onHome()}
       </span>
