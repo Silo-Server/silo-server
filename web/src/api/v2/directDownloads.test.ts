@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
-import { launchDirectDownload } from "./directDownloads";
+import { DownloadLimitError, launchDirectDownload } from "./directDownloads";
 import { pendingResponse } from "./pendingFetch.test-support";
 
 const LINK_URL = "/api/v2/direct-download?file_id=42&dl=synthetic-link";
@@ -54,6 +54,20 @@ describe("direct download navigation", () => {
     const href = (click.mock.instances[0] as HTMLAnchorElement).getAttribute("href");
     expect(href).toBe(LINK_URL);
     expect(href).not.toContain("original-account-token");
+  });
+  it("says the account reached its download limit instead of opening a refused link", async () => {
+    const refusal = { type: "rate_limited", title: "Rate limited", status: 429 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+        new Response(JSON.stringify(refusal), {
+          status: 429,
+          headers: { "Content-Type": "application/problem+json", "Retry-After": "30" },
+        }),
+      ),
+    );
+    await expect(launchDirectDownload(42, () => true)).rejects.toThrow(DownloadLimitError);
+    expect(click).not.toHaveBeenCalled();
   });
   // The link check runs after the mint and the probe check after the HEAD
   // probe; each stage refuses every kind of authority change.

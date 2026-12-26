@@ -190,8 +190,8 @@ constraint members when a policy constrained it, and â€” when a stored row won â
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored

@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
 // ---------------------------------------------------------------------------
@@ -326,7 +327,7 @@ type RedisEventBus struct {
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
-	client, sentinel, err := newRedisClient(cfg, false)
+	client, sentinel, err := newRedisClient(cfg, "events", false)
 	if err != nil {
 		client = redis.NewClient(unparsedRedisOptions(cfg, err))
 	}
@@ -773,7 +774,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 	if cfg.URL == "" {
 		return nil, nil
 	}
-	client, _, err := newRedisClient(cfg, honorContextDeadlines)
+	client, _, err := newRedisClient(cfg, role, honorContextDeadlines)
 	if err != nil {
 		return nil, err
 	}
@@ -784,7 +785,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 // a Sentinel URL. A Sentinel client asks Sentinel for the master each time it
 // opens a connection, and closes its pooled connections when Sentinel
 // announces a new master.
-func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.Client, bool, error) {
+func newRedisClient(cfg config.RedisConfig, role string, honorContextDeadlines bool) (*redis.Client, bool, error) {
 	options, failover, err := cfg.Options()
 	if err != nil {
 		return nil, false, err
@@ -793,6 +794,16 @@ func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.
 		if honorContextDeadlines {
 			failover.ContextTimeoutEnabled = true
 			keepSocketDeadlines(&failover.ReadTimeout, &failover.WriteTimeout)
+		}
+		// An unsaved connection check must not reserve ports on this node.
+		if role != "checks" {
+			// go-redis passes the selected master to this dialer on the first
+			// connection and after failover. Keep its usual TLS and timeout settings.
+			dial := redis.NewDialer(&redis.Options{DialTimeout: failover.DialTimeout, TLSConfig: failover.TLSConfig})
+			failover.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				netguard.ReserveLocalAddress(ctx, addr)
+				return dial(ctx, network, addr)
+			}
 		}
 		return redis.NewFailoverClient(failover), true, nil
 	}
