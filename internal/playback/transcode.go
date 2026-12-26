@@ -5541,7 +5541,7 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 	}
 
 	switch {
-	case s.pastEndOfStream(segNum):
+	case s.pastEndOfStream(segNum) != nil:
 		// The container outlasts its streams (a subtitle track or a bad
 		// duration tag): no generation, the one a restart in flight is
 		// starting included, writes this segment, and a restart there
@@ -5673,13 +5673,16 @@ func (s *TranscodeSession) learnEndBeforeLocked(opts TranscodeOpts) {
 	s.streamEnd = learnedStreamEnd{known: true, segment: bound, audioTrack: opts.AudioTrackIndex}
 }
 
-// pastEndOfStream reports whether segNum lies after the media's last
-// segment for the selected audio track.
-func (s *TranscodeSession) pastEndOfStream(segNum int) bool {
+// pastEndOfStream returns ErrPastEndOfStream for segments beyond the
+// selected audio track's learned end.
+func (s *TranscodeSession) pastEndOfStream(segNum int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	end := s.streamEnd
-	return end.known && end.audioTrack == s.opts.AudioTrackIndex && segNum > end.segment
+	if !end.known || end.audioTrack != s.opts.AudioTrackIndex || segNum <= end.segment {
+		return nil
+	}
+	return pastEndError{segment: segNum, last: end.segment, exact: end.seconds > 0}
 }
 
 // LearnedStreamEnd returns where the media ends, when a run of this session
@@ -6293,8 +6296,8 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	}
 	// The restart this request waited behind may have found the end: a
 	// restart past it writes nothing.
-	if s.pastEndOfStream(segNum) {
-		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
+	if err := s.pastEndOfStream(segNum); err != nil {
+		return SegmentRecoveryTarget{}, false, err
 	}
 	restartAt := segNum
 	if !s.IsCopyVideo() {

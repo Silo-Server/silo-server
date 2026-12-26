@@ -1344,12 +1344,20 @@ lists only the source's own segments and keeps its own rules. The integrated
 server, transcode nodes, and the Jellyfin-compatible transcode serve this the
 same way.
 
-Players differ in how many such segments they step over. hls.js 1.6.15 treats
-a segment with no media as a gap for two segments in a row and for the
-playlist's last; past that it raises a parsing error. A zero-byte body is worse
-there: it fails hls.js's format probe and is requested again without end, which
-is why the answer is a valid segment. To keep later plays off this path, the
-server that answers past the end also lowers the file's stored
+Players differ in how many empty segments they step over. A zero-byte body
+fails the hls.js format probe and is requested again without end, which is why
+the answer is a valid segment. When FFmpeg reached the end cleanly and wrote
+media, those empty segment responses also carry `X-Silo-Last-Segment` with the
+zero-based sequence number of the last segment with media for that audio
+track. The server omits the header for an empty run that established only an
+upper bound by seeking past the end. The `200` response bytes are unchanged,
+and native clients may ignore the header. The web player uses
+`X-Silo-Last-Segment` to identify the last real media segment for hls.js
+1.7.5, which does not consider trailing gaps an end. Playback finishes when
+buffered media plays out.
+
+To keep later plays off this path, the server that answers past the end also
+lowers the file's stored
 `media_files.duration` to where the run found the media ends, rounded up to a
 whole second (`playback.StreamEndRecorder`). It never lengthens a
 duration, applies only while the stored duration is still the one the transcode

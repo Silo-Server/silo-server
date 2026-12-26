@@ -1,3 +1,59 @@
+import type HlsType from "hls.js";
+import type { LevelDetails, MediaFragment } from "hls.js";
+
+// A synthetic VOD playlist may end with empty segments. hls.js deliberately
+// ignores gaps for end-of-stream, so move its end marker to the last media
+// segment FFmpeg actually produced. The controller still checks the buffered
+// ranges and handles seeks, eviction and MediaSource completion itself.
+export function transcodeStreamController(Hls: typeof HlsType) {
+  const Controller = Hls.DefaultConfig.streamController;
+  return class extends Controller {
+    private lastSegment?: MediaFragment;
+
+    constructor(...args: ConstructorParameters<typeof Controller>) {
+      super(...args);
+      const [hls, tracker] = args;
+      hls.on(Hls.Events.FRAG_LOADED, (_, { frag, networkDetails }) => {
+        if (frag.type !== "main" || typeof frag.sn !== "number" || !networkDetails) return;
+        const header = "X-Silo-Last-Segment";
+        const value =
+          "getResponseHeader" in networkDetails
+            ? networkDetails.getResponseHeader(header)
+            : networkDetails.headers.get(header);
+        if (!value) return;
+        const details = hls.latestLevelDetails;
+        if (!details || details.live || details.fragments[frag.sn - details.startSN] !== frag)
+          return;
+        const last = details.fragments[Number(value) - details.startSN];
+        if (!last || String(last.sn) !== value || last.sn >= frag.sn || last.gap) return;
+
+        // Removing a gap marked endList would clear the tracker's new end.
+        frag.endList = false;
+        last.endList = true;
+        this.lastSegment = last;
+        const state = tracker.getState(last);
+        if (state === "OK" || state === "PARTIAL") tracker.fragBuffered(last);
+      });
+    }
+
+    protected override getNextFragment(position: number, details: LevelDetails) {
+      const next = super.getNextFragment(position, details);
+      const last = this.lastSegment;
+      // A backward seek clears tracked gaps. Don't fetch the empty tail
+      // again while the player is filling a hole earlier in this playlist.
+      if (
+        next &&
+        last &&
+        next.sn > last.sn &&
+        details.fragments[last.sn - details.startSN] === last
+      ) {
+        return this.fragmentTracker.getState(last) === "NOT_LOADED" ? last : null;
+      }
+      return next;
+    }
+  };
+}
+
 export type HLSEngineV3 = "native" | "hlsjs" | "unsupported";
 
 interface HLSJSSupportV3 {

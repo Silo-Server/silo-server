@@ -165,6 +165,12 @@ func registerPlaybackDelivery(reg *Registry) {
 			content[media] = &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: playbackBinaryFormat}}
 		}
 		headers := map[string]*huma.Param{playbackContentLength: {Schema: &huma.Schema{Type: huma.TypeInteger, Format: playbackIntegerFormat}}, playbackCacheControlHeader: {Schema: &huma.Schema{Type: huma.TypeString}}}
+		if route.id == playbackSegmentOperation || route.id == playbackSegmentReferenceOperation {
+			headers[playback.LastSegmentHeader] = &huma.Param{
+				Description: "Zero-based sequence number of the last segment with media for that audio track, included on empty segment responses when FFmpeg reached the end cleanly and wrote media, and omitted for an empty run that established only an upper bound by seeking past the end.",
+				Schema:      &huma.Schema{Type: huma.TypeInteger, Minimum: new(0.0)},
+			}
+		}
 		responses := map[string]*huma.Response{"200": {Description: "Playback bytes or HEAD metadata", Content: content, Headers: headers}}
 		if route.ranges {
 			headers["Accept-Ranges"] = &huma.Param{Schema: &huma.Schema{Type: huma.TypeString}}

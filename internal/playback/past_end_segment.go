@@ -15,10 +15,16 @@ import (
 	"strconv"
 )
 
-// pastEndError is ErrPastEndOfStream for one segment.
-type pastEndError struct{ segment int }
+// LastSegmentHeader identifies the last segment with media on a response
+// past a cleanly finished transcode.
+const LastSegmentHeader = "X-Silo-Last-Segment"
 
-func pastEndOfStreamError(segment int) error { return pastEndError{segment: segment} }
+// Snapshot the end with the decision, before another seek or track change.
+type pastEndError struct {
+	segment int
+	last    int
+	exact   bool
+}
 
 func (e pastEndError) Error() string {
 	return fmt.Sprintf("%s: segment %d", ErrPastEndOfStream, e.segment)
@@ -34,9 +40,9 @@ func (e pastEndError) Unwrap() error { return ErrPastEndOfStream }
 // playback fails.
 //
 // The segment is valid but has no samples: an MPEG-TS PAT and PMT, or an fMP4
-// fragment whose tracks have no samples. hls.js skips such a segment as a gap
-// (up to two in a row, and always the playlist's last), while a zero-byte
-// body fails its format probe and is requested again without end.
+// fragment whose tracks have no samples. A zero-byte body fails the hls.js
+// format probe. A gap alone cannot signal the end to hls.js either, so tell
+// the player which segment holds the last samples when FFmpeg wrote them.
 func (s *TranscodeSession) ServePastEndOfStream(w http.ResponseWriter, name string, err error) bool {
 	var pastEnd pastEndError
 	if !errors.As(err, &pastEnd) {
@@ -50,6 +56,9 @@ func (s *TranscodeSession) ServePastEndOfStream(w http.ResponseWriter, name stri
 	}
 	if contentType := mime.TypeByExtension(filepath.Ext(name)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
+	}
+	if pastEnd.exact {
+		w.Header().Set(LastSegmentHeader, strconv.Itoa(pastEnd.last))
 	}
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
