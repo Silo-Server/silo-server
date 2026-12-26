@@ -1,6 +1,5 @@
-import { useEffect, useRef } from "react";
 import { useT } from "@/i18n";
-import { acceptsFreePosition, subtitleAppearanceForWrite } from "@/lib/subtitlePosition";
+import { useSubtitlePositionGate } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
@@ -40,8 +39,6 @@ interface AdminSubtitleAppearanceDialogProps {
    * it; without it they build on the app default.
    */
   inherited?: string;
-  /** The server's settings contract revision, which decides whether text can be moved. */
-  revision?: number;
 }
 
 /**
@@ -60,7 +57,6 @@ export function AdminSubtitleAppearanceDialog({
   onSave,
   onReset,
   inherited,
-  revision,
 }: AdminSubtitleAppearanceDialogProps) {
   const t = useT();
   const draft = useSubtitleAppearanceDraft(setting.value, [
@@ -69,15 +65,10 @@ export function AdminSubtitleAppearanceDialog({
     setting.device_id,
     setting.key,
   ]);
-  const revisionRef = useRef(revision);
-  useEffect(() => {
-    revisionRef.current = revision;
-  }, [revision]);
+  const { canMove, forWrite } = useSubtitlePositionGate();
 
   const handleChange = (patch: Partial<SubtitleAppearance>) =>
-    draft.edit(patch, (next) =>
-      onSave(setting, JSON.stringify(subtitleAppearanceForWrite(next, revisionRef.current))),
-    );
+    draft.edit(patch, (next) => onSave(setting, JSON.stringify(forWrite(next))));
 
   // Reset wins over every save made before it and loses to every edit made
   // after it: the clear goes out once a save already sent has settled (or it
@@ -107,7 +98,7 @@ export function AdminSubtitleAppearanceDialog({
       open
       value={draft.value}
       onChange={handleChange}
-      canMove={acceptsFreePosition(revision)}
+      canMove={canMove}
       onClose={onClose}
       canReset={isOverride}
       onReset={handleReset}

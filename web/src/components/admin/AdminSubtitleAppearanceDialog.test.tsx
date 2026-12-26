@@ -2,7 +2,16 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import type { AdminDeviceSetting } from "@/hooks/queries/admin/users";
+import { SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { AdminSubtitleAppearanceDialog } from "./AdminSubtitleAppearanceDialog";
+
+// The settings contract as the connected server answers it.
+vi.mock("@/hooks/queries/settingValues", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/queries/settingValues")>()),
+  useSettingsCapabilities: () => ({
+    data: { api_version: SETTINGS_API_VERSION, manifest_revision: 40 },
+  }),
+}));
 
 afterEach(cleanup);
 
