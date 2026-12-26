@@ -74,6 +74,7 @@ vi.mock("./PlayerControls", () => ({
 }));
 vi.mock("hls.js", () => ({
   default: class MockHls {
+    static DefaultConfig = { streamController: class {} };
     static Events = {
       ERROR: "error",
       MANIFEST_PARSED: "manifestParsed",
