@@ -67,6 +67,8 @@ type AdminTaskExecutionSummary struct {
 	Status       string                 `json:"status" enum:"completed,failed,cancelled"` //nolint:misspell // Existing task state vocabulary.
 	DurationMs   int64                  `json:"duration_ms"`
 	ErrorMessage string                 `json:"error_message,omitempty"`
+	StopReason   string                 `json:"stop_reason,omitempty" enum:"max_runtime" doc:"Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit."` //nolint:misspell // Existing task state vocabulary.
+	MaxRuntimeMs int64                  `json:"max_runtime_ms,omitzero" minimum:"1" doc:"The limit the run reached. Present when stop_reason is max_runtime."`
 }
 type AdminTask struct {
 	Key            string                     `json:"key"`
@@ -151,6 +153,10 @@ func taskExecutionOf(e taskmanager.ExecutionResult) AdminTaskExecution {
 		// The task runner writes the message of a run it stopped itself (a
 		// max runtime stop), so unlike failure text it is safe to show.
 		out.ErrorMessage = e.ErrorMessage
+		if limit, ok := e.MaxRuntimeReached(); ok {
+			out.StopReason = "max_runtime"
+			out.MaxRuntimeMs = limit.Milliseconds()
+		}
 	}
 	return out
 }

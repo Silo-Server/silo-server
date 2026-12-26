@@ -38656,6 +38656,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38680,6 +38686,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"
@@ -38712,6 +38725,12 @@
           "error_message": {
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38736,6 +38755,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"

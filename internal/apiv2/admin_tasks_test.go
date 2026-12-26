@@ -159,3 +159,24 @@ func TestJobPollsFollowActingProfile(t *testing.T) {
 		}
 	}
 }
+
+// Saved history rows keep only the sentence, so rewording it would leave every
+// run already recorded without a stop_reason.
+func TestTaskExecutionReadsMaxRuntimeFromSavedMessage(t *testing.T) {
+	for message, want := range map[string][2]any{
+		"Stopped after reaching the max runtime of 1h30m0.5s":  {"max_runtime", 5_400_500.0},
+		"Stopped after reaching the max runtime of an unknown": {nil, nil},
+	} {
+		body, err := json.Marshal(taskExecutionOf(taskmanager.ExecutionResult{StartedAt: fixedTime(), CompletedAt: fixedTime(), Status: adminjob.StatusCancelled, ErrorMessage: message}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["error_message"] != message || got["stop_reason"] != want[0] || got["max_runtime_ms"] != want[1] {
+			t.Errorf("want stop_reason %v and max_runtime_ms %v: %s", want[0], want[1], body)
+		}
+	}
+}

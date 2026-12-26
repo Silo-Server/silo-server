@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -245,7 +244,7 @@ func (p *progressReporter) SetResultData(data json.RawMessage) {
 type maxRuntimeError struct{ limit time.Duration }
 
 func (e maxRuntimeError) Error() string {
-	return fmt.Sprintf("Stopped after reaching the max runtime of %s", e.limit)
+	return maxRuntimeMessagePrefix + e.limit.String()
 }
 
 // runsSchedule reports whether configs is the schedule the worker runs.
