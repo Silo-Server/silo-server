@@ -1,5 +1,6 @@
 import { fetchAdminItemOrderSnapshot } from "@/api/adminCollections";
 import {
+  captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
   isProfileRequestContextCurrent,
   type ProfileRequestContextSnapshot,
@@ -18,13 +19,13 @@ import type {
 import { requiredETag } from "@/api/v2/etag";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { PERSONAL_SCOPE } from "@/lib/collections/scope";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 import { putCollectionItem, useScopeDelete } from "./collectionScope";
 import { invalidateAdminCollectionQueries } from "./collectionSurfaceRefresh";
-import { catalogKeys, collectionKeys } from "./keys";
+import { catalogKeys, collectionKeys, type CatalogParams } from "./keys";
 
 const collectionMutationMessage = PERSONAL_SCOPE.errorMessage;
 
@@ -307,6 +308,49 @@ function sortPreferenceWriteQueue(queryClient: object) {
 }
 
 /**
+ * Runs a sort-preference write after the ones before it, then refreshes the
+ * catalog. False when the write failed or the viewer switched profiles first.
+ */
+function queueSortPreferenceWrite(
+  queryClient: QueryClient,
+  profileAuth: ProfileRequestContextSnapshot,
+  collectionId: string | undefined,
+  write: () => Promise<unknown>,
+): Promise<boolean> {
+  const queue = sortPreferenceWriteQueue(queryClient);
+  const result = queue.tail.then(async () => {
+    if (!isProfileRequestContextCurrent(profileAuth)) return false;
+    try {
+      await write();
+    } catch {
+      return false;
+    }
+    // The next visit resolves through the server, so drop cached catalog
+    // pages built against the previous effective sort. Skip it when the
+    // viewer has since switched profiles: those pages belong to someone
+    // else, and refetching them would cancel their in-flight first load.
+    if (!isCapturedProfileAuthorityActive(profileAuth)) return false;
+    // Invalidating joins a first load still in flight instead of restarting
+    // it, and one that left the sort to the server may have read the old one.
+    await queryClient.cancelQueries({
+      queryKey: catalogKeys.all,
+      predicate: ({ queryKey, state }) => {
+        const params = queryKey[2] as CatalogParams | undefined;
+        return (
+          state.data === undefined &&
+          params?.uses_source_order === true &&
+          params.collection_id === collectionId
+        );
+      },
+    });
+    void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+    return true;
+  });
+  queue.tail = result;
+  return result;
+}
+
+/**
  * Persists the sort a viewer picked while browsing a collection, watchlist, or
  * favorites. Sending an empty field pins the viewer to source order — distinct
  * from clearing a collection preference, which restores its configured default.
@@ -326,28 +370,35 @@ function sortPreferenceWriteQueue(queryClient: object) {
 export function useSetCollectionSortPreference() {
   const queryClient = useQueryClient();
   return useCallback(
-    ({ profileAuth, ...body }: SetCollectionSortPreferenceInput): Promise<void> => {
-      const queue = sortPreferenceWriteQueue(queryClient);
-      queue.tail = queue.tail
-        .catch(() => undefined)
-        .then(async () => {
-          if (!isProfileRequestContextCurrent(profileAuth)) return;
-          try {
-            await v2("PUT /api/v2/collections/sort-preference", {
-              profileContext: profileAuth,
-              body,
-            });
-          } catch {
-            return;
-          }
-          // The next visit resolves through the server, so drop cached catalog
-          // pages built against the previous effective sort. Skip it when the
-          // viewer has since switched profiles: those pages belong to someone
-          // else, and refetching them would cancel their in-flight first load.
-          if (!isCapturedProfileAuthorityActive(profileAuth)) return;
-          queryClient.invalidateQueries({ queryKey: catalogKeys.all });
-        });
-      return queue.tail as Promise<void>;
+    ({ profileAuth, ...body }: SetCollectionSortPreferenceInput) =>
+      queueSortPreferenceWrite(queryClient, profileAuth, body.collection_id, () =>
+        v2("PUT /api/v2/collections/sort-preference", { profileContext: profileAuth, body }),
+      ),
+    [queryClient],
+  );
+}
+
+/**
+ * Removes the sort a viewer saved for a collection, so it follows its creator's
+ * default again. A failure shows a message, unlike a failed save: the list goes
+ * back to the saved sort, and nothing else would say why.
+ */
+export function useClearCollectionSortPreference() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (query: { collection_kind: "library" | "user"; collection_id: string }) => {
+      const profileAuth = captureProfileRequestContext();
+      if (!profileAuth) return;
+      const cleared = await queueSortPreferenceWrite(
+        queryClient,
+        profileAuth,
+        query.collection_id,
+        () =>
+          v2("DELETE /api/v2/collections/sort-preference", { profileContext: profileAuth, query }),
+      );
+      if (!cleared && isCapturedProfileAuthorityActive(profileAuth)) {
+        toast.error(t("web.collections.toast.resetSortFailed"));
+      }
     },
     [queryClient],
   );

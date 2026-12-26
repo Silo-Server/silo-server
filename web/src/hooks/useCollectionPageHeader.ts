@@ -19,6 +19,8 @@ export type CollectionPageHeader =
       description?: string;
       backdropUrl?: string;
       backdropThumbhash?: string;
+      /** The field of the default sort its creator set, if any. */
+      defaultSortField?: unknown;
     };
 
 const PENDING: CollectionPageHeader = { status: "pending" };
@@ -45,10 +47,10 @@ function serverCollectionLibraryIds(
 }
 
 /**
- * The description and backdrop of the collection a catalog page shows. A
- * server collection reads them from its library's Collections tab, the query
- * that tab already makes; a personal collection, which has no backdrop, from
- * the snapshot the page's actions already load.
+ * The description, backdrop and default sort of the collection a catalog page
+ * shows. A server collection reads them from its library's Collections tab, the
+ * query that tab already makes; a personal collection, which has no backdrop,
+ * from the snapshot the page's actions already load.
  */
 export function useCollectionPageHeader(target: CollectionPageTarget | null): CollectionPageHeader {
   const isServer = target?.scope === "server";
@@ -74,8 +76,12 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
   if (!target) return EMPTY;
   if (target.scope === "personal") {
     if (personal.isPending) return PENDING;
-    const description = personal.data?.view.description.trim();
-    return description ? { status: "ready", description } : EMPTY;
+    const view = personal.data?.view;
+    return {
+      status: "ready",
+      description: view?.description.trim() || undefined,
+      defaultSortField: view?.raw.sort_config?.field,
+    };
   }
   if (!libraryIds) return PENDING;
   for (const list of libraryLists) {
@@ -86,6 +92,7 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
         description: found.description?.trim() || undefined,
         backdropUrl: found.backdrop_url || undefined,
         backdropThumbhash: found.backdrop_thumbhash || undefined,
+        defaultSortField: found.sort_config?.field,
       };
     }
   }
