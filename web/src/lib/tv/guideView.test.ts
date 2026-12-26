@@ -32,8 +32,8 @@ beforeEach(() => {
 });
 
 describe("what Live remembers of how it was left", () => {
-  it("opens the first time as it always did", () => {
-    expect(DEFAULT_GUIDE_VIEW).toBe("on-now");
+  it("opens the first time in the Full Guide, with nothing narrowed", () => {
+    expect(DEFAULT_GUIDE_VIEW).toBe("grid");
     expect(readGuideView(A)).toBe(DEFAULT_GUIDE_VIEW);
     expect(readOnNowLayout(A)).toBeNull();
     expect(readCompactRows(A)).toBe(false);
@@ -42,12 +42,12 @@ describe("what Live remembers of how it was left", () => {
   });
 
   it("keeps the view, the layout, compact rows, the details panel and the filter", () => {
-    rememberGuideView(A, "grid");
+    rememberGuideView(A, "on-now");
     rememberOnNowLayout(A, "list");
     rememberCompactRows(A, true);
     rememberGuideInspector(A, false);
     rememberGuideFilter(A, { collection: "col-1" });
-    expect(readGuideView(A)).toBe("grid");
+    expect(readGuideView(A)).toBe("on-now");
     expect(readOnNowLayout(A)).toBe("list");
     expect(readCompactRows(A)).toBe(true);
     expect(readGuideInspector(A)).toBe(false);
@@ -60,7 +60,7 @@ describe("what Live remembers of how it was left", () => {
   });
 
   it("keeps each profile's own, whichever profile the browser is on when it is written", () => {
-    rememberGuideView(A, "grid");
+    rememberGuideView(A, "on-now");
     rememberCompactRows(A, true);
     rememberGuideFilter(A, { favorites: true });
     expect(readGuideView(B)).toBe(DEFAULT_GUIDE_VIEW);
@@ -71,7 +71,7 @@ describe("what Live remembers of how it was left", () => {
     rememberOnNowLayout(A, "shelves");
     expect(readOnNowLayout(B)).toBeNull();
     expect(readOnNowLayout(A)).toBe("shelves");
-    expect(readGuideView(A)).toBe("grid");
+    expect(readGuideView(A)).toBe("on-now");
   });
 
   it("keeps the group the page was narrowed to, and how the player's list was browsed, for each profile", () => {
@@ -106,7 +106,7 @@ describe("what Live remembers of how it was left", () => {
   });
 
   it("keeps nothing for a visitor with no profile", () => {
-    rememberGuideView(null, "grid");
+    rememberGuideView(null, "on-now");
     expect(readGuideView(null)).toBe(DEFAULT_GUIDE_VIEW);
     expect(localStorage.getItem(storage.KEYS.TV_GUIDE_PREFS)).toBeNull();
   });
@@ -115,7 +115,7 @@ describe("what Live remembers of how it was left", () => {
     const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("denied");
     });
-    expect(() => rememberGuideView(A, "grid")).not.toThrow();
+    expect(() => rememberGuideView(A, "on-now")).not.toThrow();
     expect(readGuideView(A)).toBe(DEFAULT_GUIDE_VIEW);
     set.mockRestore();
     for (const stored of [
