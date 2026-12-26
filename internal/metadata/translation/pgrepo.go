@@ -170,13 +170,18 @@ func (r *PgRepository) ResetStaleJobs(ctx context.Context, before time.Time, mes
 	return tag.RowsAffected(), nil
 }
 
+// overviewLockedSQL holds when item mi locks its overview and tagline
+// (metadata.FieldOverview). They then show over a provider's text in every
+// language, so only a translation of them counts as localized.
+const overviewLockedSQL = `COALESCE(1 = ANY(mi.locked_fields), FALSE)`
+
 func (r *PgRepository) ItemText(ctx context.Context, contentID string) (*ItemText, error) {
 	var item ItemText
 	err := r.pool.QueryRow(ctx,
 		`SELECT content_id, type, title, COALESCE(year, 0), COALESCE(overview, ''), COALESCE(tagline, ''),
-			COALESCE(default_metadata_language, '')
-		FROM media_items WHERE content_id = $1`, contentID).
-		Scan(&item.ContentID, &item.Type, &item.Title, &item.Year, &item.Overview, &item.Tagline, &item.DefaultLanguage)
+			COALESCE(default_metadata_language, ''), `+overviewLockedSQL+`
+		FROM media_items mi WHERE content_id = $1`, contentID).
+		Scan(&item.ContentID, &item.Type, &item.Title, &item.Year, &item.Overview, &item.Tagline, &item.DefaultLanguage, &item.OverviewLocked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -287,11 +292,11 @@ func (r *PgRepository) CountMissingFields(ctx context.Context, itemContentID, la
 			(SELECT count(*) FROM media_items mi
 				LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 			 WHERE mi.content_id = $1
-			   AND COALESCE(mi.overview, '') <> '' AND COALESCE(l.overview, '') = '')
+			   AND COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`)))
 		+	(SELECT count(*) FROM media_items mi
 				LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 			 WHERE mi.content_id = $1
-			   AND COALESCE(mi.tagline, '') <> '' AND COALESCE(l.tagline, '') = '')
+			   AND COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`)))
 		+	(SELECT count(*) FROM seasons s
 				LEFT JOIN season_localizations sl ON sl.season_content_id = s.content_id AND sl.language = $2
 			 WHERE s.series_id = $1
@@ -323,8 +328,8 @@ func (r *PgRepository) LibraryItemsMissing(ctx context.Context, libraryID int, l
 		LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 		WHERE (
 				lower(btrim(COALESCE(mi.default_metadata_language, ''))) <> lower($2)
-				AND ((COALESCE(mi.overview, '') <> '' AND COALESCE(l.overview, '') = '')
-				  OR (COALESCE(mi.tagline, '') <> '' AND COALESCE(l.tagline, '') = ''))
+				AND ((COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`)))
+				  OR (COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`))))
 			)
 			OR EXISTS (
 				SELECT 1 FROM seasons s

@@ -1,0 +1,6 @@
+# Each live TV viewing is kept once, survives a burst of writes, goes with its
+# profile and is read by account through its own index.
+./internal/livetv/livehistory TestARowRacingItsProfilesDeleteIsNotKeptDB
+./internal/livetv/livehistory TestLiveHistoryKeepsWhatWasWatchedDB
+./internal/livetv/livehistory TestLiveHistoryPagesAnAccountByItsOwnIndexDB
+./internal/livetv/livehistory TestLiveHistoryRetriesASharedStreamBurstDB

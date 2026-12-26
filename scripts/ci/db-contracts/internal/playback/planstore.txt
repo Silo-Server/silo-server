@@ -1,0 +1,2 @@
+# A playback attempt's expiry is decided by the database's clock: an attempt it counts as expired is not found, and one it counts as live is.
+./internal/playback/planstore TestAttemptByPlaybackAttemptIDExpiresByTheDatabaseClockDB

@@ -1901,6 +1901,8 @@ func leafUserDataFromProgress(progress *userstore.WatchProgress) *catalog.Season
 		LastHDR:         progress.LastHDR,
 		LastCodecVideo:  progress.LastCodecVideo,
 		LastEditionKey:  progress.LastEditionKey,
+
+		FilePositionSeconds: progress.FilePositionSeconds,
 	}
 }
 

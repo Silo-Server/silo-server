@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -193,5 +195,80 @@ func TestReplanPlaybackV2SharedEncoderDeadline(t *testing.T) {
 	change("0002", "480p")
 	if got := method(); got != playback.PlayTranscode || bound != 0 {
 		t.Fatalf("replan of a running %q is bounded to %v", got, bound)
+	}
+}
+
+// faultyAttemptStoreV3 fails the calls it is given an error for once and then
+// works again, as a database that restarts under a playback start does.
+// afterSaveErr fails the first lookup after the failed save.
+type faultyAttemptStoreV3 struct {
+	playback.PlanStoreV3
+	lookupErr, saveErr, afterSaveErr error
+}
+
+func (s *faultyAttemptStoreV3) GetAttemptByPlaybackAttemptID(ctx context.Context, id string) (*playback.AttemptRecordV3, error) {
+	if err := s.lookupErr; err != nil {
+		s.lookupErr = nil
+		return nil, err
+	}
+	return s.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, id)
+}
+
+func (s *faultyAttemptStoreV3) SaveAttempt(ctx context.Context, record playback.AttemptRecordV3) error {
+	if err := s.saveErr; err != nil {
+		s.saveErr, s.lookupErr = nil, s.afterSaveErr
+		return err
+	}
+	return s.PlanStoreV3.SaveAttempt(ctx, record)
+}
+
+// A start that loses the database while it reads or saves its attempt answers
+// a retryable 503 and stores no decision, so the same body plays once the
+// database is back. Nothing played, so it adds no watch history.
+func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
+	shutdown := &pgconn.PgError{Code: "57P01"}
+	for _, tc := range []struct {
+		name  string
+		store faultyAttemptStoreV3
+		// unplayable makes the start save a refusal instead of a plan.
+		unplayable bool
+		reserveErr error // fails the first stream reservation
+	}{
+		{name: "lookup", store: faultyAttemptStoreV3{lookupErr: shutdown}},
+		{name: "reservation", reserveErr: shutdown},
+		{name: "plan save", store: faultyAttemptStoreV3{saveErr: shutdown}},
+		{name: "duplicate lookup", store: faultyAttemptStoreV3{saveErr: playback.ErrPlaybackAttemptExistsV3, afterSaveErr: shutdown}},
+		{name: "refusal save", store: faultyAttemptStoreV3{saveErr: shutdown}, unplayable: true},
+		{name: "save connect timeout", store: faultyAttemptStoreV3{saveErr: context.DeadlineExceeded}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDirectStartV3(t, &directStateV3{}, 1)
+			tc.store.PlanStoreV3 = f.handler.PlanStoreV3
+			f.handler.PlanStoreV3 = &tc.store
+			watched := newPlaybackTestStore(t)
+			f.handler.StoreProvider = testUserStoreProvider{store: watched}
+			f.request.StartPosition = new(300.0)
+			f.handler.sessionMgr.(*playback.SessionManager).SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
+				err := tc.reserveErr
+				tc.reserveErr = nil
+				return playback.SharedClaim{Release: func() {}}, err
+			}, func(context.Context, *playback.Session) {})
+			if tc.unplayable {
+				f.request.Capabilities.VideoDecode = nil
+				f.request.ClientPlaybackContext.Deliveries = nil
+			}
+			response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+			failure, ok := errors.AsType[*PlaybackOperationError](err)
+			if !ok || failure.Status != http.StatusServiceUnavailable || failure.Code != "dependency_unavailable" || failure.RetryAfter <= 0 {
+				t.Fatalf("start = %+v, error %+v; want a retryable 503", response, err)
+			}
+			if history, err := watched.ListHistory(t.Context(), "profile-1", 10, 0); err != nil || len(history) != 0 {
+				t.Fatalf("failed start added history %+v, error %v", history, err)
+			}
+			response, err = f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+			if err != nil || (response.PlaybackPlan == nil) != tc.unplayable || response.Terminal != nil && response.Terminal.Reason == "internal_error" {
+				t.Fatalf("retry = %+v, error %v; want the decision a healthy start gets", response, err)
+			}
+		})
 	}
 }

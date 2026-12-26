@@ -8,7 +8,7 @@ import (
 
 // errFolderHasNoMedia signals that a candidate folder contained zero media
 // files of the kind its parser looks for. Folder-scoped parsers
-// (parseAudiobookFolder, parsePodcastShow) return it so their reconcile
+// (audiobookBookParts, parsePodcastShow) return it so their reconcile
 // callers can skip the folder quietly.
 //
 // It deliberately does NOT wrap os.ErrNotExist. The folder parsers shell out

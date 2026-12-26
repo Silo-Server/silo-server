@@ -67,6 +67,12 @@ type AccessFilter struct {
 	// OmitWatchArtwork skips presentation-only artwork in watch detail for
 	// legacy responses and internal source selection. It does not change access.
 	OmitWatchArtwork bool
+	// OmitWatchPreparation keeps a movie's or episode's watch detail from
+	// preparing the files it lists: no probe repair, no copy-safety scan, no
+	// chapter thumbnails queued. A read that is not a play takes it, such as the
+	// Watch Companion's title page, which reads which version Play starts on
+	// every view. It does not change access or what the detail holds.
+	OmitWatchPreparation bool `json:"-"`
 	// NamePrefix, when non-empty, restricts results to items whose
 	// LOWER(COALESCE(NULLIF(BTRIM(sort_title),''), title)) starts with the
 	// given (case-insensitive) prefix. Pushed into the SQL WHERE clause so
@@ -345,21 +351,54 @@ func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, condit
 	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
 }
 
+// A video with neither files nor memberships may exist solely because of
+// another profile's playback. Only the viewer's own visible History can
+// authorize it. Missing file rows preserve ordinary by-ID access during grace.
+func appendDetailLibraryAccess(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	key := alias + ".content_id"
+	if filter.AllowedLibraryIDs != nil || len(filter.DisabledLibraryIDs) > 0 {
+		appendLibraryAccessConditions(key, filter, conditions, args, argIdx)
+		return
+	}
+	allowed := []string{alias + ".type NOT IN ('movie','series')", InSomeLibraryWhere(key),
+		"EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = " + key + ")"}
+	if filter.UserID > 0 && filter.ProfileID != "" {
+		allowed = append(allowed, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM (
+				SELECT %s AS content_id
+				UNION ALL
+				SELECT e.content_id FROM episodes e WHERE e.series_id = %s
+			) target JOIN user_watch_history h ON h.media_item_id = target.content_id
+			WHERE h.user_id = $%d AND h.profile_id = $%d AND `+historyEntryVisibleSQL+`
+		)`, key, key, *argIdx, *argIdx+1))
+		*args = append(*args, filter.UserID, filter.ProfileID)
+		*argIdx += 2
+	}
+	*conditions = append(*conditions, "("+strings.Join(allowed, " OR ")+")")
+}
+
 // InSomeLibraryWhere requires the media item whose content ID is
 // contentIDExpr to belong to at least one library. Listings that name no
-// library apply it for every viewer, an unrestricted administrator included:
-// an item in no library is either gone or held only by the scanner's file
-// removal grace until a replacement file relinks it (see
-// docs/architecture/missing-files.md), and its library pages already leave it
-// out. Reads by ID do not apply it.
+// library apply it even for an unrestricted administrator. The viewer's own
+// video history can also show removed titles.
 func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
-// appendListedLibraryAccessConditions is appendLibraryAccessConditions for
+// Only use this without a library restriction. History joins the viewer's
+// own plays, so a removed video may still appear there, even during grace.
+func listingMembershipWhere(history bool) string {
+	membership := InSomeLibraryWhere("mi.content_id")
+	if history {
+		return "(mi.type IN ('movie', 'series') OR " + membership + ")"
+	}
+	return membership
+}
+
+// ApplyListedLibraryAccessFilter is appendLibraryAccessConditions for
 // listings such as search: with no library restriction it still applies
-// InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
-func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+// InSomeLibraryWhere. Detail reads use appendDetailLibraryAccess.
+func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
 		return

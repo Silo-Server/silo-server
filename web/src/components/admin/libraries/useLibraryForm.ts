@@ -199,6 +199,8 @@ export function useLibraryForm({
   const [trickplayEnabled, setTrickplayEnabled] = useState(savedTrickplay);
   const savedTrickplayGenerate = library?.trickplay_generate ?? true;
   const [trickplayGenerate, setTrickplayGenerate] = useState(savedTrickplayGenerate);
+  const savedDialogue = library?.dialogue_processing_enabled ?? false;
+  const [dialogueEnabled, setDialogueEnabled] = useState(savedDialogue);
   const savedBoxSets = library?.box_sets_enabled ?? false;
   const savedBoxSetMinMovies = library?.box_set_min_movies ?? DEFAULT_BOX_SET_MIN_MOVIES;
   const savedBoxSetsInSearch = library?.box_sets_in_search ?? true;
@@ -370,6 +372,12 @@ export function useLibraryForm({
     if (trickplayGenerate !== savedTrickplayGenerate) {
       body.trickplay_generate = trickplayGenerate;
     }
+    // Sent only when it changes, so a save made without the card (the server
+    // has dialogue off, or an older server lacks the field) never clears consent.
+    const dialogue = settingSupport.dialogue && dialogueEnabled;
+    if (dialogue !== savedDialogue) {
+      body.dialogue_processing_enabled = dialogue;
+    }
     // Sent only when they change, for the same reason.
     const boxSets = settingSupport.boxSets && boxSetsEnabled;
     if (boxSets !== savedBoxSets) {
@@ -444,6 +452,8 @@ export function useLibraryForm({
     setTrickplayEnabled,
     trickplayGenerate,
     setTrickplayGenerate,
+    dialogueEnabled,
+    setDialogueEnabled,
     boxSetsEnabled,
     setBoxSetsEnabled,
     boxSetMinMovies,

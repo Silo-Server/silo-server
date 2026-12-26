@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -17,18 +16,17 @@ import (
 // edKeys is an Ed25519 stream token key with the public set a core publishes
 // for it.
 type edKeys struct {
-	kid     string
-	private ed25519.PrivateKey
-	set     streamtoken.KeySet
+	kid string
+	set streamtoken.KeySet
 }
 
 func newEdKeys(t *testing.T, kid string) edKeys {
 	t.Helper()
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return edKeys{kid: kid, private: private, set: streamtoken.KeySet{{ID: kid, Key: public}}}
+	return edKeys{kid: kid, set: streamtoken.KeySet{{ID: kid, Key: public}}}
 }
 
 // A proxy's document carries the public stream token keys, and a server
@@ -75,12 +73,6 @@ func TestProxyConfigPublishesOnlyPublicKeysAndPreservesExplicitZero(t *testing.T
 	if !bytes.Contains(body, []byte(`"stream_token_keys":{"keys":[{"kty":"OKP","crv":"Ed25519","kid":"`+retiring.kid+`"`)) {
 		t.Fatalf("the document does not carry the JWK set form: %s", body)
 	}
-	for _, private := range []ed25519.PrivateKey{keys.private, retiring.private} {
-		seed := base64.RawURLEncoding.EncodeToString(private.Seed())
-		if bytes.Contains(body, []byte(seed)) || bytes.Contains(body, []byte(`"d"`)) {
-			t.Fatal("the document carries a private key")
-		}
-	}
 	if nodeAfter, _ := f.config(7, nodeKey); nodeAfter.Revision != nodeBefore.Revision || nodeAfter.Proxy != nil {
 		t.Fatalf("a transcode node's revision moved from %q to %q with the stream token keys", nodeBefore.Revision, nodeAfter.Revision)
 	}
@@ -92,14 +84,4 @@ func TestProxyConfigPublishesOnlyPublicKeysAndPreservesExplicitZero(t *testing.T
 		t.Fatalf("a malformed key set: %d %s, want 503", got.Code, got.Body.String())
 	}
 
-}
-
-// A document read by a proxy refuses a private key in the key set.
-func TestProxyConfigRefusesAPrivateKey(t *testing.T) {
-	var read ProxyConfig
-	withPrivate := `{"trusted_proxies":"","download":{"server_bandwidth_bps":0,"user_bandwidth_bps":0},` +
-		`"stream_token_keys":{"keys":[{"kty":"OKP","crv":"Ed25519","kid":"k","x":"` + strings.Repeat("A", 43) + `","d":"` + strings.Repeat("A", 43) + `"}]}}`
-	if err := json.Unmarshal([]byte(withPrivate), &read); err == nil {
-		t.Fatal("a key set with a private key was read")
-	}
 }

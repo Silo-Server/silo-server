@@ -27,6 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
+import { resetCompanionCapabilityAfter } from "@/player/companion/useWatchCompanion";
 import {
   adminKeys,
   appKeyCapabilityKey,
@@ -218,6 +219,15 @@ export function useAdminRestartKeys() {
   });
 }
 
+/** The metadata languages the server's profiles use, which the picker starts from. */
+export function useAdminProfileMetadataLanguages() {
+  return useQuery({
+    queryKey: adminKeys.profileMetadataLanguages(),
+    queryFn: () => v2("GET /api/v2/admin/settings/profile-metadata-languages"),
+    retry: false,
+  });
+}
+
 /** Reads server status from whichever process answers, bypassing the query cache. */
 export async function fetchAdminServerStatus(): Promise<AdminServerStatus> {
   const profileContext = captureProfileRequestContext();
@@ -337,6 +347,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
       }
+      invalidations.push(...resetCompanionCapabilityAfter(queryClient, keys));
       invalidations.push(...invalidateAdminDefaults(queryClient, keys));
       await Promise.all(invalidations);
       if (isCapturedProfileAuthorityActive(profileContext)) retained.reset();

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // SettingKind is how a restore treats one server setting. Every setting
@@ -57,7 +58,7 @@ var serverSpecificSettings = append(strings.Fields(`
 
 // restoredSettings are the keys and prefixes restored as the backup has
 // them.
-var restoredSettings = strings.Fields(`
+var restoredSettings = append(strings.Fields(`
 	server.lan_discovery server.log_level server.log_quiet
 	branding. theme. overlays. defaults. ui.admin_theme_vars
 	opslog. policy. auth. password_reset. media_servers.
@@ -67,7 +68,7 @@ var restoredSettings = strings.Fields(`
 	ai. subtitle_ai. metadata_ai. email. discord. notifications.
 	jellyfin_compat. audiobookshelf_compat. recommendations.
 	watchsync. taskmanager. autoscan.
-`)
+`), tv.SettingTimeshiftWindowSeconds, tv.SettingScratchMaxBytes, tv.SettingLineupCacheMiB, tv.SettingShowSourceGroups, tv.SettingLiveTieBreak)
 
 // Reasons a switch setting is restored as the backup has it.
 const (
@@ -94,7 +95,6 @@ var restoredFlagSettings = map[string]string{
 	"matcher.enable_tv_series_group_queue":                 "local matching",
 	"matcher.enable_tv_series_root_queue":                  "local matching",
 	"metadata.cache_images":                                "local caching",
-	"metadata.localized_titles":                            "presentation",
 	"notifications.discord.allow_per_episode":              "message granularity on a channel its own switch gates",
 	"notifications.email.allow_per_episode":                "message granularity on a channel its own switch gates",
 	"notifications.server_channels.mention_requesters":     "message content on channels their own switch gates",
@@ -111,6 +111,7 @@ var restoredFlagSettings = map[string]string{
 	"scanner.empty_trash_after_scan":                       "catalog upkeep",
 	"scanner.realtime_monitoring":                          whyLocal,
 	"subtitles.auto_sync":                                  whyLocal,
+	tv.SettingShowSourceGroups:                             "presentation",
 }
 
 // SettingKindOf is key's kind: a stricter or route setting by its table,

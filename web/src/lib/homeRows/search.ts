@@ -27,6 +27,7 @@ const ALIASES: Record<string, readonly string[]> = {
   random: ["random", "shuffle"],
   collection: ["collection", "ghibli", "franchise", "box set", "list", "smart"],
   collection_posters: ["collections", "shelf", "franchises", "posters", "several", "many"],
+  tv_on_now: ["live", "tv", "channels", "on now", "broadcast", "favorites", "group"],
   custom_filter: ["rules", "filter", "genre", "decade", "year", "rating", "smart"],
 };
 

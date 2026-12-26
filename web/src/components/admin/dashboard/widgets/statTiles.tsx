@@ -21,6 +21,7 @@ import { formatFileCount, formatMbps, formatPercentLabel } from "../format";
 import { latestFreshPoint } from "./timeseriesSeries";
 import { formatLocale } from "@/lib/appLocale";
 import { useT } from "@/i18n";
+import { useLiveTvEntries } from "@/pages/admin-insights/liveTvViewers";
 import { formatDecimal } from "@/lib/numberFormat";
 
 function StatTile({
@@ -70,21 +71,39 @@ function StatTile({
   );
 }
 
-export function ActiveStreamsStatWidget() {
+/** Every stream running now, library and live, with the state of the reads behind it. */
+function useStreams() {
   const t = useT();
   const sessionsQuery = useAdminSessions();
-  const sessionCount = sessionsQuery.data?.length ?? 0;
+  const live = useLiveTvEntries();
+  return {
+    methods: [
+      ...(sessionsQuery.data ?? []).map((session) => classifyActivityMethod(session)),
+      ...live.entries.map((entry) => entry.method),
+    ],
+    // Library streams are counted whether or not the live list can be read;
+    // the tile then says who is missing.
+    isLoading: sessionsQuery.isLoading,
+    error: sessionsQuery.error,
+    note: live.failed ? t("web.admin.dashboard.widgets.liveUnread") : undefined,
+  };
+}
+
+export function ActiveStreamsStatWidget() {
+  const t = useT();
+  const streams = useStreams();
+  const count = streams.methods.length;
   return (
     <StatTile
       label={t("web.admin.dashboard.widgets.activeStreams.label")}
-      value={String(sessionCount)}
-      sub={t("web.admin.dashboard.widgets.activeStreams.sessions", {
-        count: sessionCount,
-        count_text: sessionCount,
-      })}
+      value={String(count)}
+      sub={
+        streams.note ??
+        t("web.admin.dashboard.widgets.activeStreams.sessions", { count, count_text: count })
+      }
       icon={<Activity className="h-4 w-4" />}
-      isLoading={sessionsQuery.isLoading}
-      error={sessionsQuery.error}
+      isLoading={streams.isLoading}
+      error={streams.error}
     />
   );
 }
@@ -116,32 +135,30 @@ export function EgressNowStatWidget() {
 
 export function TranscodeShareStatWidget() {
   const t = useT();
-  const sessionsQuery = useAdminSessions();
-  const sessions = sessionsQuery.data ?? [];
+  const { methods, isLoading, error, note } = useStreams();
   // Same reduction the activity page uses: the server-computed
   // effective_play_method when present, otherwise the per-stream decisions.
   // Audio-only transcodes stay out of the count — this tile is about the
   // sessions burning video encode capacity.
-  const transcoding = sessions.filter(
-    (session) => classifyActivityMethod(session) === "transcode",
-  ).length;
-  const share = sessions.length > 0 ? Math.round((transcoding / sessions.length) * 100) : null;
+  const transcoding = methods.filter((method) => method === "transcode").length;
+  const share = methods.length > 0 ? Math.round((transcoding / methods.length) * 100) : null;
   return (
     <StatTile
       label={t("web.admin.dashboard.widgets.transcodeShare.label")}
       value={share === null ? "—" : formatPercentLabel(formatDecimal(share, 0))}
       sub={
-        sessions.length > 0
+        note ??
+        (methods.length > 0
           ? t("web.admin.dashboard.widgets.transcodeShare.detail", {
-              count: sessions.length,
+              count: methods.length,
               transcoding: transcoding.toLocaleString(formatLocale()),
-              count_text: sessions.length.toLocaleString(formatLocale()),
+              count_text: methods.length.toLocaleString(formatLocale()),
             })
-          : t("web.admin.dashboard.widgets.transcodeShare.none")
+          : t("web.admin.dashboard.widgets.transcodeShare.none"))
       }
       icon={<Zap className="h-4 w-4" />}
-      isLoading={sessionsQuery.isLoading}
-      error={sessionsQuery.error}
+      isLoading={isLoading}
+      error={error}
     />
   );
 }

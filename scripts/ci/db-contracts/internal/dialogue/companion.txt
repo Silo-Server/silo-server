@@ -1,0 +1,17 @@
+# A source whose transcript failed or has no subtitles reads that episode's synopsis, or fails the recap with no call when there is none.
+./internal/dialogue/companion TestARecapFallsBackToTheSynopsisOfAnUnusableTranscriptDB
+# A recap whose provider, endpoint, model, auth mode or service tier the admin changes between attempts sends nothing to the old destination and ends with no row and no cooldown, while a rotated key goes on.
+./internal/dialogue/companion TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB
+# A recap run renews its claim while it waits, so a recap that outlives one lease is not taken over by a second worker.
+./internal/dialogue/companion TestARecapThatOutlivesOneLeaseIsNotTakenOverDB
+# A question offers no line of an earlier episode whose subtitle file was replaced after its transcript was built, on the one-call and the two-call path, and that episode counts as not read.
+./internal/dialogue/companion TestAskFreshness
+# A question reads the digest the recap path wrote for an earlier episode.
+./internal/dialogue/companion TestAskReadsRecapDigest
+# A question's calls are filed under dialogue_ask in AI usage.
+./internal/dialogue/companion TestAskUsageFeature
+# The Watch Companion's recap store: one run holds a key and the rest are refused, a lease that ended is taken over and the old holder writes nothing, a failed write starts a 15-minute cooldown, a released claim is free at once, and a translation is claimed once and written or served only for the revision of the recap it translated.
+./internal/dialogue/companion TestRecapStoreClaimAndFenceDB
+./internal/dialogue/companion TestRecapTranslationsFollowTheirRecapDB
+# Removing an episode, season or file finds its recaps through an index, not by reading every stored recap once per deleted row.
+./internal/dialogue/companion TestRecapCascadesUseAnIndexDB

@@ -80,6 +80,9 @@ func registerDownloadDelivery(reg *Registry) {
 			op.Responses["206"] = &huma.Response{Description: "Single or multipart byte range.", Content: media, Headers: headers}
 			op.Responses["304"] = &huma.Response{Description: "Representation not modified.", Headers: headers}
 			op.Responses["412"] = &huma.Response{Description: "File precondition failed.", Headers: headers}
+			if route.method == http.MethodGet {
+				op.Responses["429"] = problem("The account has reached its download limits; retry after Retry-After seconds.")
+			}
 			op.Responses["416"] = &huma.Response{Description: "Range not satisfiable.", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}, Headers: headers}
 		}
 		if route.kind == downloadAssetSubtitle {
@@ -105,7 +108,7 @@ func registerDownloadDelivery(reg *Registry) {
 		if route.observe && reg.deps.ObserveDownloadDelivery != nil {
 			handler = reg.deps.ObserveDownloadDelivery(route.method, Prefix+route.path, handler)
 		}
-		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedOwnDownload}, Protocol: "managed-download-" + route.kind, Reason: "Offline media and assets are binary streams; file routes preserve HTTP range, conditional and optional proxy semantics."}, handler)
+		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedOwnDownload, Untimed: route.kind != downloadAssetArtwork}, Protocol: "managed-download-" + route.kind, Reason: "Offline media and assets are binary streams; file routes preserve HTTP range, conditional and optional proxy semantics."}, handler)
 	}
 }
 func (reg *Registry) serveDownloadDelivery(w http.ResponseWriter, r *http.Request, kind string, proxy bool) {

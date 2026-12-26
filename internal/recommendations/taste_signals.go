@@ -32,6 +32,11 @@ const lowProgressThreshold = 0.15
 // is more likely being watched than abandoned.
 const abandonedProgressAge = 14 * 24 * time.Hour
 
+// signalRedateAge is how much newer a write must make an item's progress for
+// the date alone to count as a signal change (see ProgressChangesSignals).
+// Smaller shifts reach the profile with the nightly taste job.
+const signalRedateAge = 24 * time.Hour
+
 // A series that has gone quiet for longer than seriesInactiveAge counts in
 // proportion to how many of its episodes were watched with a positive weight:
 // in full from seriesDepthEpisodes episodes, and at least seriesDepthFloor.
@@ -173,6 +178,21 @@ func implicitWatchWeight(wp WatchProgressRow, now time.Time) (float64, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// ProgressChangesSignals reports whether a write that took an item's watch
+// progress from before to after can change the profile's recommendations: the
+// item now weighs differently, became completed, or carries a weight whose
+// date moved by over signalRedateAge, as when an old favorite is watched
+// again. Decay, series activity and the Because You Watched anchors go by that
+// date. A player that saves its position every few seconds changes none of
+// these with most saves. before is empty for an item without progress.
+func ProgressChangesSignals(before, after userstore.WatchProgress, now time.Time) bool {
+	prior, next := watchProgressRow(before), watchProgressRow(after)
+	priorWeight, _ := implicitWatchWeight(prior, now)
+	weight, weighs := implicitWatchWeight(next, now)
+	return weight != priorWeight || next.Completed != prior.Completed ||
+		(weighs && next.UpdatedAt.Sub(prior.UpdatedAt) > signalRedateAge)
 }
 
 func combineCanonicalWeight(rating *int, explicitWeight, implicitWeight, intentWeight float64) float64 {
