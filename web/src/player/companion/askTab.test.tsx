@@ -486,6 +486,22 @@ describe("a question in the Ask tab", () => {
     expect(calls(ASK), "question sent after a small seek back").toHaveLength(1);
   });
 
+  it("is forgotten once small moves back add up", async () => {
+    serve({ ask: true, answer: () => answered });
+    const user = userEvent.setup();
+    const props = { reportCurrentProgress: playingAt(30.4) };
+    const { update } = renderCompanion(props);
+    await openAsk(user);
+    await send(user);
+    await screen.findByText(ANSWER);
+
+    // A Watch Party host steps back, which is no seek of this player's.
+    update({ ...props, currentTime: 29.4 });
+    expect(screen.queryByText(ANSWER), "answer after a small move back").not.toBeNull();
+    update({ ...props, currentTime: 28.8 });
+    expect(screen.queryByText(ANSWER), "answer after a second one").toBeNull();
+  });
+
   it("reads the poll already out when polling stops, and starts no other", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     // Two questions: each one's first reply, then its poll's. A first reply is resolved inside act,

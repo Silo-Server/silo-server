@@ -52,7 +52,10 @@ export interface AskExchange {
   retrySeconds: number;
   response: AskResponse | null;
   error: unknown;
-  /** The playhead as last seen, or `at` once it is past it. */
+  /**
+   * The furthest the playhead has been, up to `at`, so small moves back add up. Ask's replay starts
+   * it again from where it lands.
+   */
   seen: number;
   /** The source being replayed: its number, and where Ask's seek is headed until it arrives. */
   replay: { n: number; to: number | null } | null;
@@ -93,13 +96,14 @@ function follow(
   // player, and a small one may be the video settling. A move forward keeps the question: an
   // automatic intro or recap skip makes one, and it is nobody's seek. Past the asked moment only a
   // return below it matters, so nothing changes while it plays on.
-  const seen = Math.min(currentTime, at);
-  const step = seen - exchange.seen;
+  const shownAt = Math.min(currentTime, at);
+  const furthest = Math.min(exchange.seen, at);
   const to = replay?.to ?? null;
   const arrived = to !== null && Math.abs(currentTime - to) <= SEEK_SECONDS;
-  if (currentTime < at && !arrived && step < -SETTLE_SECONDS) return null;
+  if (currentTime < at && !arrived && furthest - shownAt > SETTLE_SECONDS) return null;
 
-  let next = step === 0 ? exchange : { ...exchange, seen };
+  const seen = arrived ? shownAt : Math.max(furthest, shownAt);
+  let next = seen === exchange.seen ? exchange : { ...exchange, seen };
   if (sought) next = { ...next, seek };
   if (replay && currentTime >= at) next = { ...next, replay: null };
   else if (replay && arrived) next = { ...next, replay: { ...replay, to: null } };
