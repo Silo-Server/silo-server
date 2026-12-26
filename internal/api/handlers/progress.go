@@ -20,6 +20,7 @@ const syncProgressStatusError = "error"
 // ProgressLibraryLookup resolves which progress items belong to a library.
 type ProgressLibraryLookup interface {
 	GetItemsInFolder(ctx context.Context, contentIDs []string, folderID int) (map[string]bool, error)
+	FilterProgressWriteIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error)
 	FilterListedContentIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error)
 	// FilterAccessibleContentIDs returns the subset of contentIDs the viewer
 	// may access given their library scope and content-rating ceiling.
@@ -158,8 +159,8 @@ func (h *ProgressHandler) filterProgress(ctx context.Context, entries []userstor
 	// client fans out per-item detail fetches that 404: a dead Continue
 	// Watching tile it cannot clear. That covers items outside a restricted
 	// profile's scope (e.g. an XXX title) and, with everyViewer, removed
-	// titles: deleting an item leaves its progress rows behind. The v2 sync
-	// and bootstrap paths check every viewer the same way.
+	// titles: deleting an item leaves its progress rows behind. Bootstrap pages
+	// use the same listing rule. Uploads use the detail access rule.
 	scope, ok := access.GetScope(ctx)
 	if everyViewer || (ok && (scope.AllowedLibraryIDs != nil || len(scope.DisabledLibraryIDs) > 0 || scope.Active())) {
 		if h.LibraryLookup == nil {
@@ -296,7 +297,9 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		if !ok {
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Viewer access is unavailable")
 		}
-		accessible, err = h.LibraryLookup.FilterAccessibleContentIDs(ctx, checkedIDs, scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, scope.MaturityLimits)
+		// Bind the detail check to the profile receiving this batch.
+		scope.UserID, scope.ProfileID = userID, profileID
+		accessible, err = h.LibraryLookup.FilterProgressWriteIDs(ctx, checkedIDs, scope)
 		if err != nil {
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 		}

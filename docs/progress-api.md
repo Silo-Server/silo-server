@@ -86,7 +86,8 @@ Apple and Android adoption remains coordinated follow-up: persisted staging and
 request ID, atomic replacement, completed-to-incomplete handling, empty replacement,
 interruption/restart recovery, identity-switch cancellation, and offline-queue
 preservation must be verified before backend conversion can be activated.
-Jellyfin-compatible browsing and existing progress uploads retain their behavior.
+See [Playback-origin uploads](#playback-origin-uploads) below for progress
+upload access rules.
 
 Storage and transaction invariants are described in
 [progress bootstrap storage](architecture/progress-bootstrap.md).
@@ -184,6 +185,13 @@ including client-owned audiobook timelines and offline queues. Neither
 `force_overwrite` nor `updated_at` carries playback authority. Genuine manual
 watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
+
+V2 progress uploads, including offline and forced writes, require access to open
+the item. When both library membership and file rows are gone, a profile with
+unrestricted library access can update a movie or show only if its own History
+still shows that title. Episodes follow their show. Another profile's history or
+progress alone does not qualify. Rejected entries return "Catalog item not
+found." and others proceed.
 
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the
