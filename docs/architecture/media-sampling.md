@@ -834,6 +834,20 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   and each update matches the read bytes so a concurrent rewrite wins and
   existing timestamps stay intact.
 
+  `marker_packing_cursor` persists `rows_scanned`, `rows_packed`, and
+  `payload_bytes_saved` (changed rows only) across restarts. The worker writes
+  them to operational logs after the first committed batch, every minute of
+  work, and on pause, resume, and completion, issuing no `VACUUM`.
+
+  Before each 64-row batch, Silo automatically checks `/config/postgres` for
+  bundled PostgreSQL. `SILO_POSTGRES_STORAGE_PATH` overrides it with a visible
+  path on the database volume (including nested mounts) and enables proactive
+  checks for external PostgreSQL. Work pauses and retries after a minute if
+  free space drops below the smaller of 2 GiB and 10% of the volume, a
+  configured check fails, or PostgreSQL reports a full disk. Once a monitored
+  worker records a check, nodes without a probe stand down for the remainder,
+  so keep a monitored API or integrated server available.
+
 Status rules, applied by `Artifact.State`:
 
 | Status | Meaning | Next analysis |

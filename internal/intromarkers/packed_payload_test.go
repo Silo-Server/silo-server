@@ -6,9 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"math/rand/v2"
+	"path/filepath"
 	"strconv"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -118,7 +122,7 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 	if _, err := tx.Exec(ctx, `DELETE FROM marker_packing_cursor`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO marker_packing_cursor (last_file_id, through_file_id) VALUES ($1, $2)`, id-1, id); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO marker_packing_cursor (last_file_id, through_file_id) VALUES ($1, $1)`, id); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,18 +150,42 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; ; i++ {
-		if i > len(cases) {
-			t.Fatal("packing did not finish")
-		}
-		done, err := packMarkerBatch(ctx, tx, 1)
-		if err != nil {
+	// Start a new worker every batch. A pause after the first conversion
+	// must neither write the next payload nor advance past it.
+	run := func(space packingSpace, limit int) packingProgress {
+		t.Helper()
+		var p packingProgress
+		if err := p.batch(ctx, tx, limit, space); err != nil {
 			t.Fatal(err)
 		}
-		if done {
-			break
+		return p
+	}
+	first := run(packingSpace{}, 2)
+	unreadable := measurePackingSpace(filepath.Join(t.TempDir(), "missing"))
+	for _, space := range []packingSpace{{available: 10, reserve: 20}, unreadable} {
+		if got := run(space, 1); got != first {
+			t.Fatalf("paused progress = %+v, want %+v", got, first)
 		}
 	}
+	// A second API node without a mount must not bypass the pause.
+	var remote packingProgress
+	if err := remote.batch(ctx, tx, 1, packingSpace{}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("unmonitored node took a guarded batch: %v", err)
+	}
+	var nextFormat string
+	if err := tx.QueryRow(ctx, `
+		SELECT fingerprint_format FROM media_intro_fingerprints
+		WHERE media_file_id = $1 AND config_hash = '2'`, id).Scan(&nextFormat); err != nil {
+		t.Fatal(err)
+	}
+	if nextFormat != chromaprintSilenceFormat {
+		t.Error("packed the next row during a disk space pause")
+	}
+	last := run(packingSpace{available: 30, reserve: 20}, len(cases))
+	if !last.done || last.scanned != int64(len(cases)) || last.packed != 4 {
+		t.Errorf("unexpected final progress: %+v", last)
+	}
+	var saved int64
 	for i, tc := range cases {
 		var got mediaartifact.Artifact
 		if err := tx.QueryRow(ctx, `
@@ -167,11 +195,15 @@ func TestPackExistingMarkerAnalysisPostgres(t *testing.T) {
 			id, strconv.Itoa(i)).Scan(&got.PayloadFormat, &got.Payload); err != nil {
 			t.Fatal(err)
 		}
+		saved += int64(len(tc.payload) - len(got.Payload))
 		if (got.PayloadFormat == tc.format+packedSuffix) != tc.pack {
 			t.Errorf("%s stored as %s, want packed %v", tc.kind, got.PayloadFormat, tc.pack)
 		}
 		if a := unpackArtifact(got); a.PayloadFormat != tc.format || !bytes.Equal(a.Payload, tc.payload) {
 			t.Errorf("%s did not round trip", tc.kind)
 		}
+	}
+	if last.saved != saved || first.packed != 1 || first.saved <= 0 || first.saved >= saved {
+		t.Fatalf("first %+v, final %+v, measured %d bytes saved", first, last, saved)
 	}
 }

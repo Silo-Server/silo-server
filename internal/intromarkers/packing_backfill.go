@@ -7,31 +7,84 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
+
+type packingSpace struct {
+	available, reserve int64
+	err                error
+}
+
+func measurePackingSpace(path string) packingSpace {
+	if path == "" {
+		// PostgreSQL has no portable free-space query for a remote host.
+		return packingSpace{}
+	}
+	available, reserve, ok, err := blobstore.FreeSpace(path)
+	if !ok && err == nil {
+		err = errors.New("filesystem reports no size")
+	}
+	return packingSpace{available, reserve, err}
+}
+
+func (s packingSpace) paused() bool {
+	return s.err != nil || s.available < s.reserve
+}
+
+type packingProgress struct {
+	scanned, packed, saved int64
+	done                   bool
+}
 
 // PackExistingAnalysis runs once after the upgrade, independently of whether
 // detection is scheduled or the media is online. Yield the connection between
 // batches and pace the CPU and WAL work on large libraries.
-func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool) {
+func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool, storagePath string) {
+	log := slog.With("component", "intromarkers", "disk_check", storagePath != "")
+	var nextReport time.Time
+	var paused bool
 	for ctx.Err() == nil {
+		// Never hold the checkpoint lock or a connection across a filesystem probe.
+		space := measurePackingSpace(storagePath)
 		batchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		var done bool
+		var p packingProgress
 		err := pgx.BeginFunc(batchCtx, pool, func(tx pgx.Tx) error {
-			var err error
-			done, err = packMarkerBatch(batchCtx, tx, 64)
-			return err
+			return p.batch(batchCtx, tx, 64, space)
 		})
 		cancel()
 		delay := 100 * time.Millisecond
-		if err != nil {
-			if ctx.Err() != nil {
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.Is(err, pgx.ErrNoRows), ctx.Err() != nil:
+			return
+		case errors.As(err, &pgErr) && pgErr.Code == "53100":
+			if !paused {
+				log.WarnContext(ctx, "marker analysis packing paused because PostgreSQL reported a full disk, will retry automatically")
+			}
+			paused = true
+			delay = time.Minute
+		case err != nil:
+			log.WarnContext(ctx, "could not pack existing marker analysis, will retry", "error", err)
+			delay = time.Minute
+		default:
+			// Only report totals after the matching commit succeeded.
+			if p.done || paused != space.paused() || !time.Now().Before(nextReport) {
+				p.report(ctx, log, space, paused)
+				nextReport = time.Now().Add(time.Minute)
+				if space.paused() {
+					nextReport = time.Now().Add(time.Hour)
+				}
+			}
+			if p.done {
 				return
 			}
-			slog.WarnContext(ctx, "could not pack existing marker analysis, will retry", "error", err)
-			delay = time.Minute
-		} else if done {
-			return
+			paused = space.paused()
+			if paused {
+				delay = time.Minute
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -41,20 +94,49 @@ func PackExistingAnalysis(ctx context.Context, pool *pgxpool.Pool) {
 	}
 }
 
-func packMarkerBatch(ctx context.Context, tx pgx.Tx, limit int) (bool, error) {
+func (p packingProgress) report(ctx context.Context, log *slog.Logger, space packingSpace, wasPaused bool) {
+	log = log.With("rows_scanned", p.scanned, "rows_packed", p.packed, "payload_bytes_saved", p.saved)
+	switch {
+	case space.err != nil:
+		log.WarnContext(ctx, "marker analysis packing paused because free space on the configured database disk could not be measured, will retry automatically", "error", space.err)
+	case space.paused():
+		log.WarnContext(ctx, "marker analysis packing paused due to low database disk space, will retry automatically", "available_bytes", space.available, "reserve_bytes", space.reserve)
+	case p.done:
+		log.InfoContext(ctx, "marker analysis packing finished")
+	case wasPaused:
+		log.InfoContext(ctx, "marker analysis packing resumed")
+	default:
+		log.InfoContext(ctx, "marker analysis packing in progress")
+	}
+}
+
+func (p *packingProgress) batch(ctx context.Context, tx pgx.Tx, limit int, space packingSpace) error {
+	// Once a node can monitor the volume, nodes without a probe must
+	// stand down. Record this even if the first probe already found the
+	// disk low. Further retries only read the committed totals.
+	if space.paused() {
+		if _, err := tx.Exec(ctx, `
+			UPDATE marker_packing_cursor SET requires_space_check = true
+			WHERE NOT requires_space_check`); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			SELECT rows_scanned, rows_packed, payload_bytes_saved FROM marker_packing_cursor`).
+			Scan(&p.scanned, &p.packed, &p.saved)
+	}
 	// Serialize competing API nodes on the checkpoint alone. A rollback
 	// leaves the same batch available to any node.
 	var fileID, through int64
 	var version int
 	var config string
 	err := tx.QueryRow(ctx, `
-		SELECT last_file_id, last_version, last_config_hash, through_file_id
-		FROM marker_packing_cursor FOR UPDATE`).Scan(&fileID, &version, &config, &through)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
-	}
+		SELECT last_file_id, last_version, last_config_hash, through_file_id,
+		       rows_scanned, rows_packed, payload_bytes_saved
+		FROM marker_packing_cursor WHERE NOT requires_space_check OR $1
+		FOR UPDATE`, space.reserve > 0).
+		Scan(&fileID, &version, &config, &through, &p.scanned, &p.packed, &p.saved)
 	if err != nil {
-		return false, err
+		return err
 	}
 
 	// Page by the whole primary key, even through stretches of already
@@ -71,7 +153,7 @@ func packMarkerBatch(ctx context.Context, tx pgx.Tx, limit int) (bool, error) {
 		ArtifactKindIntroFingerprint, ArtifactKindCreditsFingerprint, ArtifactKindCreditsTail,
 		ChromaprintFormat, chromaprintSilenceFormat, creditsTailFormat, limit)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer rows.Close()
 	var batch pgx.Batch
@@ -80,7 +162,7 @@ func packMarkerBatch(ctx context.Context, tx pgx.Tx, limit int) (bool, error) {
 		var kind, format string
 		var payload []byte
 		if err := rows.Scan(&fileID, &version, &config, &kind, &format, &payload); err != nil {
-			return false, err
+			return err
 		}
 		scanned++
 		if len(payload) == 0 {
@@ -92,21 +174,38 @@ func packMarkerBatch(ctx context.Context, tx pgx.Tx, limit int) (bool, error) {
 		}
 		// A detector may have replaced the analysis while we packed it.
 		// Update only the bytes we read, preserving all freshness metadata.
+		saved := len(payload) - len(packed)
 		batch.Queue(`
 			UPDATE media_intro_fingerprints SET fingerprint_format = $1, points = $2
 			WHERE media_file_id = $3 AND algorithm_version = $4 AND config_hash = $5
 			  AND kind = $6 AND status = 'complete' AND fingerprint_format = $7 AND points = $8`,
-			packedFormat, packed, fileID, version, config, kind, format, payload)
+			packedFormat, packed, fileID, version, config, kind, format, payload).Exec(func(tag pgconn.CommandTag) error {
+			if tag.RowsAffected() == 1 {
+				p.packed++
+				p.saved += int64(saved)
+			}
+			return nil
+		})
 	}
 	if err := rows.Err(); err != nil {
-		return false, err
+		return err
 	}
-	done := scanned < limit
-	if done {
-		batch.Queue(`DELETE FROM marker_packing_cursor`)
+	if batch.Len() > 0 {
+		if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+			return err
+		}
+	}
+	p.scanned += int64(scanned)
+	p.done = scanned < limit
+	if p.done {
+		_, err = tx.Exec(ctx, `DELETE FROM marker_packing_cursor`)
 	} else {
-		batch.Queue(`UPDATE marker_packing_cursor SET last_file_id = $1, last_version = $2, last_config_hash = $3`,
-			fileID, version, config)
+		_, err = tx.Exec(ctx, `
+			UPDATE marker_packing_cursor
+			SET last_file_id = $1, last_version = $2, last_config_hash = $3,
+			    rows_scanned = $4, rows_packed = $5, payload_bytes_saved = $6,
+			    requires_space_check = $7`,
+			fileID, version, config, p.scanned, p.packed, p.saved, space.reserve > 0)
 	}
-	return done, tx.SendBatch(ctx, &batch).Close()
+	return err
 }
