@@ -28,6 +28,7 @@ type QueryBuilder struct {
 	userID      int
 	profileID   string
 	libraryIDs  []int
+	fileAccess  *AccessFilter
 	mediaScope  string
 	// titleNotNull records that the relation behind alias is media_items,
 	// whose title and sort_title are NOT NULL, so its title key never is;
@@ -971,12 +972,29 @@ func isSameFileTechnicalRule(rule QueryRule) bool {
 }
 
 func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
-	if len(qb.libraryIDs) == 0 {
+	conditions, args := qb.mediaFileScope(alias)
+	qb.args = append(qb.args, args...)
+	if len(conditions) == 0 {
 		return "TRUE"
 	}
+	return strings.Join(conditions, " AND ")
+}
+
+func (qb *QueryBuilder) mediaFileScope(alias string) ([]string, []any) {
+	if qb.fileAccess != nil {
+		var args []any
+		conditions := mediaFileAccessConditions(alias, *qb.fileAccess, func(value any) int {
+			args = append(args, value)
+			qb.argIdx++
+			return qb.argIdx - 1
+		})
+		return conditions, args
+	}
+	if len(qb.libraryIDs) == 0 {
+		return nil, nil
+	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
-	qb.args = append(qb.args, args...)
-	return fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))
+	return []string{fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))}, args
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
@@ -1698,13 +1716,8 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 }
 
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
-	whereParts := []string{"mf.missing_since IS NULL"}
-	var args []any
-	if len(qb.libraryIDs) > 0 {
-		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
-		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
-		args = append(args, scopeArgs...)
-	}
+	conditions, args := qb.mediaFileScope("mf")
+	whereParts := append([]string{"mf.missing_since IS NULL"}, conditions...)
 	groupExpr := qb.mediaFileGroupExpr("mf")
 
 	joinSQL := fmt.Sprintf(

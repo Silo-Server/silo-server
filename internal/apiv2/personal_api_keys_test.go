@@ -64,6 +64,24 @@ func personalKeyHandler() (http.Handler, *fakePersonalAPIKeys) {
 	return NewHandler(deps), f
 }
 
+func TestPersonalChannelAPIKeyDiscovery(t *testing.T) {
+	h, _ := personalKeyHandler()
+	var catalog PersonalAPIKeyScopesOutput
+	decodeBody(t, do(t, h, http.MethodGet, Prefix+"/api-keys/scopes", "", bearer(memberToken)).Body, &catalog.Body)
+	want := map[string]string{"tv:channels:read": "", "tv:channels:write": "tv:channels:read"}
+	for _, scope := range catalog.Body.Scopes {
+		if requires, ok := want[scope.Name]; ok {
+			if scope.Audience != "user" || !scope.ProfileOnly || scope.RequiresScope != requires {
+				t.Errorf("wrong personal key requirements: %+v", scope)
+			}
+			delete(want, scope.Name)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing personal channel scopes: %v", want)
+	}
+}
+
 // A session another app opened with a grant is handed no API key: the key
 // would outlive revoking the app. Listing and revoking stay open.
 func TestGrantSessionCreatesNoPersonalAPIKey(t *testing.T) {

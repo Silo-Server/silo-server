@@ -74,6 +74,7 @@ func (p *Projector) now() time.Time {
 
 // VisibleChannel is a channel as one profile sees it.
 type VisibleChannel struct {
+	Personal, Hidden, ServerHidden bool
 	Channel
 	// Favorite says the profile marked the channel.
 	Favorite bool
@@ -125,6 +126,7 @@ type VisibleCollection struct {
 // CollectionQuery narrows VisibleCollections. The zero value keeps the
 // collections the profile is shown.
 type CollectionQuery struct {
+	IncludePersonal bool
 	// IncludeHidden also returns the collections the profile hid itself and
 	// would be shown again if it took the mark back, each marked Hidden, so a
 	// client can offer to show them again. A hidden collection that is no
@@ -137,6 +139,7 @@ type CollectionQuery struct {
 // ChannelQuery narrows VisibleChannels. The zero value keeps every listed
 // channel.
 type ChannelQuery struct {
+	IncludePersonal, PersonalOnly, Manage, HiddenOnly bool
 	// CollectionID keeps one collection's channels, in that collection's
 	// order. A collection the profile does not see answers ErrNotFound.
 	CollectionID string
@@ -252,6 +255,7 @@ func (t Tune) PlayableFile() (fileID int, ok bool) {
 // ProfileCapability is the part of the TV capability that depends on the
 // profile.
 type ProfileCapability struct {
+	CanCreate, ServerHidden bool
 	// Allowed says the profile may use TV channels at all. A child profile,
 	// and in AccessRestricted a profile that is not an administrator's, may
 	// only while it sees at least one channel: one with no grant or no
@@ -281,12 +285,13 @@ func (p *Projector) ProfileCapability(ctx context.Context, scope access.Scope, c
 			if err != nil || l.seenLen() == 0 {
 				return err
 			}
-		case v.limitedByAccess():
+		case !v.canCreate && v.limitedByAccess():
 			// Asked of the profile's lineup once this snapshot ends: it is
 			// a view of the shared base, read as its lists read it.
 			viewed = true
 		}
 		out.Allowed = true
+		out.CanCreate, out.ServerHidden = v.canCreate, v.serverHidden
 		if v.timeshiftAllowed() {
 			out.TimeshiftWindowSeconds = capability.TimeshiftWindowSeconds
 		}
@@ -312,7 +317,7 @@ func (p *Projector) ProfileCapability(ctx context.Context, scope access.Scope, c
 // slice may be the cached lineup's own: the caller copies what it changes.
 // Only tests call it: the routes page the list (VisibleChannelPage).
 func (p *Projector) VisibleChannels(ctx context.Context, scope access.Scope, query ChannelQuery) (channels []VisibleChannel, lineupRevision string, err error) {
-	l, err := p.cachedLineup(ctx, scope)
+	l, err := p.queryLineup(ctx, scope, query)
 	if err != nil {
 		return nil, "", err
 	}
@@ -330,6 +335,15 @@ func (p *Projector) VisibleChannels(ctx context.Context, scope access.Scope, que
 // ErrNotFound: a channel outside the projection is the same as one that does
 // not exist.
 func (p *Projector) VisibleChannel(ctx context.Context, scope access.Scope, channelID string) (VisibleChannel, error) {
+	if strings.HasPrefix(channelID, PersonalChannelPrefix) {
+		var out VisibleChannel
+		err := p.withVerifiedLineup(ctx, scope, func(_ *Repository, l lineup) error {
+			var err error
+			out, err = l.channel(channelID)
+			return err
+		})
+		return out, err
+	}
 	l, err := p.cachedLineup(ctx, scope)
 	if err != nil {
 		return VisibleChannel{}, err
@@ -376,7 +390,11 @@ func (p *Projector) GuideWindow(ctx context.Context, scope access.Scope, channel
 		return Guide{}, fmt.Errorf("%w: the guide window ends before it starts", ErrInvalidInput)
 	}
 	var guide Guide
-	err := p.withLineup(ctx, scope, func(tx *Repository, l lineup) (err error) {
+	read := p.withLineup
+	if slices.ContainsFunc(channelIDs, func(id string) bool { return strings.HasPrefix(id, PersonalChannelPrefix) }) {
+		read = p.withVerifiedLineup
+	}
+	err := read(ctx, scope, func(tx *Repository, l lineup) (err error) {
 		guide.LineupRevision = l.revision
 		guide.Rows, _, err = tx.guideRows(ctx, l, l.pick(channelIDs), guideRead{from: from, to: to, limit: allOfList})
 		return err
@@ -484,8 +502,15 @@ func (p *Projector) VisibleProgram(ctx context.Context, scope access.Scope, prog
 	// PostgreSQL refuses text it cannot store and ends the snapshot.
 	programID = storableID(programID)
 	var out VisibleProgram
-	err := p.withLineup(ctx, scope, func(tx *Repository, l lineup) error {
-		slot, slotErr := tx.GetProgram(ctx, programID)
+	err := p.directLineup(ctx, scope, programID, func(tx *Repository, l lineup) error {
+		var slot Program
+		var slotErr error
+		if strings.HasPrefix(programID, PersonalProgramPrefix) {
+			slot, slotErr = queryOne(ctx, tx.db, scanProgramDetail, `SELECT `+programColumns+`,credits,language FROM tv_personal_programs
+   WHERE id=$1 AND channel_id IN (SELECT id FROM tv_personal_channels WHERE user_id=$2 AND profile_id=$3)`, programID, scope.UserID, scope.ProfileID)
+		} else {
+			slot, slotErr = tx.GetProgram(ctx, programID)
+		}
 		if errors.Is(slotErr, ErrNotFound) && strings.HasPrefix(programID, noListingPrefix) {
 			slot, slotErr = tx.getNoListing(ctx, programID, p.now())
 		}
@@ -688,9 +713,10 @@ func (r *Repository) snapshot(ctx context.Context, fn func(tx *Repository) error
 // A lineup may be cached and read by many requests at once: what it hands
 // out is read, never changed.
 type lineup struct {
-	base     *lineupBase
-	viewer   viewer
-	revision string
+	personalMatches []VisibleChannel
+	base            *lineupBase
+	viewer          viewer
+	revision        string
 	// sources are the sources with at least one channel the profile sees.
 	sources map[string]struct{}
 	// setBytes is what the profile's sets (favorites, hidden, granted) and
@@ -742,6 +768,11 @@ type lineup struct {
 
 // channel returns a channel of the lineup, or ErrNotFound.
 func (l lineup) channel(id string) (VisibleChannel, error) {
+	for _, c := range l.viewer.personal {
+		if c.ID == id {
+			return c.channel(), nil
+		}
+	}
 	if l.base != nil {
 		if place, ok := l.base.index[id]; ok && (l.sees(place) || l.idleBits != nil && hasBit(l.idleBits, place)) {
 			return l.visible(place), nil

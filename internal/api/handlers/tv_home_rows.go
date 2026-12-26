@@ -35,8 +35,8 @@ type TVHomeRowsStore interface {
 
 // TVHomeRowsHandler answers the On Now rows on Home: the administrator's
 // rows and a profile's own, each standing after one of the profile's Home
-// sections. They are not sections: no section read or write sees them. A row whose channels a profile is not shown (Sources) is
-// absent for it, and nothing about it is stored for it.
+// sections. They are separate from section reads and writes. A row whose
+// channels a profile is not shown (Sources) stays off Home.
 type TVHomeRowsHandler struct {
 	Store    TVHomeRowsStore
 	Sources  OnNowSources
@@ -149,12 +149,10 @@ func (h *TVHomeRowsHandler) ProfileHomeRows(ctx context.Context, userID int, pro
 	return out, state.full(), nil
 }
 
-// SaveProfileHomeRows replaces userID's profileID's On Now rows with rows, in
-// display order: its own rows as written (a new one with no id), and its
-// choices about the administrator's rows it is shown. A row of the
-// administrator's it is not shown, or that is gone, is passed over: nothing
-// about it is stored. Each row keeps its place among the rows after the same
-// section by its order in rows. Out of bounds is a *tv.FieldError.
+// SaveProfileHomeRows replaces the profile's own On Now rows and its choices
+// about the administrator's rows shown in the editor. Choices outside the
+// editor stay as they were. Rows after the same section keep their order
+// in rows. Out of bounds is a *tv.FieldError.
 func (h *TVHomeRowsHandler) SaveProfileHomeRows(ctx context.Context, userID int, profileID, revision string, rows []TVHomeRowWrite) error {
 	access, err := h.HomeRowsAccess(ctx, userID, profileID)
 	if err != nil {
@@ -163,7 +161,7 @@ func (h *TVHomeRowsHandler) SaveProfileHomeRows(ctx context.Context, userID int,
 	if !access.LiveTV {
 		return tv.ErrLiveTVNotAllowed
 	}
-	stored, _, err := h.Store.ProfileHomeRows(ctx, userID, profileID)
+	stored, previous, err := h.Store.ProfileHomeRows(ctx, userID, profileID)
 	if err != nil {
 		return err
 	}
@@ -173,6 +171,14 @@ func (h *TVHomeRowsHandler) SaveProfileHomeRows(ctx context.Context, userID int,
 	}
 	var own []tv.HomeRow
 	var choices []tv.HomeRowChoice
+	// Hiding the last channel removes an administrator's row from the
+	// editor. The profile's own unavailable rows are still editable, so
+	// leaving one of those out of the replacement deletes it.
+	for _, choice := range previous {
+		if !access.Shown[choice.RowID] {
+			choices = append(choices, choice)
+		}
+	}
 	listed := map[string]bool{}
 	for i, row := range rows {
 		field := fmt.Sprintf("items[%d]", i)

@@ -112,3 +112,4 @@
 ./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
 ./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
 ./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB
+./internal/apiv2 TestPersonalChannelLifecycleDB

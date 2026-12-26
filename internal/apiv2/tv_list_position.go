@@ -36,22 +36,34 @@ func (q *TVListQuery) Resolve(ctx huma.Context) []error {
 // TVListFilter is which of the acting profile's channels the channel list,
 // the guide and On Now keep, and where their first page opens.
 type TVListFilter struct {
-	CollectionID  string `query:"collection_id" doc:"Keep one collection's channels, in that collection's order"`
-	FavoritesOnly bool   `query:"favorites_only" doc:"Keep the acting profile's favorites"`
-	Mode          string `query:"mode" enum:"scheduled,live" doc:"Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both" example:"scheduled"`
+	CollectionID    string `query:"collection_id" doc:"Keep one collection's channels, in that collection's order"`
+	FavoritesOnly   bool   `query:"favorites_only" doc:"Keep the acting profile's favorites"`
+	IncludePersonal bool   `query:"include_personal" doc:"List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels."`
+	PersonalOnly    bool   `query:"personal_only" doc:"List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live."`
+	Mode            string `query:"mode" enum:"scheduled,live" doc:"Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both" example:"scheduled"`
 	TVGroupQuery
 	TVListQuery
 }
 
 // channels is the filter as the projector takes it.
 func (f *TVListFilter) channels() tv.ChannelQuery {
-	return tv.ChannelQuery{CollectionID: f.CollectionID, FavoritesOnly: f.FavoritesOnly, Mode: tv.Mode(f.Mode), Group: f.Group, Kind: programkind.Kind(f.Kind), Search: f.Q}
+	return tv.ChannelQuery{
+		CollectionID: f.CollectionID, FavoritesOnly: f.FavoritesOnly,
+		IncludePersonal: f.IncludePersonal, PersonalOnly: f.PersonalOnly,
+		Mode: tv.Mode(f.Mode), Group: f.Group, Kind: programkind.Kind(f.Kind), Search: f.Q,
+	}
 }
 
 // addTo adds what the filter keeps to a cursor's filter.
 func (f *TVListFilter) addTo(filter *cursorFilter) {
 	filter.add("collection", f.CollectionID)
 	filter.add("favorites", strconv.FormatBool(f.FavoritesOnly))
+	if f.IncludePersonal {
+		filter.add("include_personal", "true")
+	}
+	if f.PersonalOnly {
+		filter.add("personal_only", "true")
+	}
 	if f.Mode != "" {
 		filter.add("mode", f.Mode)
 	}
@@ -86,6 +98,12 @@ func (q *TVListQuery) addTo(filter *cursorFilter) {
 // tv.CheckList checks it, or a problem naming the parameter refused.
 func (q *TVListQuery) opening(query tv.ChannelQuery, cursor string) (tv.ListPosition, *Problem) {
 	switch {
+	case query.HiddenOnly && !query.Manage:
+		return tv.ListPosition{}, validationProblem("query.hidden_only", codeInvalid, "hidden_only requires manage=true")
+	case query.Manage && query != (tv.ChannelQuery{Manage: true, HiddenOnly: query.HiddenOnly, Search: query.Search}):
+		return tv.ListPosition{}, validationProblem("query.manage", codeInvalid, "manage accepts only q, hidden_only and paging parameters")
+	case query.PersonalOnly && (query.CollectionID != "" || query.Group != "" || query.Mode == tv.ModeLive):
+		return tv.ListPosition{}, validationProblem("query.personal_only", codeInvalid, "personal channels are scheduled and belong to no server collection or source group")
 	case q.offsetSent && cursor != "":
 		return tv.ListPosition{}, validationProblem("query.offset", codeInvalid, "offset opens a first page; it cannot be sent with cursor")
 	case q.offsetSent && (q.Around != "" || q.FromNumber != ""):

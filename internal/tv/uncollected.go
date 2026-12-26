@@ -64,11 +64,15 @@ func (l lineup) uncollected() (places []int32, collected []uint64) {
 // lineup. The count is of the collections the profile is shown, whether
 // query adds the ones it hid or not.
 func (p *Projector) VisibleCollectionList(ctx context.Context, scope access.Scope, query CollectionQuery) (collections []VisibleCollection, lineupRevision string, uncollected int, err error) {
-	l, err := p.cachedLineup(ctx, scope)
+	l, err := p.queryLineup(ctx, scope, ChannelQuery{IncludePersonal: query.IncludePersonal})
 	if err != nil {
 		return nil, "", 0, err
 	}
 	places, _ := l.uncollected()
 	collections, revision := l.visibleCollections(query)
-	return collections, revision, len(places), nil
+	count := len(places)
+	if query.IncludePersonal {
+		count += len(l.viewer.personal)
+	}
+	return collections, revision, count, nil
 }

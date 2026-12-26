@@ -1,3 +1,4 @@
+import { useCollectionChannels, type OfferChannel } from "@/components/tv/useCollectionChannels";
 import {
   CollectionAllowMenu,
   useAllowCollectionDialog,
@@ -114,6 +115,7 @@ export default function Collections() {
     isSuccess: profilesLoaded,
   } = useProfiles();
   const { profile } = useCurrentProfile();
+  const channels = useCollectionChannels();
   const server = useServerCollections();
   const libraries = server.data ?? [];
   const { own, shared } = useMemo(
@@ -259,12 +261,14 @@ export default function Collections() {
         {/* The personal cards' place while they load; the server's don't wait for them. */}
         {personalLoading ? <PosterGridSkeleton /> : null}
         <Wall
+          offerChannel={channels.offer}
           label={wallLabel}
           before={
             personalLoading ? null : (
               <>
                 {showMine ? (
                   <YourCollections
+                    offerChannel={channels.offer}
                     collections={own}
                     canReorder={canReorder}
                     canSync={capabilities?.imports === true}
@@ -296,6 +300,7 @@ export default function Collections() {
           {newCollection}
         </div>
       ) : null}
+      {channels.dialog}
       {pickerOpen ? (
         <NewCollectionPicker scope="personal" onClose={() => setPickerOpen(false)} />
       ) : null}
@@ -322,11 +327,13 @@ function PosterGridSkeleton() {
  * handle and press Space, then the arrow keys. Each card has a ⋯ menu.
  */
 function YourCollections({
+  offerChannel,
   collections,
   canReorder,
   canSync,
   otherProfileNames,
 }: {
+  offerChannel: OfferChannel;
   collections: Collection[];
   canReorder: boolean;
   canSync: boolean;
@@ -447,6 +454,11 @@ function YourCollections({
                 syncing={syncing}
                 menu={
                   <CollectionActionsMenu
+                    channel={offerChannel({
+                      id: collection.id,
+                      title: collection.name,
+                      personal: true,
+                    })}
                     name={collection.name}
                     triggerRef={(node) => {
                       if (node) menuTriggers.current.set(collection.id, node);
@@ -620,11 +632,13 @@ function useClickBlockAfterPointerDrag() {
  * the library's link when its list failed and nothing is left to load.
  */
 function Wall({
+  offerChannel,
   label,
   before,
   libraries,
   loadOnScroll,
 }: {
+  offerChannel: OfferChannel;
   label: string;
   before: ReactNode;
   libraries: ServerCollectionsLibrary[];
@@ -669,12 +683,15 @@ function Wall({
               libraryId={libraryId}
               meta={<CollectionMetaLine className="text-xs" itemCount={collection.item_count} />}
               menu={
-                allowServer.openFor ? (
-                  <CollectionAllowMenu
-                    name={collection.title}
-                    onAllow={() => allowServer.openFor?.(collection)}
-                  />
-                ) : undefined
+                <CollectionAllowMenu
+                  name={collection.title}
+                  channel={offerChannel({
+                    id: collection.id,
+                    title: collection.title,
+                    personal: false,
+                  })}
+                  onAllow={allowServer.openFor && (() => allowServer.openFor?.(collection))}
+                />
               }
             />
           </li>

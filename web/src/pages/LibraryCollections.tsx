@@ -1,3 +1,4 @@
+import { useCollectionChannels, type OfferChannel } from "@/components/tv/useCollectionChannels";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { SquareKanban } from "lucide-react";
@@ -42,6 +43,7 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
     (g) => g.kind === "user_collections" && g.collections.length > 0,
   );
   const allowServer = useAllowServerCollectionDialog();
+  const channels = useCollectionChannels();
   const allowPersonal = useAllowCollectionDialog(hasUserCollections);
   const { data: personalCollections } = useCollections(allowPersonal.openFor !== undefined);
   const personalById = useMemo(
@@ -122,6 +124,7 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
               libraryId={libraryId}
               gridClasses={gridClasses}
               onAllowServer={allowServer.openFor}
+              offerChannel={channels.offer}
             />
           ) : (
             <GroupSection
@@ -130,12 +133,14 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
               libraryId={libraryId}
               gridClasses={gridClasses}
               onAllowServer={allowServer.openFor}
+              offerChannel={channels.offer}
               onAllowPersonal={allowPersonal.openFor}
               personalById={personalById}
             />
           ),
         )}
       </div>
+      {channels.dialog}
       {allowServer.dialog}
       {allowPersonal.dialog}
     </div>
@@ -172,11 +177,13 @@ function UngroupedGroupSection({
   libraryId,
   gridClasses,
   onAllowServer,
+  offerChannel,
 }: {
   collections: LibraryTabCollection[];
   libraryId: number;
   gridClasses: string;
   onAllowServer?: (collection: ServerCollectionTarget) => void;
+  offerChannel: OfferChannel;
 }) {
   return (
     <section>
@@ -188,9 +195,11 @@ function UngroupedGroupSection({
             kind="regular"
             libraryId={libraryId}
             menu={
-              onAllowServer ? (
-                <CollectionAllowMenu name={c.title} onAllow={() => onAllowServer(c)} />
-              ) : undefined
+              <CollectionAllowMenu
+                name={c.title}
+                onAllow={onAllowServer && (() => onAllowServer(c))}
+                channel={offerChannel({ id: c.id, title: c.title, personal: false })}
+              />
             }
           />
         ))}
@@ -204,6 +213,7 @@ function GroupSection({
   libraryId,
   gridClasses,
   onAllowServer,
+  offerChannel,
   onAllowPersonal,
   personalById,
 }: {
@@ -211,6 +221,7 @@ function GroupSection({
   libraryId: number;
   gridClasses: string;
   onAllowServer?: (collection: ServerCollectionTarget) => void;
+  offerChannel: OfferChannel;
   onAllowPersonal?: (collection: Collection) => void;
   personalById: ReadonlyMap<string, Collection>;
 }) {
@@ -230,17 +241,16 @@ function GroupSection({
       <h2 className="mb-3 text-lg font-semibold">{group.name}</h2>
       <div className={gridClasses}>
         {group.collections.map((c) => {
-          let menu;
-          if (group.kind === "regular" && onAllowServer) {
-            menu = <CollectionAllowMenu name={c.title} onAllow={() => onAllowServer(c)} />;
-          } else if (group.kind === "user_collections" && onAllowPersonal) {
-            const personal = personalById.get(c.id);
-            if (personal) {
-              menu = (
-                <CollectionAllowMenu name={c.title} onAllow={() => onAllowPersonal(personal)} />
-              );
-            }
-          }
+          const personal = group.kind === "user_collections";
+          const own = personalById.get(c.id);
+          const onAllow = personal
+            ? own && onAllowPersonal && (() => onAllowPersonal(own))
+            : onAllowServer && (() => onAllowServer(c));
+          const channel =
+            !personal || (profile && c.creator_profile_id === profile.id)
+              ? offerChannel({ id: c.id, title: c.title, personal })
+              : undefined;
+          const menu = <CollectionAllowMenu name={c.title} onAllow={onAllow} channel={channel} />;
           return (
             <CollectionPosterCard
               key={c.id}

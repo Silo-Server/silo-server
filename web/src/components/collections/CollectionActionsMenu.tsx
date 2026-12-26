@@ -1,3 +1,4 @@
+import type { CollectionChannelAction } from "@/components/tv/useCollectionChannels";
 import type { Ref } from "react";
 import {
   Eye,
@@ -126,6 +127,7 @@ export function CollectionActionsMenu({
   openIn,
   sync,
   addRow,
+  channel,
   share,
   onAllowForProfiles,
   onDelete,
@@ -137,6 +139,7 @@ export function CollectionActionsMenu({
   openIn?: OpenInLibraries;
   sync?: { onSync: () => void; syncing: boolean };
   addRow?: AddAsRow;
+  channel?: CollectionChannelAction;
   share?: { shared: boolean; onChange: (shared: boolean) => void; disabled?: boolean };
   /** Opens "Allow for…" for the household's limited profiles; primary profile only. */
   onAllowForProfiles?: () => void;
@@ -164,6 +167,7 @@ export function CollectionActionsMenu({
     });
   }
   if (addRow) items.push(...addAsRowItems(addRow));
+  if (channel) items.push(channel.item);
   if (share) {
     items.push({
       key: "share",
@@ -198,6 +202,7 @@ export function CollectionActionsMenu({
     <ActionMenu
       label={t("web.collections.admin.moreFor", { name })}
       items={items}
+      onOpenChange={channel?.onOpenChange}
       triggerRef={triggerRef}
       triggerClassName={
         placement === "poster"

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isNotFoundProblem } from "@/api/v2/request";
-import { tuneTVChannel } from "@/api/v2/tv";
 import {
   onTVScheduleMayHaveChanged,
   useNoteLineupRevision,
@@ -35,16 +34,16 @@ export function useChannelTuner(channelId: string | undefined): {
   const [state, setState] = useState<TunerState | null>(null);
   const tunerRef = useRef<ChannelTuner | null>(null);
   const lineupRevision = useNoteLineupRevision();
-  const { channelGone, tuneFailed } = useTVTuneOutcome();
+  const { tune, channelGone, tuneFailed } = useTVTuneOutcome();
 
   useEffect(() => {
     if (!channelId) return;
     // Taken as each tune starts: its answer's revision is judged by it.
     let ticket = lineupRevision.ticket();
     const tuner = new ChannelTuner({
-      tune: (...args: Parameters<typeof tuneTVChannel>) => {
+      tune: (id, signal) => {
         ticket = lineupRevision.ticket();
-        return tuneTVChannel(...args);
+        return tune(id, signal);
       },
       onState: (next) => {
         if (next.status === "on_air") {
@@ -86,7 +85,7 @@ export function useChannelTuner(channelId: string | undefined): {
       tuner.stop();
       if (tunerRef.current === tuner) tunerRef.current = null;
     };
-  }, [channelGone, channelId, lineupRevision, tuneFailed]);
+  }, [channelGone, channelId, lineupRevision, tune, tuneFailed]);
 
   const programEnded = useCallback(
     (playKey: string) => tunerRef.current?.programEnded(playKey),

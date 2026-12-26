@@ -522,6 +522,19 @@ func (p *Projector) playableNow(ctx context.Context, l lineup, snap *nowSnapshot
 // kept only when the profile may play their file (playableFileIDs), read for
 // those the search found.
 func (p *Projector) withNow(ctx context.Context, l lineup, query ChannelQuery, at time.Time) (lineup, error) {
+	if query.Manage {
+		return l, nil
+	}
+	if query.wantsPersonal() && len(l.viewer.personal) > 0 && (SearchKey(query.Search) != "" || query.Kind != "") {
+		matches, err := p.repo.personalMatches(ctx, l.viewer, query, at)
+		if err != nil {
+			return lineup{}, err
+		}
+		l.personalMatches = matches
+	}
+	if query.PersonalOnly {
+		return l, nil
+	}
 	l, err := p.withKind(ctx, l, query.Kind, at)
 	if err != nil {
 		return l, err

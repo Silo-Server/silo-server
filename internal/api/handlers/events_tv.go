@@ -369,7 +369,7 @@ func (h *EventsHandler) tvHeal(r *http.Request, claims *auth.Claims, boundProfil
 	}
 	state.failures = 0
 	state.heal.arm(tvJitter(h.tvTimes().periodic))
-	told := state.known && state.mark.Revision == mark.Revision
+	told := state.known && state.mark.Revision == mark.Revision && state.mark.ScheduleRevision == mark.ScheduleRevision
 	state.mark, state.known = mark, true
 	if told {
 		return evt.Envelope{}, false

@@ -15,14 +15,15 @@ import (
 const (
 	SettingPrefix = "tv."
 
-	SettingEnabled                = "tv.enabled"
-	SettingLiveEnabled            = "tv.live_enabled"
-	SettingTimeshiftWindowSeconds = "tv.timeshift_window_seconds"
-	SettingScratchMaxBytes        = "tv.scratch_max_bytes"
-	SettingLineupCacheMiB         = "tv.lineup_cache_mib"
-	SettingAccessMode             = "tv.access_mode"
-	SettingShowSourceGroups       = "tv.show_source_groups"
-	SettingLiveTieBreak           = "tv.live_tie_break"
+	SettingEnabled                 = "tv.enabled"
+	SettingLiveEnabled             = "tv.live_enabled"
+	SettingPersonalChannelsEnabled = "tv.personal_channels_enabled"
+	SettingTimeshiftWindowSeconds  = "tv.timeshift_window_seconds"
+	SettingScratchMaxBytes         = "tv.scratch_max_bytes"
+	SettingLineupCacheMiB          = "tv.lineup_cache_mib"
+	SettingAccessMode              = "tv.access_mode"
+	SettingShowSourceGroups        = "tv.show_source_groups"
+	SettingLiveTieBreak            = "tv.live_tie_break"
 )
 
 // LiveTieBreak is which of several channels ends when a source is full, a stream
@@ -88,6 +89,9 @@ type Settings struct {
 	// no live session starts. Manual refresh and recovery of missing
 	// stream addresses still run.
 	LiveEnabled bool
+	// PersonalChannelsEnabled lets eligible profiles create and watch their
+	// own channels while TV is enabled. It defaults to off.
+	PersonalChannelsEnabled bool
 	// TimeshiftWindowSeconds is how far behind live a viewer may seek; 0
 	// turns timeshift off.
 	TimeshiftWindowSeconds int
@@ -122,14 +126,15 @@ func DefaultSettings() Settings {
 
 // SettingsPatch changes the fields it sets and leaves the others.
 type SettingsPatch struct {
-	Enabled                *bool
-	LiveEnabled            *bool
-	TimeshiftWindowSeconds *int
-	ScratchMaxBytes        *int64
-	LineupCacheMiB         *int
-	AccessMode             *AccessMode
-	ShowSourceGroups       *bool
-	LiveTieBreak           *LiveTieBreak
+	Enabled                 *bool
+	LiveEnabled             *bool
+	PersonalChannelsEnabled *bool
+	TimeshiftWindowSeconds  *int
+	ScratchMaxBytes         *int64
+	LineupCacheMiB          *int
+	AccessMode              *AccessMode
+	ShowSourceGroups        *bool
+	LiveTieBreak            *LiveTieBreak
 }
 
 // SettingsFieldError says a setting is outside its bounds, or, with Allowed,
@@ -163,6 +168,9 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 	}
 	if patch.LiveEnabled != nil {
 		s.LiveEnabled = *patch.LiveEnabled
+	}
+	if patch.PersonalChannelsEnabled != nil {
+		s.PersonalChannelsEnabled = *patch.PersonalChannelsEnabled
 	}
 	if patch.ShowSourceGroups != nil {
 		s.ShowSourceGroups = *patch.ShowSourceGroups
@@ -221,14 +229,15 @@ func (s Settings) numbers() []settingNumber {
 // Stored renders s as its server_settings rows.
 func (s Settings) Stored() map[string]string {
 	return map[string]string{
-		SettingEnabled:                strconv.FormatBool(s.Enabled),
-		SettingLiveEnabled:            strconv.FormatBool(s.LiveEnabled),
-		SettingTimeshiftWindowSeconds: strconv.Itoa(s.TimeshiftWindowSeconds),
-		SettingScratchMaxBytes:        strconv.FormatInt(s.ScratchMaxBytes, 10),
-		SettingLineupCacheMiB:         strconv.Itoa(s.LineupCacheMiB),
-		SettingAccessMode:             string(s.AccessMode),
-		SettingShowSourceGroups:       strconv.FormatBool(s.ShowSourceGroups),
-		SettingLiveTieBreak:           string(s.LiveTieBreak),
+		SettingEnabled:                 strconv.FormatBool(s.Enabled),
+		SettingLiveEnabled:             strconv.FormatBool(s.LiveEnabled),
+		SettingPersonalChannelsEnabled: strconv.FormatBool(s.PersonalChannelsEnabled),
+		SettingTimeshiftWindowSeconds:  strconv.Itoa(s.TimeshiftWindowSeconds),
+		SettingScratchMaxBytes:         strconv.FormatInt(s.ScratchMaxBytes, 10),
+		SettingLineupCacheMiB:          strconv.Itoa(s.LineupCacheMiB),
+		SettingAccessMode:              string(s.AccessMode),
+		SettingShowSourceGroups:        strconv.FormatBool(s.ShowSourceGroups),
+		SettingLiveTieBreak:            string(s.LiveTieBreak),
 	}
 }
 
@@ -236,14 +245,15 @@ func (s Settings) Stored() map[string]string {
 func (p SettingsPatch) Names() []string {
 	var names []string
 	for name, set := range map[string]bool{
-		SettingEnabled:                p.Enabled != nil,
-		SettingLiveEnabled:            p.LiveEnabled != nil,
-		SettingTimeshiftWindowSeconds: p.TimeshiftWindowSeconds != nil,
-		SettingScratchMaxBytes:        p.ScratchMaxBytes != nil,
-		SettingLineupCacheMiB:         p.LineupCacheMiB != nil,
-		SettingAccessMode:             p.AccessMode != nil,
-		SettingShowSourceGroups:       p.ShowSourceGroups != nil,
-		SettingLiveTieBreak:           p.LiveTieBreak != nil,
+		SettingEnabled:                 p.Enabled != nil,
+		SettingLiveEnabled:             p.LiveEnabled != nil,
+		SettingPersonalChannelsEnabled: p.PersonalChannelsEnabled != nil,
+		SettingTimeshiftWindowSeconds:  p.TimeshiftWindowSeconds != nil,
+		SettingScratchMaxBytes:         p.ScratchMaxBytes != nil,
+		SettingLineupCacheMiB:          p.LineupCacheMiB != nil,
+		SettingAccessMode:              p.AccessMode != nil,
+		SettingShowSourceGroups:        p.ShowSourceGroups != nil,
+		SettingLiveTieBreak:            p.LiveTieBreak != nil,
 	} {
 		if set {
 			names = append(names, name)
@@ -263,14 +273,15 @@ func SettingsFromStored(stored map[string]string) Settings {
 		tie = TieOldest
 	}
 	return Settings{
-		Enabled:                stored[SettingEnabled] == "true",
-		LiveEnabled:            stored[SettingLiveEnabled] == "true",
-		TimeshiftWindowSeconds: int(storedNumber(stored, SettingTimeshiftWindowSeconds, int64(defaults.TimeshiftWindowSeconds))),
-		ScratchMaxBytes:        storedNumber(stored, SettingScratchMaxBytes, defaults.ScratchMaxBytes),
-		LineupCacheMiB:         int(storedNumber(stored, SettingLineupCacheMiB, int64(defaults.LineupCacheMiB))),
-		AccessMode:             accessModeOf(mode, present),
-		ShowSourceGroups:       stored[SettingShowSourceGroups] != "false",
-		LiveTieBreak:           tie,
+		Enabled:                 stored[SettingEnabled] == "true",
+		LiveEnabled:             stored[SettingLiveEnabled] == "true",
+		PersonalChannelsEnabled: stored[SettingPersonalChannelsEnabled] == "true",
+		TimeshiftWindowSeconds:  int(storedNumber(stored, SettingTimeshiftWindowSeconds, int64(defaults.TimeshiftWindowSeconds))),
+		ScratchMaxBytes:         storedNumber(stored, SettingScratchMaxBytes, defaults.ScratchMaxBytes),
+		LineupCacheMiB:          int(storedNumber(stored, SettingLineupCacheMiB, int64(defaults.LineupCacheMiB))),
+		AccessMode:              accessModeOf(mode, present),
+		ShowSourceGroups:        stored[SettingShowSourceGroups] != "false",
+		LiveTieBreak:            tie,
 	}
 }
 

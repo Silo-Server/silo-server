@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
+	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/serversettings"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
@@ -80,8 +84,49 @@ func TestTurningLiveChannelsOnOrOffTellsConnections(t *testing.T) {
 	// What viewers pick from is read again too, and told once.
 	patch(7, tv.SettingsPatch{ShowSourceGroups: new(false)})
 	patch(7, tv.SettingsPatch{ShowSourceGroups: new(false)})
-	patch(8, tv.SettingsPatch{Enabled: new(false)})
-	patch(8, tv.SettingsPatch{ShowSourceGroups: new(true)})
+	patch(8, tv.SettingsPatch{PersonalChannelsEnabled: new(true)})
+	patch(8, tv.SettingsPatch{PersonalChannelsEnabled: new(true)})
+	patch(9, tv.SettingsPatch{PersonalChannelsEnabled: new(false)})
+	patch(10, tv.SettingsPatch{Enabled: new(false)})
+	patch(10, tv.SettingsPatch{ShowSourceGroups: new(true)})
+	patch(10, tv.SettingsPatch{PersonalChannelsEnabled: new(true)})
+}
+
+// A settings change can suspend and restore access between worker polls.
+// Use an isolated database because the switches apply to every profile.
+func TestPersonalChannelsRebuildOnReactivationDB(t *testing.T) {
+	f := newTVAdminFixtureAt(t, dbtest.Own(t))
+	admin, user := f.account(), f.account()
+	owner, other := f.profile(user, "owner", false), f.profile(user, "other", false)
+	f.exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target) VALUES ($1, $2, 'all')`, user, other.ProfileID)
+	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPatch, Pattern: "/api/v2/admin/tv/settings",
+		Path: "/api/v2/admin/tv/settings", UserID: &admin})
+	h := NewTVSettingsHandler(serversettings.NewServerSettingsRepo(f.pool))
+	save := func(patch tv.SettingsPatch) {
+		t.Helper()
+		if _, err := h.UpdateAdminTVSettings(ctx, patch, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(tv.SettingsPatch{Enabled: new(true), PersonalChannelsEnabled: new(true)})
+	for _, id := range []string{owner.ProfileID, other.ProfileID} {
+		f.exec(`INSERT INTO tv_personal_channels (id, user_id, profile_id, name, selector, ordering, seed, anchor_at,
+			revision, favorite, build_state, built_revision, built_policy, built_at, refresh_at)
+			VALUES ('pc_' || $1, $2, $1, 'Mine', '{}', 'shuffle', 42, now(), 3, true, 'ready', 3, 'old', now(), now() + interval '1 day')`, id, user)
+	}
+	save(tv.SettingsPatch{LiveEnabled: new(true)})
+	save(tv.SettingsPatch{AccessMode: new(tv.AccessRestricted)})
+	save(tv.SettingsPatch{AccessMode: new(tv.AccessEveryone)})
+	if f.count(`SELECT count(*) FROM tv_personal_channels WHERE profile_id=$1 AND build_state='pending'`, owner.ProfileID) != 1 ||
+		f.count(`SELECT count(*) FROM tv_personal_channels WHERE profile_id=$1 AND build_state='ready'`, other.ProfileID) != 1 {
+		t.Error("only the profile that lost access should need a new schedule")
+	}
+	save(tv.SettingsPatch{PersonalChannelsEnabled: new(false)})
+	save(tv.SettingsPatch{PersonalChannelsEnabled: new(true)})
+	if f.count(`SELECT count(*) FROM tv_personal_channels WHERE build_state='pending' AND refresh_at <= now()
+		AND built_revision = 0 AND built_policy = '' AND favorite AND revision = 3`) != 2 {
+		t.Error("reactivation must queue both definitions for rebuild and keep stars and revisions")
+	}
 }
 
 // TestTVSettingsPatchWritesOnlyWhatItNames pins what the settings rows hold

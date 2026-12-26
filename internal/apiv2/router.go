@@ -41,6 +41,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/sections/recipes"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/subtitlefont"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -477,6 +478,8 @@ type Dependencies struct {
 	// TV reports the TV channels capability and gates the /tv operations
 	// (*handlers.TVSettingsHandler).
 	TV TVCapabilityService
+	// TVPersonal manages the acting profile's private scheduled channels.
+	TVPersonal *tv.PersonalService
 	// AdminTVSettings serves the server's TV settings
 	// (*handlers.TVSettingsHandler).
 	AdminTVSettings AdminTVSettingsService

@@ -99,10 +99,10 @@ var accessSettings = func() map[string]widerFunc {
 		},
 		markers.SettingMode:    byRank(map[string]int64{string(markers.ModeLocal): 0, string(markers.ModeOnline): 1, string(markers.ModeBoth): 1}),
 		"server.lan_discovery": on,
-		// Preserve an administrator's decision to turn off all TV or
-		// just live sources independently.
-		tv.SettingEnabled:     tvSwitchOn,
-		tv.SettingLiveEnabled: tvSwitchOn,
+		// Keep each TV switch off if either server had it off.
+		tv.SettingEnabled:                 tvSwitchOn,
+		tv.SettingLiveEnabled:             tvSwitchOn,
+		tv.SettingPersonalChannelsEnabled: tvSwitchOn,
 		// Who may watch Live: everyone, or only those an allowance
 		// lets (access rule 3). Any other text restricts, as the server
 		// reads it (tv.SettingsFromStored).

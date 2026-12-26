@@ -14,6 +14,7 @@ import { ChannelNumber } from "./ChannelNumber";
 import { UnplayableMark } from "./UnplayableMark";
 import { channelName, watchHref, watchLabel } from "./channelName";
 import { useWatchEntry } from "./watchEntry";
+import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { FavoriteToggle } from "./FavoriteToggle";
 import { describeOnNow } from "./onNowText";
 import { ProgramArtwork } from "./ProgramArtwork";
@@ -145,11 +146,17 @@ export const OnNowCard = memo(function OnNowCard({
           ) : (
             <span className={ON_ART_CHIP}>{plays ? left : t("web.tv.onNow.offAir")}</span>
           )}
-          <FavoriteToggle
-            channel={channel}
-            onToggle={() => onToggleFavorite(channel)}
-            className="pointer-events-auto size-8 bg-black/70 text-white hover:bg-black/85"
-          />
+          <div className="flex gap-1.5">
+            <ChannelActionsMenu
+              channel={channel}
+              className="pointer-events-auto size-8 rounded-full bg-black/70 text-white hover:bg-black/85 hover:text-white max-lg:size-8"
+            />
+            <FavoriteToggle
+              channel={channel}
+              onToggle={() => onToggleFavorite(channel)}
+              className="pointer-events-auto size-8 bg-black/70 text-white hover:bg-black/85"
+            />
+          </div>
         </div>
         {program && !ended ? (
           <ProgramProgress

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -205,10 +206,10 @@ func (r *Repository) listSlotsAround(ctx context.Context, channelIDs []string, a
 	return queryAll(ctx, r.db, scanProgram, `
 		SELECT p.* FROM unnest($1::text[]) AS c (id)
 		CROSS JOIN LATERAL (
-			(SELECT `+programColumns+` FROM tv_epg_programs
+			(SELECT `+programColumns+` FROM `+guidePrograms(channelIDs)+`
 			 WHERE channel_id = c.id AND start_at <= $2 AND origin <> 'placeholder' ORDER BY start_at DESC LIMIT 1)
 			UNION ALL
-			(SELECT `+programColumns+` FROM tv_epg_programs
+			(SELECT `+programColumns+` FROM `+guidePrograms(channelIDs)+`
 			 WHERE channel_id = c.id AND start_at > $2 AND origin <> 'placeholder' ORDER BY start_at LIMIT $3)
 		) p`, textArray(channelIDs), at, upcoming)
 }
@@ -217,7 +218,7 @@ func (r *Repository) listSlotsAround(ctx context.Context, channelIDs []string, a
 // (channelID) applies none, so it neither waits on a search nor refuses one.
 func listQuery(query ChannelQuery, channelID string) ChannelQuery {
 	if channelID != "" {
-		return ChannelQuery{}
+		return ChannelQuery{IncludePersonal: strings.HasPrefix(channelID, PersonalChannelPrefix)}
 	}
 	return query
 }

@@ -1,6 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import * as personal from "@/api/v2/personalChannels";
+import * as api from "@/api/v2/tv";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { applyTVFrame } from "@/hooks/queries/tv";
 import {
   advance,
   allPlayers,
@@ -435,6 +439,71 @@ describe("a channel opened while the channel list cannot be read", () => {
 });
 
 describe("a channel the server no longer offers", () => {
+  it("keeps the current play through a personal channel rebuild and stops on deletion", async () => {
+    const id = "pc_movies";
+    server.capabilities.personal_channels = { can_read: true };
+    const movies = { ...channel(id, "Movies", ""), personal: true };
+    server.channels.unshift(movies);
+    const client = new QueryClient();
+    const changed = (revision: string) =>
+      act(() =>
+        applyTVFrame(client, "profile-1", "event", {
+          event: "tv.guide_changed",
+          data: { lineup_revision: revision },
+        }),
+      );
+    const airing = onAir("a", 4217, Date.now() + 30 * MINUTE);
+    const missing = () => {
+      throw v2Problem(404, "not_found", "TV channel not found.");
+    };
+    server.tunes.set(id, [airing, missing, airing, missing]);
+    const detail = vi
+      .spyOn(personal, "fetchPersonalChannel")
+      .mockResolvedValueOnce({
+        channel: {
+          id,
+          name: "Films",
+          build_state: "pending",
+          schedule_rule: { ordering: "added" },
+        },
+        etag: '"v2"',
+      })
+      .mockImplementation(missing);
+    const now = vi.spyOn(api, "readTVOnNowPage");
+    const direct = vi.spyOn(api, "readTVChannel");
+    try {
+      renderWatch(<TVWatch />, `/live/watch/${id}`, undefined, client);
+      const player = await playerFor("a");
+      expect(await screen.findByRole("button", { name: "Add Movies to favorites" })).toBeEnabled();
+      // Pending channels leave all three viewer reads until publication.
+      server.channels.shift();
+      now.mockImplementation(missing);
+      direct.mockImplementation(missing);
+      changed("pending");
+      await advance(2_000);
+      expect(player.mounted).toBe(true);
+      expect(player.props.title).toBe("Movies · Program a");
+      expect(screen.queryByRole("button", { name: /to favorites/ })).toBeNull();
+
+      server.channels.unshift({ ...movies, name: "Films" });
+      now.mockReset();
+      direct.mockReset();
+      changed("published");
+      await advance(5_000);
+      expect(server.tuneCalls).toEqual([id, id, id]);
+      expect(await playerFor("a")).toBe(player);
+      expect(player.props.title).toBe("Films · Program a");
+
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(await screen.findByText("This channel isn’t available")).toBeInTheDocument();
+      expect(player.mounted).toBe(false);
+    } finally {
+      now.mockRestore();
+      direct.mockRestore();
+      detail.mockRestore();
+    }
+  });
+
   it("reads the lineup again when the tune says the channel is not in it", async () => {
     // The lists were read before the channel went.
     let answer!: () => void;
@@ -480,6 +549,117 @@ describe("a channel the server no longer offers", () => {
 });
 
 describe("the remembered channel", () => {
+  it("resumes a personal channel when a second edit races the first rebuild", async () => {
+    const id = "pc_movies";
+    server.capabilities.channel_visibility = true;
+    server.capabilities.personal_channels = { can_read: true };
+    server.lastChannel = id;
+    const movies = { ...channel(id, "Movies", ""), personal: true };
+    server.channels.push(movies);
+    server.tunes.set(id, [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-1", [onAir("b", 4300, Date.now() + 30 * MINUTE)]);
+    const missing = v2Problem(404, "not_found", "TV channel not found.");
+    const read = vi
+      .spyOn(api, "readTVChannel")
+      .mockRejectedValueOnce(missing)
+      .mockRejectedValueOnce(missing)
+      .mockResolvedValue(movies);
+    const definition = { id, name: "Movies", schedule_rule: { ordering: "added" } } as const;
+    const detail = vi
+      .spyOn(personal, "fetchPersonalChannel")
+      .mockResolvedValueOnce({ channel: { ...definition, build_state: "ready" }, etag: '"v2"' })
+      .mockResolvedValueOnce({ channel: { ...definition, build_state: "pending" }, etag: '"v3"' });
+    try {
+      renderPage("/live/watch");
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+      await advance(2_000);
+      expect(server.tuneCalls).toEqual([id]);
+    } finally {
+      read.mockRestore();
+      detail.mockRestore();
+    }
+  });
+
+  it("waits for visibility to recover before resuming the remembered channel", async () => {
+    server.capabilities.channel_visibility = true;
+    server.lastChannel = "ch-3";
+    server.tunes.set("ch-1", [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-3", [onAir("c", 4300, Date.now() + 30 * MINUTE)]);
+    const read = vi
+      .spyOn(api, "readTVChannel")
+      .mockRejectedValue(v2Problem(503, "dependency_unavailable", "Try again."));
+    try {
+      renderPage("/live/watch");
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      // Outlast the normal read retries and the player's last-channel save.
+      await advance(10_000);
+      expect(server.tuneCalls).toEqual([]);
+      expect(server.rememberChannel).not.toHaveBeenCalled();
+      read.mockResolvedValue(channel("ch-3", "Three", "3"));
+      await advance(60_000);
+      await playerFor("c");
+      expect(server.tuneCalls).toEqual(["ch-3"]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it.each([
+    [{ hidden: true }, "ch-1"],
+    [{ server_hidden: true }, "ch-1"],
+    [{}, "ch-3"],
+  ] as const)(
+    "skips explicit hides but keeps collection-only hides on automatic return (%j)",
+    async (flags, expected) => {
+      server.capabilities.channel_visibility = true;
+      server.capabilities.personal_channels = { can_read: true };
+      server.lastChannel = "ch-3";
+      server.channels = [channel("ch-1", "One", "1")];
+      server.unlisted.set("ch-3", { ...channel("ch-3", "Three", "3"), listed: false, ...flags });
+      for (const id of ["ch-1", "ch-3"])
+        server.tunes.set(id, [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+      renderPage("/live/watch");
+      await playerFor("a");
+      expect(server.tuneCalls).toEqual([expected]);
+      expect(server.listQueries).toContainEqual(
+        expect.objectContaining({ around: expected, include_personal: true }),
+      );
+    },
+  );
+
+  it("does not tune a cached first channel while refreshing after it was hidden", async () => {
+    const client = new QueryClient();
+    server.capabilities.channel_visibility = true;
+    server.tunes.set("ch-1", [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-2", [onAir("b", 4218, Date.now() + 30 * MINUTE)]);
+    const first = renderWatch(<TVWatch />, "/live/watch", undefined, client);
+    await playerFor("a");
+    first.unmount();
+    server.lastChannel = "ch-1";
+    server.unlisted.set("ch-1", { ...server.channels.shift()!, hidden: true, listed: false });
+    server.tuneCalls = [];
+    const read = api.readTVChannels;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fallback = vi.spyOn(api, "readTVChannels").mockImplementation(async (query, signal) => {
+      await gate;
+      return read(query, signal);
+    });
+    try {
+      renderWatch(<TVWatch />, "/live/watch", undefined, client);
+      await waitFor(() => expect(fallback).toHaveBeenCalled());
+      expect(server.tuneCalls).toHaveLength(0);
+      release();
+      await playerFor("b");
+      expect(server.tuneCalls).toEqual(["ch-2"]);
+    } finally {
+      release();
+      fallback.mockRestore();
+    }
+  });
+
   it("opens the channel this device tuned last", async () => {
     server.lastChannel = "ch-3";
     server.tunes.set("ch-3", [onAir("c", 4300, Date.now() + 30 * MINUTE)]);

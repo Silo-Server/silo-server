@@ -8,6 +8,7 @@ import {
   type AdminTvSchedulePreview,
   type AdminTvScheduleRule,
 } from "@/api/v2/adminTv";
+import type { PersonalPreview } from "@/api/v2/personalChannelEditor";
 import { readableErrorText, v2RetryDelayMs } from "@/api/v2/request";
 import type { TVChannelColor } from "@/api/v2/tv";
 import { ChannelBadge } from "@/components/tv/ChannelBadge";
@@ -86,7 +87,10 @@ function GuideLane({
   lane,
   channel,
   airtime,
+  sample = false,
 }: {
+  /** Samples begin at the first listing, which may already be in progress. */
+  sample?: boolean;
   lane: PreviewLane;
   channel: PreviewChannel;
   /** Who takes the most airtime, said while no program is picked. */
@@ -206,13 +210,19 @@ function GuideLane({
                 </span>
               ))}
               <span className="bg-destructive-fill text-destructive-foreground absolute start-1 top-1/2 z-10 -translate-y-1/2 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap tabular-nums">
-                {t("web.tv.guide.nowLine", { time: formatTime(lane.fromMs, { timeZone }) })}
+                {sample
+                  ? formatTime(lane.fromMs, { timeZone })
+                  : t("web.tv.guide.nowLine", { time: formatTime(lane.fromMs, { timeZone }) })}
               </span>
             </div>
             <div
               role="listbox"
               aria-orientation="horizontal"
-              aria-label={t("web.admin.tv.builder.preview.laneLabel")}
+              aria-label={
+                sample
+                  ? t("web.admin.tv.builder.preview.laneHint")
+                  : t("web.admin.tv.builder.preview.laneLabel")
+              }
               className="relative"
               style={{ height: LANE_HEIGHT }}
               onKeyDown={move}
@@ -594,5 +604,74 @@ export function ChannelPreviewPane({
         )}
       </div>
     </section>
+  );
+}
+
+/** A short sample uses the same guide cells, clock and keyboard controls as the full preview. */
+export function SampleSchedulePane({
+  name,
+  data,
+  error,
+  onRetry,
+  invalidOrder,
+  missingContent,
+}: {
+  name: string;
+  data?: PersonalPreview;
+  error: Error | null;
+  onRetry: () => void;
+  invalidOrder: boolean;
+  missingContent: boolean;
+}) {
+  const t = useT();
+  return (
+    <div className="surface-panel grid min-w-0 grid-cols-1 gap-2 rounded-2xl p-4 text-sm">
+      <h2 className="text-base font-semibold">{t("web.admin.tv.builder.preview.heading")}</h2>
+      {invalidOrder || missingContent || !name ? (
+        <p className="text-muted-foreground">
+          {invalidOrder
+            ? t("web.admin.tv.builder.save.cannotOrder")
+            : missingContent
+              ? t("web.admin.tv.builder.preview.pickHelp")
+              : t("web.admin.tv.builder.save.needsName")}
+        </p>
+      ) : error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <span>{readableErrorText(error, t("web.admin.tv.rule.preview.failed"))}</span>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : !data ? (
+        <p role="status">{t("web.admin.tv.rule.preview.loading")}</p>
+      ) : data.slots.length === 0 || data.title_count === 0 ? (
+        <p role="status">{t("web.admin.tv.builder.preview.nothingHelp")}</p>
+      ) : (
+        <Sample name={name} preview={data} />
+      )}
+    </div>
+  );
+}
+
+function Sample({ name, preview }: { name: string; preview: PersonalPreview }) {
+  const t = useT();
+  const lane = previewLane({
+    from: preview.slots[0]!.start_at,
+    to: preview.slots.at(-1)!.end_at,
+    slots: preview.slots.map((slot) => ({ ...slot, kind: "program", program_count: 1 })),
+  });
+  return (
+    <>
+      <GuideLane
+        channel={{ name, kind: "" }}
+        lane={lane}
+        sample
+        airtime={t("web.admin.tv.builder.preview.titleCount", {
+          count: preview.title_count,
+          count_text: formatCount(preview.title_count),
+        })}
+      />
+      <p className="text-muted-foreground text-xs">{t("web.tv.personal.estimatedTimes")}</p>
+    </>
   );
 }

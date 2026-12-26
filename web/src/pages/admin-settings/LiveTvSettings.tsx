@@ -47,7 +47,12 @@ const DEFAULT_REWIND_MINUTES = 30;
 const MAX_REWIND_MINUTES = 60;
 type Edits = Pick<
   AdminTvSettingsPatch,
-  "enabled" | "live_enabled" | "access_mode" | "show_source_groups" | "live_tie_break"
+  | "enabled"
+  | "live_enabled"
+  | "access_mode"
+  | "show_source_groups"
+  | "live_tie_break"
+  | "personal_channels_enabled"
 > & {
   // null disables rewind. Keep an empty or invalid field distinct from off.
   rewindMinutes?: string | null;
@@ -63,6 +68,8 @@ function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
   const edits = { ...changes };
   if (edits.rewindMinutes === undefined) delete edits.rewindMinutes;
   if (edits.enabled === base.value.enabled) delete edits.enabled;
+  if (edits.personal_channels_enabled === base.value.personal_channels_enabled)
+    delete edits.personal_channels_enabled;
   if (edits.live_enabled === base.value.live_enabled) delete edits.live_enabled;
   if (edits.show_source_groups === (base.value.show_source_groups ?? true))
     delete edits.show_source_groups;
@@ -98,6 +105,7 @@ export default function LiveTvSettings() {
   const descriptionId = useId();
   const liveId = useId();
   const groupsId = useId();
+  const personalId = useId();
   const timeshiftId = useId();
   const minutesId = useId();
   const modeId = useId();
@@ -123,6 +131,7 @@ export default function LiveTvSettings() {
   const mode = edits.access_mode ?? base?.value.access_mode ?? "everyone";
   const enabledDirty = edits.enabled !== undefined;
   const liveDirty = edits.live_enabled !== undefined;
+  const personalDirty = edits.personal_channels_enabled !== undefined;
   const groupsDirty = edits.show_source_groups !== undefined;
   const modeDirty = edits.access_mode !== undefined;
   const dirtyCount = Object.keys(edits).length;
@@ -187,6 +196,7 @@ export default function LiveTvSettings() {
     const accessChanged =
       modeChanged ||
       previous.enabled !== next.value.enabled ||
+      previous.personal_channels_enabled !== next.value.personal_channels_enabled ||
       previous.live_enabled !== next.value.live_enabled;
     if (accessChanged)
       void queryClient.resetQueries({ queryKey: adminTvAccessKeys.explanations(scope) });
@@ -280,7 +290,7 @@ export default function LiveTvSettings() {
         ) : (
           <FieldGroup
             label={t("web.admin.tv.streamLimits.general")}
-            dirty={enabledDirty || liveDirty || groupsDirty}
+            dirty={enabledDirty || liveDirty || groupsDirty || personalDirty}
           >
             <SettingFieldRow
               label={t("web.admin.tv.settings.enable", { label })}
@@ -319,6 +329,23 @@ export default function LiveTvSettings() {
                 onCheckedChange={(next) => stage({ enabled: next })}
               />
             </SettingFieldRow>
+            {base.value.personal_channels_enabled !== undefined && (
+              <SettingFieldRow
+                label={t("web.tv.personal.enable")}
+                htmlFor={personalId}
+                dirty={personalDirty}
+                description={t("web.tv.personal.enableHelp")}
+                descriptionId={personalId + "-description"}
+              >
+                <Switch
+                  id={personalId}
+                  checked={edits.personal_channels_enabled ?? base.value.personal_channels_enabled}
+                  aria-describedby={personalId + "-description"}
+                  disabled={saving}
+                  onCheckedChange={(next) => stage({ personal_channels_enabled: next })}
+                />
+              </SettingFieldRow>
+            )}
             <SettingFieldRow
               label={t("web.admin.tv.settings.live")}
               htmlFor={liveId}

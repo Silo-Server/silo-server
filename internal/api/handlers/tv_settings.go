@@ -254,13 +254,12 @@ func (h *TVSettingsHandler) settingsCommitted(ctx context.Context, before, updat
 	if enabledWritten {
 		slog.InfoContext(ctx, "TV settings saved", "component", "tv", "enabled", updated.Enabled)
 	}
-	// Every profile may know this much: the capability document says it.
-	// Offering live channels, or no longer offering them, changes every
-	// lineup as turning TV on or off does.
-	offersChanged := updated.Enabled != before.Enabled || (updated.Enabled && updated.LiveEnabled) != wasLive
-	// What viewers pick from changed, though no lineup did.
-	groupsChanged := updated.Enabled && updated.ShowSourceGroups != before.ShowSourceGroups
-	if offersChanged || groupsChanged {
+	// Even a profile with an empty lineup may gain or lose the ability
+	// to create a channel. Have clients refresh capabilities in either case.
+	offersChanged := updated.LiveEnabled != before.LiveEnabled ||
+		updated.PersonalChannelsEnabled != before.PersonalChannelsEnabled ||
+		updated.ShowSourceGroups != before.ShowSourceGroups
+	if updated.Enabled != before.Enabled || updated.Enabled && offersChanged {
 		h.events.AvailabilityChanged(ctx)
 	}
 	if updated.AccessMode != before.AccessMode {

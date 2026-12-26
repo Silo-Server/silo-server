@@ -93,6 +93,8 @@ export const server = {
   profileId: "profile-1",
   /** Whether the profile may watch TV channels at all. */
   allowed: true,
+  personal: false,
+  visibility: false,
   /** What one channel's own On Now read answers; a lineup's item for the channel otherwise. */
   channelOnNow: new Map<string, () => TVOnNowItem>(),
   /** Every one-channel On Now read asked for. */
@@ -114,7 +116,7 @@ export const server = {
 };
 
 export const sonnerMock = () => ({
-  toast: { success: server.toastSuccess, error: server.toastError },
+  toast: { success: server.toastSuccess, error: server.toastError, dismiss: vi.fn() },
 });
 /** The server's channel search: every word in the channel's name, or at the start of its number. */
 function channelFound(channel: TVChannel, q: string | undefined): boolean {
@@ -148,6 +150,14 @@ export const tvApiMock = async (importOriginal: () => Promise<unknown>) => ({
     revision: "r",
     state: "available",
     allowed: server.allowed,
+    ...(server.visibility ? { channel_visibility: true, show_server_channels: false } : {}),
+    ...(server.personal
+      ? {
+          channel_visibility: true,
+          show_server_channels: true,
+          personal_channels: { can_read: true, can_create: true },
+        }
+      : {}),
     supported_modes: ["scheduled"],
     timeshift_window_seconds: 0,
   }),
@@ -476,6 +486,8 @@ export function resetLiveTVHarness() {
   server.channelTotal = null;
   server.connection = "live";
   server.allowed = true;
+  server.personal = false;
+  server.visibility = false;
   server.tunes = new Map();
   server.profileId = "profile-1";
   server.beyond = [];

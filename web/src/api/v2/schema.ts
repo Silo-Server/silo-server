@@ -17188,7 +17188,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. A lineup of scheduled channels alone fits one page; one with live channels can be longer, so a client follows page.next_cursor until page.has_more is false. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels. */
+    /** List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. Follow page.next_cursor until page.has_more is false, including for scheduled channels. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels. */
     get: operations["listTVChannels"];
     put?: never;
     post?: never;
@@ -17256,7 +17256,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the collections the acting profile is shown, in the administrator's order: those it has not hidden that hold at least one channel it sees. With include_hidden the list also holds, in the same order, the collections the profile hid itself. A profile that is allowed no channel gets an empty list. */
+    /** List the acting profile's visible collections in the administrator's order. Each contains at least one listed channel. With include_hidden, include hidden collections and count every accessible member, even when the profile has hidden all its channels. */
     get: operations["listTVCollections"];
     put?: never;
     post?: never;
@@ -17274,7 +17274,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Mark a channel as a favorite of the acting profile. The channel then reads favorite true, stays in the profile's channel list and guide even when every collection that shows it is hidden, and the profile's lineup_revision changes. Marking a favorite again changes nothing. Only a channel the profile may see can be marked: a channel outside its projection answers 404, the same as one that does not exist. A favorite grants nothing: it never brings a channel into the projection. */
+    /** Mark a channel as a favorite of the acting profile. Favorites stay listed when the profile hides their collections. Hiding a server channel or turning off all server channels removes it from lists and keeps its favorite mark. Marking a favorite again changes nothing. Only a channel the profile may see can be marked: a channel outside its projection answers 404, the same as one that does not exist. A favorite grants nothing: it never brings a channel into the projection. */
     put: operations["addTVFavorite"];
     post?: never;
     /** Take a channel out of the acting profile's favorites. It answers 204 whatever the id names: a channel that was not a favorite, one the profile no longer sees and an id no channel has are all left as they are, so the answer says nothing about the channel and a favorite can be removed after the profile lost the channel. A profile that may not use TV channels at all answers 404. */
@@ -17313,6 +17313,24 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/hidden-channels/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Hide a server channel from the acting profile's lists, including favorites. The profile keeps its favorite mark and can still tune the channel by id while it has access. */
+    put: operations["hideTVChannel"];
+    post?: never;
+    /** Remove the acting profile's individual hide choice. The server channel switch and hidden collections still apply. */
+    delete: operations["showTVChannel"];
     options?: never;
     head?: never;
     patch?: never;
@@ -17426,6 +17444,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/tv/personal-channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the acting profile's personal channels, newest first. If the definitions change between pages, restart from the first page. */
+    get: operations["listPersonalChannels"];
+    put?: never;
+    /** Create a personal channel for the acting profile. Retry the same request_id and definition to recover the original channel after a lost response. Reusing the ID for a different definition, or within 24 hours of deletion, returns 409. */
+    post: operations["createPersonalChannel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/personal-channels/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a personal channel owned by the acting profile. The ETag covers the definition. Poll this endpoint for changes to build_state. */
+    get: operations["getPersonalChannel"];
+    /** Replace a personal channel's name and schedule rule. Pass the definition ETag from getPersonalChannel in If-Match. */
+    put: operations["updatePersonalChannel"];
+    post?: never;
+    /** Delete one of the acting profile's personal channels and its schedule. Pass the definition ETag from getPersonalChannel in If-Match. */
+    delete: operations["deletePersonalChannel"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/personal-channels/bulk-create": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Review several channel drafts with dry_run true, or save all of them together with dry_run false. Keep each request_id when retrying. A review reserves no capacity. */
+    post: operations["bulkCreatePersonalChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/personal-channels/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Find sources and filter values available to the acting profile. Keep the same kind, search and series when continuing a page. */
+    get: operations["listPersonalChannelOptions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/personal-channels/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview up to three programs without saving anything. Send request_id for a new channel, or channel_id and the definition's If-Match for an edit. */
+    post: operations["previewPersonalChannel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/tv/program-images/{program_id}/{digest}": {
     parameters: {
       query?: never;
@@ -17454,6 +17560,23 @@ export interface paths {
     /** Read one program in full. A program the acting profile may not play, or on a channel outside its projection, answers 404, the same as one that does not exist. */
     get: operations["getTVProgram"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/server-channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Show or hide all current and future server channels for the acting profile. Individual choices and personal channels stay unchanged. */
+    put: operations["setTVServerChannels"];
     post?: never;
     delete?: never;
     options?: never;
@@ -34331,6 +34454,8 @@ export interface components {
        * @enum {string}
        */
       live_tie_break?: "fewest_viewers" | "oldest";
+      /** @description Whether eligible profiles can create and watch personal channels while TV is on. Off by default. Always present in this server's answers */
+      personal_channels_enabled?: boolean;
       /** @description Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers */
       restricted_access?: components["schemas"]["AdminTVRestrictedAccess"];
       /**
@@ -34360,6 +34485,7 @@ export interface components {
       live_enabled?: boolean;
       /** @enum {string} */
       live_tie_break?: "fewest_viewers" | "oldest";
+      personal_channels_enabled?: boolean;
       /** Format: int64 */
       scratch_max_bytes?: number;
       show_source_groups?: boolean;
@@ -35557,6 +35683,10 @@ export interface components {
       audience: "admin" | "user";
       description: string;
       name: string;
+      /** @description Only a key bound to one profile can carry this scope. */
+      profile_only?: boolean;
+      /** @description Another scope the same key must carry. */
+      requires_scope?: string;
     };
     AppCode: {
       /**
@@ -38399,6 +38529,18 @@ export interface components {
     CollectionPersonalAPIKeyListItem: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["PersonalAPIKeyListItem"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionPersonalChannel: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["PersonalChannel"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionPersonalChannelOption: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["PersonalChannelOption"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -45040,6 +45182,217 @@ export interface components {
       /** @description Whether accounts that are not admins, and profiles other than the primary one, may create keys. Such a key, and any key bound to a profile, carries scopes whose audience is user */
       user_keys_enabled: boolean;
     };
+    PersonalChannel: {
+      /** @enum {string} */
+      build_state: "pending" | "ready" | "needs_attention" | "failed";
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+      schedule_rule: components["schemas"]["PersonalChannelRule"];
+    };
+    PersonalChannelBulkCreate: {
+      dry_run: boolean;
+      items: components["schemas"]["PersonalChannelCreate"][];
+    };
+    PersonalChannelBulkItem: {
+      /** @description Present when saved. */
+      channel?: components["schemas"]["PersonalChannel"];
+      /**
+       * @description On review, a channel of this profile with the same name.
+       * @example 1
+       */
+      existing_channel_id?: string;
+      /** Format: int64 */
+      movie_count?: number;
+      /** Format: uuid */
+      request_id: string;
+      /** Format: int64 */
+      series_count?: number;
+      /**
+       * Format: int64
+       * @description A review reports all three counts, including zeros.
+       */
+      title_count?: number;
+    };
+    PersonalChannelBulkResult: {
+      dry_run: boolean;
+      items: components["schemas"]["PersonalChannelBulkItem"][];
+      /**
+       * Format: int64
+       * @description On review, the number of channels the profile can still add.
+       */
+      remaining?: number;
+    };
+    PersonalChannelCapabilities: {
+      can_bulk_create: boolean;
+      can_create: boolean;
+      can_preview: boolean;
+      can_read: boolean;
+      /** @description Catalog fields and operators for the starting templates. */
+      filter_fields: components["schemas"]["PersonalChannelFilterField"][];
+      /** Format: int64 */
+      max_batch_size: number;
+      option_kinds: (
+        | "series"
+        | "season"
+        | "genre"
+        | "decade"
+        | "actor"
+        | "director"
+        | "writer"
+        | "studio"
+        | "library"
+        | "library_collection"
+        | "personal_collection"
+      )[];
+      orderings: (
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order"
+      )[];
+      /**
+       * Format: int64
+       * @description How many more channels this profile can store. The server checks capacity again on save.
+       */
+      remaining: number;
+      templates: (
+        | "series"
+        | "genre"
+        | "decade"
+        | "person"
+        | "studio"
+        | "library"
+        | "collection"
+        | "list"
+        | "bulk"
+        | "blank"
+      )[];
+    };
+    PersonalChannelCreate: {
+      name: string;
+      /**
+       * Format: uuid
+       * @description Keep this UUID for previews and retries of one channel.
+       */
+      request_id: string;
+      schedule_rule: components["schemas"]["PersonalChannelRule"];
+    };
+    PersonalChannelFilterField: {
+      field: string;
+      operators: string[];
+    };
+    PersonalChannelOption: {
+      /** @enum {string} */
+      collection_type?: "manual" | "smart" | "synced";
+      /**
+       * @description Present for a series, library or collection.
+       * @example 1
+       */
+      id?: string;
+      /** @enum {string} */
+      kind:
+        | "series"
+        | "season"
+        | "genre"
+        | "decade"
+        | "actor"
+        | "director"
+        | "writer"
+        | "studio"
+        | "library"
+        | "library_collection"
+        | "personal_collection";
+      label: string;
+      /** @description A number for a season or decade, or the text to use in a filter rule. */
+      value?: string | number;
+    };
+    PersonalChannelPreview: {
+      /** Format: int64 */
+      movie_count: number;
+      /** Format: int64 */
+      seed: number;
+      /** Format: int64 */
+      series_count: number;
+      slots: components["schemas"]["PersonalChannelPreviewSlot"][];
+      /** Format: int64 */
+      title_count: number;
+    };
+    PersonalChannelPreviewBody: {
+      /**
+       * @description For an edit, send the channel ID and If-Match instead of request_id.
+       * @example 1
+       */
+      channel_id?: string;
+      name: string;
+      /**
+       * Format: uuid
+       * @description For a new channel, use the UUID you plan to send on creation.
+       */
+      request_id?: string;
+      schedule_rule: components["schemas"]["PersonalChannelRule"];
+    };
+    PersonalChannelPreviewSlot: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      end_at: string;
+      /** @description The current program can finish after the edit. */
+      retained: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      start_at: string;
+      subtitle?: string;
+      title: string;
+    };
+    PersonalChannelRule: {
+      episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
+      filter?: components["schemas"]["AdminTVScheduleFilter"];
+      /**
+       * @description Collection order needs a single manual or synced collection.
+       * @enum {string}
+       */
+      ordering:
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order";
+      /** @description For shuffle, send an empty object. Only shuffle_shows takes rotation settings. Omit for other orderings. */
+      rotation?: components["schemas"]["AdminTVScheduleRotation"];
+      /**
+       * Format: int64
+       * @description Omit to keep the current seed or derive a new channel's seed from request_id.
+       */
+      seed?: number;
+      sources?: components["schemas"]["PersonalChannelSources"];
+    };
+    PersonalChannelSources: {
+      /** @description Library collections of any kind: manual, smart, or synced from a list. Not TV collections, which group channels. A smart collection of anything but movies and series is refused, as is one that is different for each viewer */
+      library_collection_ids?: string[];
+      /**
+       * @description any, the default: a title of any source plays. all: a title plays only when every source holds it
+       * @enum {string}
+       */
+      match?: "any" | "all";
+      /** @description The profile's own collections. A rule may use up to 20 library and personal collections in total. */
+      personal_collection_ids?: string[];
+      /** @description Series whose episodes play */
+      series_ids?: string[];
+    };
+    PersonalChannelUpdate: {
+      name: string;
+      schedule_rule: components["schemas"]["PersonalChannelRule"];
+    };
     PersonalCollection: {
       /**
        * @description manual, smart, or an import source (mdblist, tmdb)
@@ -50924,6 +51277,8 @@ export interface components {
     TVCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description Whether the profile may manage visibility of server channels. */
+      channel_visibility?: boolean;
       /** @description Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it */
       home_rows: boolean;
       /**
@@ -50935,8 +51290,12 @@ export interface components {
       live_hevc: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
       live_stall_reports: boolean;
+      /** @description Personal channel capabilities for the acting profile. Absent when unavailable to the profile or API key. */
+      personal_channels?: components["schemas"]["PersonalChannelCapabilities"];
       /** @description Opaque revision of this document */
       revision: string;
+      /** @description Whether server channels appear in this profile's guide, subject to individual and collection choices. */
+      show_server_channels?: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
@@ -50978,12 +51337,14 @@ export interface components {
        * @example News
        */
       group?: string;
+      /** @description True when the profile hid this individual server channel. This choice persists while all server channels are hidden. */
+      hidden?: boolean;
       /**
        * @description The channel's identity. Key favorites, the last channel and caches by it. favorite and listed are the acting profile's, so a cached channel belongs to the profile it was read for
        * @example 1
        */
       id: string;
-      /** @description False when the profile hid every collection that shows the channel, and on a live channel where the profile's limits allow neither what is on nor any program its guide lists: the channel list and the guide leave it out, and it still reads and tunes by id */
+      /** @description Whether the channel appears in the profile's regular lists. An unlisted channel can still be read and tuned by id when access allows. */
       listed: boolean;
       /**
        * @description What a live source's logo's art is, as this server judged it when it rendered the logo: light art on a clear ground goes on a dark plate, dark art on a light one. Absent when the logo brings its own ground, is neither, is an uploaded logo, or has not been rendered yet; a client may then judge it from the logo's pixels where it can read them
@@ -51019,6 +51380,10 @@ export interface components {
        * @description The image to draw as on_screen_logo says, present exactly with it: one an administrator uploaded for that, at most 500 pixels wide, else the channel's logo. Signed and short-lived as logo_url is
        */
       on_screen_logo_url?: string;
+      /** @description True for a personal channel owned by the acting profile. */
+      personal?: boolean;
+      /** @description True when the profile turned off all server channels and this is a server channel. */
+      server_hidden?: boolean;
       /** @description The administrator's tags; empty, never null */
       tags: string[];
       /**
@@ -51923,7 +52288,7 @@ export interface components {
     };
     TVSearchMatch: {
       /**
-       * @description channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel is in the list once, by the first of these that finds it: every channel found by channel comes before every one found by program, and those before every one found by upcoming, which are in order of when their program starts. A client that meets a value it does not know shows the channel without the reason
+       * @description channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel appears once, by the first match. Personal channels come first in their usual order. Server channels follow in order of channel, program and upcoming matches. Upcoming matches are ordered by start time. A client that meets a value it does not know shows the channel without the reason
        * @enum {string}
        */
       by: "channel" | "program" | "upcoming";
@@ -51947,6 +52312,10 @@ export interface components {
        * @example Morning News
        */
       program_title?: string;
+    };
+    TVServerChannelsBody: {
+      /** @description Show server channels subject to the profile's individual choices and collection settings. */
+      show: boolean;
     };
     TVTune: {
       /**
@@ -206204,12 +206573,20 @@ export interface operations {
         from_number?: string;
         /** @description Keep the channels of one group, as listTVGroups names it, in lineup order (or the collection's order with collection_id). A name that is no group of the acting profile's keeps none */
         group?: string;
+        /** @description With manage=true, list only server channels the profile hid individually. */
+        hidden_only?: boolean;
+        /** @description List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels. */
+        include_personal?: boolean;
         /** @description Page size; default and maximum 500 */
         limit?: number;
+        /** @description List all server channels the acting profile can access, including unlisted channels. Supports hidden_only, paging and search by channel name, call sign or number with q. */
+        manage?: boolean;
         /** @description Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both */
         mode?: "scheduled" | "live";
         /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
         offset?: number;
+        /** @description List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live. */
+        personal_only?: boolean;
         /** @description Keep the channels whose program on air now is of this kind, as the program's kind says, whatever part of the guide is read. A channel comes and goes as its programs do, so search_revision is answered as with q: a cursor is refused once the list has changed */
         program_kind?:
           | "movie"
@@ -206745,6 +207122,8 @@ export interface operations {
       query?: {
         /** @description Also list the collections the acting profile hid itself, each with hidden true, so a client can offer to show them again. A hidden collection the profile would no longer be shown anyway is never listed */
         include_hidden?: boolean;
+        /** @description Count the acting profile's listed personal channels in uncollected_count. Personal channels never belong to a server collection. */
+        include_personal?: boolean;
       };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
@@ -207217,7 +207596,7 @@ export interface operations {
         around?: string;
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
-        /** @description Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, group, q, around, from_number or offset */
+        /** @description Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, group, q, around, from_number or offset */
         channel_id?: string;
         /** @description Keep one collection's channels, in that collection's order */
         collection_id?: string;
@@ -207235,6 +207614,8 @@ export interface operations {
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Parts to add to the page. summary: each program carries media_item_id and the page carries summaries, a summary of each catalog item its programs play, with artwork sized by the image parameters. A page with summaries is larger, so it can hold fewer channels than one without */
         include?: "summary"[];
+        /** @description List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels. */
+        include_personal?: boolean;
         /** @description Channels per page; default 25, maximum 50 */
         limit?: number;
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
@@ -207243,6 +207624,8 @@ export interface operations {
         mode?: "scheduled" | "live";
         /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
         offset?: number;
+        /** @description List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live. */
+        personal_only?: boolean;
         /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
         photo_width?: number;
         /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
@@ -207331,6 +207714,265 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  hideTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send "hidden" or "shown". A mismatch returns 412. */
+        "If-Match"?: string;
+        /** @description Skip the change and return 412 if this matches the individual choice. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A server channel id from listTVChannels. */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  showTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send "hidden" or "shown". A mismatch returns 412. */
+        "If-Match"?: string;
+        /** @description Skip the change and return 412 if this matches the individual choice. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A server channel id from listTVChannels. */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
         headers: {
           [name: string]: unknown;
         };
@@ -208401,7 +209043,7 @@ export interface operations {
         around?: string;
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
-        /** @description Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, uncollected, group, q, around, from_number or offset */
+        /** @description Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, uncollected, group, q, around, from_number or offset */
         channel_id?: string;
         /** @description Keep one collection's channels, in that collection's order */
         collection_id?: string;
@@ -208415,6 +209057,8 @@ export interface operations {
         group?: string;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
+        /** @description List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels. */
+        include_personal?: boolean;
         /** @description Channels per page; default 50, maximum 100 */
         limit?: number;
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
@@ -208423,6 +209067,8 @@ export interface operations {
         mode?: "scheduled" | "live";
         /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
         offset?: number;
+        /** @description List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live. */
+        personal_only?: boolean;
         /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
         photo_width?: number;
         /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
@@ -208522,6 +209168,1151 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listPersonalChannels: {
+    parameters: {
+      query?: {
+        /** @description Pass page.next_cursor from the previous page. */
+        cursor?: string;
+        limit?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionPersonalChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createPersonalChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalChannelCreate"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getPersonalChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updatePersonalChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalChannelUpdate"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deletePersonalChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  bulkCreatePersonalChannels: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalChannelBulkCreate"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalChannelBulkResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listPersonalChannelOptions: {
+    parameters: {
+      query: {
+        /** @description Pass page.next_cursor from the previous page. */
+        cursor?: string;
+        kind:
+          | "series"
+          | "season"
+          | "genre"
+          | "decade"
+          | "actor"
+          | "director"
+          | "writer"
+          | "studio"
+          | "library"
+          | "library_collection"
+          | "personal_collection";
+        limit?: number;
+        q?: string;
+        /** @description Required for season and omitted otherwise. */
+        series_id?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionPersonalChannelOption"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewPersonalChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Required for an edit preview. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalChannelPreviewBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalChannelPreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
         headers: {
           [name: string]: unknown;
         };
@@ -208803,6 +210594,163 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setTVServerChannels: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The current server channel switch, quoted as "shown" when on or "hidden" when off. A mismatch returns 412. */
+        "If-Match"?: string;
+        /** @description Skip the change and return 412 if this matches the server channel switch. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TVServerChannelsBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

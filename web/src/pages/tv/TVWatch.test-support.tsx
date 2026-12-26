@@ -33,6 +33,8 @@ export const server = {
     state: string;
     allowed: boolean;
     live_hevc?: boolean;
+    channel_visibility?: boolean;
+    personal_channels?: { can_read: boolean };
   },
   channels: [] as unknown[],
   /** What each channel's tune answers, in order; the last answer repeats. */
@@ -518,8 +520,12 @@ function GuideStandIn() {
 }
 
 /** Renders the watch page `page` at `path`, beside a stand-in for the guide. */
-export function renderWatch(page: ReactNode, path: string, state?: object) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+export function renderWatch(
+  page: ReactNode,
+  path: string,
+  state?: object,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>

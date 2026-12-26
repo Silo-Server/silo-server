@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -85,6 +86,52 @@ func TestEveryWayToStoreAnOnNowRowChecksWhatTheProfileIsShownDB(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("save while the last channel is hidden", func(t *testing.T) {
+		profile := f.profile(account, "editor", false)
+		channel := f.prefix + "news"
+		collection := f.collection("news", channel)
+		f.exec(`INSERT INTO tv_home_rows (id, source, collection_id, group_name) VALUES
+			('collection-row', 'collection', $1, ''), ('group-row', 'group', '', 'Newsroom')`, collection.ID)
+		h.Sections = fakeSectionOrder{{ID: "a", Shown: true}}
+		save := func(rows ...TVHomeRowWrite) {
+			t.Helper()
+			rev, _, err := h.ProfileHomeRowsRevision(ctx, account, profile.ProfileID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := h.SaveProfileHomeRows(ctx, account, profile.ProfileID, rev, rows); err != nil {
+				t.Fatal(err)
+			}
+		}
+		edit := func() []TVHomeRowView {
+			t.Helper()
+			rows, _, err := h.ProfileHomeRows(ctx, account, profile.ProfileID, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		mine := TVHomeRowWrite{Own: true, Title: "Mine", Source: tv.HomeRowSource{Source: tv.HomeRowGroup, Group: "Newsroom"}, ItemLimit: 10}
+		save(TVHomeRowWrite{ID: open}, mine, TVHomeRowWrite{ID: "group-row", After: new("a")},
+			TVHomeRowWrite{ID: "collection-row", After: new("a"), Hidden: true})
+		if _, err := projector.SetChannelHidden(ctx, profile, channel, true, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		rows := edit()
+		if len(rows) != 2 || rows[0].ID != open || !rows[1].Own || rows[1].Available {
+			t.Fatalf("editor while hidden: %+v", rows)
+		}
+		mine.ID = rows[1].ID
+		save(TVHomeRowWrite{ID: open, Hidden: true}, mine)
+		if _, err := projector.SetChannelHidden(ctx, profile, channel, false, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{open + "@top/hidden", mine.ID + "@top", "group-row@a", "collection-row@a/hidden"}
+		if got := describeRows(edit()); !slices.Equal(got, want) {
+			t.Errorf("editor after restoring the channel: %v, want %v", got, want)
+		}
+	})
 }
 
 // accessAttempts is every profile trying every source and every row of the

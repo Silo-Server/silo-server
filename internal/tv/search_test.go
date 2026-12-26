@@ -394,6 +394,13 @@ func TestListEdges(t *testing.T) {
 	if ids, offset, total := windowIDs(t, empty, ChannelQuery{}, ListPosition{FromNumber: "5"}, 4); len(ids) != 0 || offset != 0 || total != 0 {
 		t.Errorf("a number in an empty list: %v at %d of %d", ids, offset, total)
 	}
+	private := buildLineup(viewer{personal: []personalListing{{ID: "pc_new"}, {ID: "pc_old"}}}, nil, nil, nil)
+	for _, query := range []ChannelQuery{{PersonalOnly: true}, {IncludePersonal: true}} {
+		ids, offset, total := windowIDs(t, private, query, ListPosition{FromNumber: "5"}, 1)
+		if !slices.Equal(ids, []string{"pc_new"}) || offset != 0 || total != 2 {
+			t.Errorf("number in an all-personal list (%+v): %v at %d of %d", query, ids, offset, total)
+		}
+	}
 	if ids, offset, _ := windowIDs(t, numbered, ChannelQuery{}, ListPosition{Around: "a"}, 4); ids[0] != "a" || offset != 0 {
 		t.Errorf("around the first: %v at %d", ids, offset)
 	}

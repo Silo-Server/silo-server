@@ -88,6 +88,17 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/notifications(/(sync|unread-count|capabilities))?$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/notifications/(read|read-all|[^/]+/read)$`)},
 	),
+	// The scope catalog requires a bound profile for either scope and
+	// requires read alongside write. Neither opens the guide or tuning.
+	auth.ScopeTVChannelsRead: userScope(
+		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/tv/capabilities$`)},
+		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/tv/personal-channels(/(options|pc_[^/]+))?$`)},
+	),
+	auth.ScopeTVChannelsWrite: userScope(
+		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/tv/personal-channels(/(preview|bulk-create))?$`)},
+		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/tv/personal-channels/pc_[^/]+$`)},
+		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/tv/personal-channels/pc_[^/]+$`)},
+	),
 	auth.ScopeRequests: userScope(
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/(mine|status|search|[0-9]+)$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/detail/[^/]+/[^/]+$`)},
@@ -209,12 +220,12 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 // pre-scopes behavior. A scoped key's path must be one the router reads the
 // same way the allowlist does (see unambiguousRequestPath); any other
 // spelling is refused rather than judged by a normalized form.
-func apiKeyScopesAllow(scopes []string, r *http.Request) bool {
+func apiKeyScopesAllow(scopes []string, profileID string, r *http.Request) bool {
 	if len(scopes) == 0 {
 		return true
 	}
 	requestPath, ok := unambiguousRequestPath(r)
-	if !ok {
+	if !ok || auth.CheckAPIKeyScopeBinding(profileID, scopes) != nil {
 		return false
 	}
 	for _, scope := range scopes {

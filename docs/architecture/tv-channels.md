@@ -63,62 +63,23 @@ gets its own session type and delivery routes.
 
 ## Lineup model
 
-Channels are authored by an administrator and are the same for the whole
-server. What a profile sees is a projection of that lineup:
+Every viewer route is profile-scoped and returns that profile's projection.
+Administrator-authored server channels are filtered by access and ordered by number
+then name (or collection order). Ready personal channels (`pc_`) stay separate from
+server channels and TV collections, appear only in their owner's lists via
+`include_personal` or `personal_only`, and precede server channels newest first.
 
-```text
-channels(profile) =
-    enabled, present channels of enabled sources
-    filtered by access (child grants, the channel's rating; see "Access")
+Visibility choices filter regular lists without changing access. Hiding a collection
+hides its channels unless another shown collection holds them or they are favorites.
+Hiding a server channel individually or turning off `show_server_channels` overrides
+favorites, removing it from regular lists while keeping its favorite mark and direct
+read or tune access by `id`.
 
-collections shown(profile) =
-    collections the profile has not hidden that are
-    granted to it, or visible by default when it is not a child
-
-listed channels(profile) =
-    channels(profile) that are a favorite, are in a shown collection,
-    or are in no collection the profile hid
-```
-
-Hiding a collection is a choice about the profile's own lists, not access. A
-channel that drops out of the list this way still opens and tunes by its id, so
-a favorite or a remembered last channel keeps working. A collection that is not
-visible by default is shown only to a profile it is granted to; a profile that
-is not a child still has its channels in the channel list and the guide, in no
-group. Listed channels are ordered by number, then name, unless a collection's
-own order is asked for.
-
-Per-profile lineups (a profile's own channel order, numbers, hidden channels,
-or channels generated for that profile) are wanted later. Four rules keep them
-open:
-
-- **Every viewer route is profile-scoped and returns the projection.** There is
-  no viewer route that returns "the server's lineup". A later per-profile
-  lineup changes the values a route returns, not its shape.
-- **A channel's identity is its id.** `number` is a display string in the
-  response. Clients key favorites, `tv.last_channel`, focus restoration and
-  caches by `id`. No database constraint makes `number` unique: two sources
-  can both carry a "5.1" today.
-- **Revisions and events are per profile.** The guide carries an opaque
-  `lineup_revision`, and `tv.guide_changed` is delivered to a profile. A client
-  never assumes that another profile's guide changed with its own.
-- **Admin routes name the server lineup as one lineup.** `/api/v2/admin/tv/channels`
-  edits server-wide fields. Nothing in the admin contract says a channel has
-  exactly one number or one position.
-
-Adding per-profile lineups later is then additive:
-
-1. A migration adds nullable `owner_user_id` and `owner_profile_id` to
-   `tv_channels` and `tv_collections` (`NULL` means server-wide, which every
-   existing row is), and a table
-   `tv_profile_channel_overrides (user_id, profile_id, channel_id, number, position, hidden)`.
-2. The projection unions server-wide rows with the profile's own and applies
-   the overrides. Programs are keyed by `channel_id`, so a profile-owned
-   scheduled channel needs no change to `tv_epg_programs` or to tune.
-3. New viewer routes (for example `PUT /api/v2/tv/lineup/channels/{channel_id}`)
-   and a capability field advertise the feature. Existing routes and fields
-   keep their meaning, which the `/api/v2` additive rules require
-   ([API contract](api-contract.md)).
+- A channel's identity is `id` (`number` is a non-unique display string). Key
+  favorites, `tv.last_channel`, focus, and caches by `id`.
+- `lineup_revision`, `tv.guide_changed`, and `tv.collections_changed` are per
+  profile. One profile's visibility or personal edits touch no other profile.
+- `/api/v2/admin/tv` manages server channels alone.
 
 ## Data model
 
@@ -135,7 +96,7 @@ to `media_files (id)`.
   playlist. `tv_channels` holds channel identity, imported values,
   administrator overrides and availability. `tv_channel_locators` stores
   encrypted stream and logo locations with their configuration generation.
-- `tv_virtual_rules` describes each scheduled channel. A disabled copy can
+- `tv_virtual_rules` describes each scheduled server channel. A disabled copy can
   use `continue_from_channel_id` to continue the original schedule at its
   first build while their rules still agree. Deleting the original clears
   this reference.
@@ -159,11 +120,99 @@ to `media_files (id)`.
   Each executor stores its own segments. See [replica behavior](#live-ingest-across-replicas)
   and [tables and restore](tv-live-contract.md#tables-and-restore).
 
+### Personal channels and profile visibility
+
+#### Data model and admission
+
+Private schedules and profile visibility choices live in separate tables
+(`tv_personal_channels`, `tv_personal_programs`, `tv_personal_requests`,
+`tv_profile_hidden_channels`, and `tv_profile_lineups`), keeping private definitions and
+programs out of `tv_channels`, `tv_epg_programs`, and shared search indexes during normal
+reads and rolling upgrades. Personal channel IDs use the `pc_` prefix, and personal program
+IDs use the `pp_` prefix. Profile-owned rows use composite `(user_id, profile_id)` foreign
+keys to `user_profiles` with `ON DELETE CASCADE`, and `tv_personal_programs.file_id`
+cascades deletes from `media_files`.
+
+In backups (`internal/backup/tables.go`), `tv_personal_channels`,
+`tv_profile_hidden_channels`, and `tv_profile_lineups` are restored data tables,
+`tv_personal_programs` is excluded like `tv_epg_programs` so the worker rebuilds it, and
+`tv_personal_requests` is server state. Full restores preserve the stricter value of
+`tv.personal_channels_enabled`, keeping it off if either side had it off.
+
+Upgrade all API servers that take backups before enabling `tv.personal_channels_enabled`
+(off by default). A backup writer predating personal channels lacks the table exclusion
+and can include `tv_personal_programs` rows in an archive. Turning the feature off later
+does not delete stored schedule rows. Upgraded writers exclude `tv_personal_programs`,
+and full restores discard any imported rows before workers rebuild schedules.
+
+Creation and bulk commit serialize admission across replicas with a PostgreSQL advisory
+transaction lock (`tv-personal-capacity`) enforcing 50 channels per profile and 2,000
+channels server-wide. Each creation stores a `(user_id, profile_id, request_id)` receipt
+with a SHA-256 fingerprint of `(name, selector, ordering, seed)`. Deleting a channel sets
+`deleted_at` on the receipt to keep a 24-hour conflict tombstone against delayed retries.
+
+#### Refresh and access isolation
+
+`PersonalService.Run` (`internal/tv/personal_build.go`) runs an independent single-slot
+background worker per node, polling every 5 seconds and waking early on local writes.
+`refresh_at` doubles as a 90-second lease claimed via `FOR UPDATE SKIP LOCKED`, and
+publication checks `user_id`, `profile_id`, `id`, `revision`, and `refresh_at` before
+committing.
+
+Candidate selection runs under the owner's resolved `access.Scope` before opening the
+channel write transaction so user store collection pagers never hold a channel lock.
+Collection-backed channels check `library_collection_revisions` and
+`user_collection_revisions` before and after selection and lock shared PostgreSQL revision
+rows (`FOR SHARE`) during publication. SQLite user stores check personal collection
+revisions before and after selection and cannot share the final PostgreSQL transaction.
+
+Every personal channel schedules a 1-minute check
+that verifies current policy, collection revisions, and an active on-air slot, advancing
+`refresh_at` without rebuilding for up to 15 minutes and running a full catalog rebuild
+once 15 minutes pass or any check changes. Preview and publication share `personalSchedule`
+(`Rebuild` and `RebuildRotation`), retaining the on-air program across edits while capping
+stored history and future slots at 2,048 each (`personalSlots`). Inside the write transaction,
+`writePersonalSchedule` locks present files and rechecks `playableFileIDs` for every slot,
+including retained on-air slots. Transient build errors retry twice after 5 seconds before
+setting `build_state` to `failed` with a 15-minute backoff. Interactive preview, create,
+and update work uses a separate 4-slot semaphore and 20-second timeout, and options queries
+use a 10-second timeout.
+
+Database triggers on `users`, `user_profiles`, `access_groups`, `user_profile_allowed_libraries`,
+`tv_access_allowances`, and `AFTER INSERT` and `AFTER UPDATE OF value` triggers on
+`server_settings` atomically reset affected channels to `build_state = 'pending'`, clear
+`built_revision` and `built_policy`, and set `refresh_at = now()`, preserving channel definitions
+and favorites. On `server_settings`, turning `tv.enabled` or `tv.personal_channels_enabled` on
+requeues all personal channels, and workers wait for both switches to be on before rebuilding.
+Changing `tv.access_mode` between `everyone` and `restricted` requeues only affected owners,
+excluding administrators and holders of an effective all-channel grant. Moving `refresh_at`
+revokes any in-flight worker lease, and `loadViewer` projects only rows whose `build_state` is
+`ready` with matching `built_revision` and `built_policy`.
+
+#### Guide projection and notifications
+
+Reads with `include_personal`, `personal_only`, or `manage` (and direct reads of `pc_` or
+`pp_` IDs) run through `withVerifiedLineup` while reusing the shared server `lineupBase`,
+ensuring lost eligibility takes effect even if a replica missed a cue. Ready personal
+channels form a small per-profile prefix ordered by `created_at DESC, id` ahead of server
+channels. `guidePrograms` switches to a `UNION ALL` over `tv_epg_programs` and
+`tv_personal_programs` only when the queried IDs contain a `pc_` or `pp_` prefix, leaving
+server-only guide reads on `tv_epg_programs`. Search and `program_kind` filtering over
+personal channels query `tv_personal_programs` directly under `playableFileSQL` so private
+titles never enter shared search snapshots.
+
+`Events.PersonalChanged` publishes `tv.guide_changed` with `Personal: true` addressed
+strictly to `(user_id, profile_id)` and invokes `Projector.dropPersonal` so private edits
+evict only that profile's cached views across replicas without dropping the shared lineup
+base. `LineupMark` carries `ScheduleRevision` alongside `Revision` so periodic event-socket
+healing detects personal schedule changes even when lineup metadata stays unchanged.
+
 ### Settings
 
 - **Server settings**, in `server_settings`, read and written only through
   `GET` and `PATCH /api/v2/admin/tv/settings`: `tv.enabled` (default `false`),
-  `tv.live_enabled` (default `false`), `tv.access_mode` (default `everyone`),
+  `tv.live_enabled` (default `false`), `tv.personal_channels_enabled` (default `false`),
+  `tv.access_mode` (default `everyone`),
   `tv.lineup_cache_mib` (default 256, range 16 to 4096),
   `tv.timeshift_window_seconds` (default `1800`, range `0` to `3600`),
   and `tv.scratch_max_bytes` (default 16 GiB, range 1 GiB to 1 TiB).

@@ -1,4 +1,5 @@
 import type { TVProgram, TVTune } from "@/api/v2/tv";
+import { isPersonalChannelId } from "./guide";
 
 /** A tune that answered `on_air`, with the fields that answer always carries. */
 export interface OnAirTune {
@@ -191,17 +192,15 @@ export class ChannelTuner {
    * The schedule may have changed. Events that arrive close together are
    * answered by one tune, and none of them cuts a tune in flight short.
    *
-   * A schedule rebuild keeps the slots that already started, the one on air
-   * included, so while a program plays its answer cannot differ and nothing is
-   * asked: the tune at the end of the slot finds what follows. A change to
-   * the lineup can take the channel itself away and is always asked about. It
-   * can also bring back a channel that was gone, so it is asked about there too.
+   * A server channel keeps the slot on air. A personal channel can replace a
+   * missing file mid-slot, so recheck it even when the lineup stays the same.
+   * A lineup change can take a channel away or bring one back.
    */
   scheduleMayHaveChanged({ lineupChanged }: { lineupChanged: boolean }) {
     if (!this.state) return;
     if (this.state.status === "not_found" && !lineupChanged) return;
     const playing = this.state.status === "on_air" && this.broadcast?.ended === false;
-    if (playing && !lineupChanged) return;
+    if (playing && !lineupChanged && !isPersonalChannelId(this.state.channelId)) return;
     if (this.eventTimer !== null) return;
     // The tune at the end of the slot is about to ask anyway.
     if (this.dueAtMs !== null && this.dueAtMs - this.deps.now() <= EVENT_SETTLE_MS) return;

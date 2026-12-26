@@ -16,6 +16,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "profile_only": {
+            "description": "Only a key bound to one profile can carry this scope.",
+            "type": "boolean"
+          },
+          "requires_scope": {
+            "description": "Another scope the same key must carry.",
+            "type": "string"
           }
         },
         "required": [
@@ -37404,6 +37412,10 @@
             ],
             "type": "string"
           },
+          "personal_channels_enabled": {
+            "description": "Whether eligible profiles can create and watch personal channels while TV is on. Off by default. Always present in this server's answers",
+            "type": "boolean"
+          },
           "restricted_access": {
             "$ref": "#/components/schemas/AdminTVRestrictedAccess",
             "description": "Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers"
@@ -37463,6 +37475,9 @@
               "oldest"
             ],
             "type": "string"
+          },
+          "personal_channels_enabled": {
+            "type": "boolean"
           },
           "scratch_max_bytes": {
             "format": "int64",
@@ -48526,6 +48541,46 @@
             "description": "The page's items; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PersonalAPIKeyListItem"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CollectionPersonalChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannel"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CollectionPersonalChannelOption": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannelOption"
             },
             "type": "array"
           },
@@ -64551,6 +64606,553 @@
         ],
         "type": "object"
       },
+      "PersonalChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "build_state": {
+            "enum": [
+              "pending",
+              "ready",
+              "needs_attention",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schedule_rule": {
+            "$ref": "#/components/schemas/PersonalChannelRule"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "build_state",
+          "schedule_rule"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelBulkCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannelCreate"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "items"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelBulkItem": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/PersonalChannel",
+            "description": "Present when saved."
+          },
+          "existing_channel_id": {
+            "description": "On review, a channel of this profile with the same name.",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "movie_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "series_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title_count": {
+            "description": "A review reports all three counts, including zeros.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelBulkResult": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannelBulkItem"
+            },
+            "type": "array"
+          },
+          "remaining": {
+            "description": "On review, the number of channels the profile can still add.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "items"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "can_bulk_create": {
+            "type": "boolean"
+          },
+          "can_create": {
+            "type": "boolean"
+          },
+          "can_preview": {
+            "type": "boolean"
+          },
+          "can_read": {
+            "type": "boolean"
+          },
+          "filter_fields": {
+            "description": "Catalog fields and operators for the starting templates.",
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannelFilterField"
+            },
+            "type": "array"
+          },
+          "max_batch_size": {
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "option_kinds": {
+            "items": {
+              "enum": [
+                "series",
+                "season",
+                "genre",
+                "decade",
+                "actor",
+                "director",
+                "writer",
+                "studio",
+                "library",
+                "library_collection",
+                "personal_collection"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orderings": {
+            "items": {
+              "enum": [
+                "shuffle",
+                "shuffle_shows",
+                "oldest_first",
+                "newest_first",
+                "added",
+                "collection_order"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remaining": {
+            "description": "How many more channels this profile can store. The server checks capacity again on save.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "templates": {
+            "items": {
+              "enum": [
+                "series",
+                "genre",
+                "decade",
+                "person",
+                "studio",
+                "library",
+                "collection",
+                "list",
+                "bulk",
+                "blank"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_read",
+          "can_preview",
+          "can_create",
+          "can_bulk_create",
+          "remaining",
+          "max_batch_size",
+          "templates",
+          "orderings",
+          "option_kinds",
+          "filter_fields"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Keep this UUID for previews and retries of one channel.",
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          },
+          "schedule_rule": {
+            "$ref": "#/components/schemas/PersonalChannelRule"
+          }
+        },
+        "required": [
+          "request_id",
+          "name",
+          "schedule_rule"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelFilterField": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "operators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "operators"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelOption": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_type": {
+            "enum": [
+              "manual",
+              "smart",
+              "synced"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Present for a series, library or collection.",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "series",
+              "season",
+              "genre",
+              "decade",
+              "actor",
+              "director",
+              "writer",
+              "studio",
+              "library",
+              "library_collection",
+              "personal_collection"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "description": "A number for a season or decade, or the text to use in a filter rule.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "movie_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seed": {
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalChannelPreviewSlot"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "title_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title_count",
+          "movie_count",
+          "series_count",
+          "seed",
+          "slots"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelPreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "description": "For an edit, send the channel ID and If-Match instead of request_id.",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "request_id": {
+            "description": "For a new channel, use the UUID you plan to send on creation.",
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          },
+          "schedule_rule": {
+            "$ref": "#/components/schemas/PersonalChannelRule"
+          }
+        },
+        "required": [
+          "name",
+          "schedule_rule"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelPreviewSlot": {
+        "additionalProperties": false,
+        "properties": {
+          "end_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "retained": {
+            "description": "The current program can finish after the edit.",
+            "type": "boolean"
+          },
+          "start_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_at",
+          "end_at",
+          "title",
+          "retained"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelRule": {
+        "additionalProperties": false,
+        "properties": {
+          "episodes": {
+            "$ref": "#/components/schemas/AdminTVScheduleEpisodes"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/AdminTVScheduleFilter"
+          },
+          "ordering": {
+            "description": "Collection order needs a single manual or synced collection.",
+            "enum": [
+              "shuffle",
+              "shuffle_shows",
+              "oldest_first",
+              "newest_first",
+              "added",
+              "collection_order"
+            ],
+            "type": "string"
+          },
+          "rotation": {
+            "$ref": "#/components/schemas/AdminTVScheduleRotation",
+            "description": "For shuffle, send an empty object. Only shuffle_shows takes rotation settings. Omit for other orderings."
+          },
+          "seed": {
+            "description": "Omit to keep the current seed or derive a new channel's seed from request_id.",
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/PersonalChannelSources"
+          }
+        },
+        "required": [
+          "ordering"
+        ],
+        "type": "object"
+      },
+      "PersonalChannelSources": {
+        "additionalProperties": false,
+        "properties": {
+          "library_collection_ids": {
+            "description": "Library collections of any kind: manual, smart, or synced from a list. Not TV collections, which group channels. A smart collection of anything but movies and series is refused, as is one that is different for each viewer",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "match": {
+            "description": "any, the default: a title of any source plays. all: a title plays only when every source holds it",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string"
+          },
+          "personal_collection_ids": {
+            "description": "The profile's own collections. A rule may use up to 20 library and personal collections in total.",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "series_ids": {
+            "description": "Series whose episodes play",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PersonalChannelUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "schedule_rule": {
+            "$ref": "#/components/schemas/PersonalChannelRule"
+          }
+        },
+        "required": [
+          "name",
+          "schedule_rule"
+        ],
+        "type": "object"
+      },
       "PersonalCollection": {
         "additionalProperties": false,
         "properties": {
@@ -77228,6 +77830,10 @@
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
           },
+          "channel_visibility": {
+            "description": "Whether the profile may manage visibility of server channels.",
+            "type": "boolean"
+          },
           "home_rows": {
             "description": "Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it",
             "type": "boolean"
@@ -77246,9 +77852,17 @@
             "description": "Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes",
             "type": "boolean"
           },
+          "personal_channels": {
+            "$ref": "#/components/schemas/PersonalChannelCapabilities",
+            "description": "Personal channel capabilities for the acting profile. Absent when unavailable to the profile or API key."
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
+          },
+          "show_server_channels": {
+            "description": "Whether server channels appear in this profile's guide, subject to individual and collection choices.",
+            "type": "boolean"
           },
           "state": {
             "description": "Support and configuration state, not health",
@@ -77329,6 +77943,10 @@
             ],
             "type": "string"
           },
+          "hidden": {
+            "description": "True when the profile hid this individual server channel. This choice persists while all server channels are hidden.",
+            "type": "boolean"
+          },
           "id": {
             "description": "The channel's identity. Key favorites, the last channel and caches by it. favorite and listed are the acting profile's, so a cached channel belongs to the profile it was read for",
             "examples": [
@@ -77338,7 +77956,7 @@
             "type": "string"
           },
           "listed": {
-            "description": "False when the profile hid every collection that shows the channel, and on a live channel where the profile's limits allow neither what is on nor any program its guide lists: the channel list and the guide leave it out, and it still reads and tunes by id",
+            "description": "Whether the channel appears in the profile's regular lists. An unlisted channel can still be read and tuned by id when access allows.",
             "type": "boolean"
           },
           "logo_tone": {
@@ -77388,6 +78006,14 @@
             "description": "The image to draw as on_screen_logo says, present exactly with it: one an administrator uploaded for that, at most 500 pixels wide, else the channel's logo. Signed and short-lived as logo_url is",
             "format": "uri-reference",
             "type": "string"
+          },
+          "personal": {
+            "description": "True for a personal channel owned by the acting profile.",
+            "type": "boolean"
+          },
+          "server_hidden": {
+            "description": "True when the profile turned off all server channels and this is a server channel.",
+            "type": "boolean"
           },
           "tags": {
             "description": "The administrator's tags; empty, never null",
@@ -79239,7 +79865,7 @@
         "additionalProperties": false,
         "properties": {
           "by": {
-            "description": "channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel is in the list once, by the first of these that finds it: every channel found by channel comes before every one found by program, and those before every one found by upcoming, which are in order of when their program starts. A client that meets a value it does not know shows the channel without the reason",
+            "description": "channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel appears once, by the first match. Personal channels come first in their usual order. Server channels follow in order of channel, program and upcoming matches. Upcoming matches are ordered by start time. A client that meets a value it does not know shows the channel without the reason",
             "enum": [
               "channel",
               "program",
@@ -79279,6 +79905,19 @@
         },
         "required": [
           "by"
+        ],
+        "type": "object"
+      },
+      "TVServerChannelsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "show": {
+            "description": "Show server channels subject to the profile's individual choices and collection settings.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "show"
         ],
         "type": "object"
       },
@@ -321138,6 +321777,26 @@
             }
           },
           {
+            "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+            "explode": false,
+            "in": "query",
+            "name": "include_personal",
+            "schema": {
+              "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+            "explode": false,
+            "in": "query",
+            "name": "personal_only",
+            "schema": {
+              "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both",
             "explode": false,
             "in": "query",
@@ -321247,6 +321906,26 @@
               "maximum": 10000000,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "List all server channels the acting profile can access, including unlisted channels. Supports hidden_only, paging and search by channel name, call sign or number with q.",
+            "explode": false,
+            "in": "query",
+            "name": "manage",
+            "schema": {
+              "description": "List all server channels the acting profile can access, including unlisted channels. Supports hidden_only, paging and search by channel name, call sign or number with q.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With manage=true, list only server channels the profile hid individually.",
+            "explode": false,
+            "in": "query",
+            "name": "hidden_only",
+            "schema": {
+              "description": "With manage=true, list only server channels the profile hid individually.",
+              "type": "boolean"
             }
           },
           {
@@ -321397,7 +322076,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. A lineup of scheduled channels alone fits one page; one with live channels can be longer, so a client follows page.next_cursor until page.has_more is false. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels.",
+        "summary": "List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. Follow page.next_cursor until page.has_more is false, including for scheduled channels. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels.",
         "tags": [
           "tv"
         ],
@@ -322070,6 +322749,16 @@
               "description": "Also list the collections the acting profile hid itself, each with hidden true, so a client can offer to show them again. A hidden collection the profile would no longer be shown anyway is never listed",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Count the acting profile's listed personal channels in uncollected_count. Personal channels never belong to a server collection.",
+            "explode": false,
+            "in": "query",
+            "name": "include_personal",
+            "schema": {
+              "description": "Count the acting profile's listed personal channels in uncollected_count. Personal channels never belong to a server collection.",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -322189,7 +322878,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the collections the acting profile is shown, in the administrator's order: those it has not hidden that hold at least one channel it sees. With include_hidden the list also holds, in the same order, the collections the profile hid itself. A profile that is allowed no channel gets an empty list.",
+        "summary": "List the acting profile's visible collections in the administrator's order. Each contains at least one listed channel. With include_hidden, include hidden collections and count every accessible member, even when the profile has hidden all its channels.",
         "tags": [
           "tv"
         ],
@@ -322512,7 +323201,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Mark a channel as a favorite of the acting profile. The channel then reads favorite true, stays in the profile's channel list and guide even when every collection that shows it is hidden, and the profile's lineup_revision changes. Marking a favorite again changes nothing. Only a channel the profile may see can be marked: a channel outside its projection answers 404, the same as one that does not exist. A favorite grants nothing: it never brings a channel into the projection.",
+        "summary": "Mark a channel as a favorite of the acting profile. Favorites stay listed when the profile hides their collections. Hiding a server channel or turning off all server channels removes it from lists and keeps its favorite mark. Marking a favorite again changes nothing. Only a channel the profile may see can be marked: a channel outside its projection answers 404, the same as one that does not exist. A favorite grants nothing: it never brings a channel into the projection.",
         "tags": [
           "tv"
         ],
@@ -322764,6 +323453,26 @@
             }
           },
           {
+            "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+            "explode": false,
+            "in": "query",
+            "name": "include_personal",
+            "schema": {
+              "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+            "explode": false,
+            "in": "query",
+            "name": "personal_only",
+            "schema": {
+              "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both",
             "explode": false,
             "in": "query",
@@ -322876,12 +323585,12 @@
             }
           },
           {
-            "description": "Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, group, q, around, from_number or offset",
+            "description": "Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, group, q, around, from_number or offset",
             "explode": false,
             "in": "query",
             "name": "channel_id",
             "schema": {
-              "description": "Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, group, q, around, from_number or offset",
+              "description": "Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, group, q, around, from_number or offset",
               "examples": [
                 "ch-000"
               ],
@@ -323195,6 +323904,394 @@
             "reason": "reading the catalog"
           }
         },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/hidden-channels/{channel_id}": {
+      "delete": {
+        "operationId": "showTVChannel",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A server channel id from listTVChannels.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "A server channel id from listTVChannels.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send \"hidden\" or \"shown\". A mismatch returns 412.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send \"hidden\" or \"shown\". A mismatch returns 412.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skip the change and return 412 if this matches the individual choice.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "Skip the change and return 412 if this matches the individual choice.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove the acting profile's individual hide choice. The server channel switch and hidden collections still apply.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: the profile's own, but it changes what the person's other devices show"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "hideTVChannel",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A server channel id from listTVChannels.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "A server channel id from listTVChannels.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send \"hidden\" or \"shown\". A mismatch returns 412.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "Send the ETag from hideTVChannel by itself to undo that specific hide. For a change based only on the current individual choice, send \"hidden\" or \"shown\". A mismatch returns 412.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skip the change and return 412 if this matches the individual choice.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "Skip the change and return 412 if this matches the individual choice.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "description": "Identifies this hide. Send it unchanged in If-Match on showTVChannel to undo only this choice.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Hide a server channel from the acting profile's lists, including favorites. The profile keeps its favorite mark and can still tune the channel by id while it has access.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: the profile's own, but it changes what the person's other devices show"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },
@@ -324760,6 +325857,26 @@
             }
           },
           {
+            "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+            "explode": false,
+            "in": "query",
+            "name": "include_personal",
+            "schema": {
+              "description": "List the acting profile's personal channels first, newest first, followed by server channels in their usual order. By default the list contains only server channels.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+            "explode": false,
+            "in": "query",
+            "name": "personal_only",
+            "schema": {
+              "description": "List only the acting profile's personal channels. This also works without include_personal. Incompatible with collection_id, group and mode=live.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both",
             "explode": false,
             "in": "query",
@@ -324882,12 +325999,12 @@
             }
           },
           {
-            "description": "Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, uncollected, group, q, around, from_number or offset",
+            "description": "Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, uncollected, group, q, around, from_number or offset",
             "explode": false,
             "in": "query",
             "name": "channel_id",
             "schema": {
-              "description": "Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, uncollected, group, q, around, from_number or offset",
+              "description": "Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with include_personal, personal_only, collection_id, favorites_only, mode, program_kind, uncollected, group, q, around, from_number or offset",
               "examples": [
                 "ch-000"
               ],
@@ -325169,6 +326286,1697 @@
             "reason": "reading the catalog"
           }
         },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/personal-channels": {
+      "get": {
+        "operationId": "listPersonalChannels",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Pass page.next_cursor from the previous page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Pass page.next_cursor from the previous page.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPersonalChannel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the acting profile's personal channels, newest first. If the definitions change between pages, restart from the first page.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-service-backed": true
+      },
+      "post": {
+        "operationId": "createPersonalChannel",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalChannel"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a personal channel for the acting profile. Retry the same request_id and definition to recover the original channel after a lost response. Reusing the ID for a different definition, or within 24 hours of deletion, returns 409.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-retry-safety": "domain_identity",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/personal-channels/bulk-create": {
+      "post": {
+        "operationId": "bulkCreatePersonalChannels",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalChannelBulkCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalChannelBulkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Review several channel drafts with dry_run true, or save all of them together with dry_run false. Keep each request_id when retrying. A review reserves no capacity.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-retry-safety": "domain_identity",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/personal-channels/options": {
+      "get": {
+        "operationId": "listPersonalChannelOptions",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Pass page.next_cursor from the previous page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Pass page.next_cursor from the previous page.",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "series",
+                "season",
+                "genre",
+                "decade",
+                "actor",
+                "director",
+                "writer",
+                "studio",
+                "library",
+                "library_collection",
+                "personal_collection"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required for season and omitted otherwise.",
+            "explode": false,
+            "in": "query",
+            "name": "series_id",
+            "schema": {
+              "description": "Required for season and omitted otherwise.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPersonalChannelOption"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Find sources and filter values available to the acting profile. Keep the same kind, search and series when continuing a page.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/personal-channels/preview": {
+      "post": {
+        "operationId": "previewPersonalChannel",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required for an edit preview.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "Required for an edit preview.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalChannelPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalChannelPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Preview up to three programs without saving anything. Send request_id for a new channel, or channel_id and the definition's If-Match for an edit.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/personal-channels/{id}": {
+      "delete": {
+        "operationId": "deletePersonalChannel",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete one of the acting profile's personal channels and its schedule. Pass the definition ETag from getPersonalChannel in If-Match.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "get": {
+        "operationId": "getPersonalChannel",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalChannel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read a personal channel owned by the acting profile. The ETag covers the definition. Poll this endpoint for changes to build_state.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "updatePersonalChannel",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalChannelUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalChannel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace a personal channel's name and schedule rule. Pass the definition ETag from getPersonalChannel in If-Match.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "Personal channel definitions and source choices stay private to the profile's own apps."
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },
@@ -325664,6 +328472,227 @@
             "reason": "reading the catalog"
           }
         },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/server-channels": {
+      "put": {
+        "operationId": "setTVServerChannels",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The current server channel switch, quoted as \"shown\" when on or \"hidden\" when off. A mismatch returns 412.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The current server channel switch, quoted as \"shown\" when on or \"hidden\" when off. A mismatch returns 412.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skip the change and return 412 if this matches the server channel switch.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "Skip the change and return 412 if this matches the server channel switch.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TVServerChannelsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Show or hide all current and future server channels for the acting profile. Individual choices and personal channels stay unchanged.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: the profile's own, but it changes what the person's other devices show"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },

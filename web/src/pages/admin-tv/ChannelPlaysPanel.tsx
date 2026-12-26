@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import type { AdminTvScheduleRule } from "@/api/v2/adminTv";
 import { RuleBuilder, type RuleBuilderWords } from "@/components/homeRows/addRow/RuleBuilder";
@@ -83,11 +83,74 @@ export function ChannelPlaysPanel({
   ids: PlaysIds;
   disabled: boolean;
 }) {
+  const known = sourceCollections(collections.data);
+  const resaving = playsNothingUntilSaved(stored, known);
+  return (
+    <ChannelPlayFields
+      preview={
+        <ChannelPreviewPane
+          draft={draft}
+          channelId={channelId}
+          stored={stored}
+          firstSeed={firstSeed}
+          guideMinSeconds={guideMinSeconds}
+          resaving={resaving}
+          channel={channel}
+        />
+      }
+      draft={draft}
+      onChange={onChange}
+      libraries={libraries}
+      collectionOrder={known && collectionOrderAllowed(draft, known)}
+      airedShows={airing ? (stored?.sources.series_ids ?? []) : []}
+      oneFixedOrder={repeatsOneOrder(stored) && !ruleChanged(draft, stored) && !resaving}
+      refusals={refusals}
+      ids={ids}
+      disabled={disabled}
+    >
+      <ChannelSourcesField
+        draft={draft}
+        onChange={onChange}
+        collections={collections}
+        listsFirst={listsFirst}
+        refusals={refusals}
+        inputId={ids.sources}
+      />
+    </ChannelPlayFields>
+  );
+}
+
+/** Shared schedule controls. The caller supplies source discovery and the preview. */
+export function ChannelPlayFields({
+  preview,
+  draft,
+  onChange,
+  libraries,
+  collectionOrder,
+  airedShows,
+  oneFixedOrder,
+  refusals,
+  ids,
+  disabled,
+  children,
+  renderValue,
+}: {
+  draft: RuleDraft;
+  onChange: (next: RuleDraft) => void;
+  libraries: Array<{ id: number; name: string; type?: string }>;
+  collectionOrder: boolean | undefined;
+  airedShows?: readonly string[];
+  oneFixedOrder?: boolean;
+  refusals: Record<string, string>;
+  ids: PlaysIds;
+  disabled: boolean;
+  preview: ReactNode;
+  children: ReactNode;
+  renderValue?: ComponentProps<typeof RuleBuilder>["renderValue"];
+}) {
   const t = useT();
   const headingId = useId();
   const refusalId = useId();
-  const known = sourceCollections(collections.data);
-  const resaving = playsNothingUntilSaved(stored, known);
   const unfinished = unfinishedRuleCount(draft.filter);
   const refusalOf = (member: string) =>
     Object.entries(refusals).find(([key]) => key.startsWith(member))?.[1];
@@ -97,20 +160,14 @@ export function ChannelPlaysPanel({
     draft.filter.media_scope === "movie" ||
     (named.length > 0 &&
       named.length === draft.filter.library_ids.length &&
-      named.every((library) => ["movie", "movies"].includes(library.type.trim().toLowerCase())));
+      named.every((library) =>
+        ["movie", "movies"].includes((library.type ?? "").trim().toLowerCase()),
+      ));
   const picked = draft.collectionIds.length + draft.seriesIds.length > 0;
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-      <ChannelPreviewPane
-        draft={draft}
-        channelId={channelId}
-        stored={stored}
-        firstSeed={firstSeed}
-        guideMinSeconds={guideMinSeconds}
-        resaving={resaving}
-        channel={channel}
-      />
+      {preview}
       {/* Off while a save runs: its answer replaces the inputs. */}
       <fieldset
         disabled={disabled}
@@ -124,14 +181,7 @@ export function ChannelPlaysPanel({
           <h2 id={headingId} className="text-base font-semibold">
             {t("web.admin.tv.builder.what.title")}
           </h2>
-          <ChannelSourcesField
-            draft={draft}
-            onChange={onChange}
-            collections={collections}
-            listsFirst={listsFirst}
-            refusals={refusals}
-            inputId={ids.sources}
-          />
+          {children}
           <div id={ids.rules} className="border-border/70 grid gap-3 border-t pt-4">
             <div>
               <h3 className="text-sm font-semibold">{t("web.admin.tv.builder.what.filters")}</h3>
@@ -147,6 +197,7 @@ export function ChannelPlaysPanel({
             </div>
             <RuleBuilder
               words={CHANNEL_WORDS}
+              renderValue={renderValue}
               value={draft.filter}
               libraries={libraries}
               librariesId={ids.libraries}
@@ -174,10 +225,10 @@ export function ChannelPlaysPanel({
         <ChannelOrderField
           draft={draft}
           onChange={onChange}
-          collectionOrder={known && collectionOrderAllowed(draft, known)}
-          airedShows={airing ? (stored?.sources.series_ids ?? []) : []}
+          collectionOrder={collectionOrder}
+          airedShows={airedShows}
           moviesOnly={moviesOnly}
-          oneFixedOrder={repeatsOneOrder(stored) && !ruleChanged(draft, stored) && !resaving}
+          oneFixedOrder={oneFixedOrder}
           refusals={refusals}
         />
       </fieldset>

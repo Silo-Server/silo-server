@@ -105,7 +105,7 @@ func (r *Repository) guideRows(ctx context.Context, l lineup, channels []Visible
 		FROM unnest($1::text[], $5::bool[]) WITH ORDINALITY AS c(id, open, place)
 		CROSS JOIN LATERAL (
 			(SELECT id, start_at, end_at, origin, rating, file_id
-			FROM tv_epg_programs
+			FROM `+guidePrograms(ids)+`
 			WHERE channel_id = c.id AND end_at > $2 AND start_at < $3 AND origin <> 'placeholder'
 			ORDER BY start_at)
 			`+edges+`
@@ -254,7 +254,7 @@ func (r *Repository) fillGuidePrograms(ctx context.Context, rows []GuideRow) err
 	}
 	programs, err := r.db.Query(ctx, `
 		SELECT p.* FROM unnest($1::text[]) WITH ORDINALITY AS c(id, place)
-		CROSS JOIN LATERAL (SELECT `+programColumns+` FROM tv_epg_programs WHERE id = c.id) p
+		CROSS JOIN LATERAL (SELECT `+programColumns+` FROM `+guidePrograms(ids)+` WHERE id = c.id) p
 		ORDER BY c.place`, ids)
 	if err != nil {
 		return storeError(err)

@@ -67,6 +67,9 @@ type QueryExecutor struct {
 	cursorPage bool
 	// listedTitles is set on withListedMatches' copy.
 	listedTitles bool
+	// filterFiles scopes technical rules and sorts to playable versions for
+	// a title selection that will be used to schedule playback.
+	filterFiles bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -500,6 +503,11 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		WithUserScope(access.UserID, access.ProfileID).
 		WithMediaScope(effectiveScope).
 		WithLibraryScope(libraryIDs)
+	if e.filterFiles {
+		files := access
+		files.AllowedLibraryIDs = libraryIDs
+		builder.fileAccess = &files
+	}
 	if baseRelation == mediaItemsBaseRelation {
 		builder.WithMediaItemsRelation()
 	}

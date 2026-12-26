@@ -22,10 +22,11 @@ const (
 // Members a refusal names, and the match that keeps only what every source
 // or group holds.
 const (
-	fieldSourceCollections = "sources.library_collection_ids"
-	fieldFilterLibraries   = "filter.library_ids"
-	fieldOrdering          = "ordering"
-	matchAll               = "all"
+	fieldSourceCollections   = "sources.library_collection_ids"
+	fieldPersonalCollections = "sources.personal_collection_ids"
+	fieldFilterLibraries     = "filter.library_ids"
+	fieldOrdering            = "ordering"
+	matchAll                 = "all"
 )
 
 // contentVersion marks a stored rule as a Content. A stored object without
@@ -47,9 +48,8 @@ const (
 //	            "groups": [{"match": "all", "rules": [{"field": "genre", "op": "is", "value": "Comedy"}]}]}}
 //
 // A channel plays the titles of its sources, or of the whole catalog when it
-// names none, that its filter keeps. It names no viewer: what a profile may
-// watch is decided when the timeline is read, not when it is built, so a
-// filter takes no field that is different for each viewer.
+// names none, that its filter keeps. Server channels apply access when
+// reading the timeline. Personal channels also apply it at selection time.
 //
 // The object leaves room beside sources and filter: a later member (blocks
 // by time of day) is a new key, not a new shape.
@@ -138,12 +138,14 @@ type ContentSources struct {
 	// LibraryCollectionIDs are library collections of any kind: manual,
 	// smart, or synced from a list. They are not TV collections.
 	LibraryCollectionIDs []string `json:"library_collection_ids,omitempty"`
+	// PersonalCollectionIDs are resolved only for a personal channel's owner.
+	PersonalCollectionIDs []string `json:"personal_collection_ids,omitempty"`
 	// SeriesIDs are series whose episodes play.
 	SeriesIDs []string `json:"series_ids,omitempty"`
 }
 
 func (s ContentSources) empty() bool {
-	return len(s.LibraryCollectionIDs) == 0 && len(s.SeriesIDs) == 0
+	return len(s.LibraryCollectionIDs) == 0 && len(s.PersonalCollectionIDs) == 0 && len(s.SeriesIDs) == 0
 }
 
 // Scope is the content's media scope.
@@ -174,7 +176,7 @@ func (c Content) IsEmpty() bool {
 // titles from, when that is its only source: the collection whose own order
 // RuleOrderingCollection plays.
 func (c Content) ListOrderCollection() (string, bool) {
-	if len(c.Sources.LibraryCollectionIDs) != 1 || len(c.Sources.SeriesIDs) != 0 {
+	if len(c.Sources.LibraryCollectionIDs) != 1 || len(c.Sources.PersonalCollectionIDs) != 0 || len(c.Sources.SeriesIDs) != 0 {
 		return "", false
 	}
 	return c.Sources.LibraryCollectionIDs[0], true
@@ -313,6 +315,7 @@ func NormalizeContent(content Content) (Content, error) {
 		limit int
 	}{
 		{fieldSourceCollections, content.Sources.LibraryCollectionIDs, MaxContentCollections},
+		{fieldPersonalCollections, content.Sources.PersonalCollectionIDs, MaxContentCollections},
 		{"sources.series_ids", content.Sources.SeriesIDs, MaxContentSeries},
 	} {
 		if len(list.ids) > list.limit {
@@ -323,6 +326,9 @@ func NormalizeContent(content Content) (Content, error) {
 				return Content{}, &FieldError{Field: list.field, Detail: "must be distinct ids"}
 			}
 		}
+	}
+	if len(content.Sources.LibraryCollectionIDs)+len(content.Sources.PersonalCollectionIDs) > MaxContentCollections {
+		return Content{}, &FieldError{Field: "sources", Detail: fmt.Sprintf("must name at most %d collections in all", MaxContentCollections)}
 	}
 	if content.Episodes != nil {
 		episodes, err := normalizeEpisodes(*content.Episodes, content.Sources.SeriesIDs)

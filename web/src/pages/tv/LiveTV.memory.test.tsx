@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useEffect } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TVOnNowItem } from "@/api/v2/tv";
+
+import { stubRadixDom } from "@/pages/adminPage.test-support";
+import { tvKeys } from "@/hooks/queries/tv";
+import { API_READ_TIMEOUT_MS } from "@/api/requestDeadline";
+import { V2TimeoutError } from "@/api/v2/request";
+import { v2Problem } from "@/api/v2/problems.test-support";
+import type { TVGuidePageQuery, TVOnNowItem } from "@/api/v2/tv";
 import {
   card,
   channel,
@@ -31,9 +37,22 @@ vi.mock("@/hooks/useCurrentProfile", async () =>
 vi.mock("@/hooks/useTVTimeZone", async () =>
   (await import("./LiveTV.test-support")).tvTimeZoneMock(),
 );
-vi.mock("@/components/tv/CollectionsDialog", async () =>
-  (await import("./LiveTV.test-support")).collectionsDialogMock(),
-);
+const v2 = vi.hoisted(() => vi.fn());
+vi.mock("@/api/v2/request", async (original) => ({
+  ...(await original<typeof import("@/api/v2/request")>()),
+  v2,
+}));
+vi.mock("@/api/client", async (original) => ({
+  ...(await original<typeof import("@/api/client")>()),
+  captureProfileRequestContext: () => ({ profileId: server.profileId }),
+  isCapturedProfileAuthorityActive: (context: { profileId: string }) =>
+    context.profileId === server.profileId,
+}));
+vi.mock("@/components/tv/LazyPersonalChannelDialog", () => ({
+  LazyPersonalChannelDialog: ({ onSaved }: { onSaved: (id: string) => void }) => (
+    <button onClick={() => onSaved("pc_one")}>Save draft</button>
+  ),
+}));
 vi.mock("@/components/tv/TimeZoneDialog", async () =>
   (await import("./LiveTV.test-support")).timeZoneDialogMock(),
 );
@@ -84,7 +103,205 @@ const lastCollection = () =>
 beforeEach(resetLiveTVHarness);
 afterEach(cleanupLiveTVHarness);
 
+describe("managing a profile's channels", () => {
+  beforeEach(() => {
+    v2.mockReset();
+  });
+
+  it("can restore an empty guide without creation rights, even after a stale write", async () => {
+    server.visibility = true;
+    server.onNow = [[]];
+    server.collections = [];
+    v2.mockRejectedValueOnce(v2Problem(412, "precondition_failed", "Changed."));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage channels" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByRole("tab", { name: "My channels" })).toBeNull();
+    const toggle = await dialog.findByRole("switch", { name: "Show server channels" });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(server.toastError).toHaveBeenCalledOnce());
+    expect(v2).toHaveBeenCalledExactlyOnceWith(
+      "PUT /api/v2/tv/server-channels",
+      expect.objectContaining({
+        timeoutMs: API_READ_TIMEOUT_MS,
+        body: { show: true },
+        headers: { "If-Match": '"hidden"' },
+      }),
+    );
+    expect(server.listQueries).toContainEqual(expect.objectContaining({ manage: true }));
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("binds hide and Undo to the channel's individual state and original profile", async () => {
+    stubRadixDom();
+    server.personal = true;
+    const view = mount();
+    v2.mockImplementation(
+      async (op: string, options: { onResponse?: (response: Response) => void }) => {
+        if (op.startsWith("PUT "))
+          options.onResponse?.(new Response(null, { status: 204, headers: { ETag: '"mark-42"' } }));
+      },
+    );
+    const hide = async () => {
+      const menu = within(await card("The Glass Horizon")).getByRole("button", {
+        name: /More for 1 Cinema One/,
+      });
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Hide channel" }));
+      await waitFor(() => expect(server.toastSuccess).toHaveBeenCalledOnce());
+      return server.toastSuccess.mock.calls[0]![1].action?.onClick;
+    };
+    const undo = await hide();
+    expect(v2).toHaveBeenCalledWith(
+      "PUT /api/v2/tv/hidden-channels/{channel_id}",
+      expect.objectContaining({ path: { channel_id: "ch-1" }, headers: { "If-Match": '"shown"' } }),
+    );
+    undo();
+    await waitFor(() =>
+      expect(v2).toHaveBeenCalledWith(
+        "DELETE /api/v2/tv/hidden-channels/{channel_id}",
+        expect.objectContaining({
+          path: { channel_id: "ch-1" },
+          headers: { "If-Match": '"mark-42"' },
+        }),
+      ),
+    );
+    server.toastSuccess.mockClear();
+    v2.mockResolvedValueOnce(undefined);
+    expect(await hide()).toBeUndefined();
+    server.toastSuccess.mockClear();
+    const stale = await hide();
+    server.profileId = "profile-2";
+    view.rerender(view.tree());
+    await card("The Glass Horizon");
+    await act(async () => stale());
+    expect(v2).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(["on-now", "grid"])(
+    "waits for a saved channel, then clears filters and focuses it without tuning (%s)",
+    async (view) => {
+      server.personal = true;
+      server.lastChannel = "ch-1";
+      server.guide = ({ start, end }: TVGuidePageQuery) => ({
+        start,
+        end,
+        server_time: new Date().toISOString(),
+        lineup_revision: server.lineupRevision,
+        items: (server.onNow[0] as TVOnNowItem[]).map(({ channel }) => ({
+          channel,
+          cells: [
+            {
+              start_at: start,
+              end_at: end,
+              status: "program",
+              program: slot(channel.name, Date.parse(start), Date.parse(end)).program,
+            },
+          ],
+        })),
+      });
+      const saved = { id: "pc_one", name: "Morning", build_state: "pending" };
+      v2.mockImplementation(async () => ({ items: [{ ...saved }] }));
+      renderPage(`/live?view=${view}&show=favorites&q=quiet&type=movie`);
+      fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await screen.findByText("Morning");
+      saved.build_state = "ready";
+      server.onNow[0]!.unshift({
+        channel: channel(saved.id, saved.name, "", { personal: true }),
+        reason: "no_program",
+      });
+      server.lineupRevision = "ready";
+      await act(async () => {
+        await server.queryClient!.invalidateQueries({
+          queryKey: tvKeys.personal(server.profileId),
+        });
+      });
+      const watch = await screen.findByRole(view === "grid" ? "button" : "link", {
+        name: "Watch Morning",
+      });
+      await waitFor(() => expect(watch).toHaveFocus());
+      if (view === "grid") {
+        const panel = within(screen.getByRole("complementary"));
+        expect(panel.getByRole("link", { name: "Watch Morning" })).toHaveAttribute(
+          "href",
+          "/live/watch/pc_one",
+        );
+        fireEvent.click(screen.getByRole("gridcell", { name: /^Cinema One/ }));
+        expect(panel.getByRole("link", { name: "Watch 1 Cinema One" })).toHaveAttribute(
+          "href",
+          "/live/watch/ch-1",
+        );
+      }
+      expect(screen.getByRole("searchbox")).toHaveValue("");
+      expect(server.tuneCalls).toHaveLength(0);
+    },
+  );
+
+  it.each(["conflict", "lost response"])(
+    "reconciles a delete against the confirmed version after %s",
+    async (outcome) => {
+      server.personal = true;
+      const item = { id: "pc_one", name: "My movies", build_state: "ready" };
+      let reads = 0;
+      v2.mockImplementation(
+        async (op: string, options: { onResponse?: (response: Response) => void }) => {
+          if (op === "GET /api/v2/tv/personal-channels") {
+            if (++reads > 1 && outcome === "lost response") return { items: [] };
+            return { items: [{ ...item, name: reads > 1 ? "Other edit" : "My movies" }], page: {} };
+          }
+          if (op === "GET /api/v2/tv/personal-channels/{id}") {
+            options.onResponse?.(new Response(null, { headers: { ETag: '"r2"' } }));
+            return item;
+          }
+          if (op === "DELETE /api/v2/tv/personal-channels/{id}") {
+            if (outcome === "lost response") throw new V2TimeoutError(op, API_READ_TIMEOUT_MS);
+            throw v2Problem(412, "precondition_failed", "Changed.");
+          }
+          throw new Error(op);
+        },
+      );
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Manage channels" }));
+      fireEvent.click(await screen.findByRole("button", { name: /Delete.*My movies/ }));
+      const confirm = within(await screen.findByRole("alertdialog"));
+      fireEvent.click(confirm.getByRole("button", { name: "Delete" }));
+      if (outcome === "conflict") await screen.findByText("Other edit");
+      else {
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+        expect(screen.queryByText("My movies")).toBeNull();
+      }
+      expect(v2).toHaveBeenCalledWith(
+        "DELETE /api/v2/tv/personal-channels/{id}",
+        expect.objectContaining({
+          timeoutMs: API_READ_TIMEOUT_MS,
+          path: { id: "pc_one" },
+          headers: { "If-Match": '"r2"' },
+        }),
+      );
+      expect(v2.mock.calls.some(([op]) => op.includes("/admin/"))).toBe(false);
+    },
+  );
+});
+
 describe("coming back to Live", () => {
+  it("uses the personal lineup for both views and drops it when another profile takes over", async () => {
+    server.personal = true;
+    const view = mount("/live?show=mine");
+    const own = expect.objectContaining({ include_personal: true, personal_only: true });
+    await waitFor(() => expect(server.onNowQueries).toContainEqual(own));
+    fireEvent.click(viewButton("Full Guide"));
+    await waitFor(() => expect(server.guideQueries).toContainEqual(own));
+    server.personal = false;
+    server.profileId = "profile-2";
+    server.onNowQueries = [];
+    view.rerender(view.tree());
+    await waitFor(() => expect(server.onNowQueries).not.toHaveLength(0));
+    expect(server.onNowQueries[0]).not.toHaveProperty("include_personal");
+    expect(server.onNowQueries[0]).not.toHaveProperty("personal_only");
+    expect(view.search()).toBe("");
+  });
+
   it("keeps standalone browsing in history but Back after Stop cannot retune a docked station", async () => {
     const view = mount("/live?view=on-now");
     await card("The Glass Horizon");

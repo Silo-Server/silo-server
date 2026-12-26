@@ -19,7 +19,7 @@ export type OnNowLayout = "cards" | "shelves" | "list";
  * more shape here and one more branch where it is read: what is kept is
  * checked field by field, so an older browser's value still reads.
  */
-export type GuideFilter = { collection: string } | { favorites: true };
+export type GuideFilter = { collection: string } | { favorites: true } | { personal: true };
 
 const GUIDE_VIEWS: readonly GuideView[] = ["on-now", "grid"];
 const ON_NOW_LAYOUTS: readonly OnNowLayout[] = ["cards", "shelves", "list"];
@@ -80,8 +80,9 @@ function choicesOf(kept: unknown): GuidePrefs {
   if (typeof listByGroup === "boolean") prefs.listByGroup = listByGroup;
   if (GUIDE_COLOR_BY.includes(colorBy as GuideColorBy)) prefs.colorBy = colorBy as GuideColorBy;
   if (filter && typeof filter === "object") {
-    const { collection, favorites } = filter as Record<string, unknown>;
+    const { collection, favorites, personal } = filter as Record<string, unknown>;
     if (favorites === true) prefs.filter = { favorites: true };
+    else if (personal === true) prefs.filter = { personal: true };
     else if (typeof collection === "string" && collection) prefs.filter = { collection };
   }
   return prefs;

@@ -565,6 +565,7 @@ func registerAll(reg *Registry) {
 	registerWatchTogetherPicker(reg)
 	registerWatchTogetherCapabilities(reg)
 	registerTVCapabilities(reg)
+	registerPersonalChannels(reg)
 	registerAdminTVSettings(reg)
 	registerTVCollections(reg)
 	registerTVGroups(reg)

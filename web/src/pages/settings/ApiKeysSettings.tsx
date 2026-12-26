@@ -54,6 +54,8 @@ const SCOPE_DESCRIPTIONS: Partial<Record<string, MessageKey>> = {
   "catalog:read": "web.settings.apiKeys.scope.catalogRead",
   "watch:read": "web.settings.apiKeys.scope.watchRead",
   "watch:write": "web.settings.apiKeys.scope.watchWrite",
+  "tv:channels:read": "web.settings.apiKeys.scope.tvChannelsRead",
+  "tv:channels:write": "web.settings.apiKeys.scope.tvChannelsWrite",
   requests: "web.settings.apiKeys.scope.requests",
   notifications: "web.settings.apiKeys.scope.notifications",
 };
@@ -225,7 +227,9 @@ function CreateKeyDialog({
   const [label, setLabel] = useState("");
   // Only the primary profile may choose; every other profile's key is its own.
   const [target, setTarget] = useState(profile.is_primary ? WHOLE_ACCOUNT : profile.id);
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<Scope[]>([]);
+  const offered = scopes.filter((scope) => target !== WHOLE_ACCOUNT || !scope.profile_only);
+  const chosenNames = chosen.map((scope) => scope.name);
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState("");
   const lock = useRef(false);
@@ -238,6 +242,21 @@ function CreateKeyDialog({
     profiles.find((p) => p.id === createdFor)?.name ??
     (profile.id === createdFor ? profile.name : createdFor);
 
+  function changeTarget(value: string) {
+    setTarget(value);
+    if (value === WHOLE_ACCOUNT) {
+      setChosen((current) => current.filter((scope) => !scope.profile_only));
+    }
+  }
+
+  function chooseScope(scope: Scope, checked: boolean) {
+    setChosen((current) =>
+      checked
+        ? [...current, scope]
+        : current.filter((s) => s.name !== scope.name && s.requires_scope !== scope.name),
+    );
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (lock.current || chosen.length === 0) return;
@@ -247,7 +266,7 @@ function CreateKeyDialog({
       const submitted = target;
       const created = await create.mutateAsync({
         label,
-        scopes: chosen,
+        scopes: chosenNames,
         profileId: submitted === WHOLE_ACCOUNT ? undefined : submitted,
       });
       setCreatedFor(submitted);
@@ -317,7 +336,7 @@ function CreateKeyDialog({
             {profile.is_primary ? (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="api-key-target">{t("web.settings.apiKeys.create.actsAs")}</Label>
-                <Select value={target} onValueChange={setTarget}>
+                <Select value={target} onValueChange={changeTarget}>
                   <SelectTrigger id="api-key-target">
                     <SelectValue />
                   </SelectTrigger>
@@ -343,21 +362,18 @@ function CreateKeyDialog({
               <legend className="mb-2 text-sm font-medium">
                 {t("web.settings.apiKeys.create.access")}
               </legend>
-              {scopes.map((scope) => {
+              {offered.map((scope) => {
                 const id = `api-key-scope-${scope.name}`;
                 return (
                   <div key={scope.name} className="flex items-start gap-3">
                     <Checkbox
                       id={id}
                       className="mt-0.5"
-                      checked={chosen.includes(scope.name)}
-                      onCheckedChange={(value) =>
-                        setChosen((current) =>
-                          value === true
-                            ? [...current, scope.name]
-                            : current.filter((name) => name !== scope.name),
-                        )
+                      checked={chosenNames.includes(scope.name)}
+                      disabled={
+                        !!scope.requires_scope && !chosenNames.includes(scope.requires_scope)
                       }
+                      onCheckedChange={(value) => chooseScope(scope, value === true)}
                       aria-describedby={`${id}-description`}
                     />
                     <div className="flex min-w-0 flex-col gap-0.5">

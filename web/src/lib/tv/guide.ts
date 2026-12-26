@@ -7,6 +7,9 @@ import {
   type TVProgramSummary,
 } from "@/api/v2/tv";
 
+/** Personal channels can temporarily leave the guide while their schedules rebuild. */
+export const isPersonalChannelId = (id: string) => id.startsWith("pc_");
+
 /** Whether `program` stands for time no guide listing covers: its title is only the channel's name again. */
 export const isUnlisted = (program: Pick<TVProgram, "listing"> | undefined): boolean =>
   program?.listing === "none";

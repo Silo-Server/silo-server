@@ -1,7 +1,8 @@
+import type { CollectionChannelAction } from "@/components/tv/useCollectionChannels";
 import { useState, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import type { Collection } from "@/api/types";
-import { ActionMenu } from "@/components/calm/ActionMenu";
+import { ActionMenu, type ActionMenuItem } from "@/components/calm/ActionMenu";
 import { POSTER_CHIP_SIZE } from "@/components/collections/posterChip";
 import AllowCollectionDialog from "@/components/profiles/AllowCollectionDialog";
 import {
@@ -79,24 +80,33 @@ export function useAllowServerCollectionDialog(enabled = true): {
   };
 }
 
-/**
- * Hover-revealed poster-corner ⋯ menu for a collection card when the
- * household's primary profile can allow it for limited profiles.
- */
-export function CollectionAllowMenu({ name, onAllow }: { name: string; onAllow: () => void }) {
+/** The viewer's actions on a library collection card. */
+export function CollectionAllowMenu({
+  name,
+  onAllow,
+  channel,
+}: {
+  name: string;
+  onAllow?: () => void;
+  channel?: CollectionChannelAction;
+}) {
   const t = useT();
+  const items: ActionMenuItem[] = [];
+  if (channel) items.push(channel.item);
+  if (onAllow)
+    items.push({
+      key: "allow-for-profiles",
+      label: t("web.collections.actions.allowFor"),
+      help: t("web.collections.actions.allowForHelp"),
+      icon: ShieldCheck,
+      onSelect: onAllow,
+    });
+  if (!items.length) return null;
   return (
     <ActionMenu
       label={t("web.collections.admin.moreFor", { name })}
-      items={[
-        {
-          key: "allow-for-profiles",
-          label: t("web.collections.actions.allowFor"),
-          help: t("web.collections.actions.allowForHelp"),
-          icon: ShieldCheck,
-          onSelect: onAllow,
-        },
-      ]}
+      items={items}
+      onOpenChange={channel?.onOpenChange}
       triggerClassName={`${POSTER_CHIP_SIZE} pointer-reveal bg-black/55 text-white backdrop-blur-sm group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white data-[state=open]:opacity-100`}
     />
   );

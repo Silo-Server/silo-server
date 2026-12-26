@@ -86,6 +86,7 @@ const (
 // them, against its own profile's projection, whether anything that profile
 // sees changed, and sends the profile an event that names nothing.
 type Cue struct {
+	Personal bool `json:"personal,omitempty"`
 	// ChannelIDs are the channels whose schedule changed.
 	ChannelIDs []string `json:"channel_ids,omitempty"`
 	// Channels are the channels an administrator created, edited or deleted.
@@ -118,7 +119,8 @@ type Cue struct {
 // cues: the lineup revision the client was last told, the channels the
 // profile sees and the collections it is offered.
 type LineupMark struct {
-	Revision string
+	ScheduleRevision string
+	Revision         string
 	// HasChannel checks a visible id without exposing the shared index.
 	HasChannel func(string) bool
 	// Collections are the ids of the collections the profile is offered:
@@ -149,8 +151,12 @@ func (p *Projector) LineupMark(ctx context.Context, scope access.Scope) (LineupM
 		// Capture only the index and bitset. A socket can outlive the
 		// cache entry and must not retain the channels or search indexes.
 		index, seen := l.base.index, l.seenBits
-		mark = LineupMark{Revision: l.revision, Collections: l.hideable, Sources: l.sources,
+		personal := l.viewer.personal
+		mark = LineupMark{Revision: l.revision, ScheduleRevision: l.viewer.scheduleRevision, Collections: l.hideable, Sources: l.sources,
 			HasChannel: func(id string) bool {
+				if slices.ContainsFunc(personal, func(c personalListing) bool { return c.ID == id }) {
+					return true
+				}
 				place, ok := index[id]
 				return ok && (seen == nil || hasBit(seen, place))
 			},
@@ -243,6 +249,7 @@ func (f *CueFold) NeedsRead(before LineupMark) bool {
 // it.
 func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplained bool) {
 	moved := before.Revision != now.Revision
+	scheduleMoved := before.ScheduleRevision != now.ScheduleRevision
 	guide := f.everyone || now.seesAny(f.schedule) || intersects(f.scheduleSources, now.Sources)
 	collections := false
 	if moved {
@@ -253,14 +260,16 @@ func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplaine
 			intersects(f.collections, before.Collections) || intersects(f.collections, now.Collections)
 	}
 	switch {
-	case guide:
+	case guide || (scheduleMoved && (f.own || collections)):
 		// Told of the guide, the client reloads its lists too when the
 		// revision differs, so this covers a collection change folded in.
 		return EventGuideChanged, true, false
 	case collections:
 		return EventCollectionsChanged, true, false
 	}
-	return "", false, moved
+	// An unrelated cue must not acknowledge a missed personal schedule
+	// change. Leave it for the connection's own timer.
+	return "", false, moved || scheduleMoved
 }
 
 func intersects(named, seen map[string]struct{}) bool {
@@ -286,8 +295,9 @@ type EventHub interface {
 // channels are turned off it publishes only that they were turned on or
 // off: no viewer can read anything else then.
 type Events struct {
-	hub     EventHub
-	enabled func(ctx context.Context) (bool, error)
+	personalPublished func(int, string)
+	hub               EventHub
+	enabled           func(ctx context.Context) (bool, error)
 	// published, when set, is called before each cue is published, whether
 	// TV channels are on or not, with whether it may change a lineup: the
 	// projector drops what the cue makes stale, so this server's next read
@@ -464,7 +474,9 @@ func (e *Events) send(ctx context.Context, channel evt.EventChannel, event strin
 	if e == nil {
 		return
 	}
-	if channel == evt.ChannelTV && e.published != nil && event != EventSessionEnded {
+	if cue, ok := data.(Cue); ok && (cue.Personal || event == EventCollectionsChanged && opts.ProfileID != "") && e.personalPublished != nil {
+		e.personalPublished(opts.UserID, opts.ProfileID)
+	} else if channel == evt.ChannelTV && e.published != nil && event != EventSessionEnded {
 		e.published(dropOf(data))
 	}
 	// A guide source's change is no change to any channel list.
@@ -495,4 +507,16 @@ func (e *Events) send(ctx context.Context, channel evt.EventChannel, event strin
 	if err := e.hub.PublishJSON(ctx, channel, event, data, opts); err != nil {
 		slog.WarnContext(ctx, "TV event not published", "component", "tv", "event", event, "error", err)
 	}
+}
+
+// OnPersonalChange keeps private edits out of the shared lineup invalidator.
+func (e *Events) OnPersonalChange(p *Projector) { e.personalPublished = p.dropPersonal }
+
+// PersonalChanged addresses only the owning profile. Program changes may
+// need a fresh guide even when the lineup itself did not change.
+func (e *Events) PersonalChanged(ctx context.Context, userID int, profileID string, ids ...string) {
+	if userID <= 0 || profileID == "" {
+		return
+	}
+	e.publish(ctx, EventGuideChanged, Cue{Personal: true, ChannelIDs: ids}, evt.PublishOptions{UserID: userID, ProfileID: profileID, V2Only: true}, false)
 }

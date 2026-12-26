@@ -373,6 +373,9 @@ func (r *APIKeyRepository) CreatePersonal(ctx context.Context, userID int, actin
 // insertAPIKey inserts the key and its audit row in tx and commits tx. A
 // non-empty profileID binds the key to that profile of userID.
 func insertAPIKey(ctx context.Context, tx pgx.Tx, userID int, profileID, label string, scopes []string) (*models.APIKey, error) {
+	if err := CheckAPIKeyScopeBinding(profileID, scopes); err != nil {
+		return nil, err
+	}
 	key, err := generateAPIKey()
 	if err != nil {
 		return nil, err

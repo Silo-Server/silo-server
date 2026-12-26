@@ -24,7 +24,7 @@ func (s *manyOnlyStore) GetAll(context.Context) (map[string]string, error) {
 
 func (s *manyOnlyStore) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
 	s.asked = append(s.asked, keys...)
-	return map[string]string{SettingEnabled: "true", SettingLiveEnabled: "true"}, nil
+	return map[string]string{SettingEnabled: "true", SettingLiveEnabled: "true", SettingPersonalChannelsEnabled: "1"}, nil
 }
 
 // The TV settings read their own rows and no other: a store that reads
@@ -32,10 +32,10 @@ func (s *manyOnlyStore) GetMany(_ context.Context, keys ...string) (map[string]s
 func TestTheTVSettingsReadOnlyTheirRows(t *testing.T) {
 	store := &manyOnlyStore{t: t}
 	settings, err := NewSettingsReader(store).Settings(t.Context())
-	if err != nil || !settings.Enabled || !settings.LiveEnabled {
+	if err != nil || !settings.Enabled || !settings.LiveEnabled || settings.PersonalChannelsEnabled {
 		t.Fatalf("%+v %v", settings, err)
 	}
-	want := []string{SettingEnabled, SettingLiveEnabled, SettingTimeshiftWindowSeconds, SettingScratchMaxBytes,
+	want := []string{SettingEnabled, SettingLiveEnabled, SettingPersonalChannelsEnabled, SettingTimeshiftWindowSeconds, SettingScratchMaxBytes,
 		SettingLineupCacheMiB, SettingAccessMode, SettingShowSourceGroups, SettingLiveTieBreak}
 	slices.Sort(want)
 	slices.Sort(store.asked)

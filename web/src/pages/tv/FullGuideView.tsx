@@ -74,6 +74,7 @@ import { GuideDisplayControls } from "./GuideDisplayControls";
 import { GuideEmpty, GuideError, type GuideFilter } from "./GuideEmpty";
 
 interface FullGuideViewProps {
+  savedId?: string;
   short?: boolean;
   filter: GuideFilter;
   timeZone: string;
@@ -150,6 +151,7 @@ const chipClass = (active: boolean) =>
  * is what is on now on the channel this device watched last.
  */
 export function FullGuideView({
+  savedId,
   short = false,
   filter,
   timeZone,
@@ -164,7 +166,8 @@ export function FullGuideView({
   // Times come from plain helpers; follow language and clock-format changes.
   useAppLanguage();
   const navigate = useNavigate();
-  const { collectionId, favoritesOnly, group, kind, search } = filter;
+  const { collectionId, favoritesOnly, includePersonal, personalOnly, group, kind, search } =
+    filter;
   // The panel needs room beside the grid; narrower screens get the bar.
   const roomy = useMediaQuery("(min-width: 1200px) and (min-height: 501px)", true);
   const wide = useMediaQuery("(min-width: 640px)", true);
@@ -198,8 +201,8 @@ export function FullGuideView({
   const settledSearch = useDebounce(search.trim(), SEARCH_SETTLE_MS);
   const q = search.trim() === "" ? "" : settledSearch;
   const listFilter = useMemo(
-    () => ({ collectionId, favoritesOnly, group }),
-    [collectionId, favoritesOnly, group],
+    () => ({ collectionId, favoritesOnly, includePersonal, personalOnly, group }),
+    [collectionId, favoritesOnly, includePersonal, personalOnly, group],
   );
   const searchFilter = useMemo(() => ({ ...listFilter, kind, q }), [kind, listFilter, q]);
   // Both are asked of the server, and their channels come and go with what is on.
@@ -207,12 +210,12 @@ export function FullGuideView({
   const lastChannel = useSettingValue<string | null>(SETTING_KEYS.TV_LAST_CHANNEL);
   const dockedChannelId = useDockedChannelId();
   const watchEntry = useWatchEntry();
-  const openingChannelId = target?.channelId ?? dockedChannelId ?? lastChannel.value;
+  const openingChannelId = savedId ?? target?.channelId ?? dockedChannelId ?? lastChannel.value;
   const rowOf = useTVRowOf(listFilter, openingChannelId);
   // Undefined while it is not known yet: the setting is still being read (it
   // says the default meanwhile), or the channel's place is.
   const openRow =
-    !target && !dockedChannelId && lastChannel.isPending
+    !savedId && !target && !dockedChannelId && lastChannel.isPending
       ? undefined
       : !openingChannelId
         ? null
@@ -436,17 +439,21 @@ export function FullGuideView({
   } | null>(null);
   // A time jump should never keep a different filter's inspector waiting.
   if (pendingPick?.filter && pendingPick.filter !== searchFilter) setPendingPick(null);
-  const pendingFound = pendingPick ? rowOfChannel(pendingPick.channelId) : undefined;
+  // The page clears savedId once the row gets focus. Pick its on-air cell
+  // while the id is present so the inspector keeps the same Watch target.
+  const requested =
+    pendingPick ?? (savedId && !picked ? { channelId: savedId, atMs: nowMs } : null);
+  const pendingFound = requested ? rowOfChannel(requested.channelId) : undefined;
   if (
-    pendingPick &&
+    requested &&
     shown &&
     pendingFound &&
-    pendingPick.atMs >= pendingFound.held.fromMs &&
-    pendingPick.atMs < pendingFound.held.toMs
+    requested.atMs >= pendingFound.held.fromMs &&
+    requested.atMs < pendingFound.held.toMs
   ) {
     const row = pendingFound.row;
-    const cell = row.cells[cellIndexAt(row.cells, pendingPick.atMs)];
-    setPendingPick(null);
+    const cell = row.cells[cellIndexAt(row.cells, requested.atMs)];
+    if (pendingPick) setPendingPick(null);
     if (row && cell) {
       setPicked({
         channelId: row.channel.id,

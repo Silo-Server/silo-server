@@ -11,11 +11,11 @@ import {
 } from "@/api/v2/adminTv";
 import { V2ProblemError, V2TransportError } from "@/api/v2/request";
 
-import { emptyRuleDraft, ruleWriteBody, type TvOrdering } from "./channelRule";
+import { emptyRuleDraft, wireRule, type TvOrdering } from "./channelRule";
 import { numberStartOf } from "./live/liveLogic";
 
 /** Whether the server refused a request, so that nothing of it was done. */
-const wasRefused = (error: unknown) =>
+export const wasRefused = (error: unknown) =>
   (error instanceof V2ProblemError || error instanceof V2TransportError) &&
   error.status >= 400 &&
   error.status < 500;
@@ -62,24 +62,24 @@ export function genreDraft(
   ordering: TvOrdering,
   seed: number,
 ): AdminTvChannelCreate {
-  const rule = emptyRuleDraft();
   return {
     name: genre,
     auto_number: true,
     enabled: true,
-    schedule_rule: ruleWriteBody(
-      {
-        ...rule,
-        ordering,
-        filter: {
-          ...rule.filter,
-          groups: [{ match: "all", rules: [{ field: "genre", op: "is", value: genre }] }],
-        },
-      },
-      undefined,
-      seed,
-    ),
+    schedule_rule: { ...genreRule(genre, ordering), seed },
   };
+}
+
+export function genreRule(genre: string, ordering: TvOrdering) {
+  const rule = emptyRuleDraft();
+  return wireRule({
+    ...rule,
+    ordering,
+    filter: {
+      ...rule.filter,
+      groups: [{ match: "all", rules: [{ field: "genre", op: "is", value: genre }] }],
+    },
+  });
 }
 
 export interface BulkRow {

@@ -12,8 +12,14 @@ export const keyProfile = (profileId: ProfileId) => profileId ?? "none";
 export const tvKeys = {
   capabilities: (profileId: ProfileId) => ["tv", keyProfile(profileId), "capabilities"] as const,
   lineup: (profileId: ProfileId) => ["tv", keyProfile(profileId), "lineup"] as const,
-  collections: (profileId: ProfileId, includeHidden: boolean) =>
-    [...tvKeys.lineup(profileId), "collections", includeHidden ? "all" : "shown"] as const,
+  collections: (profileId: ProfileId, includeHidden: boolean, includePersonal = false) =>
+    [
+      ...tvKeys.lineup(profileId),
+      "collections",
+      includeHidden ? "all" : "shown",
+      ...(includePersonal ? ["with-personal"] : []),
+    ] as const,
+  personal: (profileId: ProfileId) => [...tvKeys.lineup(profileId), "personal"] as const,
   /** The profile's On Now rows on Home, read again with the lineup. */
   homeRows: (profileId: ProfileId) => [...tvKeys.lineup(profileId), "homeRows"] as const,
   channel: (profileId: ProfileId, channelId: string) =>

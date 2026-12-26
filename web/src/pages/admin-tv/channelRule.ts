@@ -83,8 +83,9 @@ export const draftMentions = (draft: Pick<RuleDraft, "mentions" | "storedMention
     : mentionList(draft.mentions);
 
 /** Whether a stored rule repeats one fixed shuffle, as rules did before turns could be set. */
-export const repeatsOneOrder = (stored: AdminTvScheduleRule | undefined): boolean =>
-  stored !== undefined && SHUFFLED_ORDERINGS.has(stored.ordering) && !stored.rotation;
+export const repeatsOneOrder = (
+  stored: Pick<AdminTvScheduleRule, "ordering" | "rotation"> | undefined,
+): boolean => stored !== undefined && SHUFFLED_ORDERINGS.has(stored.ordering) && !stored.rotation;
 
 /** The filter's sort is the rule builder's to carry; a channel has its own orders. */
 const NO_SORT: QueryDefinition["sort"] = { field: "title", order: "asc" };
@@ -116,16 +117,27 @@ export function emptyRuleDraft(): RuleDraft {
  * back becomes the new shape without changing what the channel plays.
  */
 export function ruleDraftOf(rule: AdminTvScheduleRule | undefined): RuleDraft {
+  return draftFromSchedule(rule, repeatsOneOrder(rule));
+}
+
+type ScheduleFields = Pick<
+  AdminTvScheduleRuleBody,
+  "sources" | "filter" | "episodes" | "rotation"
+> & {
+  ordering: TvOrdering;
+};
+
+export function draftFromSchedule(rule: ScheduleFields | undefined, fixedOrder = false): RuleDraft {
   if (!rule) return emptyRuleDraft();
   return {
-    collectionIds: [...rule.sources.library_collection_ids],
-    seriesIds: [...rule.sources.series_ids],
-    sourcesMatch: rule.sources.match === "all" ? "all" : "any",
+    collectionIds: [...(rule.sources?.library_collection_ids ?? [])],
+    seriesIds: [...(rule.sources?.series_ids ?? [])],
+    sourcesMatch: rule.sources?.match === "all" ? "all" : "any",
     filter: {
-      library_ids: rule.filter.library_ids.map(Number).filter(Number.isFinite),
-      media_scope: scopeOf(rule.filter.media_scope),
-      match: rule.filter.match === "any" ? "any" : "all",
-      groups: rule.filter.groups.map((group) => ({
+      library_ids: (rule.filter?.library_ids ?? []).map(Number).filter(Number.isFinite),
+      media_scope: scopeOf(rule.filter?.media_scope),
+      match: rule.filter?.match === "any" ? "any" : "all",
+      groups: (rule.filter?.groups ?? []).map((group) => ({
         match: group.match,
         rules: group.rules.map((item) => ({ ...item })) as QueryGroup["rules"],
       })),
@@ -140,7 +152,7 @@ export function ruleDraftOf(rule: AdminTvScheduleRule | undefined): RuleDraft {
     mentions: mentionText(rule.episodes?.mentions ?? []),
     storedMentions: rule.episodes?.mentions ?? [],
     // A rule from before turns could be set plays longer shows more often.
-    balance: rule.rotation?.balance ?? (repeatsOneOrder(rule) ? "by_length" : "equal"),
+    balance: rule.rotation?.balance ?? (fixedOrder ? "by_length" : "equal"),
     episodesPerTurn: rule.rotation?.episodes_per_turn ?? 1,
     start: rule.rotation?.start ?? "first",
   };
@@ -268,7 +280,7 @@ function wireEpisodes(draft: RuleDraft) {
   };
 }
 
-function wireRule(draft: RuleDraft): AdminTvScheduleRuleBody {
+export function wireRule(draft: RuleDraft): ScheduleFields {
   const groups = completeGroups(draft.filter);
   const episodes = wireEpisodes(draft);
   const hasSources = draft.collectionIds.length > 0 || draft.seriesIds.length > 0;

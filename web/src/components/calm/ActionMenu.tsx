@@ -155,6 +155,7 @@ export function ActionMenu({
   items,
   triggerRef,
   triggerClassName,
+  onOpenChange,
 }: {
   /** The trigger's accessible name, e.g. "More for Trending". */
   label: string;
@@ -162,9 +163,10 @@ export function ActionMenu({
   triggerRef?: Ref<HTMLButtonElement>;
   /** Extra classes for the trigger, e.g. to sit over a poster. */
   triggerClassName?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           ref={triggerRef}

@@ -475,7 +475,29 @@ describe("ChannelTuner while the viewer is away", () => {
 });
 
 describe("ChannelTuner and schedule events", () => {
-  it("asks nothing for a schedule change while a program plays", async () => {
+  it("checks a playing personal channel for a replacement and keeps an unchanged play", async () => {
+    const airing = () => onAir("original", "4217", T0 + 30 * MINUTE);
+    const { tuner, states, last } = tunerWith([
+      airing,
+      airing,
+      () => onAir("replacement", "4218", T0 + 30 * MINUTE),
+    ]);
+    tuner.start("pc_movies");
+    await flush();
+    const original = playKeyOf(last());
+
+    tuner.scheduleMayHaveChanged({ lineupChanged: false });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(playKeyOf(last())).toBe(original);
+
+    tuner.scheduleMayHaveChanged({ lineupChanged: false });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(last()).toMatchObject({ status: "on_air", tune: { fileId: 4218 } });
+    expect(plays(states)).toBe(2);
+    tuner.stop();
+  });
+
+  it("asks nothing for a schedule change while a server channel plays", async () => {
     const { tuner, tune } = tunerWith([() => onAir("same", "4217", T0 + 30 * MINUTE)]);
     tuner.start("ch");
     await flush();

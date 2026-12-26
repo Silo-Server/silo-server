@@ -104,7 +104,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := httptest.NewRequest(tt.method, tt.path, nil)
-			if got := apiKeyScopesAllow(tt.scopes, r); got != tt.want {
+			if got := apiKeyScopesAllow(tt.scopes, "", r); got != tt.want {
 				t.Fatalf("apiKeyScopesAllow(%v, %s %s) = %v, want %v", tt.scopes, tt.method, tt.path, got, tt.want)
 			}
 		})
@@ -160,10 +160,10 @@ func TestAPIKeyScopesCannotManageV2Credentials(t *testing.T) {
 	} {
 		t.Run(route.method+route.path, func(t *testing.T) {
 			request := httptest.NewRequest(route.method, route.path, nil)
-			if apiKeyScopesAllow(auth.ValidAPIKeyScopes(), request) {
+			if apiKeyScopesAllow(auth.ValidAPIKeyScopes(), "viewer", request) {
 				t.Fatal("scoped key can escape its allowlist through key management")
 			}
-			if !apiKeyScopesAllow(nil, request) {
+			if !apiKeyScopesAllow(nil, "", request) {
 				t.Fatal("unscoped key lost its existing account-level access")
 			}
 		})
@@ -248,7 +248,7 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 		concrete := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(path, "42")
 		for method, operation := range operations {
 			request := httptest.NewRequest(strings.ToUpper(method), concrete, nil)
-			if !apiKeyScopesAllow(scopes, request) {
+			if !apiKeyScopesAllow(scopes, "", request) {
 				continue
 			}
 			for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
@@ -324,4 +324,50 @@ func TestRequireAuthBindsAPIKeyToItsProfile(t *testing.T) {
 			t.Fatalf("bound key with scopes %v: status %d, want 403", scopes, code)
 		}
 	}
+}
+
+// Only a stored profile binding authorizes personal channels. Naming a
+// profile on the request cannot turn a whole-account key into a profile key.
+func TestRequireAuthPersonalChannelScopes(t *testing.T) {
+	const base = "/api/v2/tv/personal-channels"
+	read := []string{auth.ScopeTVChannelsRead}
+	write := []string{auth.ScopeTVChannelsWrite}
+	both := []string{auth.ScopeTVChannelsRead, auth.ScopeTVChannelsWrite}
+	owner := &models.User{ID: 7, Role: models.RoleAdmin, Enabled: true}
+	check := func(profile string, scopes []string, method, path string, want int) {
+		t.Helper()
+		key := &models.APIKey{ID: 1, UserID: owner.ID, Key: "sa_test", ProfileID: profile, Scopes: scopes}
+		am := NewAuthMiddleware(nil, nil, &fakeAPIKeyValidator{key: key}, &fakeAPIKeyUserLoader{user: owner})
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Authorization", "Bearer sa_test")
+		req.Header.Set("X-Profile-Id", "viewer")
+		rec := httptest.NewRecorder()
+		am.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("profile %q scopes %v %s %s: got %d, want %d", profile, scopes, method, path, rec.Code, want)
+		}
+	}
+	for _, path := range []string{"/api/v2/tv/capabilities", base, base + "/options?kind=genre", base + "/pc_1"} {
+		check("viewer", read, http.MethodGet, path, http.StatusNoContent)
+	}
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, base}, {http.MethodPost, base + "/preview"}, {http.MethodPost, base + "/bulk-create"},
+		{http.MethodPut, base + "/pc_1"}, {http.MethodDelete, base + "/pc_1"},
+	} {
+		check("viewer", both, route.method, route.path, http.StatusNoContent)
+		check("viewer", read, route.method, route.path, http.StatusForbidden)
+		check("viewer", write, route.method, route.path, http.StatusForbidden)
+	}
+	check("", nil, http.MethodPost, base, http.StatusNoContent)
+	check("", both, http.MethodPost, base, http.StatusForbidden)
+	check("other", read, http.MethodGet, base, http.StatusForbidden)
+	check("viewer", []string{auth.ScopeCatalogRead, auth.ScopeWatchWrite}, http.MethodGet, base, http.StatusForbidden)
+	check("", []string{auth.ScopeAdminTVRefresh}, http.MethodPost, base, http.StatusForbidden)
+	check("viewer", both, http.MethodPost, "/api/v2/tv/channels/pc_1/tune", http.StatusForbidden)
+	check("viewer", both, http.MethodPost, "/api/v2/playback/start", http.StatusForbidden)
+	check("viewer", both, http.MethodPost, "/api/v2/admin/tv/channels", http.StatusForbidden)
+	check("viewer", both, http.MethodPut, "/api/v2/tv/server-channels", http.StatusForbidden)
+	check("viewer", both, http.MethodGet, base+"/pc_1/extra", http.StatusForbidden)
 }

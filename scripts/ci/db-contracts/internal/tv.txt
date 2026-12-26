@@ -264,3 +264,11 @@
 ./internal/tv TestTVAccessUpgradeCopiesPendingGrantDB
 ./internal/tv TestUnratedLiveChannelsAreCountedDB
 ./internal/tv TestWhoReachesASourceOrACollectionDB
+
+# Personal channels remain private across source lookup, edits, schedule
+# publication and reads. Hiding never grants or revokes viewing rights.
+./internal/tv TestPersonalCandidatesDB
+./internal/tv TestPersonalChannelOptionsDB
+./internal/tv TestPersonalLineupPagingDB
+./internal/tv TestPersonalLineupVisibilityDB
+./internal/tv TestPersonalStoreDB

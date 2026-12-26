@@ -129,6 +129,7 @@ export function RuleBuilder({
   words: wordsProp,
   allLibrariesLabel: allLibrariesProp,
   librariesId,
+  renderValue,
 }: {
   value: QueryDefinition;
   onChange: (value: QueryDefinition) => void;
@@ -147,6 +148,8 @@ export function RuleBuilder({
   allLibrariesLabel?: string;
   /** An id for the libraries control, so another part of the page can move focus to it. */
   librariesId?: string;
+  /** Return null to keep the shared catalog control for this rule. */
+  renderValue?: (rule: FilterRule, onChange: (value: FilterRule["value"]) => void) => ReactNode;
 }) {
   const t = useT();
   const allLibrariesLabel = allLibrariesProp ?? t("web.home.addRow.rules.allLibraries");
@@ -376,6 +379,9 @@ export function RuleBuilder({
                 roomy
                 label={t("web.home.addRow.rules.rule", { number: ruleIndex + 1 })}
                 valueScope={valueScope}
+                valueControl={renderValue?.(rule, (value) =>
+                  updateRule(index, ruleIndex, { value }),
+                )}
                 focusValue={focusRule === `${index}:${ruleIndex}`}
               />
             ))}

@@ -161,6 +161,7 @@
 ./internal/api/handlers TestAnOnNowRowsChannelsAreSeenAsTVSeesThemDB
 ./internal/api/handlers TestEveryWayToStoreAnOnNowRowChecksWhatTheProfileIsShownDB
 ./internal/api/handlers TestExplainAdminTVAccessUnknownIsNotFoundDB
+./internal/api/handlers TestPersonalChannelsRebuildOnReactivationDB
 ./internal/api/handlers TestSourceActivationMatchesNewChannelsByNameDB
 ./internal/api/handlers TestSourceConfigEditQueuesANewGenerationDB
 ./internal/api/handlers TestTVAccessEventsReachOnlyTheProfilesItChangesDB

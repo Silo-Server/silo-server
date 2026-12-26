@@ -11,6 +11,7 @@ type TVCollectionInput struct {
 }
 
 func registerTVHiddenCollections(reg *Registry) {
+	registerTVVisibility(reg)
 	set := func(hidden bool) func(context.Context, *TVCollectionInput) (*struct{}, error) {
 		return func(ctx context.Context, in *TVCollectionInput) (*struct{}, error) {
 			service, scope, p := reg.tvViewer(ctx)

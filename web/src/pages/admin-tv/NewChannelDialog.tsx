@@ -92,11 +92,31 @@ export function NewChannelDialog({
   /** Opens "One channel per genre" in this dialog's place. */
   onBulk: () => void;
 }) {
-  const t = useT();
   const navigate = useNavigate();
+  return (
+    <ChannelPresetDialog
+      onClose={onClose}
+      onBulk={onBulk}
+      onPick={(preset) =>
+        navigate(NEW_CHANNEL_PATH, { state: { preset } satisfies NewChannelState })
+      }
+    />
+  );
+}
+
+export function ChannelPresetDialog({
+  onClose,
+  onBulk,
+  onPick: start,
+  title,
+}: {
+  onClose: () => void;
+  onBulk?: () => void;
+  onPick: (preset?: ChannelPreset) => void;
+  title?: string;
+}) {
+  const t = useT();
   const first = useRef<HTMLButtonElement>(null);
-  const start = (preset?: ChannelPreset) =>
-    navigate(NEW_CHANNEL_PATH, { state: { preset } satisfies NewChannelState });
 
   const group = (heading: MessageKey, cards: readonly Card[], leads: boolean) => (
     <section className="grid gap-2.5">
@@ -134,7 +154,7 @@ export function NewChannelDialog({
       size="choice"
       onClose={onClose}
       onOpenFocus={() => first.current?.focus()}
-      title={t("web.admin.tv.builder.preset.title")}
+      title={title ?? t("web.admin.tv.builder.preset.title")}
       description={t("web.admin.tv.builder.preset.description")}
       actions={
         <Button type="button" onClick={() => start()}>
@@ -145,29 +165,31 @@ export function NewChannelDialog({
       <div className="grid gap-5 overflow-y-auto px-5 pb-5 sm:px-7">
         {group("web.admin.tv.builder.preset.fromCatalog", CATALOG, true)}
         {group("web.admin.tv.builder.preset.fromCollections", COLLECTIONS, false)}
-        <section className="grid gap-2.5">
-          <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-            {t("web.admin.tv.builder.preset.several")}
-          </h3>
-          <button
-            type="button"
-            data-preset="bulk"
-            className="border-border hover:bg-surface-hover focus-visible:ring-ring/60 flex min-h-[4.5rem] items-start gap-3 rounded-2xl border p-3.5 text-start outline-none focus-visible:ring-2 sm:max-w-sm"
-            onClick={onBulk}
-          >
-            <span className="bg-secondary grid size-9 shrink-0 place-items-center rounded-lg">
-              <LayoutGrid className="size-[18px]" aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">
-                {t("web.admin.tv.builder.bulk.title")}
+        {onBulk ? (
+          <section className="grid gap-2.5">
+            <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+              {t("web.admin.tv.builder.preset.several")}
+            </h3>
+            <button
+              type="button"
+              data-preset="bulk"
+              className="border-border hover:bg-surface-hover focus-visible:ring-ring/60 flex min-h-[4.5rem] items-start gap-3 rounded-2xl border p-3.5 text-start outline-none focus-visible:ring-2 sm:max-w-sm"
+              onClick={onBulk}
+            >
+              <span className="bg-secondary grid size-9 shrink-0 place-items-center rounded-lg">
+                <LayoutGrid className="size-[18px]" aria-hidden="true" />
               </span>
-              <span className="text-muted-foreground mt-0.5 block text-[0.8125rem] leading-snug">
-                {t("web.admin.tv.builder.preset.bulkHelp")}
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">
+                  {t("web.admin.tv.builder.bulk.title")}
+                </span>
+                <span className="text-muted-foreground mt-0.5 block text-[0.8125rem] leading-snug">
+                  {t("web.admin.tv.builder.preset.bulkHelp")}
+                </span>
               </span>
-            </span>
-          </button>
-        </section>
+            </button>
+          </section>
+        ) : null}
       </div>
     </StepDialog>
   );

@@ -12,7 +12,7 @@ import { ListFilter, Search, Star, X } from "lucide-react";
 import "@/styles/player-hud.css";
 import "@/styles/live-tv.css";
 import type { TVOnNowItem } from "@/api/v2/tv";
-import { searchRefreshMs, useLineupKey } from "@/hooks/queries/tv";
+import { searchRefreshMs, useLineupKey, useTVNumberEntry } from "@/hooks/queries/tv";
 import { LIST_PAGE, useTVListWindow, type ListWindowRequest } from "@/hooks/queries/tvListWindow";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -81,12 +81,9 @@ function rootRem(): number {
  * left of it, narrowed by a group (favorites, a collection, or one of a
  * source's own groups) or a search.
  *
- * It holds a lineup of any length, because it never holds the lineup. It
- * opens with one page of channels around the playing one, each with its
- * program, and reads a page more either way as the viewer scrolls; the pages
- * furthest behind are let go. The server finds the place, makes the search,
- * goes to a typed number and counts, so opening the list, a keystroke and a
- * scroll each cost a request or none, for 100 channels as for 200,000.
+ * The tray opens around the playing channel and loads adjacent pages as
+ * the viewer scrolls, releasing the most distant page. The server handles
+ * search, number entry and counts even for a large lineup.
  *
  * A source's groups can run to thousands, so they are not listed here: one
  * "Groups" entry opens the picker in the list's place, and the group chosen
@@ -115,6 +112,7 @@ export function ChannelTray({
   onShowInGuide,
 }: ChannelTrayProps) {
   const t = useT();
+  const numberEntry = useTVNumberEntry();
   useAppLanguage();
   const nowMs = useServerNow();
   const { timeZone } = useTVTimeZone();
@@ -462,7 +460,7 @@ export function ChannelTray({
         jumpTo({ listKey, offset: Math.max(0, list.total - LIST_PAGE), land: "last" });
       else moveTo(rows.length - 1);
     } else if (wide && key === (rtl ? "ArrowRight" : "ArrowLeft")) focusGroup(group.key);
-    else if (/^[0-9.-]$/.test(key)) goToNumber((typedNumber + key).slice(-8));
+    else if (numberEntry && /^[0-9.-]$/.test(key)) goToNumber((typedNumber + key).slice(-8));
     else if (key === "Backspace" && typedNumber) goToNumber(typedNumber.slice(0, -1));
     else if (key.length === 1 && key !== " " && !event.nativeEvent.isComposing) {
       // A letter starts a search with it and the digits before it: "3sat" is a name, not channel 3.
@@ -591,7 +589,7 @@ export function ChannelTray({
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold">
             {t("web.tv.player.channels")}
           </h2>
-          {typedNumber ? (
+          {numberEntry && typedNumber ? (
             <div
               data-testid="tray-number"
               aria-live="polite"
