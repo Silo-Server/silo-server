@@ -129,7 +129,6 @@ describe("resolveOriginalPlaybackRoute", () => {
       parallelRangeUrl: "https://media.example.test/api/v2/stream/s?st=x&seek=12.5",
       planUrl: "/stream/s?st=x&seek=12.5",
       streamUrl: "/api/v2/stream/s?st=x&seek=12.5&token=access",
-      navigationProtocol: "h2",
       want: "https://media.example.test/api/v2/stream/s?st=x&seek=12.5",
     },
     {
@@ -137,41 +136,29 @@ describe("resolveOriginalPlaybackRoute", () => {
       parallelRangeUrl: "https://a<b.example/api/v2/stream/s?st=x",
       planUrl: "/stream/s?st=x",
       streamUrl: "/api/v2/stream/s?st=x&token=access",
-      navigationProtocol: "http/1.1",
       want: undefined,
     },
     {
-      name: "the plan's own stream is striped when the page came over HTTP/1.1",
+      name: "the plan's own stream is read in ranges",
       parallelRangeUrl: "/stream/s?st=x",
       planUrl: "/stream/s?st=x",
       streamUrl: "/api/v2/stream/s?st=x&token=access",
-      navigationProtocol: "http/1.1",
       want: "/api/v2/stream/s?st=x&token=access",
     },
     {
-      name: "the plan's own stream is not striped when the page came over HTTP/2",
-      parallelRangeUrl: "/stream/s?st=x",
-      planUrl: "/stream/s?st=x",
-      streamUrl: "/api/v2/stream/s?st=x&token=access",
-      navigationProtocol: "h2",
-      want: undefined,
-    },
-    {
-      name: "a proxy node's URL the server names is striped as issued, whatever the page's protocol",
+      name: "a proxy node's URL is used as issued",
       parallelRangeUrl: NODE,
       planUrl: NODE,
       streamUrl: NODE,
-      navigationProtocol: "h2",
       want: NODE,
     },
     {
-      name: "a plan without parallel_range_url is not striped",
+      name: "a plan without parallel_range_url uses the stock source",
       planUrl: "/stream/s?st=x",
       streamUrl: "/api/v2/stream/s?st=x&token=access",
-      navigationProtocol: "http/1.1",
       want: undefined,
     },
-  ])("$name", ({ parallelRangeUrl, planUrl, streamUrl, navigationProtocol, want }) => {
+  ])("$name", ({ parallelRangeUrl, planUrl, streamUrl, want }) => {
     const base = originalPlan({ recipe: { audio_codec: "truehd" } });
     const plan = {
       ...base,
@@ -184,7 +171,6 @@ describe("resolveOriginalPlaybackRoute", () => {
     const route = resolveOriginalPlaybackRoute({
       plan,
       streamUrl,
-      navigationProtocol,
       native,
       engine,
       audioTracks: [],

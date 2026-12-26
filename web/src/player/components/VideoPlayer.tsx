@@ -60,11 +60,7 @@ import { useASSSubtitles } from "../hooks/useASSSubtitles";
 import { usePGSSubtitles } from "../hooks/usePGSSubtitles";
 import type { BrowserEngineOutput } from "../engine";
 import type { EngineCapabilities } from "../engine/capabilities";
-import {
-  pageOriginProtocol,
-  resolveOriginalPlaybackRoute,
-  type NativeOriginalSupport,
-} from "../engine/routing";
+import { resolveOriginalPlaybackRoute, type NativeOriginalSupport } from "../engine/routing";
 import type { BrowserEngineSession } from "../engine";
 import { ENGINE_READ_FAILED, ENGINE_STARTUP_TIMEOUT } from "../engine/protocol";
 import { useSubtitleSync } from "../hooks/useSubtitleSync";
@@ -3623,15 +3619,6 @@ export function VideoPlayer({
                 },
                 engine: routeInput.browserEngine ?? null,
                 audioTracks: routeInput.audioTracks,
-                navigationProtocol: pageOriginProtocol(
-                  (
-                    performance.getEntriesByType?.("navigation")[0] as
-                      | PerformanceNavigationTiming
-                      | undefined
-                  )?.nextHopProtocol ?? "",
-                  (performance.getEntriesByType?.("resource") ?? []) as PerformanceResourceTiming[],
-                  location.origin,
-                ),
               })
             : ({ kind: "native" } as const);
         if (route.kind === "unsupported") {

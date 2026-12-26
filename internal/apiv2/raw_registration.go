@@ -24,8 +24,8 @@ type RawOperation struct {
 	// OpenAPI retains {name}; Chi receives its corresponding /* route.
 	WildcardParam string
 	// TimingAllowOrigin lets a player page on another origin read the
-	// connection's protocol from Resource Timing, so it does not send parallel
-	// ranges over HTTP/2 or HTTP/3. CORS itself covers every route (cors.go).
+	// connection's protocol from Resource Timing, so it sends fewer ranges at
+	// once over HTTP/2 or HTTP/3. CORS itself covers every route (cors.go).
 	TimingAllowOrigin bool
 	// QuietLog writes the request's access line at debug level unless the
 	// answer is a refusal for the rate limit (429) or a server fault (5xx

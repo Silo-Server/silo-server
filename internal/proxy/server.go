@@ -900,7 +900,7 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	noteDelivery(r, claims, httpstream.WholeStream)
 	info := sessionInfo(s.tracker, claims, "direct_play")
 	// Lets the web player, on another origin, read which protocol this
-	// connection speaks, so it does not send parallel ranges over HTTP/2 or
+	// connection speaks, so it sends fewer ranges at once over HTTP/2 or
 	// HTTP/3, which put them on one connection.
 	w.Header().Set("Timing-Allow-Origin", "*")
 	// A striping player plays one file through many short range requests, so

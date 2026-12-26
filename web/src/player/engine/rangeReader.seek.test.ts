@@ -97,11 +97,15 @@ describe("RangeReader seek", () => {
       expect(old.map((r) => r.signal.aborted)).toEqual([true, false, false, false]);
       server.releaseHeld();
       await vi.waitFor(() => expect(server.inFlight).toBe(0));
+      // Until the page can play again, nothing is read ahead beside what the seek needs.
+      expect(media(server).slice(before).length).toBe(1);
+      reader.readAhead();
+      await vi.waitFor(() => expect(server.inFlight).toBe(0));
       // The slots the other old ranges free go to the new stretch: its ranges follow in order,
       // and the old stretch plans nothing.
       const fresh = media(server).slice(before);
       expect(fresh.length).toBeGreaterThanOrEqual(4);
-      expect(fresh[0]!.start).toBe(40 * MIB);
+      expect([fresh[0]!.start, fresh[0]!.last]).toEqual([40 * MIB, 44 * MIB - 1]);
       expect(fresh.every((r) => r.start >= 40 * MIB)).toBe(true);
       // The old ranges that ended kept their bytes: a read in them asks for nothing again.
       expect(
@@ -114,6 +118,32 @@ describe("RangeReader seek", () => {
     } finally {
       server.releaseHeld();
       await reading?.catch(() => undefined);
+    }
+  });
+
+  // The viewer skips past what is buffered, but not past the old read-ahead's target. Fetching what
+  // lies between first would freeze playback at the end of the new position's first range.
+  it("fetches nothing between the old ranges and a short skip forward", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    server.fault = (request) =>
+      request.start >= MIB && request.start < 11 * MIB ? { kind: "holdBody" } : undefined;
+    const { reader } = await opened(server, {}, HEAD_URL);
+    try {
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(media(server).length).toBe(5));
+      await reader.seek();
+      const before = media(server).length;
+      const [at, end] = [20 * MIB, 30 * MIB];
+      const reading = readBytes(reader, at, end);
+      reading.catch(() => undefined);
+      server.releaseHeld();
+      expect(same(await reading, server.bytes.subarray(at, end))).toBe(true);
+      reader.readAhead();
+      await vi.waitFor(() => expect(server.inFlight).toBe(0));
+      const fresh = media(server).slice(before);
+      expect(fresh.filter((r) => r.start < at)).toEqual([]);
+    } finally {
+      server.releaseHeld();
     }
   });
 
@@ -166,6 +196,32 @@ describe("RangeReader seek", () => {
  * tolerance; a figure past its bound is a regression to report, not a bound to loosen.
  */
 describe("RangeReader after a seek, when an old range fails", () => {
+  // The new stretch reads on past an old range that never answers and lands its 4 ranges behind it.
+  it("fetches the hole an old range leaves when it fails", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    let failing = true;
+    server.fault = (request): Fault | undefined => {
+      if (request.start !== 5 * MIB || !failing) return undefined;
+      failing = false;
+      return { kind: "holdBodyThenError" };
+    };
+    const { reader } = await opened(server, { getRetryDelay: () => null }, HEAD_URL);
+    await readBytes(reader, 0, KIB);
+    await vi.waitFor(() => expect(server.inFlight).toBe(1));
+    await reader.seek();
+    const before = media(server).length;
+    await readBytes(reader, 2 * MIB, 2 * MIB + KIB);
+    reader.readAhead();
+    await vi.waitFor(() => {
+      expect(media(server).length).toBeGreaterThanOrEqual(before + 4);
+      expect(server.inFlight).toBe(1);
+    });
+    server.releaseHeld();
+    await vi.waitFor(() => expect(server.inFlight).toBe(0));
+    const got = await readBytes(reader, 5 * MIB, 5 * MIB + KIB);
+    expect(same(got, server.bytes.subarray(5 * MIB, 5 * MIB + KIB))).toBe(true);
+  });
+
   // The old stretch's range at 17 MiB fails for good after a read made after the seek, in a stretch
   // that starts at 10 MiB, came to wait on it. That stretch fetches the bytes again.
   it("serves a read in another stretch that the failed range covered", async () => {
@@ -187,6 +243,7 @@ describe("RangeReader after a seek, when an old range fails", () => {
     // With only the old range in flight, the read at 10 MiB takes a free slot and aborts nothing.
     await vi.waitFor(() => expect(server.inFlight).toBe(1));
     await readBytes(reader, 10 * MIB, 10 * MIB + KIB);
+    reader.readAhead();
     expect(media(server).some((r) => r.start === 10 * MIB)).toBe(true);
     const reading = readBytes(reader, 17 * MIB, 17 * MIB + KIB);
     reading.catch(() => undefined);
@@ -194,6 +251,8 @@ describe("RangeReader after a seek, when an old range fails", () => {
     for (let i = 0; i < 5; i++) await tick();
     server.releaseHeld();
     expect(same(await reading, server.bytes.subarray(17 * MIB, 17 * MIB + KIB))).toBe(true);
+    // The read waited on that range, so the page hears of the outage: the failure is not quiet.
+    expect(getRetryDelay.mock.calls.map((call) => call[3])).toEqual([false]);
   });
 });
 
