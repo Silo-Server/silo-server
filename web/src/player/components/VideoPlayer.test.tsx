@@ -2093,7 +2093,10 @@ describe("VideoPlayer on a tuned channel", () => {
     });
 
     await waitFor(() =>
-      expect(onPlaybackFailed).toHaveBeenCalledExactlyOnceWith({ transient: true }),
+      expect(onPlaybackFailed).toHaveBeenCalledExactlyOnceWith({
+        transient: true,
+        message: "The library's storage is not reachable.",
+      }),
     );
     expect(queryByText("The library's storage is not reachable.")).toBeNull();
   });
