@@ -136,7 +136,8 @@ function VersionOptionText({ option }: { option: VersionOption }) {
   );
 }
 
-type FieldState = Record<MarkerKind, { start: string; end: string }>;
+type MarkerFields = { start: string; end: string };
+type FieldState = Record<MarkerKind, MarkerFields>;
 
 function fieldsFromResponse(data: FileMarkersResponse): FieldState {
   return {
@@ -201,7 +202,7 @@ function MarkerEditorBody({
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
   const saving = setFileMarkers.isPending;
-  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
+  const { data, isLoading, isError, isFetching, refetch } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
   return (
@@ -243,25 +244,44 @@ function MarkerEditorBody({
         <div className="text-muted-foreground flex items-center justify-center py-8">
           <Loader2 className="size-5 animate-spin" />
         </div>
-      ) : isError || !data ? (
+      ) : !data ? (
         <p className="text-destructive py-6 text-center text-sm">
           {t("web.markers.dialog.loadFailed")}
         </p>
       ) : (
-        // Keyed by file id so the form re-initializes from fresh data without
-        // a state-syncing effect.
-        <MarkerEditorForm
-          key={data.file_id}
-          data={data}
-          save={(body, onSaved) =>
-            setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
-          }
-          saving={saving}
-          history={isAdmin ? (history.data ?? []) : []}
-          historyLoading={isAdmin && history.isLoading}
-          showHistory={isAdmin}
-          onClose={onClose}
-        />
+        <>
+          {isError && (
+            <div
+              role="alert"
+              className="border-destructive/30 bg-destructive/10 text-destructive-label flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+            >
+              <span>{t("web.markers.dialog.loadFailed")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+                className="h-6 px-2 text-xs"
+              >
+                {t("common.tryAgain")}
+              </Button>
+            </div>
+          )}
+          {/* Keyed by file id so one file's edits never carry over to another. */}
+          <MarkerEditorForm
+            key={data.file_id}
+            data={data}
+            save={(body, onSaved) =>
+              setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
+            }
+            saving={saving}
+            history={isAdmin ? (history.data ?? []) : []}
+            historyLoading={isAdmin && history.isLoading}
+            showHistory={isAdmin}
+            onClose={onClose}
+          />
+        </>
       )}
     </>
   );
@@ -285,28 +305,31 @@ function MarkerEditorForm({
   onClose: () => void;
 }) {
   const t = useT();
-  // The markers the fields started from. Save compares against these, not the
-  // latest query data, so a marker that changed elsewhere after the dialog
-  // opened isn't sent back as an edit.
-  const [initialMarkers] = useState(data);
-  const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
+  // Only what the user typed. Every other field follows the latest markers, so
+  // a time that changed elsewhere while the dialog is open shows here and isn't
+  // saved back to its old value.
+  const [edits, setEdits] = useState<Partial<Record<MarkerKind, Partial<MarkerFields>>>>({});
+  const stored = fieldsFromResponse(data);
+  const fieldsFor = (kind: MarkerKind): MarkerFields => ({ ...stored[kind], ...edits[kind] });
   const [error, setError] = useState<string | null>(null);
 
-  const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
-    setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
-    setError(null);
-  };
-
-  const clearKind = (kind: MarkerKind) => {
-    setFields((prev) => ({ ...prev, [kind]: { start: "", end: "" } }));
+  const edit = (kind: MarkerKind, typed: Partial<MarkerFields>) => {
+    setEdits((prev) => {
+      const next = { ...prev[kind], ...typed };
+      // A field put back to its stored value is no longer an edit.
+      if (typed.start === stored[kind].start) delete next.start;
+      if (typed.end === stored[kind].end) delete next.end;
+      return { ...prev, [kind]: next };
+    });
     setError(null);
   };
 
   const handleSave = () => {
     const body: SetMarkersRequest = {};
     for (const kind of MARKER_KINDS) {
-      const { start: startStr, end: endStr } = fields[kind];
-      const original = initialMarkers[kind];
+      if (Object.keys(edits[kind] ?? {}).length === 0) continue; // untouched
+      const { start: startStr, end: endStr } = fieldsFor(kind);
+      const original = data[kind];
       const hadValue = original.start != null || original.end != null;
 
       if (startStr.trim() === "" && endStr.trim() === "") {
@@ -345,27 +368,28 @@ function MarkerEditorForm({
       <div className="grid gap-3 py-1">
         {MARKER_KINDS.map((kind) => {
           const label = t(MARKER_LABEL_KEYS[kind]);
+          const fields = fieldsFor(kind);
           return (
             <div key={kind} className="grid grid-cols-[5.5rem_1fr_1fr_auto] items-center gap-2">
               <span className="text-sm font-medium">{label}</span>
               <Input
                 aria-label={t("web.markers.dialog.startLabel", { kind: label })}
                 placeholder={t("web.markers.dialog.startPlaceholder")}
-                value={fields[kind].start}
-                onChange={(e) => setField(kind, "start", e.target.value)}
+                value={fields.start}
+                onChange={(e) => edit(kind, { start: e.target.value })}
               />
               <Input
                 aria-label={t("web.markers.dialog.endLabel", { kind: label })}
                 placeholder={t("web.markers.dialog.endPlaceholder")}
-                value={fields[kind].end}
-                onChange={(e) => setField(kind, "end", e.target.value)}
+                value={fields.end}
+                onChange={(e) => edit(kind, { end: e.target.value })}
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 aria-label={t("web.markers.dialog.clearLabel", { kind: label })}
-                onClick={() => clearKind(kind)}
+                onClick={() => edit(kind, { start: "", end: "" })}
               >
                 <Trash2 className="size-4" />
               </Button>
