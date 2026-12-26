@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -422,6 +423,58 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 		return false, fmt.Errorf("commit provisional provider-id repair: %w", err)
 	}
 	return true, nil
+}
+
+// omitSharedRefreshIDs leaves an ID with its owner when both matched items
+// have content, the same case in which canonicalization would refuse to
+// merge them. Only newly offered IDs need a lookup.
+func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models.MediaItem, stored, offered map[string]string) error {
+	if s.dbPool == nil {
+		return nil
+	}
+	var keys, values []string
+	for key, value := range offered {
+		if value == stored[key] || strings.TrimSpace(value) == "" || isEphemeralProviderIDKey(key) {
+			continue
+		}
+		keys = append(keys, key)
+		values = append(values, strings.TrimSpace(value))
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+
+	// Count the source and holder only if each has a live file or membership.
+	rows, err := s.dbPool.Query(ctx, `
+		SELECT offered.provider, pid.content_id
+		FROM unnest($3::text[], $4::text[]) AS offered(provider, provider_id)
+		JOIN media_item_provider_ids pid ON pid.provider = btrim(offered.provider)
+			AND pid.provider_id = offered.provider_id AND pid.item_type = $2
+		JOIN media_items mi ON mi.content_id IN ($1, pid.content_id)
+		WHERE pid.content_id <> $1 AND mi.status = 'matched'
+		  AND (EXISTS (SELECT 1 FROM media_item_libraries WHERE content_id = mi.content_id)
+		    OR EXISTS (SELECT 1 FROM media_files WHERE content_id = mi.content_id AND missing_since IS NULL))
+		GROUP BY offered.provider, pid.content_id
+		HAVING count(*) = 2
+	`, item.ContentID, item.Type, keys, values)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	dropped := make(map[string]string)
+	for rows.Next() {
+		var key, owner string
+		if err := rows.Scan(&key, &owner); err != nil {
+			return err
+		}
+		dropped[key] = offered[key]
+		delete(offered, key)
+		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
+			"content_id", item.ContentID, "provider", key, "provider_id", dropped[key], "owner_content_id", owner)
+	}
+	// A legacy column can otherwise put the same ID back during the merge.
+	clearDroppedIdentityColumns(item, dropped)
+	return rows.Err()
 }
 
 func (s *MetadataService) canonicalizeProviderIDDuplicate(

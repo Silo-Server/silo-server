@@ -241,6 +241,15 @@ gets a new provisional item otherwise. The anchoring ID decides first, so a movi
 changed since it first matched still merges on its TMDB ID, and a series whose
 TMDB mapping changed still merges on its TVDB ID.
 
+An ordinary scheduled or manual metadata refresh keeps two already matched
+titles separate when each has an active file or a library membership
+(issue #6414). A newly offered provider ID held by the other title stays with
+that holder, even if no stronger ID contradicts it. Silo logs a warning, leaves
+the shared ID out before it can move the refreshed title to another content ID,
+and saves the rest of the metadata. Initial matches, Identify, and manual NFO
+corrections still follow their existing rules, and a refresh will not undo an
+earlier rename.
+
 ### Re-anchor on a corrected match
 
 An item matched to the wrong title sits on that title's id, for example

@@ -3354,6 +3354,14 @@ func (s *MetadataService) mergeAndPersist(
 	if req.Mode == ModeIdentify && !isNew && contentID != "" && existingItem == nil {
 		return nil, fmt.Errorf("identify target %q: %w", contentID, catalog.ErrItemNotFound)
 	}
+	// Check before a rebind or rename can commit a move based on the shared
+	// ID. After a rebind the lookup describes the source, not necessarily the
+	// survivor, so a later merge refusal must still stop that write.
+	if req.canOmitSharedIDs() && existingItem != nil && isConfirmedOwnershipStatus(existingItem.Status) {
+		if err := s.omitSharedRefreshIDs(ctx, existingItem, durableIDs, accumulator.ProviderIDs); err != nil {
+			return nil, fmt.Errorf("checking provider IDs for refresh of %s: %w", contentID, err)
+		}
+	}
 	// A correction to a different show clears the edits on its seasons and
 	// episodes, which describe the old show, in the transaction that stores the
 	// new identity. The id may move first: a rename keeps the children, but a
@@ -4508,6 +4516,7 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			"component", "metadata", "content_id", contentID,
 			"error", logredact.RedactSecretAssignments(logredact.SanitizeURLError(err).Error()))
 		req.rebuildMatch = false
+		req.rebuildFallback = true
 		result, err = s.Process(ctx, req)
 	}
 	if err != nil {

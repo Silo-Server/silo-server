@@ -100,6 +100,9 @@ type ProcessRequest struct {
 	// (RebuildItemForLibrary): like a reset, every unlocked field takes the
 	// providers' value, empty included, but the item keeps its locks.
 	rebuildMatch bool
+	// rebuildFallback is the retry after a provider did not answer a Complete
+	// Refresh. It keeps stored values but still follows a possible rebind.
+	rebuildFallback bool
 	// enrichmentOnly marks a bulk enrichment write: one enrichment provider's
 	// fields merged into an item that is already matched. See
 	// persistEnrichment for how it differs from a scheduled refresh.
@@ -125,6 +128,13 @@ type ProcessRequest struct {
 // existing item without the rest of a refresh.
 func (r ProcessRequest) writesFieldsOnly() bool {
 	return r.enrichmentOnly || r.localReapply
+}
+
+// A Complete Refresh can already have rebound the folder to another title.
+// Neither its rebuild nor its retry may ignore a conflict on that title.
+func (r ProcessRequest) canOmitSharedIDs() bool {
+	return (r.Mode == ModeScheduledRefresh || r.Mode == ModeManualRefresh) &&
+		!r.writesFieldsOnly() && !r.identityCorrection && !r.clearsUnsentValues() && !r.rebuildFallback
 }
 
 // clearsUnsentValues reports whether the write empties the unlocked stored
