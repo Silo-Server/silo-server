@@ -1,5 +1,6 @@
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import type { Translate } from "@/i18n";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 
 import { episodeCode } from "../admin-users/detail/format";
 
@@ -68,6 +69,12 @@ export function historyRowTitle(
 export function historyRowLabel(row: AdminPlaybackHistoryItem, t: Translate): string {
   const { title, detail } = historyRowTitle(row, t);
   return detail ? `${title} · ${detail}` : title;
+}
+
+/** "Series · Season 2" from one of the season's plays; "" without one. */
+export function historySeasonLabel(row: AdminPlaybackHistoryItem | undefined): string {
+  if (row?.season_number == null) return "";
+  return [row.series_title, seasonDisplayName(row.season_number)].filter(Boolean).join(" · ");
 }
 
 /**

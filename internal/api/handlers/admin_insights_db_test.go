@@ -32,7 +32,7 @@ func insightsTestPool(t *testing.T) *pgxpool.Pool {
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
 	})
 	tables := []string{
-		"users", "media_folders", "media_items", "episodes", "media_item_libraries",
+		"users", "media_folders", "media_items", "seasons", "episodes", "media_item_libraries",
 		"media_files", "stream_nodes", "admin_playback_history", "playback_sessions_sync", "user_profiles",
 		"dashboard_metric_samples", "dashboard_node_egress_samples",
 		"dashboard_metric_daily", "dashboard_node_egress_daily", "ai_usage_daily",

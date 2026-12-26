@@ -49,6 +49,9 @@ type AdminPlaybackHistoryFilter struct {
 	// SeriesID keeps attempts of any episode of one series: episode rows
 	// store the episode id in media_item_id.
 	SeriesID string `json:",omitempty"`
+	// SeasonID keeps attempts of any episode of one season, stored or
+	// synthetic (catalog.ParseSyntheticSeasonID).
+	SeasonID string `json:",omitempty"`
 	// SessionID limits the page to one session's row. Internal: a lifecycle
 	// event reads the row its end recorded.
 	SessionID string `json:",omitempty"`
@@ -218,6 +221,22 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	if filter.SeriesID != "" {
 		args = append(args, filter.SeriesID)
 		conditions = append(conditions, fmt.Sprintf("h.media_item_id IN (SELECT content_id FROM episodes WHERE series_id = $%d)", len(args)))
+	}
+	if filter.SeasonID != "" {
+		// Match episodes by series and number, as the season page lists them:
+		// episodes.season_id can be empty or name an earlier season. A season
+		// with no row goes by "<series>-S<number>"; a stored season with that
+		// ID wins.
+		args = append(args, filter.SeasonID)
+		p := len(args)
+		season := fmt.Sprintf("SELECT series_id, season_number FROM seasons WHERE content_id = $%d", p)
+		if seriesID, number, ok := parseSyntheticSeasonID(filter.SeasonID); ok {
+			args = append(args, seriesID, number)
+			season += fmt.Sprintf(" UNION ALL SELECT $%d::text, $%d::integer WHERE NOT EXISTS (SELECT 1 FROM seasons WHERE content_id = $%d)", p+1, p+2, p)
+		}
+		// ARRAY reads the episodes first, so the plays come from the
+		// (media_item_id, ended_at) index and not a scan of the whole history.
+		conditions = append(conditions, "h.media_item_id = ANY(ARRAY(SELECT content_id FROM episodes WHERE (series_id, season_number) IN ("+season+")))")
 	}
 	if filter.Completed != nil {
 		add("h.completed = ", *filter.Completed)
