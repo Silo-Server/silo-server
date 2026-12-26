@@ -554,6 +554,25 @@ func TestAMovieTitlePageTargetIsTheFilePlayStartsDB(t *testing.T) {
 	}
 }
 
+func TestAMovieTitlePageWithoutTextSubtitlesDB(t *testing.T) {
+	w, m := movieWorld(t)
+	file := m.files[0][0]
+	// The file lost its text track after the transcript was built.
+	mustExec(t, w.pool, `UPDATE media_files SET subtitle_tracks = '[]' WHERE id = $1`, file)
+
+	page := decodeAs[WatchCompanionBody](t, w.get(dialogueOwner, m.id+"/companion"), http.StatusOK)
+	if got := page.SoFar; got == nil || got.State != "empty" || got.Reason != "no_subtitles" {
+		t.Errorf("title page So far = %+v, want empty for missing subtitles", got)
+	}
+	got := decodeAs[WatchRecapSection](t, w.postTitle(dialogueOwner, m, `{"kind":"so_far"}`), http.StatusOK)
+	if got.State != "empty" || got.Reason != "no_subtitles" {
+		t.Errorf("requested So far = %+v, want empty for missing subtitles", got)
+	}
+	if points := w.soFarPoints(file); len(points) != 0 {
+		t.Errorf("So far rows = %v, want no job or cooldown", points)
+	}
+}
+
 // TestAMovieTitlePageSoFarIsWrittenAtTheResumePointDB: a So far request with no
 // playback attempt on a movie writes the recap of its file at the owner's resume
 // point with one provider call.

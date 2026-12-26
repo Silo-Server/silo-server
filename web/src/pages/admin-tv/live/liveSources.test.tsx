@@ -93,23 +93,23 @@ describe("the sources page", () => {
         scratch_budget_bytes: 0,
       }),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     // The row's link, and who is watching's link to the source.
     for (const link of await screen.findAllByRole("link", { name: /Example provider/ })) {
-      expect(link).toHaveAttribute("href", "/admin/tv/sources/s1");
+      expect(link).toHaveAttribute("href", "/admin/live/sources/s1");
     }
     expect(screen.getByText("Could not reach the source.")).toBeVisible();
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /^Guides/ }));
     expect(await screen.findByRole("link", { name: /Example guide/ })).toHaveAttribute(
       "href",
-      "/admin/tv/guide-sources/g1",
+      "/admin/live/guide-sources/g1",
     );
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /^Active streams/ }));
     expect(await screen.findByText("News One")).toBeVisible();
     expect(screen.getByRole("link", { name: /Example provider/ })).toHaveAttribute(
       "href",
-      "/admin/tv/sources/s1",
+      "/admin/live/sources/s1",
     );
     expect(screen.getByText("Watched by sam")).toBeVisible();
     expect(screen.getByText("Transcoding")).toBeVisible();
@@ -138,18 +138,18 @@ describe("the sources page", () => {
           }),
         ]),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     const notice = await screen.findByText(/2 refreshes are held/);
     const box = notice.closest("[role=status]") as HTMLElement;
     expect(within(box).getByText(/open a source to review/)).toBeVisible();
     expect(within(box).getByRole("link", { name: "Example provider" })).toHaveAttribute(
       "href",
-      "/admin/tv/sources/s1",
+      "/admin/live/sources/s1",
     );
     expect(within(box).getByRole("link", { name: "Example guide" })).toHaveAttribute(
       "href",
-      "/admin/tv/guide-sources/g1",
+      "/admin/live/guide-sources/g1",
     );
     expect(within(box).queryByRole("link", { name: "Roof" })).toBeNull();
     expect(within(box).getByText(/180 of 200 channels as unlisted/)).toBeVisible();
@@ -160,7 +160,7 @@ describe("the sources page", () => {
       "GET /api/v2/admin/tv/sources": () => page([source()]),
       "GET /api/v2/admin/tv/guide-sources": () => page([guideSource()]),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     expect(await screen.findByRole("link", { name: /^Example provider/ })).toBeVisible();
     expect(screen.queryByText(/refreshes? (is|are) held/)).toBeNull();
@@ -182,7 +182,7 @@ describe("the sources page", () => {
       [GET_SOURCE]: () => failed,
       "GET /api/v2/admin/tv/sources": () => page([listed]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     expect(await screen.findByText(/^Failing since/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mine" } });
     // The file is back, and the server's own next try finds it.
@@ -209,7 +209,7 @@ describe("the sources page", () => {
       "GET /api/v2/admin/tv/sources/{source_id}/channels": () =>
         page(listed.channel_count > 0 ? [channel(1)] : []),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     expect(await screen.findByText("Not refreshed yet")).toBeVisible();
 
     listed = source({ enabled: true, last_refresh_at: "2026-01-02T09:05:00.000Z" });
@@ -229,7 +229,7 @@ describe("the sources page", () => {
       "GET /api/v2/admin/tv/guide-sources/{guide_source_id}/channels": () =>
         page([{ key: "one", display_names: [named] }]),
     });
-    open("/admin/tv/guide-sources/g1");
+    open("/admin/live/guide-sources/g1");
     expect(await screen.findByText(/^Not refreshed yet\. Refresh this guide source/)).toBeVisible();
 
     listed = guideSource({ last_refresh_at: "2026-01-02T09:05:00.000Z" });
@@ -252,7 +252,7 @@ describe("the sources page", () => {
         return page([source()]);
       },
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
     expect(await screen.findByRole("link", { name: /^Example provider/ })).toBeVisible();
 
     fail = true;
@@ -269,7 +269,7 @@ describe("the sources page", () => {
         return { ingests: [], viewers: [], scratch_bytes: 0, scratch_budget_bytes: 0 };
       },
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /^Active streams/ }));
 
     expect(await screen.findByText("Could not load active streams.")).toBeVisible();
@@ -300,7 +300,7 @@ describe("the sources page", () => {
       "POST /api/v2/admin/tv/sources/{source_id}/refresh": () => job("queued"),
       "GET /api/v2/admin/tv/jobs/{job_id}": () => job("queued"),
     });
-    const router = open("/admin/tv/sources");
+    const router = open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
     const dialog = await screen.findByRole("dialog");
@@ -341,7 +341,7 @@ describe("the sources page", () => {
     expect(dialog).toHaveFocus();
     expect(dialog).toHaveAccessibleName("Add a guide");
     fireEvent.click(skip);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/sources/s9"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/sources/s9"));
     expect(calls("POST /api/v2/admin/tv/sources")[0]!.body).toEqual({
       kind: "playlist",
       name: "Example provider",
@@ -362,7 +362,7 @@ describe("the sources page", () => {
           ? { id: source().id }
           : {},
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add source" }))[0]!);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: /^M3U playlist/ }));
@@ -394,7 +394,7 @@ describe("the sources page", () => {
         ...settings,
       }),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add source" }))[0]!);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: /^M3U playlist/ }));
@@ -407,7 +407,7 @@ describe("the sources page", () => {
       "POST /api/v2/admin/tv/guide-sources": () => guideSource({ id: "g9" }),
       "GET /api/v2/admin/tv/guide-sources/{guide_source_id}": () => guideSource({ id: "g9" }),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /^Guides/ }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Add guide source" }));

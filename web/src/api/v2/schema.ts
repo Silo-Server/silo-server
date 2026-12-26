@@ -53199,14 +53199,14 @@ export interface components {
        * @description Why an empty section is empty
        * @enum {string}
        */
-      reason?: "nothing_earlier" | "not_an_episode" | "not_a_premiere";
+      reason?: "nothing_earlier" | "not_an_episode" | "not_a_premiere" | "no_subtitles";
       /**
        * Format: int64
        * @description Seconds until a failed recap is tried again
        */
       retry_after_seconds?: number;
       /**
-       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
        * @enum {string}
        */
       state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
@@ -53214,7 +53214,7 @@ export interface components {
       translation?: components["schemas"]["WatchTranslation"];
       /**
        * Format: int64
-       * @description On So far: the point events stand for, in seconds, a multiple of 30; absent while nothing is stored for the file
+       * @description On So far, the point represented by displayed events, in seconds and a multiple of 30. Absent when there are no events, including empty responses even if a recap was stored before the subtitle was removed.
        * @example 1200
        */
       up_to_seconds?: number;

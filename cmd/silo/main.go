@@ -1402,6 +1402,15 @@ func main() {
 	// rows to other nodes' live tails, and the event bus closes last.
 	defer logStreamHub.Close()
 	defer stopOperationalLog()
+	if isPrimaryNode {
+		// Start after the admin log can capture even a single-batch pass.
+		storagePath := os.Getenv("SILO_POSTGRES_STORAGE_PATH")
+		if _, err := os.Stat("/run/silo-omnibus/postgres.enabled"); storagePath == "" && err == nil {
+			// The service account can stat the mount but cannot enter PGDATA.
+			storagePath = "/config/postgres"
+		}
+		go intromarkers.PackExistingAnalysis(appCtx, pool, storagePath)
+	}
 	if queryattr.Enabled() {
 		stopQuerySummary := startLogDrain(func(ctx context.Context) { queryattr.RunSummary(ctx, queryRun, buildinfo.Current().Display) })
 		defer stopQuerySummary()

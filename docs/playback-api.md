@@ -491,7 +491,7 @@ app language; see "Translation" below.
 | `not_started` | Nothing is stored for the viewer's sources and none is being written |
 | `preparing` | A recap is being written; ask again soon |
 | `ready` | `bullets` holds four to six `{text, episode, line}`; `line` is absent for a bullet that rests on an episode synopsis |
-| `empty` | The playing file has no earlier episode to recap; `reason` is `nothing_earlier`, `not_an_episode` or `not_a_premiere` |
+| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no listed text subtitles. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
 | `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
 | `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
 
@@ -550,14 +550,17 @@ section as described below: `202` with `state` `preparing` while the point is wr
 events come with a later read), else `200`.
 
 `GET .../companion` with `at` (seconds, whole or with up to three decimals) adds `so_far`:
-`{state, retry_after_seconds, language, up_to_seconds, exact, events}`. `state` is the state
+`{state, reason, retry_after_seconds, language, up_to_seconds, exact, events}`. `state` is the state
 of the point asked for, with the values of the table above. `events` holds `{text, line}`
 with `line` `{text, start_seconds}`. When that point is stored, `events` shows it, `up_to_seconds`
 is the point and `exact` is `true`. Otherwise the nearest earlier stored point of the same file
 and language, written from the file's current subtitles, stands in: `up_to_seconds` is that
 earlier point, `exact` is `false`, and `state` stays the state of the point asked for
-(`preparing`, `not_started` or `failed`). With nothing stored for the file, `events`,
-`up_to_seconds` and `exact` are absent.
+(`preparing`, `not_started` or `failed`). When the playing file has no listed text subtitles,
+including image-only files, `state` is `empty` with `reason` `no_subtitles`, and `POST` answers
+`200` without starting a recap or cooldown. Temporary read failures on listed text subtitles still
+follow the normal failure path. With nothing stored for the file, or when `state` is `empty`,
+`events`, `up_to_seconds` and `exact` are absent.
 
 ### Title Page
 

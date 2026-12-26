@@ -105,7 +105,7 @@ describe("turning a source on or off", () => {
         page([source({ enabled_count: 3, present_count: 2, present_enabled_count: 2 })]),
       [PATCH_SOURCE]: () => source({ enabled: true, etag: '"s2"' }),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("switch", { name: "Enable Example provider" }));
     const confirm = await screen.findByRole("alertdialog");
@@ -129,7 +129,7 @@ describe("turning a source on or off", () => {
       [STREAMS]: () => watching(2),
       [PATCH_SOURCE]: () => source({ enabled: false, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("switch", { name: "Enabled" }));
     const confirm = await screen.findByRole("alertdialog");
@@ -149,7 +149,7 @@ describe("turning a source on or off", () => {
       [GET_SOURCE]: () => source({ enabled: true }),
       [STREAMS]: () => new Promise((_, reject) => (fail = reject)),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("switch", { name: "Enabled" }));
     const confirm = await screen.findByRole("alertdialog");
@@ -164,7 +164,7 @@ describe("turning a source on or off", () => {
       [GET_SOURCE]: () => source({ enabled: true }),
       [STREAMS]: () => ({ ...watching(1), ingests: [] }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByRole("switch", { name: "Enabled" }));
     const confirm = await screen.findByRole("alertdialog");
     await waitFor(() => expect(confirm).toHaveTextContent(/Could not check active viewers/));
@@ -172,7 +172,7 @@ describe("turning a source on or off", () => {
 
   it("says what a deleted source takes with it", async () => {
     serve({ [GET_SOURCE]: () => source({ channel_count: 620 }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const confirm = await screen.findByRole("alertdialog");
@@ -194,7 +194,7 @@ describe("the add dialog", () => {
         throw refusal("body.tuner.device_id", "no tuner with this id answered discovery");
       },
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
     const dialog = await screen.findByRole("dialog");
@@ -212,7 +212,7 @@ describe("the add dialog", () => {
       "POST /api/v2/admin/tv/sources": () => source({ id: "s9", kind: "tuner" }),
       [GET_SOURCE]: () => new Promise((resolve) => (answer = () => resolve(source({ id: "s9" })))),
     });
-    const router = open("/admin/tv/sources");
+    const router = open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
     const dialog = await screen.findByRole("dialog");
@@ -220,14 +220,14 @@ describe("the add dialog", () => {
     fireEvent.click(await within(dialog).findByRole("radio", { name: /Example Tuner 2/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     fireEvent.click(await within(dialog).findByRole("button", { name: "Skip for now" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/sources/s9"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/sources/s9"));
     expect(calls(discover)).toHaveLength(1);
     answer();
   });
 
   it("starts with focus on the kind that is selected", async () => {
     serve({});
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
     const dialog = await screen.findByRole("dialog");
@@ -238,7 +238,7 @@ describe("the add dialog", () => {
 
   it("takes a stream limit up to 16 and says so", async () => {
     serve({});
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
     const dialog = await screen.findByRole("dialog");
@@ -262,7 +262,7 @@ describe("when live channels cannot be seen", () => {
       [SETTINGS]: () => settings({ live_enabled: false }),
       [SOURCES]: () => page([source()]),
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     const link = await screen.findByRole("link", { name: "Enable them in settings" });
     expect(link.getAttribute("href")).toContain("live-tv");
@@ -281,7 +281,7 @@ describe("when live channels cannot be seen", () => {
         throw v2Problem(501, "not_implemented", "Not available.");
       },
     });
-    open("/admin/tv/sources");
+    open("/admin/live/sources");
 
     expect(
       await screen.findByText(/Live channels aren’t included in this server build/),
@@ -303,7 +303,7 @@ describe("the type of a channel's programs", () => {
         return page([{ id: "ch-1", etag: '"e1b"', warnings: [] }]);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     const pick = async (from: string, to: string) => {
       fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
       const dialog = within(await screen.findByRole("dialog"));
@@ -339,7 +339,7 @@ describe("editing a channel that changed meanwhile", () => {
         return page([{ id: "ch-1", etag: '"e1c"', warnings: [] }]);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -388,7 +388,7 @@ describe("editing a channel that changed meanwhile", () => {
         return channel(1);
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("combobox", { name: "Show" }));
     fireEvent.click(await screen.findByRole("option", { name: "Disabled" }));
@@ -418,7 +418,7 @@ describe("editing a channel that changed meanwhile", () => {
       [CHANNELS]: () =>
         page([channel(1, { number: "9", source_number: "101", number_overridden: true })]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -431,7 +431,7 @@ describe("editing a channel that changed meanwhile", () => {
 describe("guide timing", () => {
   it("says a mapping shows in the guide within about five minutes", async () => {
     serve({ [GET_SOURCE]: () => source(), [CHANNELS]: () => page([channel(1)]) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -456,7 +456,7 @@ describe("guide timing", () => {
           }),
         "GET /api/v2/admin/tv/guide-sources": () => page([guideSource({ last_success_at: read })]),
       });
-      open("/admin/tv/sources/s1");
+      open("/admin/live/sources/s1");
       expect(
         await screen.findByText(
           offered ? /3 channels have no guide data yet/ : /3 channels aren’t in your guide/,
@@ -496,7 +496,7 @@ describe("guide timing", () => {
         return job("succeeded", { kind: "guide_refresh", target_id: "g1" });
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText(/2 channels have no guide data yet/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Refresh guide now" }));
@@ -523,7 +523,7 @@ it("does not call a guide refreshed when its refresh was held", async () => {
         held: { code: "shrank", from: 200, to: 3, from_programs: 9000, to_programs: 12 } as never,
       }),
   });
-  open("/admin/tv/sources/s1");
+  open("/admin/live/sources/s1");
 
   fireEvent.click(await screen.findByRole("button", { name: "Refresh guide now" }));
   await waitFor(() =>
@@ -548,7 +548,7 @@ describe("what an administrator can act on", () => {
           channel(2, { unsupported_reason: "unsupported_source" }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Video HEVC, audio E-AC-3")).toBeVisible();
     expect(screen.getByText(/Marked unplayable .*2026.* Retries after 24 hours/)).toBeVisible();
@@ -560,7 +560,7 @@ describe("what an administrator can act on", () => {
       [GET_SOURCE]: () => source(),
       [REFRESH]: () => job("failed", { failure: "store_failed" as never }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     expect(
@@ -596,7 +596,7 @@ describe("a guide source's page", () => {
           }),
         [refresh]: () => job("succeeded", { kind: "guide_refresh" }),
       });
-      open("/admin/tv/guide-sources/g1");
+      open("/admin/live/guide-sources/g1");
 
       expect(await screen.findByText(warning)).toBeVisible();
       expect(screen.getByText(/Stays held until a refresh returns within bounds/)).toBeVisible();
@@ -624,7 +624,7 @@ describe("a guide source's page", () => {
             };
       },
     });
-    open("/admin/tv/guide-sources/g1");
+    open("/admin/live/guide-sources/g1");
 
     expect(await screen.findByText("a.example")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
