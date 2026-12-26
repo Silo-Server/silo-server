@@ -125,31 +125,33 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 		// An anchor can repeat the displaced timing. Only a strong
 		// direct match can establish or revise a correction.
 		direct := segments[id]
-		corrects := complete && input.canCorrectChapter(direct, g.OpeningNamed)
-		restored, restores := input.confirmedChapter(direct, g.OpeningNamed)
-		possible := direct
-		if mixed && possible.Confidence >= chromaprintInconsistentConfidence {
-			// Split and unsplit matches differ in length, which alone can
-			// keep a theme the whole season shares from full confidence.
-			possible.Confidence = chromaprintConsistentConfidence
-		}
-		if settled := input.SilencesRead && (corrects || restores); complete && silencesMissing && !settled &&
-			(input.Candidate.holdsDisplacedCorrection() || input.canCorrectChapter(possible, g.OpeningNamed)) {
-			needSilences = append(needSilences, id)
-		}
-		switch {
-		case complete && restores:
-			segments[id] = restored
-		case corrects && input.SilencesRead:
-			direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
-			if input.Candidate.correctsCopy() {
-				direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+		if complete && silencesMissing {
+			// Even a strong match can still depend on a peer's unsplit
+			// opening after a partial read. Recheck the whole group first.
+			possible := direct
+			if mixed && possible.Confidence >= chromaprintInconsistentConfidence {
+				// Split and unsplit matches can differ in length alone.
+				possible.Confidence = chromaprintConsistentConfidence
 			}
-			segments[id] = direct
-		default:
-			if anchor, ok := placed[id]; ok {
-				segments[id] = anchor
+			if input.Candidate.holdsDisplacedCorrection() || input.canCorrectChapter(possible, g.OpeningNamed) {
+				needSilences = append(needSilences, id)
 			}
+		} else if complete {
+			if restored, ok := input.confirmedChapter(direct, g.OpeningNamed); ok {
+				segments[id] = restored
+				continue
+			}
+			if input.canCorrectChapter(direct, g.OpeningNamed) {
+				direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
+				if input.Candidate.correctsCopy() {
+					direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+				}
+				segments[id] = direct
+				continue
+			}
+		}
+		if anchor, ok := placed[id]; ok {
+			segments[id] = anchor
 		}
 	}
 	return segments, needSilences

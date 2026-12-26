@@ -271,9 +271,15 @@ score 0.65 beside them, not 0.90. A group that already mixes the two kinds,
 as when new episodes join it, is therefore read again from 0.65 up. Groups
 with no chapter in question are not read.
 
-If an opening cannot be read, the first comparison stands and the intro in
-question stays as it is. The group is partial, and its retry reads only the
-openings still missing.
+Every requested old opening needs a fingerprint with a completed silence
+pass before the scheduled analyzer changes a chapter. If a reread fails,
+lacks an audio codec in its probe, or returns `no_stream`, the chapter
+stays as it is and the season group remains partial. Successful rereads
+stay cached. Seven-day retries read only the remaining old openings until
+every requested opening has a silence pass, even when refreshed files
+already fit the chapter. A blocked forced reread on an already settled
+season does not schedule its own retry, so an admin re-detects the
+affected episode once it is readable.
 
 A correction already stored is checked the same way the next time its group
 is analyzed. When the match then starts within 5 seconds of the chapter the
@@ -319,14 +325,18 @@ failed extraction and leaves its group partial, a tail pass is stored
 `failed` with backoff, and the other files carry on. A tail pass whose
 hardware attempt times out tries software on a deadline of its own.
 
-An episode with no audio has no intro fingerprint and is not a failed
-extraction: intro detection skips a file whose probe names no audio codec,
-and a run that ffmpeg ends because the file has no audio stream to
-fingerprint (`no_stream`) counts the same way. Nothing is stored for it, so
-it doesn't keep its group partial; a group of only such files settles as
-`not_found`. The group's input signature names each file (candidate or
-manual anchor) whose probe names no audio, so a later probe that finds the
-audio sends the settled group back to analysis.
+On initial collection, an episode with no audio and no prior fingerprint
+does not count as a failed extraction. Intro detection skips a file whose
+probe names no audio codec, and a run that ffmpeg ends because the file
+has no audio stream to fingerprint
+(`no_stream`) counts the same way. Nothing is stored for it, so it does
+not keep its season group partial, and a group of only such files settles
+as `not_found`. When rereading an older cached fingerprint for silences, a
+missing codec or `no_stream` leaves the season group partial for retry as
+described under [openings read again](#openings-read-again). The group's
+input signature names each file (candidate or manual anchor) whose probe
+names no audio, so a later probe that finds the audio sends the settled
+group back to analysis.
 
 If the probe reports audio and extraction returns no fingerprint points
 without reporting a missing stream, the comparison lacks a possible

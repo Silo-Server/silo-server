@@ -1741,6 +1741,10 @@ func (a *Analyzer) recordAttempt(ctx context.Context, kind markerKind, state Sea
 	return a.repo.UpsertSeasonState(ctx, state, seasonAttemptHash(kind))
 }
 
+// This partial analysis needs the rest of a previously requested reread.
+// The chapter may already fit the refreshed files on the next comparison.
+const pendingOpeningReread = "opening reread incomplete"
+
 func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts analyzeGroupOptions) (RunSummary, error) {
 	summary := RunSummary{}
 	state := SeasonState{
@@ -1804,11 +1808,11 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	fingerprintsComplete := counts.failed == 0 && counts.deferred == 0
 	complete := fingerprintsComplete && !group.HeldOut
 	segments, needSilences := group.seasonIntros(inputs, manualInputs, a.config, complete)
-	if slices.ContainsFunc(needSilences, func(fileID int) bool { return shouldPatchGroupFile(fileID, opts.patchFileIDs) }) {
-		read, err := a.readMissingSilences(ctx, inputs)
+	retryOpenings := opts.persistState && complete && existing != nil && existing.Status == seasonStatusPartial && existing.LastError == pendingOpeningReread
+	if retryOpenings || slices.ContainsFunc(needSilences, func(fileID int) bool { return shouldPatchGroupFile(fileID, opts.patchFileIDs) }) {
+		read, allRead, err := a.readMissingSilences(ctx, inputs)
 		summary.FingerprintsComputed += read.computed
 		summary.FingerprintExtractionErrors += read.failed
-		counts.failed += read.failed
 		if err != nil {
 			return fail(err)
 		}
@@ -1816,7 +1820,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		// the group is partial. Beside unsplit matches, split ones would lower
 		// the confidence of intros that are not in question. The openings that
 		// were read are stored, so the retry reads only the rest.
-		if read.failed == 0 && read.computed > 0 {
+		retryOpenings = !allRead
+		if retryOpenings {
+			fingerprintsComplete, complete = false, false
+		} else if read.computed > 0 {
 			segments, _ = group.seasonIntros(inputs, manualInputs, a.config, complete)
 		}
 	}
@@ -1883,6 +1890,9 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 	if opts.persistState {
 		settle(status)
+		if retryOpenings {
+			state.Status, state.LastError = seasonStatusPartial, pendingOpeningReread
+		}
 		if len(corrected) > 0 {
 			// Save the markers we actually wrote. A later refresh can put
 			// the rejected chapter back without changing the file.
@@ -2093,7 +2103,7 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 // opening cannot be read stays as it is. The whole group is read, not only the
 // file in question: a theme split off its logo is shorter than the unsplit
 // matches of its partners, and would no longer count as season-consistent.
-func (a *Analyzer) readMissingSilences(ctx context.Context, inputs []fingerprintInput) (fingerprintCounts, error) {
+func (a *Analyzer) readMissingSilences(ctx context.Context, inputs []fingerprintInput) (fingerprintCounts, bool, error) {
 	var old []Candidate
 	index := map[int]int{}
 	for i, input := range inputs {
@@ -2105,10 +2115,17 @@ func (a *Analyzer) readMissingSilences(ctx context.Context, inputs []fingerprint
 	fresh, counts, err := a.collectFingerprints(ctx, old, func(context.Context, Candidate) (*Fingerprint, fingerprintLookup, error) {
 		return nil, fingerprintMissing, nil
 	})
+	// No audio is harmless on first collection. On a reread it leaves
+	// an old fingerprint in the comparison, just like a failed extraction.
+	missing := len(old)
 	for _, input := range fresh {
+		if !input.SilencesRead {
+			continue
+		}
 		inputs[index[input.Candidate.FileID]] = input
+		missing--
 	}
-	return counts, err
+	return counts, missing == 0, err
 }
 
 // collectFingerprints is ensureFingerprints with lookupFingerprint as the

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -20,13 +21,13 @@ import (
 type openingExtractor struct {
 	benchExtractor
 	fingerprints map[int]Fingerprint
-	unreadable   []int
+	unreadable   map[int]error
 	reads        atomic.Int32
 }
 
 func (e *openingExtractor) Extract(_ context.Context, c Candidate) (Fingerprint, bool, error) {
-	if slices.Contains(e.unreadable, c.FileID) {
-		return Fingerprint{}, false, errors.New("storage offline")
+	if err := e.unreadable[c.FileID]; err != nil {
+		return Fingerprint{}, false, err
 	}
 	e.reads.Add(1)
 	return e.fingerprints[c.FileID], true, nil
@@ -49,6 +50,10 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		return Segment{Start: start, End: end, Algorithm: markers.ChromaprintDisplacedAlgorithm}
 	}
 	fits, otherCut, theme := intro(7, 67.3), intro(30, 88), displaced(6.05, 60.2)
+	offline := errors.New("storage offline")
+	noStream := &mediasample.Error{Reason: mediasample.ReasonExit, Attempts: []mediasample.AttemptError{{
+		Reason: mediasample.ReasonExit, StderrTail: "Stream map matches no streams",
+	}}}
 
 	for _, tc := range []struct {
 		name     string
@@ -58,7 +63,8 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		fresh []int
 		// unreadable files fail in a first run, which must replace nothing
 		// and leave the season partial. The case then runs again.
-		unreadable []int
+		unreadable   map[int]error
+		missingCodec int
 		// manual marks file 4's intro by hand. target analyzes one episode.
 		manual bool
 		target string
@@ -73,9 +79,13 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		{name: "a chapter that hides a rejected one does not return", stored: displaced(0, 60.2), reads: 4,
 			chapters: []models.MediaChapter{chapter("Intro", 6.5, 75), chapter("Part A", 75, 90), chapter("Opening Credits", 90, 152), chapter("Part B", 152, 1422)}},
 
-		{name: "the chapter's file cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{2}, want: theme, reads: 4},
-		{name: "half the season cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{3, 4}, want: theme, reads: 4},
-		{name: "only the chapter's file can be read", chapters: otherCut, stored: placed(30, 88), unreadable: []int{1, 3, 4}, want: theme, reads: 4},
+		{name: "the chapter's file cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{2: offline}, want: theme, reads: 4},
+		{name: "half the season cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{3: offline, 4: offline}, want: theme, reads: 4},
+		{name: "only the chapter's file can be read", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{1: offline, 3: offline, 4: offline}, want: theme, reads: 4},
+		{name: "ffmpeg finds no stream on reread", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{2: noStream}, want: theme, reads: 4},
+		{name: "the probe no longer names audio on reread", chapters: otherCut, stored: placed(30, 88), missingCodec: 4, want: theme, reads: 4},
+		{name: "a strong match still has an unreadable peer", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 2, 3}, unreadable: map[int]error{4: offline}, want: theme, reads: 1},
+		{name: "a chapter that now fits still retries its peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, reads: 4},
 		{name: "only the chapter's file was cached with silences", chapters: otherCut, stored: placed(30, 88), fresh: []int{2}, want: theme, reads: 3},
 		{name: "only the chapter's file was cached without", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 3, 4}, want: theme, reads: 1},
 
@@ -138,9 +148,18 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 				return got, status
 			}
 
-			if tc.unreadable != nil {
+			if tc.unreadable != nil || tc.missingCodec != 0 {
+				if tc.missingCodec != 0 {
+					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = ""
+				}
 				if got, status := run(); got != (Segment{}) || status != seasonStatusPartial {
-					t.Errorf("with unreadable openings: stored intro replaced by %+v, season %q, want it kept and the season partial", got, status)
+					t.Fatalf("with unreadable openings: stored intro replaced by %+v, season %q, want it kept and the season partial", got, status)
+				}
+				state := repo.upsertedStates[len(repo.upsertedStates)-1]
+				state.AnalyzedAt = time.Now().Add(-partialSeasonRetryInterval)
+				repo.seasonState = &state
+				if tc.missingCodec != 0 {
+					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = "aac"
 				}
 				extractor.unreadable = nil
 			}
