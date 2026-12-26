@@ -352,7 +352,9 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			continue
 		}
 		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
-		if multipartSeekPastEnd(candidate, req.StartPosition) {
+		// The base can be converted to fit, so a version that would cut the
+		// program short is no better.
+		if startsPastEndV3(req, candidate) || !fillsSlotV3(req, edition, candidate) {
 			continue
 		}
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)

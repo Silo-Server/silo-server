@@ -71,6 +71,10 @@ import { guideTargetParams, type GuideTarget } from "@/lib/tv/upcomingMatch";
 import { ChannelMessage } from "@/pages/tv/ChannelMessage";
 import { LiveChannel } from "@/pages/tv/LiveChannel";
 import { useDockedGuideKeys } from "@/pages/tv/useDockedGuideKeys";
+import {
+  resolutionScore,
+  selectChannelVersion,
+} from "@/pages/ItemDetail/components/versionRankingUtils";
 import { buildWatchPageProps, createWatchRouteRequest } from "@/pages/watchRouteHelpers";
 import { playbackQualitySettings } from "@/playback/playbackQualitySettings";
 import { PlaybackConfigProvider } from "@/playback/PlaybackConfigProvider";
@@ -128,7 +132,11 @@ interface StartFailure {
   /** The same start may work in a moment; otherwise only the next program can. */
   transient: boolean;
   notBeforeMs: number;
+  /** Why, for the viewer; only a refusal that stands says it. */
+  message?: string;
 }
+
+const FOUR_K = resolutionScore("2160p");
 
 const LIMIT_REACHED_TOAST = "tv-live-limit-reached";
 // Longer than most: the viewer was watching, not waiting for a message.
@@ -585,10 +593,14 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const [playing, setPlaying] = useState<{
     channelId: string;
     playKey: string;
+    /** The file the schedule names, which the item was read for. */
+    scheduledFileId: number;
+    /** The version asked for. The server may play another. */
     fileId: number;
     programTitle: string;
     item: WatchDetail;
   } | null>(null);
+  const preferredQuality = quality.qualityPreference ?? currentProfile?.quality_preference;
   const readyItem = item.data && item.data.content_id === mediaItemId ? item.data : null;
   const playKey = onAir?.playKey;
   const onAirFileId = onAir?.tune.fileId;
@@ -599,18 +611,26 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       return;
     }
     if (!readyItem) return;
-    setPlaying((current) =>
-      current?.playKey === playKey && current.item === readyItem
-        ? current
-        : {
-            channelId,
-            playKey,
-            fileId: onAirFileId,
-            programTitle: onAirTitle,
-            item: readyItem,
-          },
-    );
-  }, [channelId, onAirFileId, onAirTitle, playKey, readyItem]);
+    setPlaying((current) => {
+      if (current?.playKey === playKey) {
+        // A play keeps the version it started with.
+        return current.item === readyItem ? current : { ...current, item: readyItem };
+      }
+      return {
+        channelId,
+        playKey,
+        scheduledFileId: onAirFileId,
+        fileId: selectChannelVersion(
+          onAirFileId,
+          readyItem.versions,
+          readyItem.playback_variants,
+          preferredQuality,
+        ),
+        programTitle: onAirTitle,
+        item: readyItem,
+      };
+    });
+  }, [channelId, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
 
   // -- A play that did not start --
   const tuneRef = useRef<OnAirTune | null>(null);
@@ -619,8 +639,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // Bumped for each new try of the same play, so the player starts over.
   const [startAttempt, setStartAttempt] = useState(0);
   const startFailuresRef = useRef(0);
-  const playingKeyRef = useRef<string | null>(null);
-  playingKeyRef.current = playing?.playKey ?? null;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   useEffect(() => {
     startFailuresRef.current = 0;
     setStartFailure(null);
@@ -634,18 +654,22 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, []);
   const handleStartFailed = useCallback(
     (failure: PlayerStartFailure) => {
-      const failedKey = playingKeyRef.current;
-      if (failedKey === null) return;
+      const failedKey = playingRef.current?.playKey;
+      if (failedKey === undefined) return;
+      const only4K =
+        failure.reason === "no_alternate_version" &&
+        playingRef.current?.item.versions.every((v) => resolutionScore(v.resolution) >= FOUR_K);
       setStartFailure({
         playKey: failedKey,
         transient: failure.transient,
         notBeforeMs: Date.now() + nextRetryDelayMs(failure.retryAfterSeconds),
+        message: only4K ? t("web.tv.player.startFailed.only4K") : failure.message,
       });
       // A refusal can mean the schedule no longer holds this program (its file
       // is gone): the channel is asked again, and shows what it answers.
       if (!failure.transient) recheck();
     },
-    [nextRetryDelayMs, recheck],
+    [nextRetryDelayMs, recheck, t],
   );
   // A start the server refused fails the same way until the schedule moves
   // on, so it waits for the next program; one that failed in passing is tried
@@ -701,8 +725,11 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, [livePosition]);
   // When the player on screen first reported a moving picture.
   const playingSinceRef = useRef<number | null>(null);
+  // The version on screen, which can be another than the one asked for.
+  const [shownFileId, setShownFileId] = useState<number>();
   const handlePlaybackState = useCallback(
     (snapshot: PlayerPlaybackStateChange) => {
+      if (snapshot.fileId !== undefined) setShownFileId(snapshot.fileId);
       const joined = joinedRef.current;
       const before = playbackRef.current;
       const step = snapshot.currentTime - (before?.position ?? Infinity);
@@ -861,7 +888,9 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const logoChannel = channelPlaying.channel?.on_screen_logo_url ? channelPlaying.channel : channel;
   const screenLogo = logosShown ? logoChannel?.on_screen_logo : undefined;
   const screenLogoUrl = logoChannel?.on_screen_logo_url;
-  const playedVersion = playing?.item.versions?.find((v) => v.file_id === playing.fileId);
+  const playedVersion =
+    playing?.item.versions?.find((v) => v.file_id === shownFileId) ??
+    playing?.item.versions?.find((v) => v.file_id === playing.fileId);
   const logoQuiet = useMemo(
     () =>
       screenLogo && playedVersion
@@ -1063,9 +1092,16 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         busy={startFailure.transient}
         title={t("web.tv.player.startFailed.title")}
         detail={
-          startFailure.transient
-            ? t("web.tv.player.startFailed.retrying")
-            : t("web.tv.player.startFailed.nextProgram")
+          startFailure.transient ? (
+            t("web.tv.player.startFailed.retrying")
+          ) : (
+            <>
+              {startFailure.message ? (
+                <span className="mb-2 block">{startFailure.message}</span>
+              ) : null}
+              <span className="block">{t("web.tv.player.startFailed.nextProgram")}</span>
+            </>
+          )
         }
         channel={channel}
       >
@@ -1089,7 +1125,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         contentId: playing.item.content_id,
         fileId: playing.fileId,
         restart: true,
-        versionPicked: true,
       }),
       item: playing.item,
       currentProfile,
@@ -1103,6 +1138,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           // session, and the one before is unmounted and stopped: no event or
           // answer of the old play can reach the new one.
           {...watchPageProps}
+          detailFileId={playing.scheduledFileId}
           key={`${playedKey}:${startAttempt}`}
           title={t("web.tv.player.title", {
             channel: channelName(channel),

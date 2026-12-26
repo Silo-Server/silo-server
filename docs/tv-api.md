@@ -1650,9 +1650,27 @@ After `on_air`, call `POST /api/v2/playback/start`
 - `start_position`: `start_position_seconds` plus the time that passed since
   `server_time`;
 - `progress_persistence: "client"`;
-- `allow_alternate_versions: false`, so the play stays on the tuned file,
-  whose length the schedule was built from;
 - `origin: "tv"`.
+
+Choose the version as for a library play. `file_id` is the title's oldest file,
+which fixes how long the slot is, not what every viewer has to play. The catalog
+item `media_item_id` lists the title's versions. Apply the viewer's saved quality to
+those of the same edition whose length is within 5 seconds of `file_id`'s, and
+start that one, or `file_id` when none fits. Leave `allow_alternate_versions`
+out, so the server can play another version when the device can't play the one
+asked for. With `origin: "tv"` it tries versions within 5 seconds of the
+requested file's length first. Then it tries the others, which end before the
+slot does or are cut off by it, and never one that is already over at
+`start_position`. A client that sends `allow_alternate_versions: false` stays on
+the file it names.
+
+Positions count from the start of the program in every version, so
+`start_position_seconds`, `slot_end_at` and the next tune apply unchanged. When a
+shorter version ends, wait for `slot_end_at`.
+
+When the start is refused, show the reason in `terminal` as for a library play.
+`no_alternate_version` means 4K transcoding is off and no version plays without it.
+The channel goes on with the next program.
 
 Playback start checks the profile's access to the file again, and every
 playback rule (stream limits, quality, transcoding) applies as for a library

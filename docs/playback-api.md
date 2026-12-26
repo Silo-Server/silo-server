@@ -834,11 +834,13 @@ The optional start field `origin` says what the play came from: `library`, or
 `tv` for a play a client started from a TV channel after
 `POST /api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a
 start that omits it is stored exactly as it was before the field existed. It
-is a label. The admin session rows and playback history carry it as `origin`,
-and nothing else reads it: the file's access check, the stream limits, the
-quality and transcode decisions and the plan are those of the same start
-without it, so a client that sends `origin: "tv"` for a file it did not tune
-gets nothing it would not otherwise get. A value other than `library` or `tv`
+is a label. The admin session rows and playback history carry it as `origin`.
+The file's access check, the stream limits and the quality and transcode
+decisions are those of the same start without it. Only the search for another
+version reads it, to prefer versions within 5 seconds of the requested file's
+length and to leave out those already over at `start_position`, so a client that
+sends `origin: "tv"` for a file it did not tune gets nothing it would not
+otherwise get. A value other than `library` or `tv`
 is refused. The value is what the client declared and the server does not
 verify it, so nothing may use it to exclude or hide a play (in Insights or a
 parental view, for example) without a source the server verified.
@@ -848,10 +850,8 @@ parental view, for example) without a source the server verified.
 position it stops at is not a resume point, and the start is refused rather
 than allowed to write one. `StartPlaybackV2` reports both refusals as a bad
 request; `/api/v2/playback/start` answers `422 validation_failed`, as it does
-for its other validation failures. A TV client also sends
-`allow_alternate_versions: false`, so the play stays on the tuned file, whose
-length the schedule was built from. A server that serves the TV capability
-accepts the field.
+for its other validation failures. [Playing a tuned channel](tv-api.md#playing-a-tuned-channel)
+says which version a TV client asks for.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

@@ -6103,6 +6103,7 @@ export function VideoPlayer({
   // pass, and the host backs off between tries.
   const liveFailureFromReplan = liveFailure === "error" && error === replanError;
   const liveFailureTransient = liveFailureFromReplan ? replanErrorTransient : true;
+  const liveFailureMessage = liveFailureFromReplan ? (replanError ?? undefined) : undefined;
   // The host shows its own card for those; this one is for a library title,
   // and for a channel only while it still reconnects.
   const showConnectionCard =
@@ -6114,8 +6115,9 @@ export function VideoPlayer({
     if (liveFailure === null) return;
     liveRef.current?.onPlaybackFailed?.({
       transient: liveFailureTransient,
+      ...(liveFailureMessage === undefined ? {} : { message: liveFailureMessage }),
     });
-  }, [liveFailure, liveFailureTransient]);
+  }, [liveFailure, liveFailureMessage, liveFailureTransient]);
 
   // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;

@@ -23,6 +23,7 @@ import {
   RECENT_ROOMS_KEY,
 } from "@/pages/watchtogether/hooks/useRecentRooms";
 import TVWatch from "./TVWatch";
+import type { PlayerStartFailure } from "@/player/types";
 import { itemKeys } from "@/hooks/queries/keys";
 
 // The harness is in TVWatch.test-support.tsx; the mocks are declared here
@@ -402,7 +403,7 @@ describe("a tuned channel", () => {
 });
 
 describe("a play that does not start", () => {
-  async function failStart(failure: { transient: boolean }) {
+  async function failStart(failure: PlayerStartFailure) {
     server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 2 * MINUTE)]);
     renderPage("/live/watch/ch-2");
     const player = await playerFor("a");
@@ -434,6 +435,26 @@ describe("a play that does not start", () => {
     await advance(40_000);
     await playerFor("b");
     expect(allPlayers()).toHaveLength(2);
+  });
+
+  it.each([
+    ["only 4K versions", ["2160p", "2160p"], /only available in 4K/],
+    ["a smaller version too", ["2160p", "1080p"], /^The server’s reason\.$/],
+  ])("says why the server refused a program with %s", async (_name, resolutions, reason) => {
+    server.versions = resolutions.map((resolution, index) => ({
+      file_id: 4217 + index,
+      resolution,
+      duration: 3600,
+    }));
+
+    await failStart({
+      transient: false,
+      reason: "no_alternate_version",
+      message: "The server’s reason.",
+    });
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expectChannelCard("The channel continues with the next program.");
   });
 
   it("tries the same program again after a server error, each time after a longer wait", async () => {

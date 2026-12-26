@@ -2370,7 +2370,16 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		f.planning.audioLanguage = selectedLanguage
 	}
 	var droppedSubtitle, matchingAudio *alternateCandidateV3
-	for _, alternate := range f.alternates {
+	alternates := f.alternates
+	if planned.request.FollowsSchedule() {
+		// A version of another length ends the program early or cuts it off,
+		// so it is tried after those that fill the slot.
+		alternates = slices.Clone(alternates)
+		slices.SortStableFunc(alternates, func(a, b *models.MediaFile) int {
+			return cmp.Compare(slotRankV3(planned.request, f.planning.plannerRequestedFile, a), slotRankV3(planned.request, f.planning.plannerRequestedFile, b))
+		})
+	}
+	for _, alternate := range alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
 			continue
@@ -2426,7 +2435,7 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	file := h.ensurePlaybackProbe(ctx, alternate)
 	// The sibling was authorized on its stored resolution, which its first
 	// probe can fill in above the viewer's ceiling.
-	if !catalog.FileAllowedByAccess(file, f.accessFilter) || multipartSeekPastEnd(file, request.StartPosition) {
+	if !catalog.FileAllowedByAccess(file, f.accessFilter) || startsPastEndV3(request, file) {
 		return alternateCandidateV3{}, false, false
 	}
 	candidate = alternateCandidateV3{file: file, request: request}
@@ -8169,7 +8178,7 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 		// A part of a multi-part version falls back only to the same part.
 		// These rows are not probed, so only a known duration can rule one out.
 		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) ||
-			(alternate.Duration > 0 && multipartSeekPastEnd(alternate, req.StartPosition)) {
+			(alternate.Duration > 0 && startsPastEndV3(req, alternate)) || !fillsSlotV3(req, base, alternate) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {
