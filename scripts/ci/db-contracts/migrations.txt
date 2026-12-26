@@ -1,3 +1,7 @@
+# Reclaiming obsolete scan summaries must preserve overrides, group snapshots
+# and writes by an older scanner during a rolling upgrade.
+./migrations TestClearRetiredScannedMediaRootsPostgres
+
 # Profile 10 Dolby Vision tracks scanned before profile 10 was mapped get the
 # range type a fresh scan stores; other tracks keep their values and order.
 ./migrations TestProfile10RangeTypeBackfillPostgres
