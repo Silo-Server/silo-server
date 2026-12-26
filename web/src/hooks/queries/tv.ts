@@ -504,7 +504,8 @@ async function readForPlayback<T>(
   read: (id: string, signal?: AbortSignal) => Promise<T>,
   id: string,
   signal: AbortSignal,
-) {
+  retryReady = true,
+): Promise<T> {
   try {
     return await read(id, signal);
   } catch (error) {
@@ -516,8 +517,11 @@ async function readForPlayback<T>(
       throw error;
     });
     if (detail.channel.build_state === "pending") throw new PersonalChannelPending();
-    // Publication may have finished between the two reads.
-    if (detail.channel.build_state === "ready") return read(id, signal);
+    // Publication may have finished between reads. Retry once immediately,
+    // checking for another edit if the channel disappears again.
+    if (retryReady && detail.channel.build_state === "ready") {
+      return readForPlayback(client, profileId, read, id, signal, false);
+    }
     throw error;
   }
 }

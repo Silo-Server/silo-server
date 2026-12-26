@@ -549,6 +549,37 @@ describe("a channel the server no longer offers", () => {
 });
 
 describe("the remembered channel", () => {
+  it("resumes a personal channel when a second edit races the first rebuild", async () => {
+    const id = "pc_movies";
+    server.capabilities.channel_visibility = true;
+    server.capabilities.personal_channels = { can_read: true };
+    server.lastChannel = id;
+    const movies = { ...channel(id, "Movies", ""), personal: true };
+    server.channels.push(movies);
+    server.tunes.set(id, [onAir("a", 4217, Date.now() + 30 * MINUTE)]);
+    server.tunes.set("ch-1", [onAir("b", 4300, Date.now() + 30 * MINUTE)]);
+    const missing = v2Problem(404, "not_found", "TV channel not found.");
+    const read = vi
+      .spyOn(api, "readTVChannel")
+      .mockRejectedValueOnce(missing)
+      .mockRejectedValueOnce(missing)
+      .mockResolvedValue(movies);
+    const definition = { id, name: "Movies", schedule_rule: { ordering: "added" } } as const;
+    const detail = vi
+      .spyOn(personal, "fetchPersonalChannel")
+      .mockResolvedValueOnce({ channel: { ...definition, build_state: "ready" }, etag: '"v2"' })
+      .mockResolvedValueOnce({ channel: { ...definition, build_state: "pending" }, etag: '"v3"' });
+    try {
+      renderPage("/live/watch");
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+      await advance(2_000);
+      expect(server.tuneCalls).toEqual([id]);
+    } finally {
+      read.mockRestore();
+      detail.mockRestore();
+    }
+  });
+
   it("waits for visibility to recover before resuming the remembered channel", async () => {
     server.capabilities.channel_visibility = true;
     server.lastChannel = "ch-3";

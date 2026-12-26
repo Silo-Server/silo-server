@@ -25,8 +25,8 @@ type TVSettingsStore interface {
 }
 
 // tvSettingsTxStore is a settings store that writes in a transaction the
-// update can write in too. The server's store uses it to audit access mode
-// changes and invalidate personal schedules before they become visible.
+// update can write in too: a change of the access mode is audited in it.
+// The server's store is one; a store without it records no audit row.
 type tvSettingsTxStore interface {
 	UpdateAtomicInTransaction(ctx context.Context, update func(current map[string]string, tx pgx.Tx) (map[string]string, error)) error
 }
@@ -216,11 +216,6 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 			if audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVAccessModeChanged, auditmutation.TargetTVAccess,
 				auditmutation.TVAccessModeTarget, http.StatusOK, auditmutation.Changes(
 					map[string]any{"access_mode": string(current.AccessMode)}, map[string]any{"access_mode": string(updated.AccessMode)})); err != nil {
-				return nil, err
-			}
-		}
-		if tx != nil {
-			if err := tv.RequeuePersonalChannels(ctx, tx, current.Settings, updated.Settings); err != nil {
 				return nil, err
 			}
 		}

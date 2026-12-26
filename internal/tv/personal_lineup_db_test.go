@@ -167,6 +167,21 @@ func TestPersonalLineupPagingDB(t *testing.T) {
 	if err != nil || before.Revision != after.Revision || before.ScheduleRevision == after.ScheduleRevision {
 		t.Fatalf("schedule-only update: %v", err)
 	}
+	// An older replica can suspend and restore TV between worker polls.
+	// It writes only the setting, without knowing about personal channels.
+	for _, change := range []struct{ key, off, on string }{
+		{SettingEnabled, "false", "true"},
+		{SettingAccessMode, "restricted", "everyone"},
+	} {
+		for _, value := range []string{change.off, change.on} {
+			f.exec(t, `INSERT INTO server_settings (key,value) VALUES ($1,$2)
+				ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, change.key, value)
+		}
+		if _, err := f.projector.CanTune(ctx, one, id, at); !errors.Is(err, ErrNotFound) {
+			t.Errorf("tuned a stale schedule after restoring %s: %v", change.key, err)
+		}
+		f.exec(t, `UPDATE tv_personal_channels SET build_state='ready',built_revision=revision,built_policy=$1 WHERE id=$2`, personalPolicy(one), id)
+	}
 	f.exec(t, `INSERT INTO server_settings(key,value) VALUES('tv.access_mode','restricted') ON CONFLICT (key) DO UPDATE SET value='restricted'`)
 	grant := `INSERT INTO tv_access_allowances (user_id,profile_id,target) VALUES($1,$2,'all')`
 	f.exec(t, grant, f.userID, one.ProfileID)

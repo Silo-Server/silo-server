@@ -139,6 +139,12 @@ In backups (`internal/backup/tables.go`), `tv_personal_channels`,
 `tv_personal_requests` is server state. Full restores preserve the stricter value of
 `tv.personal_channels_enabled`, keeping it off if either side had it off.
 
+Upgrade all API servers that take backups before enabling `tv.personal_channels_enabled`
+(off by default). A backup writer predating personal channels lacks the table exclusion
+and can include `tv_personal_programs` rows in an archive. Turning the feature off later
+does not delete stored schedule rows. Upgraded writers exclude `tv_personal_programs`,
+and full restores discard any imported rows before workers rebuild schedules.
+
 Creation and bulk commit serialize admission across replicas with a PostgreSQL advisory
 transaction lock (`tv-personal-capacity`) enforcing 50 channels per profile and 2,000
 channels server-wide. Each creation stores a `(user_id, profile_id, request_id)` receipt
@@ -172,13 +178,16 @@ setting `build_state` to `failed` with a 15-minute backoff. Interactive preview,
 and update work uses a separate 4-slot semaphore and 20-second timeout, and options queries
 use a 10-second timeout.
 
-Database triggers on `users`, `user_profiles`, `access_groups`,
-`user_profile_allowed_libraries`, and `tv_access_allowances` (alongside
-`RequeuePersonalChannels` inside the settings update transaction) atomically reset affected
-channels to `build_state = 'pending'`, clear `built_revision` and `built_policy`, and set
-`refresh_at = now()`. Moving `refresh_at` revokes any in-flight worker lease, and
-`loadViewer` projects only rows whose `build_state` is `ready` with matching
-`built_revision` and `built_policy`.
+Database triggers on `users`, `user_profiles`, `access_groups`, `user_profile_allowed_libraries`,
+`tv_access_allowances`, and `AFTER INSERT` and `AFTER UPDATE OF value` triggers on
+`server_settings` atomically reset affected channels to `build_state = 'pending'`, clear
+`built_revision` and `built_policy`, and set `refresh_at = now()`, preserving channel definitions
+and favorites. On `server_settings`, turning `tv.enabled` or `tv.personal_channels_enabled` on
+requeues all personal channels, and workers wait for both switches to be on before rebuilding.
+Changing `tv.access_mode` between `everyone` and `restricted` requeues only affected owners,
+excluding administrators and holders of an effective all-channel grant. Moving `refresh_at`
+revokes any in-flight worker lease, and `loadViewer` projects only rows whose `build_state` is
+`ready` with matching `built_revision` and `built_policy`.
 
 #### Guide projection and notifications
 

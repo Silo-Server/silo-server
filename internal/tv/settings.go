@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // The server settings of TV channels, rows of server_settings. They are read
@@ -206,33 +204,6 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 		}
 	}
 	return s, nil
-}
-
-// RequeuePersonalChannels invalidates suspended schedules in the settings
-// transaction, before a profile can see them again. Changing refresh_at
-// also revokes a worker's outstanding claim. The server-wide channel cap
-// bounds this update, and workers rebuild the schedules at their own pace.
-func RequeuePersonalChannels(ctx context.Context, tx pgx.Tx, before, after Settings) error {
-	if !after.Enabled || !after.PersonalChannelsEnabled {
-		return nil
-	}
-	const reset = `UPDATE tv_personal_channels c SET build_state = 'pending', failures = 0,
-		built_revision = 0, built_policy = '', built_at = NULL, refresh_at = now()`
-	if !before.Enabled || !before.PersonalChannelsEnabled {
-		return exec(ctx, tx, reset)
-	}
-	if before.AccessMode == after.AccessMode {
-		return nil
-	}
-	// An access mode change alone leaves administrators and holders of an
-	// all-channel allowance eligible in both modes.
-	return exec(ctx, tx, reset+`
-		FROM users u WHERE u.id = c.user_id AND u.role IS DISTINCT FROM 'admin'
-		AND NOT EXISTS (
-			SELECT FROM tv_access_allowances a WHERE a.target = 'all'
-			AND (a.access_group_id = u.access_group_id OR
-				(a.user_id = c.user_id AND (a.profile_id IS NULL OR a.profile_id = c.profile_id)))
-		)`)
 }
 
 var settingRanges = map[string]struct{ min, max int64 }{
