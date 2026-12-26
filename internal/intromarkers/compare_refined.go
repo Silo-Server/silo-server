@@ -3,12 +3,12 @@ package intromarkers
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 )
 
-// Intro matching (matchProfile.RefinedMatch) times points by libchromaprint's
-// frame step and aligns two files to a single point. Credits matching keeps
-// DefaultPointHopSeconds and the coarser alignment in compare.go.
+// Refined matching times points by libchromaprint's frame step and aligns
+// two files to a single point for both intro and credits detection.
 //
 // The leads move a match's edges back onto the audio it covers: a point
 // summarizes the audio after its timestamp, so a shared stretch starts
@@ -27,7 +27,6 @@ const (
 const (
 	introCandidateShiftLimit    = 10
 	introShiftDedupPoints       = 4
-	introMatchTolerancePoints   = 1
 	introMaxGapSeconds          = 3.5
 	introHitBits                = 7
 	introBitThreshold           = 7.5
@@ -48,24 +47,29 @@ type pairMatch struct {
 	Quality float64
 }
 
-// comparePairRefined finds the stretches of audio left and right share. Each
-// candidate alignment is refined to a single point, and every run at it is
-// kept, so a logo and a theme the two files share at different offsets both
-// come back.
-func comparePairRefined(left, right []uint32, minPairSeconds, maxSeconds float64) []pairMatch {
-	return comparePairRefinedMasked(left, right, nil, nil, minPairSeconds, maxSeconds)
+// pairMatcher reuses scratch across the pairs of one season. Returned
+// matches own their storage because fallback can revisit a cached pair.
+type pairMatcher struct {
+	counts    []int
+	shifts    []int
+	distances []byte
 }
 
-// comparePairRefinedMasked is comparePairRefined with optional per-point
-// silence masks used during shift discovery and refinement so long silent
-// tails cannot crowd out the credits theme's alignment.
-func comparePairRefinedMasked(left, right []uint32, leftSilent, rightSilent []bool, minPairSeconds, maxSeconds float64) []pairMatch {
+func comparePairRefined(left, right []uint32, minPairSeconds, maxSeconds float64) []pairMatch {
+	var m pairMatcher
+	return m.compare(left, right, nil, nil, minPairSeconds, maxSeconds)
+}
+
+// compare refines each candidate alignment to a single point, retaining
+// distinct runs such as a logo and a theme at different offsets. Silence
+// masks keep long silent tails from crowding out the credits alignment.
+func (m *pairMatcher) compare(left, right []uint32, leftSilent, rightSilent []bool, minPairSeconds, maxSeconds float64) []pairMatch {
 	if len(left) == 0 || len(right) == 0 {
 		return nil
 	}
 	step := max(1, int(math.Round(1.0/exactChromaprintHopSeconds)))
-	coarse := candidateShiftsMasked(left, right, leftSilent, rightSilent, step, introCandidateShiftLimit)
-	shifts := make([]int, 0, len(coarse))
+	coarse := m.candidateShifts(left, right, leftSilent, rightSilent, step, introCandidateShiftLimit)
+	shifts := coarse[:0]
 	for _, cs := range coarse {
 		sh := refineShiftMasked(left, right, leftSilent, rightSilent, cs, step)
 		dup := false
@@ -84,9 +88,7 @@ func comparePairRefinedMasked(left, right []uint32, leftSilent, rightSilent []bo
 	maxGapPts := int(math.Ceil(introMaxGapSeconds / exactChromaprintHopSeconds))
 	var all []pairMatch
 	for _, sh := range shifts {
-		for _, run := range findRefinedRunsAtShift(left, right, sh, minPts, maxGapPts, minPairSeconds, maxSeconds) {
-			all = mergePairMatch(all, run)
-		}
+		all = m.appendRuns(all, left, right, sh, minPts, maxGapPts, minPairSeconds, maxSeconds)
 	}
 	return all
 }
@@ -149,33 +151,30 @@ func refineShiftMasked(left, right []uint32, leftSilent, rightSilent []bool, coa
 	return bestSh
 }
 
-// findRefinedRunsAtShift returns the runs left and right share at one
-// alignment. A run is a stretch of agreeing points with no gap longer than
-// maxGapPts.
-func findRefinedRunsAtShift(left, right []uint32, shift, minPts, maxGapPts int, minPairSeconds, maxSeconds float64) []pairMatch {
+// appendRuns merges runs at one alignment into matches. A run is a
+// stretch of agreeing points with no gap longer than maxGapPts.
+func (m *pairMatcher) appendRuns(matches []pairMatch, left, right []uint32, shift, minPts, maxGapPts int, minPairSeconds, maxSeconds float64) []pairMatch {
 	from := max(0, -shift)
 	to := min(len(left), len(right)-shift)
-	if to-from < 20 {
-		return nil
-	}
 	n := to - from
-	dists := make([]int, n)
-	for k := 0; k < n; k++ {
-		i := from + k
-		j0 := i + shift
-		lo := max(0, j0-introMatchTolerancePoints)
-		hi := min(len(right)-1, j0+introMatchTolerancePoints)
-		bestD := 32
-		a := left[i]
-		for j := lo; j <= hi; j++ {
-			if d := bits.OnesCount32(a ^ right[j]); d < bestD {
-				bestD = d
-			}
-		}
-		dists[k] = bestD
+	if n < 20 {
+		return matches
 	}
-
-	var matches []pairMatch
+	// Match within one point on either side of the alignment, including
+	// at the window boundaries.
+	m.distances = slices.Grow(m.distances[:0], n)[:n]
+	dists := m.distances
+	for k, a := range left[from:to] {
+		j := from + k + shift
+		d := bits.OnesCount32(a ^ right[j])
+		if j > 0 {
+			d = min(d, bits.OnesCount32(a^right[j-1]))
+		}
+		if j+1 < len(right) {
+			d = min(d, bits.OnesCount32(a^right[j+1]))
+		}
+		dists[k] = byte(d) //nolint:gosec // Two uint32 points differ in at most 32 bits.
+	}
 	k := 0
 	for k < n {
 		for k < n && dists[k] > introHitBits {
@@ -197,8 +196,11 @@ func findRefinedRunsAtShift(left, right []uint32, shift, minPts, maxGapPts int, 
 			}
 			k++
 		}
-		if m, ok := buildRefinedRun(dists, from, shift, blockStart, lastHit, minPts, minPairSeconds, maxSeconds); ok {
-			matches = append(matches, m)
+		if lastHit-blockStart+1 < minPts {
+			continue
+		}
+		if run, ok := buildRefinedRun(dists, from, shift, blockStart, lastHit, minPts, minPairSeconds, maxSeconds); ok {
+			matches = mergePairMatch(matches, run)
 		}
 	}
 	return matches
@@ -208,7 +210,7 @@ func findRefinedRunsAtShift(left, right []uint32, shift, minPts, maxGapPts int, 
 // stretch (each point scores by how many bits agree, so a stretch stops
 // growing where the points stop agreeing), trims weak points off both edges,
 // and converts it to seconds in both files.
-func buildRefinedRun(dists []int, from, shift, blockStart, lastHit, minPts int, minPairSeconds, maxSeconds float64) (pairMatch, bool) {
+func buildRefinedRun(dists []byte, from, shift, blockStart, lastHit, minPts int, minPairSeconds, maxSeconds float64) (pairMatch, bool) {
 	bestSum, cur := 0.0, 0.0
 	cs := blockStart
 	bs, be := blockStart, blockStart
@@ -313,16 +315,17 @@ func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float
 		return all[i].partner < all[j].partner
 	})
 
-	type cluster struct {
-		seg   Segment
-		votes int
-		qual  float64
-	}
-	var clusters []cluster
-	for i := range all {
-		anchor := all[i].vote.Segment
-		seen := map[string]struct{}{}
-		var starts, ends, quals []float64
+	var best Segment
+	var votes int
+	var quality float64
+	seen := make(map[string]struct{}, len(byPartner))
+	starts := make([]float64, 0, len(byPartner))
+	ends := make([]float64, 0, len(byPartner))
+	quals := make([]float64, 0, len(byPartner))
+	for _, center := range all {
+		anchor := center.vote.Segment
+		clear(seen)
+		starts, ends, quals = starts[:0], ends[:0], quals[:0]
 		for _, other := range all {
 			if math.Abs(other.vote.Segment.Start-anchor.Start) > introClusterEdgeTolSeconds ||
 				math.Abs(other.vote.Segment.End-anchor.End) > introClusterEdgeTolSeconds {
@@ -336,26 +339,12 @@ func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float
 			ends = append(ends, other.vote.Segment.End)
 			quals = append(quals, other.vote.Quality)
 		}
-		if len(starts) == 0 {
-			continue
-		}
-		clusters = append(clusters, cluster{
-			seg:   Segment{Start: medianSeconds(starts), End: medianSeconds(ends)},
-			votes: len(starts),
-			qual:  medianSeconds(quals),
-		})
-	}
-	if len(clusters) == 0 {
-		return Segment{}, 0, 0
-	}
-
-	best := clusters[0]
-	for _, cl := range clusters[1:] {
-		if betterIntroCluster(cl.seg, cl.votes, best.seg, best.votes) {
-			best = cl
+		seg := Segment{Start: medianSeconds(starts), End: medianSeconds(ends)}
+		if votes == 0 || betterIntroCluster(seg, len(starts), best, votes) {
+			best, votes, quality = seg, len(starts), medianSeconds(quals)
 		}
 	}
-	return best.seg, best.votes, best.qual
+	return best, votes, quality
 }
 
 func betterIntroCluster(a Segment, aVotes int, b Segment, bVotes int) bool {
