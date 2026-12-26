@@ -1101,10 +1101,15 @@ language. It defaults to `en`; any registered two-letter ISO 639-1 code is
 accepted, and `original` turns the fallback off so the original language is
 used, as before the setting existed. A refresh that writes an item in its base
 language fetches the missing text in the fallback language and stores it there.
-Gaps the fallback language cannot fill keep the original-language text. A
-manual refresh asks for fallback text even where text is stored. A scheduled
-refresh asks only for fields that have no stored text, and not again for text
-no language had on an earlier pass.
+Gaps the fallback language cannot fill keep the original-language text.
+Descriptions and taglines in either language are stored with that language, so
+AI translation into the item's language covers them. Text stored before servers
+recorded this counts as being in the item's own language until a manual refresh
+or a full library refresh writes it again. That refresh leaves a locked
+description as it is, and one no provider sends any text for. A manual refresh
+asks for fallback text even where text is stored. A scheduled refresh asks only
+for fields that have no stored text, and not again for text no language had on
+an earlier pass.
 Text in another library's language row is never filled: those rows fall back to
 the base row when read.
 

@@ -12,6 +12,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
+// columnTaglineLanguage is the item tagline's childColumnOverviewLanguage.
+const columnTaglineLanguage = "tagline_language"
+
 // The nullable columns an edit can clear. Each name is also the API member.
 const (
 	columnRatingIMDB       = "rating_imdb"

@@ -240,6 +240,7 @@ const (
 var itemColumnNames = []string{
 	"content_id", "type", "title", "sort_title", "default_metadata_language", "original_title", "year", "genres",
 	"content_rating", "runtime", "overview", "tagline",
+	childColumnOverviewLanguage, columnTaglineLanguage,
 	"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 	"imdb_id", "tmdb_id", "tvdb_id",
 	"poster_path", "poster_source_path", "poster_thumbhash", "backdrop_path", "backdrop_source_path", "backdrop_thumbhash", "logo_path", "logo_source_path",
@@ -330,6 +331,8 @@ func scanItem(row pgx.Row) (*models.MediaItem, error) {
 		&item.Runtime,
 		&item.Overview,
 		&item.Tagline,
+		&item.OverviewLanguage,
+		&item.TaglineLanguage,
 		&item.RatingIMDB,
 		&item.RatingTMDB,
 		&item.RatingRTCritic,
@@ -411,6 +414,8 @@ func listItemScanDests(item *models.MediaItem) []any {
 		&item.Runtime,
 		&item.Overview,
 		&item.Tagline,
+		&item.OverviewLanguage,
+		&item.TaglineLanguage,
 		&item.RatingIMDB,
 		&item.RatingTMDB,
 		&item.RatingRTCritic,
@@ -695,7 +700,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			banner_path, banner_source_path, banner_thumbhash, thumb_path, thumb_source_path, thumb_thumbhash,
 			clearart_path, clearart_source_path, disc_path, disc_source_path,
 			digital_release_date, physical_release_date,
-			episode_labels
+			episode_labels, overview_language, tagline_language
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8,
 			$9, $10, $11, $12,
@@ -712,7 +717,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			$51, $52, $53, $54, $55, $56,
 			$57, $58, $59, $60,
 			$61, $62,
-			$63
+			$63, $64, $65
 		)`
 	conflict := `
 		ON CONFLICT (content_id) DO NOTHING`
@@ -816,6 +821,8 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 		item.DigitalReleaseDate,
 		item.PhysicalReleaseDate,
 		item.EpisodeLabels,
+		item.OverviewLanguage,
+		item.TaglineLanguage,
 	)
 	if err != nil {
 		return false, fmt.Errorf("writing media item: %w", err)
@@ -3051,7 +3058,13 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addString("sort_title", upd.SortTitle)
 	addString("original_title", upd.OriginalTitle)
 	addString("overview", upd.Overview)
+	if upd.Overview != nil {
+		setClauses = append(setClauses, keepTextLanguageSQL(childColumnOverviewLanguage, childColumnOverview, argIdx-1))
+	}
 	addString("tagline", upd.Tagline)
+	if upd.Tagline != nil {
+		setClauses = append(setClauses, keepTextLanguageSQL(columnTaglineLanguage, childColumnTagline, argIdx-1))
+	}
 	addString("content_rating", upd.ContentRating)
 	if upd.ContentRating != nil {
 		// content_rating_age is derived, so an edit that changes the rating

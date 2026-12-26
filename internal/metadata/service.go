@@ -1007,13 +1007,14 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	return &final, nil
 }
 
-// maybeAutoTranslate queues an AI translation for libraries that opted in,
-// when the item's default metadata language differs from the library's. The
-// translation service itself checks whether anything is actually missing, so
-// this fires cheaply on every refresh. Runs in the background — a refresh
-// never waits on (or fails because of) the translation seam.
+// maybeAutoTranslate queues an AI translation for libraries that opted in. The
+// translation service itself checks whether any text is missing in the library's
+// language, so this fires cheaply on every refresh. An item in that language can
+// need it too, since its text may be the fallback language's. Runs in the
+// background — a refresh never waits on (or fails because of) the translation
+// seam.
 func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, contentID string) {
-	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil || s.itemRepo == nil {
+	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil {
 		return
 	}
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
@@ -1022,13 +1023,6 @@ func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, 
 	}
 	library := strings.TrimSpace(folder.MetadataLanguage)
 	if library == "" {
-		return
-	}
-	item, err := s.itemRepo.GetByID(ctx, contentID)
-	if err != nil || item == nil {
-		return
-	}
-	if strings.EqualFold(strings.TrimSpace(item.DefaultMetadataLanguage), library) {
 		return
 	}
 	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), contentID, library)
@@ -3671,6 +3665,7 @@ func (s *MetadataService) mergeAndPersist(
 	item := metadataResultToItem(accumulator, contentType)
 	carryItemOnlyArtwork(item, storedArtwork)
 	item.DefaultMetadataLanguage = canonicalLanguage
+	labelItemText(item)
 	item.MatchedAt = &now
 	item.LastRefreshed = &now
 	item.RefreshFailures = 0
@@ -6853,6 +6848,7 @@ func seasonResultFromModel(season *models.Season) SeasonResult {
 		SeasonNumber:     season.SeasonNumber,
 		Title:            season.Title,
 		Overview:         season.Overview,
+		OverviewLanguage: season.OverviewTextLanguage(),
 		PosterPath:       season.PosterPath,
 		PosterSourcePath: season.PosterSourcePath,
 		PosterThumbhash:  season.PosterThumbhash,
@@ -6869,14 +6865,15 @@ func episodeResultFromModel(episode *models.Episode) EpisodeResult {
 	}
 
 	result := EpisodeResult{
-		SeasonNumber:    episode.SeasonNumber,
-		EpisodeNumber:   episode.EpisodeNumber,
-		Title:           episode.Title,
-		Overview:        episode.Overview,
-		Runtime:         episode.Runtime,
-		StillPath:       episode.StillPath,
-		StillSourcePath: episode.StillSourcePath,
-		StillThumbhash:  episode.StillThumbhash,
+		SeasonNumber:     episode.SeasonNumber,
+		EpisodeNumber:    episode.EpisodeNumber,
+		Title:            episode.Title,
+		Overview:         episode.Overview,
+		OverviewLanguage: episode.OverviewTextLanguage(),
+		Runtime:          episode.Runtime,
+		StillPath:        episode.StillPath,
+		StillSourcePath:  episode.StillSourcePath,
+		StillThumbhash:   episode.StillThumbhash,
 		ProviderIDs: map[string]string{
 			"imdb": episode.ImdbID,
 			"tmdb": episode.TmdbID,
@@ -7439,6 +7436,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			Title:                   providerSeason.Title,
 			DefaultMetadataLanguage: baseLanguage,
 			Overview:                providerSeason.Overview,
+			OverviewLanguage:        storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, baseLanguage),
 			PosterPath:              providerSeason.PosterPath,
 			PosterSourcePath:        providerSeason.PosterSourcePath,
 			PosterThumbhash:         providerSeason.PosterThumbhash,
@@ -7465,7 +7463,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			if !writesBase {
 				dbSeason.Title = existingSeason.Title
-				dbSeason.Overview = existingSeason.Overview
+				dbSeason.Overview, dbSeason.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
 				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
 			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) ||
@@ -7486,6 +7484,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			case isCanonicalWrite:
 			case lendsBase():
 				dbSeason.DefaultMetadataLanguage = language
+				dbSeason.OverviewLanguage = storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, language)
 			default:
 				clearSeasonBase(dbSeason)
 			}
@@ -7777,13 +7776,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 						"",
 					)
 					seasonModel.Title = mergedSeason.Title
-					seasonModel.Overview = mergedSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = mergedSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = mergedSeason.PosterPath
 					seasonModel.PosterSourcePath = mergedSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = mergedSeason.PosterThumbhash
 				} else {
 					seasonModel.Title = existingSeason.Title
-					seasonModel.Overview = existingSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = existingSeason.PosterPath
 					seasonModel.PosterSourcePath = existingSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = existingSeason.PosterThumbhash
@@ -8009,6 +8008,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				Title:                   providerEpisode.Title,
 				DefaultMetadataLanguage: baseLanguage,
 				Overview:                providerEpisode.Overview,
+				OverviewLanguage:        storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, baseLanguage),
 				Runtime:                 providerEpisode.Runtime,
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
 				TmdbID:                  providerEpisode.ProviderIDs["tmdb"],
@@ -8027,7 +8027,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 				if !writesBase {
 					dbEp.Title = existingEpisode.Title
-					dbEp.Overview = existingEpisode.Overview
+					dbEp.Overview, dbEp.OverviewLanguage = existingEpisode.Overview, existingEpisode.OverviewLanguage
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
 				}
 				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) ||
@@ -8049,6 +8049,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				case isCanonicalWrite:
 				case lendsBase():
 					dbEp.DefaultMetadataLanguage = language
+					dbEp.OverviewLanguage = storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, language)
 				default:
 					clearEpisodeBase(dbEp)
 				}
@@ -11480,7 +11481,9 @@ func itemToMetadataResult(item *models.MediaItem) *MetadataResult {
 		OriginalTitle:     item.OriginalTitle,
 		SortTitle:         item.SortTitle,
 		Overview:          item.Overview,
+		OverviewLanguage:  item.OverviewTextLanguage(),
 		Tagline:           item.Tagline,
+		taglineLanguage:   item.TaglineTextLanguage(),
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		ContentRating:     item.ContentRating,
@@ -11561,7 +11564,9 @@ func metadataResultToItem(r *MetadataResult, contentType string) *models.MediaIt
 		OriginalTitle:     r.OriginalTitle,
 		SortTitle:         r.SortTitle,
 		Overview:          r.Overview,
+		OverviewLanguage:  r.OverviewLanguage,
 		Tagline:           r.Tagline,
+		TaglineLanguage:   r.taglineLanguage,
 		Year:              r.Year,
 		Runtime:           r.Runtime,
 		ContentRating:     r.ContentRating,

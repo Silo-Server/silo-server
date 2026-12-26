@@ -2253,6 +2253,8 @@ ordinary localized fields; these members describe it:
   nothing about the overview.
 - `pending_translation_language` on the item detail is this profile's
   metadata language when the item's description is not available in it yet.
+  That includes a title in the profile's language whose description a refresh
+  took from `metadata.fallback_language` or the original language.
   It is absent when that language is not a registered
   `language[-script][-region]` tag (a private-use, extension or variant form),
   since such a tag can't be a translation target. Otherwise it is the stored

@@ -53,7 +53,7 @@ var itemLockableAssignments = func() string {
 		columns []string
 	}{
 		{fieldNameLocked, []string{childColumnTitle, childColumnSortTitle, childColumnOriginalTitle}},
-		{fieldOverviewLocked, []string{childColumnOverview, childColumnTagline}},
+		{fieldOverviewLocked, []string{childColumnOverview, childColumnOverviewLanguage, childColumnTagline, columnTaglineLanguage}},
 		{fieldGenresLocked, []string{columnGenres}},
 		{fieldStudiosLocked, []string{columnStudios, columnNetworks}},
 		{fieldRatingLocked, []string{columnRatingIMDB, columnRatingTMDB, columnRatingRTCritic, columnRatingRTAudience}},

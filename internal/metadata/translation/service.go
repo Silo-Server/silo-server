@@ -64,12 +64,19 @@ type Service struct {
 	chat    aitranslate.ChatFn
 	runner  *jobrunner.Runner
 	logger  *slog.Logger
+	// failures counts the translations in a row that the provider failed, one
+	// per job or item of a library job, and failedAt is when the last one did,
+	// in Unix nanoseconds.
+	failures atomic.Int32
+	failedAt atomic.Int64
 }
 
 // UpdateConfig swaps the service config. Safe for concurrent use; running
 // jobs finish with the config they started with.
 func (s *Service) UpdateConfig(cfg Config) {
 	s.cfg.Store(&cfg)
+	// The new settings may be the ones that fix a failing provider.
+	s.failures.Store(0)
 }
 
 // config returns a snapshot of the current service config.
@@ -162,7 +169,19 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		IdempotencyKey:  key,
 		RequestedBy:     req.RequestedBy,
 	}
-	if err := s.repo.InsertJob(ctx, job); err != nil {
+	if !req.automatic {
+		if err := s.dropQueuedAutomatic(ctx, key); err != nil {
+			return nil, err
+		}
+	}
+	err = s.repo.InsertJob(ctx, job)
+	if err != nil && !req.automatic {
+		// An automatic job may have been queued since.
+		if dropErr := s.dropQueuedAutomatic(ctx, key); dropErr == nil {
+			err = s.repo.InsertJob(ctx, job)
+		}
+	}
+	if err != nil {
 		// A racing duplicate trips the partial unique index; return the winner.
 		if existing, lookupErr := s.repo.GetActiveJobByIdempotencyKey(ctx, key); lookupErr == nil && existing != nil {
 			return existing, nil
@@ -170,8 +189,29 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, err
 	}
 
-	s.dispatch(*job, textConfig)
+	s.dispatch(*job, req.automatic, textConfig)
 	return job, nil
+}
+
+// queuedAutomatic reports whether job is one a refresh queued that has not
+// started. Such a job can have thousands before it, so a request never joins it.
+func queuedAutomatic(job *Job) bool {
+	return job.RequestedBy == nil && job.TargetKind != TargetLibrary && job.Status == jobrunner.StatusPending
+}
+
+// dropQueuedAutomatic cancels the queued automatic job holding key, on whatever
+// node it waits, so that a request can take its place.
+func (s *Service) dropQueuedAutomatic(ctx context.Context, key string) error {
+	existing, err := s.repo.GetActiveJobByIdempotencyKey(ctx, key)
+	if err != nil || existing == nil || !queuedAutomatic(existing) {
+		return err
+	}
+	// A job that has started since stays, and the request joins it.
+	cancelled, err := s.repo.CancelPendingJob(ctx, existing.ID, "replaced by a request")
+	if cancelled {
+		s.runner.Cancel(existing.ID)
+	}
+	return err
 }
 
 // AutoEnqueue is the metadata-refresh fallback hook: when the library opted
@@ -203,6 +243,7 @@ func (s *Service) AutoEnqueue(ctx context.Context, itemContentID, language strin
 		ContentID:       itemContentID,
 		TargetLanguage:  target,
 		IncludeChildren: true,
+		automatic:       true,
 	}); err != nil {
 		s.logger.WarnContext(ctx, "metadata translation: auto-enqueue failed",
 			"content_id", itemContentID, "language", target, "error", err)
@@ -279,7 +320,7 @@ func (s *Service) coveringJob(ctx context.Context, req JobRequest, model string)
 	for _, covering := range coveringKeys(req.TargetKind, req.ContentID, req.TargetLanguage, model, req.IncludeChildren, req.Force) {
 		if existing, err := s.repo.GetActiveJobByIdempotencyKey(ctx, covering); err != nil {
 			return req, nil, err
-		} else if existing != nil {
+		} else if existing != nil && (req.automatic || !queuedAutomatic(existing)) {
 			return req, existing, nil
 		}
 	}
@@ -392,15 +433,57 @@ func (s *Service) Cancel(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) dispatch(job Job, textConfig *llm.Config) {
-	s.runner.Dispatch(job.ID, func(ctx context.Context) {
+// dispatch queues a job. An automatic one, which a refresh of a large library
+// queues by the thousand, lets requested jobs go first and reads the settings
+// again when it starts.
+func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
+	onAbort := func(ctx context.Context) {
+		_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, "cancelled before start")
+	}
+	run := func(ctx context.Context, textConfig *llm.Config) {
 		if textConfig != nil {
 			ctx = llm.WithTextConfig(ctx, *textConfig)
 		}
 		s.run(ctx, &job)
-	}, func(ctx context.Context) {
-		_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, "cancelled before start")
-	})
+	}
+	if !automatic {
+		s.runner.Dispatch(job.ID, func(ctx context.Context) { run(ctx, textConfig) }, onAbort)
+		return
+	}
+	s.runner.DispatchBackground(job.ID, func(ctx context.Context) {
+		cfg, textConfig := s.translationConfig(ctx)
+		if reason := s.automaticStopped(cfg); reason != "" {
+			_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, reason)
+			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
+			return
+		}
+		// A request on any node may have replaced the job.
+		if claimed, err := s.repo.ClaimPendingJob(ctx, job.ID); err != nil || !claimed {
+			if err != nil {
+				s.logger.WarnContext(ctx, "failed to start metadata translation job", "job", job.ID, "error", err)
+				// Leave no active row that requests would join. A request that
+				// replaced the job keeps its own.
+				_ = s.repo.FailJob(context.WithoutCancel(ctx), job.ID, jobrunner.StatusCancelled, "could not be started")
+			}
+			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
+			return
+		}
+		run(ctx, textConfig)
+	}, onAbort)
+}
+
+// automaticStopped is why queued automatic jobs must not start, or empty: an
+// admin turned translation off, or the provider keeps failing. The text of a
+// stopped job is translated on view, by the library's own job or after a
+// refresh.
+func (s *Service) automaticStopped(cfg Config) string {
+	if !cfg.Ready() {
+		return "AI translation was turned off"
+	}
+	if s.failures.Load() >= libraryMaxFailuresInRow && time.Since(time.Unix(0, s.failedAt.Load())) < onViewFailureCooldown {
+		return "stopped after repeated AI provider failures"
+	}
+	return ""
 }
 
 // field is one translatable unit of a job.
@@ -543,6 +626,16 @@ func (s *Service) translateFields(ctx context.Context, job *Job, fields []field,
 	persistMu.Lock()
 	failure := persistErr
 	persistMu.Unlock()
+	switch {
+	case ctx.Err() != nil:
+	case errors.Is(failure, errEmptyTranslation), failure == nil && translateErr != nil:
+		s.failedAt.Store(time.Now().UnixNano())
+		s.failures.Add(1)
+	case failure == nil:
+		s.failures.Store(0)
+	}
+	// Any other failure is text that could not be stored, which says nothing
+	// about the provider.
 	if failure == nil {
 		failure = translateErr
 	}
@@ -580,7 +673,7 @@ func sourceGroups(fields []field, jobLanguage string) []sourceGroup {
 }
 
 // libraryMaxFailuresInRow is how many items in a row may fail before a
-// library prewarm gives up on the provider.
+// library prewarm, or the automatic jobs of a refresh, give up on the provider.
 const libraryMaxFailuresInRow = 3
 
 // runLibrary prewarms a library: it walks the library's items that still
@@ -683,10 +776,13 @@ func (s *Service) runLibrary(ctx context.Context, job *Job) {
 	}
 }
 
+// errEmptyTranslation is the provider's failure, found when storing its answer.
+var errEmptyTranslation = errors.New("model returned an empty translation")
+
 func (s *Service) persistField(ctx context.Context, job *Job, f field, text string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return fmt.Errorf("model returned an empty translation for %s", f.segmentID())
+		return fmt.Errorf("%w for %s", errEmptyTranslation, f.segmentID())
 	}
 	switch f.kind {
 	case TargetItem:
@@ -726,7 +822,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 			return nil, meta, fmt.Errorf("%w: item not found", ErrInvalidRequest)
 		}
 		meta = jobMeta{title: item.Title, year: item.Year, srcLanguage: item.DefaultLanguage}
-		job.SourceLanguage = item.DefaultLanguage
+		job.SourceLanguage = item.OverviewLanguage
 
 		var fields []field
 		itemFields, err := s.itemFields(ctx, job, item)
@@ -752,10 +848,11 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if season == nil {
 			return nil, meta, fmt.Errorf("%w: season not found", ErrInvalidRequest)
 		}
-		meta, err = s.parentMeta(ctx, job, seriesID)
+		meta, err = s.parentMeta(ctx, seriesID)
 		if err != nil {
 			return nil, meta, err
 		}
+		job.SourceLanguage = season.DefaultLanguage
 		fields, err := s.filterSeasons(ctx, job, []ChildText{*season})
 		if err != nil || !job.IncludeChildren {
 			return fields, meta, err
@@ -778,10 +875,11 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if episode == nil {
 			return nil, meta, fmt.Errorf("%w: episode not found", ErrInvalidRequest)
 		}
-		meta, err = s.parentMeta(ctx, job, seriesID)
+		meta, err = s.parentMeta(ctx, seriesID)
 		if err != nil {
 			return nil, meta, err
 		}
+		job.SourceLanguage = episode.DefaultLanguage
 		fields, err := s.filterEpisodes(ctx, job, []ChildText{*episode})
 		return fields, meta, err
 
@@ -790,7 +888,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 	}
 }
 
-func (s *Service) parentMeta(ctx context.Context, job *Job, seriesID string) (jobMeta, error) {
+func (s *Service) parentMeta(ctx context.Context, seriesID string) (jobMeta, error) {
 	var meta jobMeta
 	item, err := s.content.ItemText(ctx, seriesID)
 	if err != nil {
@@ -798,7 +896,6 @@ func (s *Service) parentMeta(ctx context.Context, job *Job, seriesID string) (jo
 	}
 	if item != nil {
 		meta = jobMeta{title: item.Title, year: item.Year, srcLanguage: item.DefaultLanguage}
-		job.SourceLanguage = item.DefaultLanguage
 	}
 	return meta, nil
 }
@@ -829,10 +926,6 @@ func translatableField(baseText, locValue, locSource string, force bool) bool {
 }
 
 func (s *Service) itemFields(ctx context.Context, job *Job, item *ItemText) ([]field, error) {
-	// Text already in the target language needs no translation.
-	if sameLanguage(item.DefaultLanguage, job.TargetLanguage) {
-		return nil, nil
-	}
 	loc, err := s.locs.ItemLocalization(ctx, item.ContentID, job.TargetLanguage)
 	if err != nil {
 		return nil, fmt.Errorf("load item localization: %w", err)
@@ -853,11 +946,12 @@ func (s *Service) itemFields(ctx context.Context, job *Job, item *ItemText) ([]f
 	}
 
 	var fields []field
-	if translatableField(item.Overview, locOverview, locOverviewSrc, job.Force) {
-		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, text: item.Overview})
+	// Text already in the target language needs no translation.
+	if !sameLanguage(item.OverviewLanguage, job.TargetLanguage) && translatableField(item.Overview, locOverview, locOverviewSrc, job.Force) {
+		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, text: item.Overview, srcLanguage: item.OverviewLanguage})
 	}
-	if translatableField(item.Tagline, locTagline, locTaglineSrc, job.Force) {
-		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, isTagline: true, text: item.Tagline})
+	if !sameLanguage(item.TaglineLanguage, job.TargetLanguage) && translatableField(item.Tagline, locTagline, locTaglineSrc, job.Force) {
+		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, isTagline: true, text: item.Tagline, srcLanguage: item.TaglineLanguage})
 	}
 	return fields, nil
 }
