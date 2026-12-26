@@ -81,6 +81,8 @@ export interface AdminUserPlay {
   end_position_seconds: number;
   duration_seconds: number | null;
   completed: boolean;
+  /** Where the play started: the library, or a TV channel. Absent from a server that does not say. */
+  origin?: "library" | "tv";
 }
 export interface AdminUserPlayPage {
   items: AdminUserPlay[];
@@ -276,6 +278,7 @@ function playOf(value: unknown): AdminUserPlay {
     end_position_seconds: count(row, "end_position_seconds", what),
     duration_seconds: nullableCount(row, "duration_seconds", what),
     completed: flag(row, "completed", what),
+    ...(row.origin === "tv" || row.origin === "library" ? { origin: row.origin } : {}),
   };
 }
 

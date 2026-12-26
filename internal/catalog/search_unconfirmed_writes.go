@@ -25,6 +25,7 @@ const searchSettleTimeout = 10 * time.Second
 //
 // A row's task_uid is the Meilisearch task known to carry the title's only write
 // that may still apply, and NULL when it is unknown which writes may still apply.
+// In this file a run is one round of the sync task (syncPendingRoundLocked).
 
 // searchIndexSession is the database session that holds the search index
 // maintenance lock (pglock.Lock.Conn).

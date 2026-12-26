@@ -13,6 +13,11 @@ import (
 
 type subscriber struct {
 	ch chan Envelope
+	// dropped is signaled when an envelope on one of watched was not
+	// handed to the subscriber because its buffer was full. Both are nil for
+	// a subscriber that did not ask.
+	dropped chan struct{}
+	watched map[EventChannel]struct{}
 }
 
 // Hub fans out multiplexed events locally and across nodes.
@@ -70,12 +75,31 @@ func (h *Hub) PluginEventWanted(event string) bool {
 }
 
 func (h *Hub) Subscribe() (<-chan Envelope, func()) {
+	envelopes, _, unsubscribe := h.SubscribeNotifyDrops()
+	return envelopes, unsubscribe
+}
+
+// SubscribeNotifyDrops subscribes as Subscribe does and also tells the
+// subscriber when it missed an envelope on one of the watched channels. A
+// subscriber that reads too slowly loses the envelopes published while its
+// buffer is full; dropped then holds one signal, however many were lost,
+// until the subscriber takes it. It says that something on a watched channel
+// was lost, not what, so it suits a channel whose envelopes only tell the
+// subscriber to read its state again.
+func (h *Hub) SubscribeNotifyDrops(watched ...EventChannel) (envelopes <-chan Envelope, dropped <-chan struct{}, unsubscribe func()) {
 	sub := &subscriber{ch: make(chan Envelope, 64)}
+	if len(watched) > 0 {
+		sub.dropped = make(chan struct{}, 1)
+		sub.watched = make(map[EventChannel]struct{}, len(watched))
+		for _, channel := range watched {
+			sub.watched[channel] = struct{}{}
+		}
+	}
 	h.mu.Lock()
 	h.subscribers[sub] = struct{}{}
 	h.mu.Unlock()
 
-	return sub.ch, func() {
+	return sub.ch, sub.dropped, func() {
 		h.mu.Lock()
 		if _, ok := h.subscribers[sub]; ok {
 			delete(h.subscribers, sub)
@@ -165,6 +189,12 @@ func (h *Hub) publishLocal(env Envelope) {
 		case sub.ch <- env:
 		default:
 			h.drops[env.Channel]++
+			if _, watched := sub.watched[env.Channel]; watched {
+				select {
+				case sub.dropped <- struct{}{}:
+				default:
+				}
+			}
 		}
 	}
 }

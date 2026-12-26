@@ -38,7 +38,7 @@
       "id": "api",
       "entrypoint": "internal/api.NewRouter",
       "description": "Main Silo API listener: the /api/v2 handler, the retained /api/v1 probes and tombstone, and the routes mounted beside them.",
-      "route_count": 99
+      "route_count": 101
     },
     {
       "id": "api_v2",
@@ -56,13 +56,13 @@
       "id": "transcode_node",
       "entrypoint": "internal/transcodenode.(*Server).Handler",
       "description": "Transcode node listener: transcode/remux session control, artifacts, and probes.",
-      "route_count": 25
+      "route_count": 30
     }
   ],
   "totals": {
-    "routes": 282,
-    "conditional_routes": 17,
-    "streaming_routes": 27,
+    "routes": 289,
+    "conditional_routes": 19,
+    "streaming_routes": 29,
     "websocket_routes": 0
   },
   "middleware_chains": [
@@ -124,6 +124,7 @@
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -141,6 +142,26 @@
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "live.coordinator.requireTVPeer"
+      ]
+    },
+    {
+      "id": 9,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -155,11 +176,12 @@
       ]
     },
     {
-      "id": 9,
+      "id": 10,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -174,11 +196,12 @@
       ]
     },
     {
-      "id": 10,
+      "id": 11,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -194,11 +217,12 @@
       ]
     },
     {
-      "id": 11,
+      "id": 12,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -214,11 +238,12 @@
       ]
     },
     {
-      "id": 12,
+      "id": 13,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -234,11 +259,12 @@
       ]
     },
     {
-      "id": 13,
+      "id": 14,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -254,11 +280,12 @@
       ]
     },
     {
-      "id": 14,
+      "id": 15,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -274,11 +301,12 @@
       ]
     },
     {
-      "id": 15,
+      "id": 16,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -293,11 +321,12 @@
       ]
     },
     {
-      "id": 16,
+      "id": 17,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -313,11 +342,12 @@
       ]
     },
     {
-      "id": 17,
+      "id": 18,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -333,11 +363,12 @@
       ]
     },
     {
-      "id": 18,
+      "id": 19,
       "middleware": [
         "httpstream.NoSniff",
         "apimw.RequestID",
         "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "adoptLiveHop(deps.liveCore) [when deps.liveCore != nil]",
         "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
@@ -3634,7 +3665,7 @@
       "handler_expr": "nodeControl.HandleAddress",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 18,
+      "middleware_chain": 19,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3665,7 +3696,7 @@
       "handler_expr": "nodeControl.HandleConfig",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 8,
+      "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3695,7 +3726,7 @@
       "handler_expr": "nodeControl.HandleHealthChanged",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 16,
+      "middleware_chain": 17,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3726,7 +3757,7 @@
       "handler_expr": "nodeControl.HandleLogs",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 8,
+      "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3756,7 +3787,7 @@
       "handler_expr": "nodeControl.HandlePairing",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 16,
+      "middleware_chain": 17,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3787,7 +3818,7 @@
       "handler_expr": "nodeControl.HandleProxyArtifactMissing",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 10,
+      "middleware_chain": 11,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3818,7 +3849,7 @@
       "handler_expr": "nodeControl.HandleProxyAuthorize",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 12,
+      "middleware_chain": 13,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3849,7 +3880,38 @@
       "handler_expr": "nodeControl.HandleProxyDownloadBudget",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 13,
+      "middleware_chain": 14,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "unclassified_middleware"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/download-transfers",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadTransfers",
+      "handler_expr": "nodeControl.HandleProxyDownloadTransfers",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 14,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3880,7 +3942,7 @@
       "handler_expr": "nodeControl.HandleProxyRelayPermit",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 11,
+      "middleware_chain": 12,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3911,7 +3973,7 @@
       "handler_expr": "nodeControl.HandleProxySync",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 14,
+      "middleware_chain": 15,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3942,7 +4004,7 @@
       "handler_expr": "nodeControl.HandleRegistration",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 10,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3972,7 +4034,7 @@
       "handler_expr": "nodeControl.HandleReport",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 8,
+      "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4002,7 +4064,7 @@
       "handler_expr": "nodeControl.HandleResolve",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 17,
+      "middleware_chain": 18,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4033,7 +4095,7 @@
       "handler_expr": "nodeControl.HandleRevokeRecipes",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 16,
+      "middleware_chain": 17,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4064,7 +4126,7 @@
       "handler_expr": "nodeControl.HandleSourceOpen",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 17,
+      "middleware_chain": 18,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4095,7 +4157,7 @@
       "handler_expr": "nodeControl.HandleSource",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 15,
+      "middleware_chain": 16,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4125,7 +4187,7 @@
       "handler_expr": "nodeControl.HandleSource",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 15,
+      "middleware_chain": 16,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -4137,6 +4199,37 @@
       "conditional": true,
       "request_kind": "unknown",
       "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/tv/control",
+      "route_group": "/",
+      "handler": "(*internal/api.liveCoordinator).serveControl",
+      "handler_expr": "live.coordinator.serveControl",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 8,
+      "auth_class": "tv_peer_signed",
+      "auth_traits": [
+        "tv_peer_signed"
+      ],
+      "conditions": [
+        "settingsRepo != nil",
+        "ok",
+        "live.coordinator != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "json",
       "delegates_to": "",
       "streams": false,
       "upgrades_websocket": false,
@@ -7342,6 +7435,141 @@
       "response_media_kind": "json",
       "delegates_to": "",
       "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/live/start",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleLiveStart",
+      "handler_expr": "s.handleLiveStart",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "json",
+      "response_media_kind": "json",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "DELETE",
+      "path": "/live/{job_id}",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleLiveStop",
+      "handler_expr": "s.handleLiveStop",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/live/{job_id}/feed",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleLiveFeed",
+      "handler_expr": "s.handleLiveFeed",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "binary",
+      "response_media_kind": "json",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/live/{job_id}/playlist",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleLivePlaylist",
+      "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/live/{job_id}/playlist\", s.handleLivePlaylist)",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "none",
+      "response_media_kind": "json",
+      "delegates_to": "",
+      "streams": true,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/live/{job_id}/segment",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleLiveSegment",
+      "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/live/{job_id}/segment\", s.handleLiveSegment)",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "none",
+      "response_media_kind": "binary",
+      "delegates_to": "",
+      "streams": true,
       "upgrades_websocket": false,
       "method_origin": "explicit",
       "success_statuses": null,

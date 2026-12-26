@@ -2396,6 +2396,7 @@ export interface AccessGroup {
   transcode_allowed: boolean;
   audio_transcode_allowed: boolean;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2419,6 +2420,7 @@ export interface AccessGroupInput {
   transcode_allowed?: boolean;
   audio_transcode_allowed?: boolean;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2435,6 +2437,7 @@ export interface AdminUserEffectivePolicy {
   library_ids: number[] | null;
   max_playback_quality: string;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2466,6 +2469,9 @@ export interface AdminUser {
   access_group_id: number | null;
   max_playback_quality: string | null;
   max_streams: number | null;
+  conditional_live_streams: number | null;
+  reserved_live_streams: number;
+  live_stream_priority: number;
   max_transcodes: number | null;
   max_remote_stream_bitrate_kbps: number | null;
   max_local_stream_bitrate_kbps: number | null;
@@ -2513,6 +2519,7 @@ export interface CreateUserRequest {
   library_ids?: number[] | null;
   max_playback_quality?: string;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2542,6 +2549,9 @@ export interface UpdateUserRequest {
   access_group_id?: number | null;
   max_playback_quality?: string | null;
   max_streams?: number | null;
+  conditional_live_streams?: number | null;
+  reserved_live_streams?: number;
+  live_stream_priority?: number;
   max_transcodes?: number | null;
   max_remote_stream_bitrate_kbps?: number | null;
   max_local_stream_bitrate_kbps?: number | null;
@@ -2679,6 +2689,8 @@ export interface AdminSession {
   adaptation_reasons?: string[];
   /** Server-side identification of Jellyfin-ecosystem clients (the JF pill). */
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   /** Resolved playback workload and route. Node IDs/names are omitted when
    * that phase runs on the integrated API process (or direct play has no
    * executor). */
@@ -2898,7 +2910,9 @@ export type EventChannel =
   // Admin-only changes to the offline-download preparation queue.
   | "download_preparations"
   // Admin-only download.changed for managed device downloads.
-  | "downloads";
+  | "downloads"
+  // The profile's TV lineup or guide changed. Profile-bound, like notifications.
+  | "tv";
 
 export interface NotificationReasonFlags {
   // episode.available reasons
@@ -3219,6 +3233,8 @@ export interface AdminPlaybackHistoryItem {
   media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   routing_execution?: string | null;
   routing_execution_node_id?: number | null;
   routing_execution_node_name?: string | null;

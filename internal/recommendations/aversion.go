@@ -103,24 +103,25 @@ func (res aversionResult) interestShare(weight float64) float64 {
 // in its order, with what it found. query is what the pool was fetched
 // around: a taste vector, cluster centroid or source title. A pool without a
 // query, or whose candidates lack embeddings, is returned unchanged.
-func (a *aversion) apply(pool []ScoredItem, embeddings map[string][]float32, query []float32) ([]ScoredItem, aversionResult) {
+func (a *aversion) apply(pool []ScoredItem, embeddings embeddingLookup, query []float32) ([]ScoredItem, aversionResult) {
 	var res aversionResult
 	if a.empty() || len(pool) == 0 || len(query) == 0 {
 		return pool, res
 	}
 	type candidate struct {
 		index int
-		emb   []float32
+		emb   candidateVector
 	}
 	candidates := make([]candidate, 0, len(pool))
 	querySims := make([]float64, 0, len(pool))
+	q := floatVector(query)
 	for i, item := range pool {
-		emb := embeddings[item.MediaItemID]
-		if emb == nil {
+		emb := embeddings(item.MediaItemID)
+		if emb.width == 0 {
 			continue
 		}
 		candidates = append(candidates, candidate{i, emb})
-		querySims = append(querySims, cosineSimilarity(query, emb))
+		querySims = append(querySims, emb.cosine(q))
 	}
 	if len(candidates) < 2 {
 		return pool, res
@@ -136,12 +137,13 @@ func (a *aversion) apply(pool []ScoredItem, embeddings map[string][]float32, que
 	for _, title := range a.titles {
 		// A title less near the row's query than its median candidate is
 		// not one the row is about, and says nothing about it.
-		if cosineSimilarity(title.embedding, query) < median {
+		v := floatVector(title.embedding)
+		if v.cosine(q) < median {
 			continue
 		}
 		res.central += title.weight
 		for i, c := range candidates {
-			sims[i] = cosineSimilarity(c.emb, title.embedding)
+			sims[i] = c.emb.cosine(v)
 		}
 		_, sd := meanSD(sims)
 		if sd == 0 {

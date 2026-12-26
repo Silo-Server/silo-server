@@ -189,12 +189,8 @@ func referencedBlobs(ctx context.Context, q queryer, includeSubtitles bool) ([]b
 		return fmt.Sprintf(`coalesce(%[1]s, '') NOT IN ('', '-') AND %[1]s NOT LIKE '%%://%%'`, column)
 	}
 	var queries []query
-	for _, col := range metadata.UploadedArtworkColumns() {
-		queries = append(queries, query{
-			table: col.Table, source: "uploaded artwork", store: storeAssets, ladder: true,
-			sql: fmt.Sprintf(`SELECT DISTINCT %[1]s FROM public.%[2]s WHERE lower(coalesce(%[3]s, '')) LIKE '%[4]s' AND %[5]s`,
-				col.PathColumn, col.Table, col.SourceColumn, metadata.IsUploadedSourceSQL, cached(col.PathColumn)),
-		})
+	for _, qy := range metadata.UploadedArtworkKeyQueries() {
+		queries = append(queries, query{table: qy.Table, source: qy.Source, store: storeAssets, ladder: true, sql: qy.SQL})
 	}
 	queries = append(queries,
 		query{table: tableLibraryCollections, source: "collection poster", store: storeAssets, ladder: true,
@@ -203,14 +199,13 @@ func referencedBlobs(ctx context.Context, q queryer, includeSubtitles bool) ([]b
 			sql: `SELECT DISTINCT backdrop_url FROM public.library_collections WHERE ` + cached("backdrop_url")},
 		query{table: "user_personal_collections", source: "personal collection poster", store: storeAssets, ladder: true,
 			sql: `SELECT DISTINCT poster_url FROM public.user_personal_collections WHERE ` + cached("poster_url")},
-		// Posters uploaded for arranged seasons (episode ordering), held even
-		// while no season row shows them.
-		query{table: "series_custom_seasons", source: "arranged season poster", store: storeAssets, ladder: true,
-			sql: `SELECT DISTINCT poster_path FROM public.series_custom_seasons WHERE ` + cached("poster_path")},
-		query{table: "series_custom_season_uploads", source: "arranged season poster upload", store: storeAssets, ladder: true,
-			sql: `SELECT DISTINCT path FROM public.series_custom_season_uploads WHERE ` + cached("path")},
 		query{table: "media_folders", source: sourceLibraryPoster, store: storeAssets,
 			sql: `SELECT DISTINCT poster_path FROM public.media_folders WHERE ` + cached("poster_path")},
+		// A TV channel's uploaded logo.
+		query{table: "tv_channels", source: "TV channel logo", store: storeAssets, ladder: true,
+			sql: `SELECT DISTINCT artwork_ref FROM public.tv_channels WHERE ` + cached("artwork_ref")},
+		query{table: "tv_channels", source: "TV channel on-screen logo", store: storeAssets, ladder: true,
+			sql: `SELECT DISTINCT on_screen_logo_ref FROM public.tv_channels WHERE ` + cached("on_screen_logo_ref")},
 		// An uploaded card overlay image is its row: the ref names the object.
 		query{table: "overlay_images", source: "overlay image", store: storeAssets,
 			sql: `SELECT ` + quoteLiteral(overlays.ImageKeyPrefix) + ` || ref FROM public.overlay_images WHERE ref <> ''`},

@@ -90,15 +90,25 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 	ctx := t.Context()
 	const prefix = "tfindsim-access-"
 	f := newAccessFixture(t, pool, prefix, 2300)
+	// Statistics left by other tests can make PostgreSQL use the approximate
+	// index, which can miss the nearest titles.
+	if _, err := pool.Exec(ctx, `ANALYZE media_items, media_item_embeddings`); err != nil {
+		t.Fatalf("analyze media_items, media_item_embeddings: %v", err)
+	}
 	repo := NewRepo(pool)
 	embedding := axisVector(f.axis, nil)
 
+	// The nearest title lost its last library. History can still name it,
+	// but it must not take a place before the similarity limit.
+	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id = $1`, f.adults[0]); err != nil {
+		t.Fatal(err)
+	}
 	open, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, "movie", 5, catalog.AccessFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := prefixed(open, prefix); len(got) != 5 || !slices.Equal(got, f.adults[:5]) {
-		t.Fatalf("unrestricted = %v, want the five nearest adult titles", got)
+	if got := prefixed(open, prefix); len(got) != 5 || !slices.Equal(got, f.adults[1:6]) {
+		t.Fatalf("unrestricted = %v, want the five nearest remaining adult titles", got)
 	}
 	if open[0].Score < 0.99 || open[0].Score < open[4].Score {
 		t.Fatalf("scores %v..%v, want cosine similarities, the nearest highest", open[0].Score, open[4].Score)

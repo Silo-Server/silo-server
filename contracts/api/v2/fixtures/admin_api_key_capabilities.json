@@ -1,5 +1,5 @@
 {
-  "revision": "13effb742227fd004849e17c36c321de0e09b85e92b29e7bd4dd705c872c6964",
+  "revision": "b72cb47f8acdc56f6b13272c50fec9c0a0033facfd800dbe6192492d44bb9ad5",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -63,6 +63,11 @@
     {
       "name": "admin:sessions:control",
       "description": "Pause, resume, stop, message and terminate live playback sessions.",
+      "audience": "admin"
+    },
+    {
+      "name": "admin:tv:refresh",
+      "description": "Start a refresh of a live TV source or a guide source and read that job's progress. Nothing else.",
       "audience": "admin"
     },
     {
