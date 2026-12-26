@@ -33,6 +33,7 @@ import {
   buildClientCapabilitiesV3,
   buildClientPlaybackContextV3,
   detectBandwidthEstimateKbpsV3,
+  mayChangeSDRPlan,
 } from "../client-context-v3";
 import { buildRouteEventV3, type RouteEventInput } from "../route-events-v3";
 import { reportSessionRouteEventV2 } from "../route-events-v2";
@@ -709,6 +710,10 @@ export function usePlaybackSession(
   const requestedCapRef = useRef<number | null>(maxBitrateKbps ?? null);
   const requestedTierRef = useRef<PlaybackNetworkTier | undefined>(networkTier);
   const requestedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  // The capability report the adopted plan was requested with. A request sent
+  // while a new display is still being probed carries a report that never
+  // settles as such.
+  const planCapabilitiesRef = useRef("");
   const requestedAppliesCapRef = useRef(true);
   const requestedAppliesQualityPolicyRef = useRef(true);
   const activeBandwidthCapRef = useRef<number | null>(maxBitrateKbps ?? null);
@@ -1018,6 +1023,8 @@ export function usePlaybackSession(
   const adoptDecision = useCallback(
     (
       decision: DecisionResponseV3,
+      /** The report this plan was requested with, or null when a seek kept its recipe. */
+      requestCapabilities: string | null,
       initialSubtitleFailure?: PlaybackSessionErrorState | null,
       onAdopt?: (planRevision: number) => void,
       keepTransport = false,
@@ -1051,6 +1058,9 @@ export function usePlaybackSession(
         !reconnectRef.current.active &&
         failedTransportRevisionRef.current !== planRevisionRef.current &&
         playing !== null &&
+        // The decode engine picks its HDR or SDR output when a stream opens.
+        (playing.source.dynamic_range === "sdr" ||
+          planCapabilitiesRef.current === requestCapabilities) &&
         keepsOriginalStream(playing, answered);
       const plan: PlanV3 =
         inPlace && playing
@@ -1070,6 +1080,11 @@ export function usePlaybackSession(
       const sessionId = plan.session_id ?? decision.session_id ?? sessionIdRef.current;
       planAttemptIdRef.current = randomUUID();
       planRef.current = plan;
+      // A plan taken on the playing stream keeps the output that stream opened
+      // with, so it does not count as planned for a newer report.
+      if (!inPlace && requestCapabilities !== null) {
+        planCapabilitiesRef.current = requestCapabilities;
+      }
       sessionEndedRef.current = false;
       sessionIdRef.current = sessionId ?? null;
       if (!inPlace) planRevisionRef.current += 1;
@@ -1490,7 +1505,12 @@ export function usePlaybackSession(
         requestedQualityRef.current = startQuality;
         requestedAppliesCapRef.current = true;
         requestedAppliesQualityPolicyRef.current = true;
-        const adopted = adoptDecision(decisionToAdopt, initialSubtitleFailure, onAdopt);
+        const adopted = adoptDecision(
+          decisionToAdopt,
+          capabilityRequestKey,
+          initialSubtitleFailure,
+          onAdopt,
+        );
         if (adopted) {
           if (adoptedManualPick) {
             userPickedQualityRef.current = true;
@@ -1581,6 +1601,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      capabilityRequestKey,
       endAdoption,
       endReconnect,
       explicitAudioTrackIndex,
@@ -1926,6 +1947,7 @@ export function usePlaybackSession(
         // unless that stream has failed (see failedTransportRevisionRef).
         const adopted = adoptDecision(
           decision,
+          isFrozenSeek ? null : capabilityRequestKey,
           options.operation === "track_change" && options.subtitle !== undefined ? null : undefined,
           onAdopt,
           options.operation === "track_change" && options.audio === undefined && !reconnect,
@@ -2094,6 +2116,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      capabilityRequestKey,
       clientCapabilities,
       clientPlaybackContext,
       config,
@@ -2136,6 +2159,20 @@ export function usePlaybackSession(
     }
 
     if (!serverFeaturesRef.current.includes(FEATURE_OUTPUT_CHANGE_V3)) {
+      return;
+    }
+
+    // Moving between displays changes nothing for an SDR file, and a replan
+    // would reopen its stream. A replan in flight may bring another file, a
+    // fallback version may give way to the requested one, and a failed stream
+    // needs replacing, so those still ask.
+    if (
+      plan.source.dynamic_range === "sdr" &&
+      plan.effective_media_file_id === plan.requested_media_file_id &&
+      !replanInFlightRef.current &&
+      failedTransportRevisionRef.current !== planRevisionRef.current &&
+      !mayChangeSDRPlan(planCapabilitiesRef.current, capabilityRequestKey)
+    ) {
       return;
     }
 
@@ -2424,12 +2461,14 @@ export function usePlaybackSession(
         failureClassification: failure.classification,
         ...(failure.message ? { diagnostics: { message: failure.message } } : {}),
       });
-      void replan(
+      // Through the ref: the player reopens its stream when this callback
+      // changes, and `replan` changes with every capability report.
+      void issueReplanRef.current(
         { operation: "failure_recovery", positionSeconds: currentPosition, failure },
         failurePolicy,
       );
     },
-    [replan, reportEvent],
+    [reportEvent],
   );
 
   // -- Mid-stream reconnect --

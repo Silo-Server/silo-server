@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildClientCapabilitiesV3,
   buildDeliveriesV3,
+  buildClientPlaybackContextV3,
   detectBandwidthEstimateKbpsV3,
+  mayChangeSDRPlan,
   type WebCapabilityProbe,
 } from "./client-context-v3";
 import { readMeasuredBandwidthKbps } from "./bandwidth-probe";
@@ -176,6 +178,23 @@ describe("browser decode engine capabilities", () => {
       buildDeliveriesV3({ ...high, graphicsHDR: false }, "test", gpu).original_http
         ?.validated_claims,
     ).toEqual(["client_selected_audio_track_v1"]);
+  });
+
+  it("tells a move between displays from a decoder change for an SDR plan", () => {
+    const report = (reported: WebCapabilityProbe, decoder = engine) =>
+      JSON.stringify([
+        buildClientCapabilitiesV3(reported, decoder),
+        buildClientPlaybackContextV3(reported, decoder),
+      ]);
+    const hdrDisplay = {
+      ...probe,
+      hdr: true,
+      hdrDetails: { ...probe.hdrDetails, hdr10: true },
+    };
+    expect(mayChangeSDRPlan(report(probe), report(hdrDisplay))).toBe(false);
+    expect(
+      mayChangeSDRPlan(report(probe), report(probe, { ...engine, videoCodecs: ["h264"] })),
+    ).toBe(true);
   });
 });
 

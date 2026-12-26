@@ -14,6 +14,7 @@
  */
 
 import {
+  CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3,
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
   FEATURE_H264_8BIT_ONLY_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
@@ -234,10 +235,33 @@ function engineOriginalOverrides(
         ? ["native_only_hevc_v1"]
         : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
-        ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
+        ? engine.hdrVideoCodecs.map(
+            (codec) => `${CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3}${codec}_v1`,
+          )
         : []),
     ],
   };
+}
+
+/**
+ * Whether the plan for an SDR source could change between two serialized
+ * capability reports. How the display shows HDR and how it scales the page
+ * differ between a viewer's displays, and neither changes that plan.
+ */
+export function mayChangeSDRPlan(before: string, after: string): boolean {
+  const relevant = (report: string) =>
+    JSON.stringify(
+      JSON.parse(report, (key, value) => {
+        if (key === "hdr" || key === "hdr_details" || key === "device_pixel_ratio") {
+          return undefined;
+        }
+        if (key !== "validated_claims") return value;
+        return (value as string[]).filter(
+          (claim) => !claim.startsWith(CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3),
+        );
+      }),
+    );
+  return relevant(before) !== relevant(after);
 }
 
 /** Opt-ins that depend on how the calling player recovers, not on the browser. */

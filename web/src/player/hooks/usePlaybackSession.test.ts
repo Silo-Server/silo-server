@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { forgetBandwidthEstimate } from "../bandwidth-probe";
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
@@ -646,11 +646,12 @@ describe("usePlaybackSession output capability changes", () => {
     replan: (init?: RequestInit) => Response | Promise<Response>,
     stoppedSessions: string[] = [],
     stop: () => Response | Promise<Response> = () => jsonResponse({ outcome: "stopped" }),
+    startPlan?: PlanV3,
   ) {
     return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/playback/start")) {
-        return jsonResponse(playable("session-hdr", undefined, OUTPUT_CHANGE));
+        return jsonResponse(playable("session-hdr", startPlan, OUTPUT_CHANGE));
       }
       if (url.endsWith("/playback/session-hdr/replan")) return replan(init);
       if (url.endsWith("/playback/route-events")) return new Response(null, { status: 202 });
@@ -748,6 +749,172 @@ describe("usePlaybackSession output capability changes", () => {
     expect(result.current.sessionId).toBe("session-hdr");
     expect(result.current.shouldAutoPlay).toBe(false);
     unmount();
+  });
+
+  describe("when the window moves to another display", () => {
+    const plan = (overrides: Partial<PlanV3> = {}) => {
+      const base = fixturePlanV3({ session_id: "session-hdr" });
+      return { ...base, source: { ...base.source, dynamic_range: "sdr" }, ...overrides };
+    };
+
+    async function playOnSDRDisplay(
+      startPlan: PlanV3,
+      answer = (): Response | Promise<Response> =>
+        jsonResponse(playable("session-hdr", startPlan, OUTPUT_CHANGE)),
+    ) {
+      const setHDR = outputProbe(false);
+      // The decoders stay the same; only the display changes.
+      vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+      const replans: Array<{ operation: string; client_capabilities: { hdr: boolean } }> = [];
+      vi.stubGlobal(
+        "fetch",
+        hdrFetch(
+          (init) => {
+            replans.push(JSON.parse(String(init?.body)) as (typeof replans)[number]);
+            return answer();
+          },
+          [],
+          undefined,
+          startPlan,
+        ),
+      );
+      const hook = renderSession();
+      await waitFor(() => expect(hook.result.current.sessionId).toBe("session-hdr"));
+      const moveTo = async (hdr: boolean) => {
+        // The displays also scale the page differently.
+        vi.stubGlobal("devicePixelRatio", hdr ? 1.5 : 1);
+        act(() => setHDR(hdr));
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      };
+      return { ...hook, moveTo, replans };
+    }
+
+    it("keeps an SDR file's stream and sends the new display with the next replan", async () => {
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(plan());
+
+      await moveTo(true);
+      await moveTo(false);
+      await moveTo(true);
+      expect(replans).toEqual([]);
+      expect(result.current.planRevision).toBe(1);
+
+      act(() => result.current.changeQuality("720p", 30));
+      await waitFor(() => expect(replans).toHaveLength(1));
+      expect(replans[0]).toMatchObject({
+        operation: "quality_change",
+        client_capabilities: { hdr: true },
+      });
+      unmount();
+    });
+
+    it.each<[string, PlanV3]>([
+      ["an HDR file", plan({ source: { ...plan().source, dynamic_range: "hdr10" } })],
+      ["an SDR version played instead of the requested file", plan({ requested_media_file_id: 8 })],
+    ])("replans %s", async (_, startPlan) => {
+      const { unmount, moveTo, replans } = await playOnSDRDisplay(startPlan);
+
+      await moveTo(true);
+      await waitFor(() => expect(replans.map((r) => r.operation)).toEqual(["output_change"]));
+      unmount();
+    });
+
+    it.each<[string, (session: UsePlaybackSessionResult) => void, string[]]>([
+      [
+        "replans a quality change",
+        (session) => session.changeQuality("720p", 30),
+        ["quality_change", "output_change"],
+      ],
+      // The server answers a seek with the recipe it already had.
+      ["keeps a seek", (session) => void session.reanchorSeek(30), ["seek_reanchor"]],
+    ])("%s made on an SDR file before the new display was probed", async (_, request, expected) => {
+      // Only the HDR10 probe proves this browser's HEVC support, so a report
+      // sent while it runs again leaves HEVC out.
+      let probing = Promise.resolve();
+      Object.defineProperty(navigator, "mediaCapabilities", {
+        configurable: true,
+        value: { decodingInfo: () => probing.then(() => ({ supported: true, smooth: true })) },
+      });
+      onTestFinished(() => void Reflect.deleteProperty(navigator, "mediaCapabilities"));
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(plan());
+      let finishProbe: (() => void) | undefined;
+      probing = new Promise((resolve) => (finishProbe = resolve));
+
+      await moveTo(true);
+      act(() => request(result.current));
+      await waitFor(() => expect(result.current.planRevision).toBe(2));
+      await act(async () => {
+        finishProbe?.();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      await waitFor(() => expect(replans.map((r) => r.operation)).toEqual(expected));
+      unmount();
+    });
+
+    it("reopens an HDR original for the new display when only a subtitle pick gets through", async () => {
+      const base = plan();
+      const hdrPlan = plan({
+        delivery: "original_http",
+        source: { ...base.source, dynamic_range: "hdr10" },
+      });
+      let answers = 0;
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(hdrPlan, () =>
+        ++answers === 1
+          ? jsonResponse({ error: "temporary failure" }, { status: 503 })
+          : jsonResponse(playable("session-hdr", hdrPlan, OUTPUT_CHANGE)),
+      );
+
+      await moveTo(true);
+      await waitFor(() => expect(result.current.replanning).toBe(false));
+      act(() => result.current.changeSubtitleTrack(null, 30));
+      await waitFor(() =>
+        expect(replans.map((r) => r.operation)).toEqual(["output_change", "track_change"]),
+      );
+      await waitFor(() => expect(result.current.planRevision).toBe(2));
+      unmount();
+    });
+
+    it("replans after another replan that was in flight", async () => {
+      let resolveReplan: ((response: Response) => void) | undefined;
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(
+        plan(),
+        () => new Promise<Response>((resolve) => (resolveReplan = resolve)),
+      );
+
+      act(() => result.current.changeQuality("720p", 30));
+      await waitFor(() => expect(replans).toHaveLength(1));
+      await moveTo(true);
+      await act(async () => {
+        resolveReplan?.(jsonResponse(playable("session-hdr", plan(), OUTPUT_CHANGE)));
+      });
+
+      await waitFor(() =>
+        expect(replans.map((r) => r.operation)).toEqual(["quality_change", "output_change"]),
+      );
+      unmount();
+    });
+
+    it("replans a stream that failed", async () => {
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(plan(), () =>
+        jsonResponse({
+          protocol_version: 3,
+          server_features: OUTPUT_CHANGE,
+          outcome: "terminal",
+          terminal: { reason: "no_playable_route", message: "No route" },
+        }),
+      );
+
+      act(() => result.current.recoverFromFailure({ classification: "decoder_failure" }, 30));
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      await moveTo(true);
+
+      await waitFor(() =>
+        expect(replans.map((r) => r.operation)).toEqual(["failure_recovery", "output_change"]),
+      );
+      unmount();
+    });
   });
 
   it("uses the latest capabilities when an output change queues behind another replan", async () => {
