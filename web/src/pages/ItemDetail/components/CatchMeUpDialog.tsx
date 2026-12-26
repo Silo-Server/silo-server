@@ -206,7 +206,7 @@ export default function CatchMeUpDialog({
   // the recap or switching to its original language.
   const lostSubtitles =
     (soFarRead?.reason === "no_subtitles" || soFar?.reason === "no_subtitles") &&
-    !hasRecap(previously) &&
+    previously.state === "empty" &&
     !hasRecap(lastSeason);
   const premiere = previouslyRead?.state === "empty" && hasRecap(lastSeason);
   // The footer is about a recap, so it needs one that can be read.

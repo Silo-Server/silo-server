@@ -644,6 +644,30 @@ describe("the dialog of a title page", () => {
     },
   );
 
+  it("shows when recaps turn off while reading the original of an earlier episode", async () => {
+    const off = { state: "off" };
+    serve({
+      read: (query) =>
+        titleRead({
+          target: target(1213.4),
+          previously: query.original
+            ? off
+            : { ...previouslyReady, translation: { state: "ready", language: "fr" } },
+          last_season: query.original ? off : nothing,
+          so_far: query.original ? off : { state: "empty", reason: "no_subtitles" },
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+
+    await user.click(await screen.findByRole("button", BUTTON));
+    await user.click(await screen.findByRole("button", { name: "Show original" }));
+
+    expect(
+      await screen.findByText("Recaps aren’t available for this library."),
+    ).toBeInTheDocument();
+  });
+
   it("starts the playback with the file and the picks the page's Play would", async () => {
     const movie = makeItemDetail("movie", { content_id: "movie:one" });
     serve({
