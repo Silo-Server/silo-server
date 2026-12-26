@@ -1,3 +1,5 @@
+# A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
+./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own

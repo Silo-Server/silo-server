@@ -38,12 +38,14 @@ const (
 var grantedRefusedRecap = grantedApp(decideRefused(reasonRefusedRecap))
 
 // WatchRecapService is the slice of *handlers.WatchCompanionHandler that the
-// Watch Companion's recaps use. It is nil while recaps are not wired.
+// Watch Companion's recaps and questions use. It is nil while they are not
+// wired.
 type WatchRecapService interface {
 	TextProvider(ctx context.Context) companion.Provider
 	WatchCompanion(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchCompanionQuery) (handlers.WatchCompanionView, error)
 	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchEarlierQuery, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
 	RequestWatchRecap(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchRecapRequest) (companion.Section, error)
+	Ask(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchAskRequest) (handlers.WatchAskView, error)
 }
 
 // WatchCompanionInput is the getWatchCompanion request.
@@ -240,18 +242,21 @@ func (reg *Registry) watchRecaps() (WatchRecapService, *Problem) {
 	return reg.deps.WatchRecaps, nil
 }
 
-// watchTextProvider reads the capability's two provider members at once: the
-// text_provider state, and whether recaps are offered (the capability is
-// available, a text provider works and the session may ask). With no recap
-// service, or with the capability not available, no recap runs and no text is
-// sent, so the state is none and the provider is not read.
-func (reg *Registry) watchTextProvider(ctx context.Context) (state string, recaps bool) {
+// watchTextProvider reads the capability's three provider members at once: the
+// text_provider state, and whether recaps and questions are offered (the
+// capability is available, a text provider works and the session may call the
+// operation). With no recap service, or with the capability not available,
+// neither runs and no text is sent, so the state is none and the provider is
+// not read.
+func (reg *Registry) watchTextProvider(ctx context.Context) (state string, recaps, ask bool) {
 	if reg.watchCompanionState() != StateAvailable || reg.deps.WatchRecaps == nil {
-		return string(companion.ProviderNone), false
+		return string(companion.ProviderNone), false, false
 	}
 	provider := reg.deps.WatchRecaps.TextProvider(ctx)
-	recaps = provider.Usable && reg.permittedFor(judgedKind(claimsFrom(ctx)), []string{opRequestWatchCompanionRecap})
-	return string(provider.State), recaps
+	permitted := func(operation string) bool {
+		return provider.Usable && reg.permittedFor(judgedKind(claimsFrom(ctx)), []string{operation})
+	}
+	return string(provider.State), permitted(opRequestWatchCompanionRecap), permitted(opAskWatchCompanion)
 }
 
 func (reg *Registry) getWatchCompanion(ctx context.Context, in *WatchCompanionInput) (*WatchCompanionOutput, error) {

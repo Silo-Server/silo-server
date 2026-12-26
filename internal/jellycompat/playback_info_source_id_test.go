@@ -163,3 +163,27 @@ func TestPlaybackInfoBodyMediaSourceIDSelectsVersion(t *testing.T) {
 		}
 	}
 }
+
+// Clients such as Plezy display the last segment of MediaSources[].Path.
+func TestEpisodePathsInDetailAndPlaybackInfo(t *testing.T) {
+	h, content := newTwoVersionPlaybackInfoHandler(t)
+	episode := content.detail
+	episode.ContentID, episode.Type = "episode-1", "episode"
+	episode.SeriesTitle, episode.Title = "North Shore", "Day/Night"
+	episode.SeasonNumber, episode.EpisodeNumber = new(0), new(3)
+	episode.Versions[0].FileName = "private-release.mkv"
+	episode.Versions[0].FilePath = "/private/private-release.mkv"
+
+	item := newMapper(h.codec, nil).itemFromDetail(*episode, false, nil)
+	if len(item.MediaSources) != 2 || item.Path != item.MediaSources[0].Path || item.Path == item.MediaSources[1].Path {
+		t.Fatalf("item path %q must name the first of two distinct sources: %+v", item.Path, item.MediaSources)
+	}
+	const want = "/silo/42/North Shore - S00E03 - Day_Night.mkv"
+	if item.Path != want {
+		t.Errorf("episode path = %q, want %q", item.Path, want)
+	}
+	play := postPlaybackInfo(t, h, item.ID, `{"MediaSourceId":"`+item.MediaSources[1].ID+`"}`)
+	if got := play.MediaSources[0].Path; got != item.MediaSources[1].Path {
+		t.Errorf("PlaybackInfo path = %q, want %q", got, item.MediaSources[1].Path)
+	}
+}

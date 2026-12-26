@@ -82,6 +82,10 @@ function WatchPagePlayer({
   subtitles,
   initialPosition,
   forceInitialPosition,
+  lineSeconds,
+  returnTarget,
+  onDropReturnTarget,
+  onStartPlayback,
   qualityPreference,
   maxBitrateKbps,
   networkTier,
@@ -652,6 +656,11 @@ function WatchPagePlayer({
       credits={activeMarkers.credits}
       recap={activeMarkers.recap}
       autoSkipRecap={live ? false : autoSkipRecap}
+      lineSeconds={lineSeconds}
+      lineFileId={fileId}
+      returnTarget={returnTarget}
+      onDropReturnTarget={onDropReturnTarget}
+      onStartPlayback={onStartPlayback}
       preview={activeMarkers.preview}
       markerSegments={live ? undefined : selectedVersion?.marker_segments}
       canEditMarkers={live ? false : canEditMarkers}

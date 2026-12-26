@@ -26,6 +26,9 @@ const (
 	lastErrorBytes = 500
 )
 
+// errStop ends Payloads early without an error.
+var errStop = errors.New("stop")
+
 // State is a row's place in the build life cycle.
 type State string
 
@@ -160,8 +163,8 @@ func (s *Store) Status(ctx context.Context, fileIDs []int, language string) (map
 
 // Payloads calls each, in the order of fileIDs, for the files whose row is
 // complete at the store's version, with the identity and source stored beside
-// the payload. It loads 50 files per query. It ends with each's first error, or
-// with the context's error when the context ends first.
+// the payload. It loads 50 files per query and returns nil when each returns
+// errStop. It ends with the context's error when the context ends first.
 func (s *Store) Payloads(ctx context.Context, fileIDs []int, language string,
 	each func(fileID int, ident Identity, src Source, payload []byte) error,
 ) error {
@@ -210,6 +213,9 @@ func (s *Store) Payloads(ctx context.Context, fileIDs []int, language string,
 				continue
 			}
 			if err := each(id, st.ident, st.src, st.payload); err != nil {
+				if errors.Is(err, errStop) {
+					return nil
+				}
 				return err
 			}
 		}
