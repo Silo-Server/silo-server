@@ -22,6 +22,7 @@ var (
 	resolutionRe = regexp.MustCompile(`\b(720|1080|2160|4320)p\b`)
 	videoCodecRe = regexp.MustCompile(`(?i)\b(x264|x265|H\.?264|H\.?265|HEVC|AVC|VP9|AV1)\b`)
 	audioCodecRe = regexp.MustCompile(`(?i)\b(AAC|AC3|DTS(?:-HD)?|DDP?\d?\.?\d?|FLAC|TrueHD|Atmos)\b`)
+	langTagRe    = regexp.MustCompile(`^\.[A-Za-z]{2}-`)
 )
 
 // ParseReleaseInfo extracts release metadata from a media filename or path.
@@ -58,5 +59,11 @@ func ParseReleaseSource(filePathOrName string) string {
 // releaseName is a path's file name without its extension.
 func releaseName(filePathOrName string) string {
 	name := filepath.Base(filePathOrName)
-	return strings.TrimSuffix(name, filepath.Ext(name))
+	ext := filepath.Ext(name)
+	// Release names from providers often have no extension and end in
+	// ".x264-GROUP". A language tag such as ".pt-BR" is still removed.
+	if strings.Contains(ext, "-") && !langTagRe.MatchString(ext) {
+		return name
+	}
+	return strings.TrimSuffix(name, ext)
 }
