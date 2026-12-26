@@ -1344,10 +1344,15 @@ lists only the source's own segments and keeps its own rules. The integrated
 server, transcode nodes, and the Jellyfin-compatible transcode serve this the
 same way.
 
-Players differ in how many such segments they step over. hls.js 1.6.15 treats
-a segment with no media as a gap for two segments in a row and for the
-playlist's last; past that it raises a parsing error. A zero-byte body is worse
-there: it fails hls.js's format probe and is requested again without end, which
+Players differ in how many such segments they step over. hls.js treats a segment
+with no media as a gap for two segments in a row and for the playlist's last;
+past that it raises a parsing error, and since 1.7.2 it never ends a stream on a
+gap. So the web player takes the first such segment as the end of the media
+(`web/src/player/utils/hlsMediaEnd.ts`): it drops that segment and the ones
+after it from hls.js's playlist and signals the end once the segment before it
+is buffered. It does this only in the last 60 s of a finished playlist, so a
+wrong answer earlier in the title does not finish it. A zero-byte body is worse
+for hls.js: it fails the format probe and is requested again without end, which
 is why the answer is a valid segment. To keep later plays off this path, the
 server that answers past the end also lowers the file's stored
 `media_files.duration` to where the run found the media ends, rounded up to a

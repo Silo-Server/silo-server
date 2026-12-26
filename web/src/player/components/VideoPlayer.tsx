@@ -106,6 +106,7 @@ import {
 import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
+import { createHlsMediaEnd } from "../utils/hlsMediaEnd";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
@@ -3452,7 +3453,12 @@ export function VideoPlayer({
             // end, so the meter is told it is done; hls.js retries it as a
             // new load.
             const failedLoads = new WeakSet<object>();
+            const mediaEnd = createHlsMediaEnd(hls, video, () =>
+              hls?.trigger(Hls.Events.BUFFER_EOS, { type: null }),
+            );
             hls.on(Hls.Events.ERROR, (_event, data) => {
+              if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR)
+                mediaEnd.segmentEmpty(data.frag);
               // hls.js already moved the element past the hole. Follow that
               // landing only when the hole started at our outstanding seek.
               if (
@@ -3629,7 +3635,10 @@ export function VideoPlayer({
               }
               attemptAutoplayWhenReady();
             });
-            hls.on(Hls.Events.FRAG_BUFFERED, endHoldOnceLoaded);
+            hls.on(Hls.Events.FRAG_BUFFERED, () => {
+              mediaEnd.segmentBuffered();
+              endHoldOnceLoaded();
+            });
             hls.on(Hls.Events.BUFFER_EOS, endHoldOnceLoaded);
 
             hls.loadSource(effectiveStreamUrl);

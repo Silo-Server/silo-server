@@ -34,9 +34,9 @@ func (e pastEndError) Unwrap() error { return ErrPastEndOfStream }
 // playback fails.
 //
 // The segment is valid but has no samples: an MPEG-TS PAT and PMT, or an fMP4
-// fragment whose tracks have no samples. hls.js skips such a segment as a gap
-// (up to two in a row, and always the playlist's last), while a zero-byte
-// body fails its format probe and is requested again without end.
+// fragment whose tracks have no samples. The web player ends the stream at the
+// segment before it (web/src/player/utils/hlsMediaEnd.ts), while a zero-byte
+// body fails hls.js's format probe and is requested again without end.
 func (s *TranscodeSession) ServePastEndOfStream(w http.ResponseWriter, name string, err error) bool {
 	var pastEnd pastEndError
 	if !errors.As(err, &pastEnd) {

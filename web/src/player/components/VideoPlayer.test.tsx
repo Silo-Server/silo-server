@@ -79,7 +79,8 @@ const hlsJS = vi.hoisted(() => ({
   startLoad: vi.fn(),
   stopLoad: vi.fn(),
   loadSource: vi.fn(),
-  latest: null as null | { emit: (event: string, data: unknown) => void },
+  trigger: vi.fn(),
+  latest: null as null | { emit: (event: string, data: unknown) => void; levels: unknown[] },
   // Seconds buffered past the playhead, as hls.js measures them.
   forwardBufferSeconds: 0,
 }));
@@ -263,6 +264,7 @@ vi.mock("hls.js", () => ({
       MANIFEST_LOAD_TIMEOUT: "manifestLoadTimeOut",
       MANIFEST_PARSING_ERROR: "manifestParsingError",
       FRAG_LOAD_ERROR: "fragLoadError",
+      FRAG_PARSING_ERROR: "fragParsingError",
       BUFFER_SEEK_OVER_HOLE: "bufferSeekOverHole",
     };
     static isSupported = () => hlsJS.supported;
@@ -274,6 +276,8 @@ vi.mock("hls.js", () => ({
 
     bufferedToEnd = false;
     maxBufferLength: number;
+    levels: unknown[] = [];
+    trigger = hlsJS.trigger;
 
     constructor(config?: { maxBufferLength?: number }) {
       hlsJS.constructed(config);
@@ -1322,6 +1326,29 @@ describe("VideoPlayer session end", () => {
       );
     },
   );
+
+  it("ends an HLS stream before a segment without media", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const { container } = renderPlayer({
+      plan: fixturePlanV3({
+        stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+      }),
+    });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    Object.defineProperty(container.querySelector("video")!, "buffered", {
+      configurable: true,
+      value: { length: 1, start: () => 0, end: () => 2 },
+    });
+    const played = { sn: 0, start: 0, end: 2, endPTS: 2, elementaryStreams: { video: {} } };
+    const empty = { sn: 1, start: 2, level: 0, type: "main", gap: true };
+    hlsJS.latest!.levels = [{ details: { live: false, edge: 4, fragments: [played, empty] } }];
+    act(() => {
+      hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
+      hlsJS.latest!.emit("fragBuffered", { frag: empty });
+    });
+    expect(hlsJS.trigger).toHaveBeenCalledExactlyOnceWith("bufferEos", { type: null });
+  });
 
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
