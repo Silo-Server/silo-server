@@ -197,6 +197,38 @@ func (h *ItemsHandler) libraryViews(libraries []upstreamUserLibrary) []baseItemD
 	return items
 }
 
+// excludeFolders narrows /Items only. Latest and the facet endpoints share
+// the parser and keep their original types. Keep hasItemTypeFilter for
+// explicit types so folder exclusion alone does not change collection order.
+func (q *itemsQuery) excludeFolders() {
+	// A bare user root holds views. A series directly holds seasons, and lists
+	// its episodes when the type filter allows them.
+	if !q.hasIDs && (q.listsUserRootViews() || (q.parentItemID != "" && !q.recursive && !itemTypesContain(q.itemTypes, compatEpisodeType))) {
+		q.itemTypes = nil
+		return
+	}
+	q.specificCollectionIDs, q.specificView = nil, false
+	q.wantsBoxSets, q.wantsViews = false, false
+	if !q.allowsVideo() || (q.hasIDs && len(q.specificIDs) == 0) {
+		q.itemTypes = nil
+		return
+	}
+	var leaves []string
+	if q.allowsItemType(compatMovieType) {
+		leaves = append(leaves, compatMovieType)
+	}
+	// Resume and played lists hold a library's episodes at any depth. Another
+	// filter makes them a catalog browse, which doesn't.
+	listsProgress := (q.isResumable || (q.isPlayed != nil && *q.isPlayed)) && !q.hasIntersectingFilters()
+	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.hasIDs || q.parentLibraryID == 0 || q.includesEpisode || listsProgress) {
+		leaves = append(leaves, compatEpisodeType)
+	}
+	q.itemTypes = leaves
+	if len(leaves) > 0 {
+		q.itemType = leaves[0]
+	}
+}
+
 // HandleItems serves GET /Items.
 func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	session := SessionFromContext(r.Context())
@@ -210,7 +242,22 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := h.parseItemsQuery(r)
-	if query.matchesNothing() {
+	if query.isNotFolder {
+		query.excludeFolders()
+		// Ask a library only for what it holds, unless Ids name the titles.
+		// Looking for movies in a library that has none reads every movie in
+		// the catalog, and a list that can hold episodes keeps the default page
+		// without Limit, where a library of movies returns every one.
+		if !query.hasIDs && query.parentLibraryID > 0 && slices.Contains(query.itemTypes, compatMovieType) {
+			if !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsMovieSQL) {
+				query.itemTypes = query.itemTypes[1:] // movies come first
+				query.itemType = compatEpisodeType
+			} else if len(query.itemTypes) > 1 && !h.libraryMayHold(r.Context(), query.parentLibraryID, libraryHoldsEpisodeSQL) {
+				query.itemTypes = query.itemTypes[:1]
+			}
+		}
+	}
+	if query.matchesNothing() || (query.isNotFolder && len(query.itemTypes) == 0) {
 		// A genre, person, studio, or item filter whose IDs name nothing
 		// matches nothing, rather than falling back to an unfiltered browse
 		// or the Collections view's BoxSet list.
@@ -229,7 +276,7 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		// filter still lists BoxSets; but an explicit filter that excludes
 		// BoxSet (e.g. IncludeItemTypes=Movie) has no direct children here and
 		// returns empty rather than the BoxSet list.
-		if query.hasItemTypeFilter && !query.wantsBoxSets {
+		if query.isNotFolder || (query.hasItemTypeFilter && !query.wantsBoxSets) {
 			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
@@ -248,7 +295,7 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
-	case len(query.specificIDs) > 0 || len(query.specificCollectionIDs) > 0 || idsRequestCollectionsView(r):
+	case len(query.specificIDs) > 0 || len(query.specificCollectionIDs) > 0 || query.specificView:
 		h.handleSpecificItems(w, r, session, query)
 	case query.parentCollectionID != "":
 		h.handleBoxSetChildren(w, r, session, query)
@@ -2409,14 +2456,6 @@ func (h *ItemsHandler) browseEpisodeItems(ctx context.Context, session *Session,
 // matchingEpisodes pages the episodes browseEpisodeItems lists, without
 // hydrating them. ok is false when no episode can match.
 func (h *ItemsHandler) matchingEpisodes(ctx context.Context, session *Session, query itemsQuery, repo episodeBrowser, offset, limit int) ([]*models.Episode, int, bool, error) {
-	// handleBrowseItems narrows Ids to a collection ParentId's members first,
-	// so only an Ids list that also names a collection or the Collections view
-	// reaches here with one.
-	// The episode browse can't match a collection's members, so it lists no
-	// episodes rather than named episodes outside the collection.
-	if query.parentCollectionID != "" {
-		return nil, 0, false, nil
-	}
 	access, filters := h.episodeBrowseFilters(ctx, session, query)
 	// The access filter checks each episode's series, so a ParentId library is
 	// intersected with the session's libraries before episodes are matched to it.
@@ -2450,11 +2489,10 @@ func withoutEpisodeType(query itemsQuery) itemsQuery {
 }
 
 // idsUnderParent keeps an Ids lookup to the descendants of a series, season,
-// or collection ParentId, as Jellyfin does (#5332). Only an Ids lookup reaches
-// handleBrowseItems with such a ParentId. A series or season holds no movies or
-// series, so only the episode browse, which keeps to that parent, can match. A
-// collection keeps the named members, and the browse then matches them like
-// any other named items, member episodes of a smart collection included. A
+// or collection ParentId, as Jellyfin does (#5332). A series or season holds no
+// movies or series, so only the episode browse, which keeps to that parent, can
+// match. A collection keeps the named members, and the browse then matches them
+// like any other named items, member episodes of a smart collection included. A
 // lookup that asks for the collection's leaves keeps the episodes of member
 // series in place of the series. ok is false when no named item can match.
 func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, query itemsQuery) (itemsQuery, bool, error) {
@@ -2472,7 +2510,12 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		if err != nil || collection == nil {
 			return query, false, err
 		}
-		members, err := h.collectionMemberIDs(ctx, session, collection)
+		var members []string
+		if h.resolver != nil {
+			members, err = h.resolver.MatchingLibraryCollectionIDs(ctx, collection, h.resolveAccessFilter(ctx, session), query.specificIDs, query.namesMemberEpisodes())
+		} else {
+			members, err = h.collectionMemberIDs(ctx, session, collection)
+		}
 		if err != nil {
 			return query, false, err
 		}
@@ -2481,9 +2524,6 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 			isMember[id] = true
 		}
 		if err := h.addMemberSeriesEpisodes(ctx, session, query, isMember); err != nil {
-			return query, false, err
-		}
-		if err := h.dropFolderMembers(ctx, session, query, isMember); err != nil {
 			return query, false, err
 		}
 		query.specificIDs = slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
@@ -2495,11 +2535,11 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 }
 
 // addMemberSeriesEpisodes marks the named episodes of member series as
-// members when the same request without Ids would list the collection's
-// leaves, which expand its series into their episodes (#5651). Like that
-// expansion, it keeps only the episodes the viewer can see.
+// members when the lookup finds them (namesMemberEpisodes). Like the leaf
+// listing, which expands member series into their episodes (#5651), it keeps
+// only the episodes the viewer can see.
 func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Session, query itemsQuery, isMember map[string]bool) error {
-	if !query.wantsCollectionLeaves() || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
+	if !query.namesMemberEpisodes() || h.episodeRepo == nil {
 		return nil
 	}
 	var named []string
@@ -2533,30 +2573,6 @@ func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Ses
 	return nil
 }
 
-// dropFolderMembers unmarks the named members that are not playable leaves,
-// such as series, when the same request without Ids would list the
-// collection's leaves, which never include them (#5670). Episodes are not in
-// media_items, so the lookup finds only the movies and folders among them.
-func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, query itemsQuery, isMember map[string]bool) error {
-	if !query.wantsCollectionLeaves() {
-		return nil
-	}
-	named := slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
-	if len(named) == 0 {
-		return nil
-	}
-	items, err := h.loadCompatItemsByContentIDs(ctx, session, named, nil)
-	if err != nil {
-		return err
-	}
-	for _, item := range items {
-		if !isPlayableItemType(item.Type) {
-			isMember[item.ContentID] = false
-		}
-	}
-	return nil
-}
-
 // mixedEpisodeBrowser returns the episode browse when a search lists Episode
 // beside other types, such as IncludeItemTypes=Episode,Movie; Ids narrow both
 // parts. The media_items browse serves the other types but holds no episodes
@@ -2567,11 +2583,11 @@ func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, 
 // under a library ParentId search recursively even without Recursive. A
 // non-recursive library browse whose Episode comes only from an
 // ExcludeItemTypes filter, or from no type filter, lists the library's direct
-// children, which are never episodes.
+// children, which are never episodes. Named Ids are looked up at any depth.
 func (h *ItemsHandler) mixedEpisodeBrowser(query itemsQuery) (episodeBrowser, bool) {
 	listsEpisode := (len(query.itemTypes) >= 2 && slices.Contains(query.itemTypes, compatEpisodeType)) ||
 		(!query.hasItemTypeFilter && (query.isFavorite || len(query.specificIDs) > 0))
-	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode) || !listsEpisode || !query.allowsVideo() {
+	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode && len(query.specificIDs) == 0) || !listsEpisode || !query.allowsVideo() {
 		return nil, false
 	}
 	repo, ok := h.episodeRepo.(episodeBrowser)
@@ -3203,15 +3219,6 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 var wholeListSlots = make(chan struct{}, 2)
 
 func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
-	query, ok, err := h.idsUnderParent(r.Context(), session, query)
-	if err != nil {
-		writeCompatUpstreamError(w, err)
-		return
-	}
-	if !ok {
-		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
-		return
-	}
 	if repo, ok := h.episodeOnlyBrowser(query); ok {
 		h.handleEpisodeBrowse(w, r, session, query, repo)
 		return
@@ -3585,17 +3592,35 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
-	// Jellyfin returns every named item when Limit is absent, so neither path
-	// below applies parseItemsQuery's default page size, which is for item
-	// browsing. The catalog browse still caps a page at compatBrowseMaxLimit.
-	if len(query.specificCollectionIDs) == 0 && !idsRequestCollectionsView(r) && (query.hasIntersectingFilters() || query.hasItemTypeFilter || query.isFavorite || query.isPlayed != nil || query.isResumable || query.searchTerm != "" || query.sortExplicit) {
+	mixed := len(query.specificCollectionIDs) > 0 || query.specificView
+	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.sortExplicit)
+	// An empty type list would otherwise become an unrestricted catalog query.
+	if browse && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
+		return
+	}
+	if browse || query.isNotFolder || query.parentCollectionID != "" {
+		narrowed, ok, err := h.idsUnderParent(r.Context(), session, query)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		if !ok {
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
+			return
+		}
+		query = narrowed
+	}
+	if browse {
+		// With no Limit, return every named match up to the browse cap.
 		if query.limitDefaulted {
 			query.limit, query.limitDefaulted = len(query.specificIDs), false
 		}
 		h.handleBrowseItems(w, r, session, query)
 		return
 	}
-	if len(query.specificCollectionIDs) > 0 || idsRequestCollectionsView(r) {
+	// A folder filter alone keeps the named order, as an unfiltered lookup does.
+	if mixed || query.isNotFolder {
 		ids, err := h.filteredSpecificMediaIDs(r.Context(), session, query)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -3656,7 +3681,7 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 
 	// Ids= may also reference the synthetic Collections view; prepend its DTO so
 	// clients re-hydrate the CollectionFolder the same way as a real library.
-	if idsRequestCollectionsView(r) && matchesSpecificCollection(h.collectionsView(), query) {
+	if query.specificView && matchesSpecificCollection(h.collectionsView(), query) {
 		libraries, err := h.content.ListUserLibraries(r.Context(), session)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -4679,6 +4704,26 @@ func writeCompatUpstreamError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "ServerError", "Unexpected compat error")
 }
 
+const (
+	libraryHoldsMovieSQL = `SELECT EXISTS (SELECT 1 FROM media_item_libraries mil
+		JOIN media_items mi ON mi.content_id = mil.content_id
+		WHERE mil.media_folder_id = $1 AND mi.type = 'movie')`
+	libraryHoldsEpisodeSQL = `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE media_folder_id = $1)`
+)
+
+// libraryMayHold reports whether existsSQL finds a title in the library, or
+// true when it can't tell. Any viewer's title counts, so false is safe for all
+// of them.
+func (h *ItemsHandler) libraryMayHold(ctx context.Context, libraryID int, existsSQL string) bool {
+	pool := h.compatPool()
+	if pool == nil {
+		return true
+	}
+	var found bool
+	err := pool.QueryRow(ctx, existsSQL, libraryID).Scan(&found)
+	return err != nil || found
+}
+
 // inferLibraryItemType looks up the collection type for a library and returns
 // the matching browse item type. Jellyfin's /Items/Latest uses this to return
 // Movie items for movies libraries and Series items for tvshows libraries.
@@ -4877,7 +4922,7 @@ func (h *ItemsHandler) filteredSpecificMediaIDs(ctx context.Context, session *Se
 	if len(query.specificIDs) == 0 || query.hasItemTypeFilter && len(query.itemTypes) == 0 {
 		return nil, nil
 	}
-	if !query.hasIntersectingFilters() && !query.hasItemTypeFilter && !query.isFavorite && query.isPlayed == nil && !query.isResumable && query.searchTerm == "" {
+	if !query.hasMemberFilters() && !query.hasItemTypeFilter && !query.isNotFolder {
 		return query.specificIDs, nil
 	}
 	selected := query.specificIDs
