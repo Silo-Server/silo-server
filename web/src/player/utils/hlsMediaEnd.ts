@@ -18,6 +18,11 @@ const STREAM_END_HEADER = "X-Silo-Stream-End";
 // would skip a real part of the title and mark it watched.
 const MAX_TAIL_SECONDS = 60;
 
+// How often hls.js is given a removed gap again before all is loaded up to the
+// end. Loading it can lead to the next removal: hls.js goes back for a keyframe
+// that way, and only the mark on a gap has it stop.
+const MAX_GAP_RELOADS = 10;
+
 type TimeOffset = InitPTSFoundData["timestampOffsets"][number];
 const seconds = ({ baseTime, timescale }: TimeOffset) => baseTime / timescale;
 
@@ -66,6 +71,10 @@ export function createHlsMediaEnd(
   const empty = new WeakSet<Fragment>();
   // The numbers of the gaps before the end that hls.js was given once more.
   const retried = new Set<Fragment["sn"]>();
+  // The gaps that were loaded and left the buffer. hls.js skips them.
+  const removedGaps = new Set<Fragment>();
+  // How often each was given to hls.js again since the end was last signalled.
+  const reloads = new Map<Fragment["sn"], number>();
   // The earlier segment being loaded so that playback can start at `to`, and
   // where the playhead was left meanwhile.
   let detour: { sn: Fragment["sn"]; from: number; to: number } | null = null;
@@ -79,8 +88,13 @@ export function createHlsMediaEnd(
       const gone = frag.gap
         ? frag.start < end && frag.end > start
         : !Object.values(frag.elementaryStreams).some(Boolean);
-      if (gone) loaded.delete(frag);
+      if (gone) remove(frag);
     }
+  };
+
+  const remove = (frag: Fragment) => {
+    loaded.delete(frag);
+    if (frag.gap) removedGaps.add(frag);
   };
 
   // hls.js skips a gap, even once it has left the buffer. It does load a copy
@@ -92,14 +106,26 @@ export function createHlsMediaEnd(
       elementaryStreams: null,
     });
 
+  // With picture and sound in one source buffer, a segment with only one of them
+  // is a gap to hls.js. With two buffers a gap that was loaded is one where
+  // hls.js looks for a keyframe, and the mark has to stay.
+  const gapsHoldMedia = () => buffers.includes("audiovideo");
+
   const reloadGaps = () => {
+    if (!gapsHoldMedia()) return;
     shortened?.fragments.forEach((frag, index, fragments) => {
-      if (frag.gap && !loaded.has(frag) && !empty.has(frag)) fragments[index] = unmarkedCopy(frag);
+      const count = reloads.get(frag.sn) ?? 0;
+      if (!removedGaps.has(frag) || count >= MAX_GAP_RELOADS) return;
+      reloads.set(frag.sn, count + 1);
+      removedGaps.delete(frag);
+      fragments[index] = unmarkedCopy(frag);
     });
   };
 
-  // A gap that was empty again when hls.js last loaded it has nothing to wait for.
-  const isSettled = (frag: Fragment) => loaded.has(frag) || empty.has(frag);
+  // There is nothing to wait for in a gap that was empty again when hls.js last
+  // loaded it, nor in one that hls.js skips from now on.
+  const isSettled = (frag: Fragment) =>
+    loaded.has(frag) || empty.has(frag) || removedGaps.has(frag);
 
   /**
    * Has hls.js load an earlier segment, for a start where only picture or only
@@ -154,14 +180,17 @@ export function createHlsMediaEnd(
     const { fragments } = shortened;
     if (hls.bufferedToEnd) return skipGap(fragments);
     const last = fragments.at(-1);
-    if (!last || !loaded.has(last)) return;
+    if (!last || !(loaded.has(last) || removedGaps.has(last))) return;
     if (video.buffered.length === 0) return loadEarlier(fragments);
     // Back to where playback was to go on, unless the viewer went elsewhere.
     if (detour && Math.abs(video.currentTime - detour.from) < 1)
       video.currentTime = Math.min(detour.to, last.end);
     detour = null;
     const position = video.currentTime;
-    if (fragments.every((frag) => frag.end <= position || isSettled(frag))) signalEnd();
+    if (!fragments.every((frag) => frag.end <= position || isSettled(frag))) return;
+    // hls.js has nothing left to load, so these didn't lead to more removals.
+    for (const { sn } of loaded) reloads.delete(sn);
+    signalEnd();
   };
 
   return {
@@ -195,6 +224,7 @@ export function createHlsMediaEnd(
     segmentLoaded({ frag, networkDetails }: FragLoadedData): void {
       if (frag.type !== "main") return;
       empty.delete(frag);
+      removedGaps.delete(frag);
       // hls.js loads segments with XMLHttpRequest.
       const request = networkDetails as Partial<XMLHttpRequest> | null;
       markedEnd = request?.getResponseHeader?.(STREAM_END_HEADER) === "1" ? frag : null;
@@ -255,7 +285,8 @@ export function createHlsMediaEnd(
       // empty segment as a gap at once. This one has media, or was loaded again
       // with the next one.
       const level = hls.levels[frag.level];
-      if (level && frag.gap && (loaded.has(frag) || retried.has(frag.sn))) level.fragmentError = 0;
+      const expected = retried.has(frag.sn) || (gapsHoldMedia() && loaded.has(frag));
+      if (level && frag.gap && expected) level.fragmentError = 0;
       forget();
       check();
     },
@@ -294,7 +325,7 @@ export function createHlsMediaEnd(
     /** The buffer is gone, as when hls.js recovers from a media error. */
     mediaDetached(): void {
       removals = [];
-      loaded.clear();
+      loaded.forEach(remove);
       reloadGaps();
     },
 

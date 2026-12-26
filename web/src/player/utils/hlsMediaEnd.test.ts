@@ -326,6 +326,88 @@ it("has hls.js load every flushed gap again as if for the first time", () => {
   }
 });
 
+it("stops giving hls.js a gap that is removed again and again before all is loaded", () => {
+  const { details, video, end, signalEnd, load, evict, empty, flush, flushed } = stream({
+    listed: 34,
+    fmp4: true,
+  });
+  video.currentTime = 24.5;
+  load(12, 13);
+  load(14, 14, ONE_TRACK_OF_FMP4);
+  empty(15);
+  const timesGivenAgain = (rounds: number, between = () => {}) => {
+    let times = 0;
+    for (let round = 0; round < rounds; round++) {
+      flush(null, 26);
+      evict(13, 13);
+      flushed("audiovideo", 26);
+      if (details.fragments[14]!.gap) continue;
+      times++;
+      load(14, 14, ONE_TRACK_OF_FMP4);
+      between();
+    }
+    return times;
+  };
+  // All is back before the next removal, so there is no loop to stop.
+  expect(timesGivenAgain(25, () => load(13, 13))).toBe(25);
+  signalEnd.mockClear();
+  expect(timesGivenAgain(25)).toBe(10);
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  // hls.js skips it from now on, so it is nothing to wait for.
+  load(13, 13);
+  expect(signalEnd).toHaveBeenCalledOnce();
+  expect(timesGivenAgain(1)).toBe(0);
+});
+
+it("leaves the gaps of a stream with two source buffers to hls.js", () => {
+  const { details, level, video, end, signalEnd, load, empty, flush, flushed } = stream({
+    listed: 34,
+  });
+  video.currentTime = 20;
+  empty(15);
+  load(10, 12);
+  // hls.js marks a segment without a keyframe, and goes back for one.
+  level.fragmentError = 2;
+  load(13, 14, { gap: true });
+  expect(level.fragmentError).toBe(2);
+  const marked = details.fragments.slice(13);
+  flush(null, 26);
+  flushed("video", 26);
+  flushed("audio", 26);
+  end.mediaDetached();
+  expect(details.fragments[13]).toBe(marked[0]);
+  expect(details.fragments[14]).toBe(marked[1]);
+  expect(marked).toMatchObject([{ gap: true }, { gap: true }]);
+  signalEnd.mockClear();
+  load(10, 12);
+  expect(signalEnd).toHaveBeenCalledOnce();
+  // It loads one again by itself. What it holds can leave the buffer as well.
+  end.segmentLoaded(response(marked[1]!, null));
+  signalEnd.mockClear();
+  end.check();
+  expect(signalEnd).not.toHaveBeenCalled();
+  load(14, 14);
+  expect(signalEnd).toHaveBeenCalledOnce();
+});
+
+it("leaves a gap that was not loaded to hls.js", () => {
+  const { details, video, load, empty, flush, flushed } = stream({ listed: 34, fmp4: true });
+  video.currentTime = 20;
+  load(10, 11);
+  // One that the playlist lists as a gap, and one that hls.js is loading.
+  const gaps = details.fragments.slice(12, 14);
+  for (const gap of gaps) Object.assign(gap, { gap: true });
+  load(14, 14, ONE_TRACK_OF_FMP4);
+  empty(15);
+  flush(null, 0);
+  flushed("audiovideo", 0);
+  expect(details.fragments[12]).toBe(gaps[0]);
+  expect(details.fragments[13]).toBe(gaps[1]);
+  expect(gaps).toMatchObject([{ gap: true }, { gap: true }]);
+  expect(details.fragments[14]).toMatchObject({ gap: false });
+});
+
 describe("the time offset that hls.js takes from a segment", () => {
   /** hls.js reports `seconds` as taken from a segment, and goes on with what is returned. */
   const offsetFrom = (
