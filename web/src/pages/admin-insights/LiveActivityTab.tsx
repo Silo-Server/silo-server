@@ -1014,17 +1014,14 @@ function StreamRow({
                   <RowLinkText>{username}</RowLinkText>
                 </Link>
                 <ProfilePill session={session} />
+              </div>
+              <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.75rem]">
                 <JellyfinSessionPill session={session} />
                 <TvOriginPill origin={session.origin} />
                 {getSessionClientLabel(session) ? (
-                  <>
-                    <span aria-hidden="true" className="shrink-0">
-                      {MIDDLE_DOT}
-                    </span>
-                    <span dir="auto" className="truncate">
-                      {getSessionClientLabel(session)}
-                    </span>
-                  </>
+                  <span title={getSessionClientLabel(session)} dir="auto" className="truncate">
+                    {getSessionClientLabel(session)}
+                  </span>
                 ) : null}
               </div>
             </div>
