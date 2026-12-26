@@ -82,7 +82,11 @@ const news = {
 };
 const synced = tvCollection({ name: "Newsroom", channel_count: 2, groups: [news] });
 const openDetail = () =>
-  renderTvPage(<AdminTvCollectionDetail />, "/admin/tv/collections/:id", "/admin/tv/collections/3");
+  renderTvPage(
+    <AdminTvCollectionDetail />,
+    "/admin/live/collections/:id",
+    "/admin/live/collections/3",
+  );
 
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
 /** Opens the menu of the synced group and presses an item. */

@@ -142,9 +142,9 @@ export function calls(op: string) {
 export function open(entry: string) {
   const router = createMemoryRouter(
     [
-      { path: "/admin/tv/sources", element: <AdminTvSources /> },
-      { path: "/admin/tv/sources/:id", element: <AdminTvSourceDetail /> },
-      { path: "/admin/tv/guide-sources/:id", element: <AdminTvGuideSourceDetail /> },
+      { path: "/admin/live/sources", element: <AdminTvSources /> },
+      { path: "/admin/live/sources/:id", element: <AdminTvSourceDetail /> },
+      { path: "/admin/live/guide-sources/:id", element: <AdminTvGuideSourceDetail /> },
     ],
     { initialEntries: [entry] },
   );

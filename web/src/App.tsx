@@ -761,17 +761,17 @@ function AppRoutes() {
                   <Route path="policy" element={<AdminPolicyLayout />} />
                   <Route path="recommendations" element={<AdminRecommendations />} />
                   <Route path="api-keys" element={<AdminApiKeys />} />
-                  <Route path="tv/channels" element={<AdminTvChannels />} />
+                  <Route path="live/channels" element={<AdminTvChannels />} />
                   {/* One page from /new to /:id, so Create keeps the builder mounted. */}
                   <Route element={<AdminTvChannelEditor />}>
-                    <Route path="tv/channels/new" />
-                    <Route path="tv/channels/:id" />
+                    <Route path="live/channels/new" />
+                    <Route path="live/channels/:id" />
                   </Route>
-                  <Route path="tv/collections" element={<AdminTvCollections />} />
-                  <Route path="tv/collections/:id" element={<AdminTvCollectionDetail />} />
-                  <Route path="tv/sources" element={<AdminTvSources />} />
-                  <Route path="tv/sources/:id" element={<AdminTvSourceDetail />} />
-                  <Route path="tv/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
+                  <Route path="live/collections" element={<AdminTvCollections />} />
+                  <Route path="live/collections/:id" element={<AdminTvCollectionDetail />} />
+                  <Route path="live/sources" element={<AdminTvSources />} />
+                  <Route path="live/sources/:id" element={<AdminTvSourceDetail />} />
+                  <Route path="live/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
                   <Route path="subtitles" element={<AdminSubtitles />} />
                   <Route path="tasks" element={<AdminTasks />} />
                   <Route path="tasks/:key" element={<AdminTaskDetail />} />

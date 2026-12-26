@@ -175,9 +175,9 @@ describe("the admin channel list's columns", () => {
       "Collection c9",
     ]);
     expect(hrefs(cell)).toEqual([
-      "/admin/tv/collections/c0",
-      "/admin/tv/collections/c1",
-      "/admin/tv/collections/c9",
+      "/admin/live/collections/c0",
+      "/admin/live/collections/c1",
+      "/admin/live/collections/c9",
     ]);
     expect(within(cell).queryByRole("button")).toBeNull();
   });
@@ -192,7 +192,7 @@ describe("the admin channel list's columns", () => {
     const list = await screen.findByRole("dialog", { name: "1 more collection" });
     expect(within(list).getByRole("link", { name: "Sport" })).toHaveAttribute(
       "href",
-      "/admin/tv/collections/c3",
+      "/admin/live/collections/c3",
     );
     fireEvent.keyDown(list, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -213,12 +213,12 @@ describe("the admin channel list's columns", () => {
     const built = cellIn(channelRow("Movie Night"), "Actions");
     const fromSource = cellIn(channelRow("World News"), "Actions");
     expect(built.lastElementChild).toHaveAccessibleName("Edit Movie Night");
-    expect(built.lastElementChild).toHaveAttribute("href", "/admin/tv/channels/s1");
+    expect(built.lastElementChild).toHaveAttribute("href", "/admin/live/channels/s1");
     const user = userEvent.setup();
     await user.click(within(built).getByRole("button", { name: "More actions for Movie Night" }));
     expect(screen.getByRole("menuitem", { name: "Channel settings" })).toHaveAttribute(
       "href",
-      "/admin/tv/channels/s1",
+      "/admin/live/channels/s1",
     );
     await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
     expect(onDuplicate).toHaveBeenCalledTimes(1);

@@ -72,7 +72,7 @@ function AdminLayoutContent() {
   );
   const documentTitle = resolveAdminDocumentTitle(location.pathname);
   const isTv =
-    location.pathname.startsWith("/admin/tv/") || location.pathname === "/admin/settings/live-tv";
+    location.pathname.startsWith("/admin/live/") || location.pathname === "/admin/settings/live-tv";
   const mobileTitle = isTv ? t("web.tv.title") : resolveAdminHeaderTitle(location.pathname);
 
   useDocumentTitle(documentTitle);
