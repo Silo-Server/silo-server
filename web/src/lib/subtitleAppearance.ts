@@ -252,9 +252,8 @@ export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppear
 
 /**
  * Coerces a stored subtitle appearance into a complete, valid one. Every field
- * falls back to the
- * default individually, so a partial or corrupt value degrades one field at a
- * time rather than resetting the whole appearance.
+ * falls back to the default individually, so a partial or corrupt value degrades
+ * one field at a time rather than resetting the whole appearance.
  */
 export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
   const p = storedSubtitleAppearance(value) as Record<string, unknown>;

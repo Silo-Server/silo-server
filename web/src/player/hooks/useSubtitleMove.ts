@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { ProfileRequestContextSnapshot } from "@/api/client";
-import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
+import { useSubtitlePlaceDraft, type SavePlace } from "@/hooks/useSubtitlePlaceDraft";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import {
   DEFAULT_SUBTITLE_PLACE,
@@ -76,10 +75,7 @@ export function useSubtitleMove({
   appearance: SubtitleAppearance;
   /** Whether the server stores a free position. */
   canMove: boolean;
-  save: (
-    change: Partial<SubtitlePlace>,
-    authority: ProfileRequestContextSnapshot | null,
-  ) => Promise<unknown>;
+  save: SavePlace;
   videoRef: RefObject<HTMLVideoElement | null>;
   subtitlesOn: boolean;
   /** A bitmap, styled or burned-in track. */
@@ -95,10 +91,12 @@ export function useSubtitleMove({
   const saved = useMemo(() => subtitlePlaceOf(appearance), [appearance]);
   const { place, move, flush } = useSubtitlePlaceDraft(saved, save);
   const outputElsewhere = useOutputElsewhere(videoRef);
-  const [measured, setMeasured] = useState<number>();
+  const [drawnHeight, setMeasured] = useState<number>();
 
   const blocked: SubtitleMoveBlock =
     captionsElsewhere || outputElsewhere ? "output" : fixedTrack ? "track" : null;
+  // The overlay last measured a text that could be moved, not the one on now.
+  const measured = blocked === null ? drawnHeight : undefined;
   const offered = foreground && canMove && subtitlesOn;
   const lost = !offered || blocked !== null;
 
