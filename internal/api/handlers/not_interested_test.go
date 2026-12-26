@@ -183,6 +183,32 @@ func episodeCardContextOf(c CollectionItemView) string {
 	return c.SeriesID + " " + c.SeriesTitle + " S" + num(c.SeasonNumber) + "E" + num(c.EpisodeNumber)
 }
 
+// A list's episode cards check their series' access in one statement however
+// many episodes there are, and an episode of a series the viewer cannot open
+// gets no card.
+func TestEpisodeCardsCheckSeriesAccessOnceDB(t *testing.T) {
+	setup, traced, counter := newCountedPools(t)
+	prefix := fmt.Sprintf("card-access-%d", time.Now().UnixNano())
+	open, hidden := prefix+"-open-e", prefix+"-hidden-e"
+	tv, _ := seedListEpisodeCatalog(t, setup, prefix+"-open", open, prefix+"-open-m")
+	seedListEpisodeCatalog(t, setup, prefix+"-hidden", hidden, prefix+"-hidden-m")
+	h := NewPersonalDataHandler(nil, catalog.NewItemRepository(traced))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(traced))
+	viewer := PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}}
+	statements := func(ids ...string) int {
+		t.Helper()
+		counter.reset()
+		cards, err := h.ResolveCards(t.Context(), viewer, ids)
+		if err != nil || len(cards) != 1 || cards[0].ContentID != open {
+			t.Fatalf("cards of %v = %+v, %v; want only %s", ids, cards, err, open)
+		}
+		return counter.reset()
+	}
+	if one, two := statements(open), statements(hidden, open); one != two {
+		t.Errorf("two episodes took %d statements, one took %d; want the same", two, one)
+	}
+}
+
 // seedListEpisodeCatalog adds a TV library holding a series with one
 // episode, and a movie library holding a movie, and answers the two library
 // IDs.

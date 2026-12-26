@@ -836,10 +836,14 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					parentByID[mi.ContentID] = mi
 				}
 				parentLogoPaths := localizedLogoPaths(ctx, h.detailSvc, parentItems, filter)
+				accessibleSeries, err := h.itemRepo.EnsureAccessibleIDs(ctx, seriesIDs, filter)
+				if err != nil {
+					return nil, err
+				}
 
 				for _, ep := range episodes {
 					// Verify the parent series is accessible.
-					if err := h.itemRepo.EnsureAccessible(ctx, ep.SeriesID, filter); err != nil {
+					if !accessibleSeries[ep.SeriesID] {
 						continue
 					}
 					parent := parentByID[ep.SeriesID]

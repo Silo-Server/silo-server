@@ -216,6 +216,10 @@
 ./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
 ./internal/historyimport TestMatchAllEpisodeReadBudget
 
+# Favorites and watchlist cards: a page's episodes check their series' access
+# in one statement.
+./internal/api/handlers TestEpisodeCardsCheckSeriesAccessOnceDB
+
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.
 ./internal/api/handlers TestPlaybackProgressStatementBudgetDB
