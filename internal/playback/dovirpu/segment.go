@@ -2,11 +2,14 @@ package dovirpu
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"slices"
 )
 
 // ErrUnsupportedInit reports an init segment that parsed completely but
@@ -37,22 +40,70 @@ type box struct {
 }
 
 func boxes(b []byte, start, end int) ([]box, error) {
+	return (&segmentReader{window: b, size: len(b)}).boxes(start, end)
+}
+
+// A segment in memory is its own read window. For files, keep just enough
+// lookahead for adjacent box fields and short NALs. A video NAL may span
+// megabytes: the next read jumps directly to the following length prefix.
+type segmentReader struct {
+	file    io.ReaderAt
+	readErr error
+	size    int
+	window  []byte
+	offset  int
+	runs    [][2]int // disjoint video runs, sorted by file offset
+}
+
+// read returns a view valid until the next read. Only an RPU can exceed
+// the lookahead window. All offsets are absolute within the segment.
+func (r *segmentReader) read(at, n int) ([]byte, error) {
+	if at < 0 || n < 0 || n > r.size-at {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if i := at - r.offset; i >= 0 && i <= len(r.window)-n {
+		return r.window[i : i+n], nil
+	}
+	var buf []byte
+	if n > cap(r.window) {
+		buf = make([]byte, n)
+	} else {
+		r.offset = at
+		r.window = r.window[:min(cap(r.window), r.size-at)]
+		buf = r.window
+	}
+	if err := readFullAt(r.file, buf, int64(at)); err != nil {
+		r.readErr = err
+		return nil, err
+	}
+	return buf[:n], nil
+}
+
+func (r *segmentReader) boxes(start, end int) ([]box, error) {
 	var out []box
 	for i := start; i < end; {
 		if end-i < 8 {
 			return nil, errors.New("dovirpu: truncated MP4 box")
 		}
-		size, hdr := int(binary.BigEndian.Uint32(b[i:])), 8
+		b, err := r.read(i, min(16, end-i))
+		if err != nil {
+			return nil, err
+		}
+		size, hdr := int(binary.BigEndian.Uint32(b)), 8
 		if size == 1 {
 			if end-i < 16 {
 				return nil, errors.New("dovirpu: truncated MP4 box")
 			}
-			size, hdr = int(binary.BigEndian.Uint64(b[i+8:])), 16 //nolint:gosec // bounded by end below
+			wide := binary.BigEndian.Uint64(b[8:])
+			if wide > math.MaxInt {
+				return nil, errors.New("dovirpu: bad MP4 box size")
+			}
+			size, hdr = int(wide), 16
 		}
 		if size < hdr || size > end-i {
 			return nil, errors.New("dovirpu: bad MP4 box size")
 		}
-		out = append(out, box{typ: string(b[i+4 : i+8]), start: i, body: i + hdr, end: i + size})
+		out = append(out, box{typ: string(b[4:8]), start: i, body: i + hdr, end: i + size})
 		i += size
 	}
 	return out, nil
@@ -174,9 +225,27 @@ func convertVideoTrak(b []byte, trak box) (Track, error) {
 // saved. An RPU that cannot be converted becomes filler entirely, so that
 // frame plays its HDR10 base layer. It returns the byte ranges it changed.
 func ConvertSegment(b []byte, track Track) (SegmentStats, [][2]int, error) {
-	var stats SegmentStats
+	r := segmentReader{window: b, size: len(b)}
+	stats, changes, err := r.convert(track)
 	var dirty [][2]int
-	top, err := boxes(b, 0, len(b))
+	for _, c := range changes {
+		dirty = append(dirty, [2]int{c.at, c.at + len(c.data)})
+	}
+	return stats, dirty, err
+}
+
+type change struct {
+	at   int
+	data []byte
+}
+
+func (r *segmentReader) convert(track Track) (SegmentStats, []change, error) {
+	var stats SegmentStats
+	var changes []change
+	if track.NALLength < 1 || track.NALLength > 4 {
+		return stats, nil, errors.New("dovirpu: bad NAL length size")
+	}
+	top, err := r.boxes(0, r.size)
 	if err != nil {
 		return stats, nil, err
 	}
@@ -184,68 +253,101 @@ func ConvertSegment(b []byte, track Track) (SegmentStats, [][2]int, error) {
 		if moof.typ != "moof" {
 			continue
 		}
-		samples, err := videoSamples(b, moof, track.ID)
+		samples, err := r.videoSamples(moof, track.ID)
 		if err != nil {
-			return stats, dirty, err
+			return stats, changes, err
 		}
 		for _, s := range samples {
-			d, err := convertSample(b[s[0]:s[1]], track.NALLength, &stats)
-			if err != nil {
-				return stats, dirty, err
-			}
-			for _, r := range d {
-				dirty = append(dirty, [2]int{s[0] + r[0], s[0] + r[1]})
+			before := len(changes)
+			if err := r.convertSample(s[0], s[1], track.NALLength, &stats, &changes); err != nil {
+				return stats, changes[:before], err
 			}
 		}
 	}
-	return stats, dirty, nil
+	return stats, changes, nil
 }
 
 // videoSamples returns the [start, end) file offsets of track's samples in
 // one moof's runs.
-func videoSamples(b []byte, moof box, trackID uint32) ([][2]int, error) {
-	trafs, err := boxes(b, moof.body, moof.end)
+func (r *segmentReader) videoSamples(moof box, trackID uint32) ([][2]int, error) {
+	trafs, err := r.boxes(moof.body, moof.end)
 	if err != nil {
 		return nil, err
 	}
 	var out [][2]int
 	for _, traf := range trafs {
-		tfhd, ok := child(b, traf, "tfhd")
-		if traf.typ != "traf" || !ok || tfhd.end-tfhd.body < 8 || binary.BigEndian.Uint32(b[tfhd.body+4:]) != trackID {
+		if traf.typ != "traf" {
 			continue
 		}
-		base, defaultSize, err := tfhdDefaults(b, tfhd, moof.start)
+		runs, err := r.boxes(traf.body, traf.end)
 		if err != nil {
 			return nil, err
 		}
-		next := base // a run without a data offset continues where the last one ended
-		runs, err := boxes(b, traf.body, traf.end)
+		var tfhd box
+		for _, run := range runs {
+			if run.typ == "tfhd" {
+				tfhd = run
+				break
+			}
+		}
+		if tfhd.end-tfhd.body < 8 {
+			continue
+		}
+		// The largest tfhd contains 8 fixed bytes, an 8-byte base and
+		// four optional 4-byte fields.
+		b, err := r.read(tfhd.body, min(32, tfhd.end-tfhd.body))
 		if err != nil {
 			return nil, err
 		}
+		if binary.BigEndian.Uint32(b[4:]) != trackID {
+			continue
+		}
+		base, defaultSize, err := tfhdDefaults(b, moof.start)
+		if err != nil {
+			return nil, err
+		}
+		next := base // a run with no data offset continues where the last one ended
 		for _, trun := range runs {
 			if trun.typ != "trun" {
 				continue
 			}
-			s, err := trunSamples(b, trun, base, next, defaultSize)
+			first := len(out)
+			out, err = r.trunSamples(out, trun, base, next, defaultSize)
 			if err != nil {
 				return nil, err
 			}
-			if len(s) > 0 {
-				next = s[len(s)-1][1]
+			if len(out) > first {
+				next = out[len(out)-1][1]
+				if err := r.addRun(out[first][0], next); err != nil {
+					return nil, err
+				}
 			}
-			out = append(out, s...)
 		}
 	}
 	return out, nil
 }
 
-func tfhdDefaults(b []byte, tfhd box, moofStart int) (base int, defaultSize uint32, err error) {
-	flags := binary.BigEndian.Uint32(b[tfhd.body:]) & 0xFFFFFF
-	at := tfhd.body + 8
+// A staged patch must never be reapplied to the same bytes. Check the
+// contiguous extent of each trun, including across moofs. An explicit data
+// offset can put a disjoint run earlier in the file.
+func (r *segmentReader) addRun(start, end int) error {
+	if start == end {
+		return nil
+	}
+	i, _ := slices.BinarySearchFunc(r.runs, start, func(run [2]int, offset int) int { return cmp.Compare(run[0], offset) })
+	if i > 0 && start < r.runs[i-1][1] || i < len(r.runs) && end > r.runs[i][0] {
+		return errors.New("dovirpu: overlapping sample runs")
+	}
+	r.runs = slices.Insert(r.runs, i, [2]int{start, end})
+	return nil
+}
+
+func tfhdDefaults(b []byte, moofStart int) (base int, defaultSize uint32, err error) {
+	flags := binary.BigEndian.Uint32(b) & 0xFFFFFF
+	at := 8
 	base = moofStart
 	field := func(n int) uint64 {
-		if at+n > tfhd.end {
+		if at+n > len(b) {
 			err = errors.New("dovirpu: short tfhd")
 			return 0
 		}
@@ -257,7 +359,11 @@ func tfhdDefaults(b []byte, tfhd box, moofStart int) (base int, defaultSize uint
 		return uint64(binary.BigEndian.Uint32(v))
 	}
 	if flags&0x1 != 0 { // base-data-offset-present
-		base = int(field(8)) //nolint:gosec // checked against the file size per sample
+		v := field(8)
+		if v > math.MaxInt {
+			return 0, 0, errors.New("dovirpu: bad data offset")
+		}
+		base = int(v)
 	} else if flags&0x20000 == 0 { // not default-base-is-moof
 		return 0, 0, errors.New("dovirpu: fragment without default-base-is-moof")
 	}
@@ -273,12 +379,16 @@ func tfhdDefaults(b []byte, tfhd box, moofStart int) (base int, defaultSize uint
 	return base, defaultSize, err
 }
 
-func trunSamples(b []byte, trun box, base, next int, defaultSize uint32) ([][2]int, error) {
+func (r *segmentReader) trunSamples(out [][2]int, trun box, base, next int, defaultSize uint32) ([][2]int, error) {
 	if trun.end-trun.body < 8 {
 		return nil, errors.New("dovirpu: short trun")
 	}
-	flags := binary.BigEndian.Uint32(b[trun.body:]) & 0xFFFFFF
-	count := int(binary.BigEndian.Uint32(b[trun.body+4:]))
+	b, err := r.read(trun.body, min(16, trun.end-trun.body))
+	if err != nil {
+		return nil, err
+	}
+	flags := binary.BigEndian.Uint32(b) & 0xFFFFFF
+	count := int(binary.BigEndian.Uint32(b[4:]))
 	at := trun.body + 8
 	off := next
 	if flags&0x200 == 0 && defaultSize == 0 {
@@ -286,13 +396,16 @@ func trunSamples(b []byte, trun box, base, next int, defaultSize uint32) ([][2]i
 		return nil, errors.New("dovirpu: fragment has no sample sizes")
 	}
 	if flags&0x1 != 0 { // data-offset-present
-		if at+4 > trun.end {
+		if trun.end-at < 4 {
 			return nil, errors.New("dovirpu: short trun")
 		}
-		off = base + int(int32(binary.BigEndian.Uint32(b[at:]))) //nolint:gosec // a signed 32-bit field
+		off = base + int(int32(binary.BigEndian.Uint32(b[8:]))) //nolint:gosec // a signed 32-bit field
 		at += 4
 	}
 	if flags&0x4 != 0 { // first-sample-flags-present
+		if trun.end-at < 4 {
+			return nil, errors.New("dovirpu: short trun")
+		}
 		at += 4
 	}
 	per := 0
@@ -301,10 +414,16 @@ func trunSamples(b []byte, trun box, base, next int, defaultSize uint32) ([][2]i
 			per += 4
 		}
 	}
-	if count < 0 || at+count*per > trun.end {
+	if count < 0 || per > 0 && count > (trun.end-at)/per {
 		return nil, errors.New("dovirpu: short trun")
 	}
-	out := make([][2]int, 0, count)
+	if count > 0 && (off < 0 || off > r.size) {
+		return nil, errors.New("dovirpu: sample outside the segment")
+	}
+	// With a default size, even a tiny trun can claim billions of samples.
+	if count > 0 && flags&0x200 == 0 && (int(defaultSize) <= 0 || count > (r.size-off)/int(defaultSize)) {
+		return nil, errors.New("dovirpu: sample outside the segment")
+	}
 	for range count {
 		size := defaultSize
 		p := at
@@ -312,11 +431,15 @@ func trunSamples(b []byte, trun box, base, next int, defaultSize uint32) ([][2]i
 			p += 4
 		}
 		if flags&0x200 != 0 {
-			size = binary.BigEndian.Uint32(b[p:])
+			v, err := r.read(p, 4)
+			if err != nil {
+				return nil, err
+			}
+			size = binary.BigEndian.Uint32(v)
 		}
 		at += per
 		end := off + int(size)
-		if off < 0 || end > len(b) {
+		if end < off || end > r.size {
 			return nil, errors.New("dovirpu: sample outside the segment")
 		}
 		out = append(out, [2]int{off, end})
@@ -325,51 +448,62 @@ func trunSamples(b []byte, trun box, base, next int, defaultSize uint32) ([][2]i
 	return out, nil
 }
 
-// convertSample rewrites the RPU NALs of one length-prefixed HEVC sample and
-// returns the [start, end) ranges it changed.
-func convertSample(s []byte, nalLength int, stats *SegmentStats) ([][2]int, error) {
-	var dirty [][2]int
-	for i := 0; i < len(s); {
-		if len(s)-i < nalLength {
-			return dirty, errors.New("dovirpu: truncated NAL length")
+// convertSample rewrites the RPU NALs of one length-prefixed HEVC sample.
+// File-backed changes own their data until the whole segment validates.
+func (r *segmentReader) convertSample(start, end, nalLength int, stats *SegmentStats, changes *[]change) error {
+	for at := start; at < end; {
+		if end-at < nalLength+2 {
+			return errors.New("dovirpu: truncated NAL length")
+		}
+		header, err := r.read(at, nalLength+2)
+		if err != nil {
+			return err
 		}
 		n := 0
-		for _, c := range s[i : i+nalLength] {
+		for _, c := range header[:nalLength] {
 			n = n<<8 | int(c)
 		}
-		start, end := i, i+nalLength+n
-		if n < 2 || end > len(s) {
-			return dirty, errors.New("dovirpu: bad NAL length")
+		if n < 2 || n > end-at-nalLength {
+			return errors.New("dovirpu: bad NAL length")
 		}
-		i = end
-		if s[start+nalLength]>>1&0x3F != 62 {
+		pos := at
+		at += nalLength + n
+		if header[nalLength]>>1&0x3f != 62 {
 			continue
 		}
-		rpu, err := ConvertRPU(s[start+nalLength+2 : end])
+		s, err := r.read(pos, at-pos)
+		if err != nil {
+			return err
+		}
+		rpu, err := ConvertRPU(s[nalLength+2:])
 		if errors.Is(err, ErrProfile8) {
 			continue
+		}
+		// A file read larger than the lookahead already owns its storage.
+		if r.file != nil && len(s) <= cap(r.window) {
+			s = bytes.Clone(s)
 		}
 		// The filler takes the bytes the conversion saved: its length prefix,
 		// a 2-byte header and the 0x80 trailing byte at minimum. An RPU that
 		// reuses the previous mapping converts to the same length and needs
 		// none.
-		gap := end - start - (nalLength + 2 + len(rpu))
+		gap := len(s) - (nalLength + 2 + len(rpu))
 		if err != nil || gap != 0 && gap < nalLength+3 {
-			writeFiller(s[start:end], nalLength)
+			writeFiller(s, nalLength)
 			stats.Dropped++
 		} else {
 			if gap > 0 {
-				writeFiller(s[start:start+gap], nalLength)
+				writeFiller(s[:gap], nalLength)
 			}
-			r := s[start+gap:]
-			putLength(r, nalLength, 2+len(rpu))
-			r[nalLength], r[nalLength+1] = 0x7C, 0x01
-			copy(r[nalLength+2:], rpu)
+			dst := s[gap:]
+			putLength(dst, nalLength, 2+len(rpu))
+			dst[nalLength], dst[nalLength+1] = 0x7C, 0x01
+			copy(dst[nalLength+2:], rpu)
 			stats.Converted++
 		}
-		dirty = append(dirty, [2]int{start, end})
+		*changes = append(*changes, change{pos, s})
 	}
-	return dirty, nil
+	return nil
 }
 
 // writeFiller fills b with one length-prefixed HEVC filler-data NAL (type 38).
@@ -442,20 +576,45 @@ func InitTrack(f ReadFile) (Track, error) {
 // (ErrNoRPUConverted), so a retry fails the same way instead of finding the
 // RPUs already turned into filler.
 func ConvertSegmentFile(f File, track Track) (SegmentStats, error) {
-	b, err := readAll(f)
+	info, err := f.Stat()
 	if err != nil {
 		return SegmentStats{}, err
 	}
-	stats, dirty, err := ConvertSegment(b, track)
+	if info.Size() < 0 || info.Size() > math.MaxInt {
+		return SegmentStats{}, errors.New("dovirpu: invalid segment size")
+	}
+	r := segmentReader{file: f, size: int(info.Size()), window: make([]byte, 0, 512)}
+	stats, changes, err := r.convert(track)
+	// An I/O failure means the file could not be read, even if some
+	// earlier RPUs have already been processed in memory.
+	if r.readErr != nil {
+		return SegmentStats{}, r.readErr
+	}
 	if err == nil && stats.Converted == 0 && stats.Dropped > 0 {
 		err = ErrNoRPUConverted
 	}
 	if err != nil {
 		return stats, err
 	}
-	for _, r := range dirty {
-		if _, err := f.WriteAt(b[r[0]:r[1]], int64(r[0])); err != nil {
+	if len(changes) == 0 {
+		return stats, nil
+	}
+	// A writer could have truncated or extended skipped video data. Do
+	// not let a stale patch extend a truncated segment back out.
+	latest, err := f.Stat()
+	if err != nil {
+		return SegmentStats{}, err
+	}
+	if latest.Size() != int64(r.size) {
+		return SegmentStats{}, errors.New("dovirpu: segment size changed during conversion")
+	}
+	for _, c := range changes {
+		n, err := f.WriteAt(c.data, int64(c.at))
+		if err != nil {
 			return stats, err
+		}
+		if n != len(c.data) {
+			return stats, io.ErrShortWrite
 		}
 	}
 	return stats, nil
@@ -467,6 +626,17 @@ func readAll(f ReadFile) ([]byte, error) {
 		return nil, err
 	}
 	b := make([]byte, info.Size())
-	_, err = f.ReadAt(b, 0)
-	return b, err
+	return b, readFullAt(f, b, 0)
+}
+
+func readFullAt(f io.ReaderAt, b []byte, off int64) error {
+	n, err := f.ReadAt(b, off)
+	// ReaderAt permits a full read ending at the end of the file to report EOF.
+	if n == len(b) && err == io.EOF {
+		return nil
+	}
+	if n != len(b) && err == nil {
+		return io.ErrUnexpectedEOF
+	}
+	return err
 }
