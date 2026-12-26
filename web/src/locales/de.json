@@ -70110,6 +70110,12 @@
       "value": "Aus"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Bietet Zuschauenden im Player „Gerade gesagt“ für die zuletzt gesprochenen Zeilen, ohne KI. Zusammenfassungen und Fragen unter „Ask“ erfordern zusätzlich das Textmodell und die aktivierte Option „Dialoge verarbeiten“ in den Einstellungen jeder Mediathek."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,
@@ -167877,6 +167883,18 @@
       "value": "Anfragbare Titel durchsuchen sowie Medienanfragen erstellen, verfolgen und abbrechen."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Die persönlichen TV-Sender des Profils, ihre Planungsregeln und die verfügbaren Senderoptionen ansehen."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Persönliche TV-Sender des Profils in der Vorschau ansehen, erstellen, bearbeiten und löschen. Erfordert tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -184815,6 +184833,252 @@
     {
       "type": 0,
       "value": "Als Nächstes"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Wähle, aus welchen Genres Sender werden sollen. Bereits vorhandene Sender sind nicht ausgewählt."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Du kannst bis zu "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " Sender auf einmal erstellen."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Dieser Sender wurde an anderer Stelle geändert. Deine Änderungen sind noch da. Beim Neuladen werden sie verworfen."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Dieser Sender wurde an anderer Stelle geändert. Prüfe die aktualisierte Version, bevor du ihn löschst."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Dadurch wird der Sender aus deinem Programm und deinen Favoriten entfernt. Deine Filme, Serien und Sammlungen bleiben unverändert."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " löschen?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Sender bearbeiten"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Keine Sender in deinem Programm"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Sieh unter „Sender verwalten“ nach, welche Server-Sender und Sammlungen ausgeblendet sind."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Keine persönlichen Sender auf Sendung"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Erstelle einen Sender oder prüfe die Zeitpläne unter „Sender verwalten“."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Persönliche Sender erlauben"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profile mit Zugriff auf alle Sender können private Sender aus Filmen und Serien erstellen, die sie ansehen dürfen. Kinderprofile können keine erstellen. Wenn du dies ausschaltest, sind persönliche Sender nicht mehr verfügbar, werden aber nicht gelöscht."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Die Startzeiten sind geschätzt, bis der Sender auf Sendung geht."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Der Zeitplan konnte nicht erstellt werden. Bearbeite diesen Sender, um es erneut zu versuchen."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Unter „Sender verwalten“ kannst du ihn wieder anzeigen."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Sender ausblenden"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Deine Sender konnten nicht geladen werden."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Sender erstellen"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Sender verwalten"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Änderungen an deinem Programm gelten für dieses Profil auf allen Geräten."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Meine Sender"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Mehr Ergebnisse anzeigen"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Keine abspielbaren Titel. Bearbeite diesen Sender, um auszuwählen, was laufen soll."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Neuer Sender"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Du hast keine Sender ausgeblendet."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Keine Server-Sender zum Anzeigen."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Optionen konnten nicht geladen werden. Versuche es erneut."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Zeitplan wird erstellt…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Deine Sender konnten nicht aktualisiert werden."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Sender gespeichert. Prüfe seinen Zeitplan unter „Sender verwalten“."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Nur dieses Profil kann den Sender sehen. Er läuft weiter, während du weg bist."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Server-Sender durchsuchen"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Server-Sender"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Manche Apps zeigen eventuell ein leeres Programm an. Schalte die Server-Sender hier wieder ein, um sie wieder zu sehen."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Wenn du dies ausschaltest, werden alle Server-Sender ausgeblendet, auch Favoriten und neu hinzugefügte. Deine einzelnen Auswahlen bleiben gespeichert."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Server-Sender anzeigen"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Wenn der Sender weiterhin fehlt, prüfe deine ausgeblendeten Sammlungen."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Quelle nicht verfügbar"
     }
   ],
   "web.tv.picker.all": [

@@ -103,6 +103,17 @@ func TestEverySwitchSettingIsDecided(t *testing.T) {
 	}
 }
 
+// TestSelectiveRestoreOffersAccessSettings: a selective restore skips a
+// setting no page of settingRulesByPage covers without listing it, so a new
+// access setting needs a page. Live TV is left to a full restore.
+func TestSelectiveRestoreOffersAccessSettings(t *testing.T) {
+	for key := range accessSettings {
+		if _, offered := RestorableSetting(key); !offered && !strings.HasPrefix(key, "tv.") {
+			t.Errorf("a selective restore drops %s: add it to a page of settingRulesByPage", key)
+		}
+	}
+}
+
 // TestEveryCredentialSettingIsDecided: every encrypted setting is either
 // one a full restore takes from the live server (outboundBundles), or one
 // of this server's own keys and storage, which a restore handles on its own

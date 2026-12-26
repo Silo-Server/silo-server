@@ -78835,6 +78835,12 @@
       "value": "Izslēgts"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Nodrošina skatītājiem cilni „Tikko teiktais” atskaņotājā ar pēdējām izrunātajām rindiņām, neizmantojot AI. Kopsavilkumiem un jautājumiem cilnē „Jautāt” ir nepieciešams arī teksta modelis un katras bibliotēkas iestatījumos ieslēgta opcija „Apstrādāt dialogus”."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,
@@ -186001,6 +186007,18 @@
       "value": "Pārlūkot pieprasāmos nosaukumus, izveidot un atcelt multivides pieprasījumus un sekot tiem."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Skatīt profila personīgos TV kanālus, plānošanas kārtulas un pieejamās kanālu opcijas."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Priekšskatīt, izveidot, rediģēt un dzēst profila personīgos TV kanālus. Nepieciešama atļauja tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -203841,6 +203859,256 @@
     {
       "type": 0,
       "value": "Nākamais"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, no kuriem žanriem izveidot kanālus. Esošie kanāli sākumā nav atzīmēti."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Vienlaikus izveidojamo kanālu maksimālais skaits: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Šis kanāls ir mainīts citur. Jūsu labojumi joprojām ir šeit. Ielādējot vēlreiz, tie tiks atmesti."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Šis kanāls ir mainīts citur. Pirms dzēšanas pārbaudiet atjaunināto versiju."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Kanāls tiks noņemts no jūsu programmas un izlases. Jūsu filmas, seriāli un kolekcijas paliks nemainīgas."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Vai dzēst kanālu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Rediģēt kanālu"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Jūsu programmā nav kanālu"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Sadaļā „Pārvaldīt kanālus” pārbaudiet, kuri servera kanāli un kolekcijas ir paslēpti."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Ēterā nav personīgo kanālu"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Izveidojiet kanālu vai pārbaudiet grafikus sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Atļaut personīgos kanālus"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profili, kuriem ir piekļuve visiem kanāliem, var izveidot privātus kanālus no filmām un seriāliem, ko tie drīkst skatīties. Bērnu profili tos izveidot nevar. Izslēdzot šo opciju, personīgie kanāli kļūst nepieejami, bet netiek dzēsti."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Sākuma laiki ir aptuveni, līdz kanāls sāk raidīt."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevās izveidot grafiku. Rediģējiet šo kanālu, lai mēģinātu vēlreiz."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Atkal parādiet to sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Paslēpt kanālu"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt jūsu kanālus."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Izveidot kanālu"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Pārvaldīt kanālus"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Programmas izmaiņas attiecas uz šo profilu visās ierīcēs."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mani kanāli"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Rādīt vairāk rezultātu"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Nav atskaņojamu nosaukumu. Rediģējiet šo kanālu, lai izvēlētos, ko atskaņot."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Jauns kanāls"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Jūs neesat paslēpuši nevienu kanālu."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nav servera kanālu, ko rādīt."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt opcijas. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Notiek grafika izveide…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās atjaunināt jūsu kanālus."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanāls ir saglabāts. Pārbaudiet tā grafiku sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanālu var redzēt tikai šis profils. Tas turpina raidīt arī tad, kad jūs to neskatāties."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Meklēt servera kanālus"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Servera kanāli"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Dažas lietotnes var rādīt tukšu programmu. Lai atkal redzētu servera kanālus, ieslēdziet tos šeit."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Izslēdzot šo opciju, tiek paslēpti visi servera kanāli, arī izlasē esošie un jaunpievienotie. Jūsu atsevišķās izvēles tiek saglabātas."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Rādīt servera kanālus"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ja kanāla joprojām nav, pārbaudiet savas paslēptās kolekcijas."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nepieejams avots"
     }
   ],
   "web.tv.picker.all": [

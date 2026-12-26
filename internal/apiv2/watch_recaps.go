@@ -451,7 +451,7 @@ func watchRecapProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	switch {
 	case errors.Is(err, companion.ErrLibraryOff):
-		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this library.")
+		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this server or library.")
 	case errors.Is(err, companion.ErrNoProvider):
 		return NewProblem(TypeCapabilityNotConfigured, "No AI provider can write recaps right now.")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Field != "":

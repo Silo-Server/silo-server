@@ -604,6 +604,12 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		cfg.MetadataAI.OnView = "off"
 	}
 
+	watchCompanionEnabled, err := boolOr(m, WatchCompanionEnabledSettingKey, false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.WatchCompanion.Enabled = watchCompanionEnabled
+
 	// Download
 	downloadEnabled, err := boolOr(m, "download.enabled", false)
 	if err != nil {

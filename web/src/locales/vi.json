@@ -70558,6 +70558,12 @@
       "value": "Tắt"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Cung cấp cho người xem thẻ “Vừa nói” trong trình phát để xem những câu thoại gần nhất, không cần AI. Phần tóm tắt và câu hỏi trong “Hỏi” còn cần mô hình văn bản và cần bật “Xử lý lời thoại” trong cài đặt của từng thư viện."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,
@@ -169134,6 +169140,18 @@
       "value": "Duyệt nội dung có thể yêu cầu; tạo, theo dõi và hủy yêu cầu nội dung."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Xem kênh TV cá nhân, quy tắc lên lịch và các tùy chọn kênh hiện có của hồ sơ."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Xem trước, tạo, chỉnh sửa và xóa kênh TV cá nhân của hồ sơ. Cần quyền tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -186056,6 +186074,256 @@
     {
       "type": 0,
       "value": "Tiếp theo"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Chọn những thể loại cần tạo thành kênh. Các kênh đã có sẽ không được chọn sẵn."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Bạn có thể tạo tối đa "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " kênh mỗi lần."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Kênh này đã thay đổi ở nơi khác. Các chỉnh sửa của bạn vẫn còn ở đây. Tải lại sẽ hủy bỏ các chỉnh sửa đó."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Kênh này đã thay đổi ở nơi khác. Kiểm tra phiên bản đã cập nhật trước khi xóa kênh."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Thao tác này sẽ xóa kênh khỏi lịch phát sóng và mục yêu thích của bạn. Phim, phim bộ và bộ sưu tập của bạn vẫn giữ nguyên."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Xóa kênh "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa kênh"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Không có kênh nào trong lịch phát sóng của bạn"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Kiểm tra Quản lý kênh để xem những kênh máy chủ và bộ sưu tập nào đang ẩn."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Không có kênh cá nhân nào đang phát sóng"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Tạo một kênh hoặc kiểm tra lịch phát trong Quản lý kênh."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Cho phép kênh cá nhân"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Hồ sơ có quyền truy cập mọi kênh có thể tạo kênh riêng tư từ phim và phim bộ mà hồ sơ đó được xem. Hồ sơ trẻ em không thể tạo kênh này. Khi tắt tùy chọn này, kênh cá nhân sẽ không khả dụng nhưng không bị xóa."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Giờ bắt đầu chỉ là ước tính cho đến khi kênh lên sóng."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Không thể tạo lịch phát. Chỉnh sửa kênh này để thử lại."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Hiển thị lại kênh trong Quản lý kênh."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Ẩn kênh"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải kênh của bạn."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Tạo kênh"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Quản lý kênh"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Thay đổi đối với lịch phát sóng áp dụng cho hồ sơ này trên mọi thiết bị."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Kênh của tôi"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Hiển thị thêm kết quả"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Không có nội dung phát được. Chỉnh sửa kênh này để chọn nội dung cần phát."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Kênh mới"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Bạn chưa ẩn kênh nào."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Không có kênh máy chủ nào để hiển thị."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải tùy chọn. Vui lòng thử lại."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Đang tạo lịch phát…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể cập nhật kênh của bạn."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Đã lưu kênh. Kiểm tra lịch phát của kênh trong Quản lý kênh."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Chỉ hồ sơ này mới xem được kênh. Kênh vẫn tiếp tục phát khi bạn không xem."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Tìm kiếm kênh máy chủ"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Kênh máy chủ"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Một số ứng dụng có thể hiển thị lịch phát sóng trống. Bật lại kênh máy chủ tại đây để xem lại các kênh này."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Tắt tùy chọn này sẽ ẩn mọi kênh máy chủ, kể cả kênh yêu thích và kênh mới thêm. Các lựa chọn riêng của bạn vẫn được lưu."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Hiển thị kênh máy chủ"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Nếu vẫn không thấy kênh, kiểm tra các bộ sưu tập bạn đã ẩn."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nguồn không khả dụng"
     }
   ],
   "web.tv.picker.all": [

@@ -77366,6 +77366,12 @@
       "value": "Désactivé"
     }
   ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Propose aux spectateurs l’onglet « Dernières répliques » dans le lecteur pour revoir les dernières lignes prononcées, sans IA. Les résumés et les questions de l’onglet « Questions » nécessitent aussi le modèle de texte et l’option « Traiter les dialogues » activée dans les paramètres de chaque bibliothèque."
+    }
+  ],
   "web.admin.settings.ai.jobs.embeddings": [
     {
       "type": 0,
@@ -182489,6 +182495,18 @@
       "value": "Parcourir les titres pouvant être demandés, et créer, suivre et annuler des demandes de contenu."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Voir les chaînes TV personnelles du profil, les règles de planification et les options de chaîne disponibles."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Prévisualiser, créer, modifier et supprimer les chaînes TV personnelles du profil. Nécessite tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -200181,6 +200199,256 @@
     {
       "type": 0,
       "value": "À suivre"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Choisissez les genres à transformer en chaînes. Les chaînes existantes sont décochées au départ."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Vous pouvez créer jusqu’à "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " chaînes à la fois."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Cette chaîne a été modifiée ailleurs. Vos modifications sont toujours là. Le rechargement les effacera."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Cette chaîne a été modifiée ailleurs. Vérifiez la version mise à jour avant de la supprimer."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "La chaîne sera retirée de votre guide et de vos favoris. Vos films, séries et collections restent inchangés."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Supprimer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Modifier la chaîne"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Aucune chaîne dans votre guide"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Consultez « Gérer les chaînes » pour voir quelles chaînes et collections du serveur sont masquées."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Aucune chaîne personnelle à l’antenne"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Créez une chaîne ou vérifiez les planifications dans « Gérer les chaînes »."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Autoriser les chaînes personnelles"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Les profils ayant accès à toutes les chaînes peuvent créer des chaînes privées à partir des films et séries qu’ils peuvent regarder. Les profils enfants ne peuvent pas en créer. Désactiver cette option rend les chaînes personnelles indisponibles sans les supprimer."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Les heures de début sont estimées jusqu’à la mise à l’antenne de la chaîne."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer la planification. Modifiez cette chaîne pour réessayer."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Affichez-la de nouveau dans « Gérer les chaînes »."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Masquer la chaîne"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger vos chaînes."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Créer une chaîne"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Gérer les chaînes"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Les modifications de votre guide s’appliquent à ce profil sur tous les appareils."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mes chaînes"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Afficher plus de résultats"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Aucun titre lisible. Modifiez cette chaîne pour choisir ce qu’elle diffuse."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nouvelle chaîne"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez masqué aucune chaîne."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Aucune chaîne du serveur à afficher."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les options. Réessayez."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Création de la planification…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de mettre à jour vos chaînes."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Chaîne enregistrée. Vérifiez sa planification dans « Gérer les chaînes »."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Seul ce profil peut voir la chaîne. Elle continue de diffuser pendant votre absence."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des chaînes du serveur"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Chaînes du serveur"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Certaines applications peuvent afficher un guide vide. Réactivez les chaînes du serveur ici pour les revoir."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Désactiver cette option masque toutes les chaînes du serveur, y compris les favoris et les nouveaux ajouts. Vos choix individuels sont conservés."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Afficher les chaînes du serveur"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Si la chaîne n’apparaît toujours pas, vérifiez vos collections masquées."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Source indisponible"
     }
   ],
   "web.tv.picker.all": [

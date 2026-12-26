@@ -342,7 +342,7 @@ func (f *recapFixture) harness(t *testing.T, kinds ...string) *recapHarness {
 	h.svc = NewService(Config{
 		Node: "node-a", Stop: root.Done(), Store: f.store,
 		Status: text, Sources: text, Transcripts: text, Chat: client,
-		Consent: Consent{Libraries: h.library, Files: filesFake{f.files}},
+		Consent: Consent{Enabled: func() bool { return true }, Libraries: h.library, Files: filesFake{f.files}},
 		Slots:   NewSlots(root, make(chan struct{}, 4)),
 		Poll:    10 * time.Millisecond, RenewEvery: 20 * time.Millisecond, SettleTimeout: time.Minute,
 	})

@@ -53,7 +53,7 @@ func newWatchCompanionHandler(t *testing.T, pool *pgxpool.Pool, viewers *dialogu
 	deps.CatalogAccess = viewers
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = catalogH
-	deps.DialogueEnabled = true
+	deps.WatchCompanionEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	return newTestHandler(t, deps)
 }
@@ -184,4 +184,31 @@ func TestWatchDialogueLinesDB(t *testing.T) {
 			t.Fatalf("lines at 110 s = %v, want %v", texts(got), want)
 		}
 	})
+}
+
+// TestWatchCompanionFollowsLiveSetting: watch_companion.enabled applies to a
+// running server, and off refuses the reads rather than only hiding them.
+func TestWatchCompanionFollowsLiveSetting(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	on := false
+	deps.WatchCompanionEnabled = func() bool { return on }
+	deps.WatchCompanion = handlers.NewCatalogResourceHandler(nil)
+	h := newTestHandler(t, deps)
+	get := func(path string) *httptest.ResponseRecorder {
+		return do(t, h, http.MethodGet, "/api/v2"+path, "", with(bearer(memberToken), "X-Profile-Id", dialogueP2))
+	}
+	for _, step := range []struct {
+		on    bool
+		state string
+	}{{false, StateDisabled}, {true, StateAvailable}, {false, StateDisabled}} {
+		on = step.on
+		rec := get("/capabilities/watch-companion")
+		var got struct {
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.State != step.state {
+			t.Fatalf("setting %v: state %q (%v), want %q; body %s", step.on, got.State, err, step.state, rec.Body.String())
+		}
+	}
+	requireProblem(t, get("/watch/movie-1/dialogue/lines?file_id=1&at=10"), TypeCapabilityDisabled)
 }
