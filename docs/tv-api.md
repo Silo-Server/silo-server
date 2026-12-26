@@ -651,8 +651,8 @@ A window outside that reads as unavailable time.
 ### Program summaries
 
 A guide program is compact text the schedule stored. `include=summary` adds
-what a cell with artwork needs, read from the catalog for the acting
-profile:
+what a cell's title and the selected program's details need, read from the
+catalog for the acting profile:
 
 ```
 GET /api/v2/tv/guide?include=summary&backdrop_width=640&logo_width=480
@@ -1105,7 +1105,7 @@ moves what it answers.
 | **Full Guide cell** | one cell of `getTVGuide?include=summary` |
 | Channel column | `channel` of the row, as above |
 | Cell position and width | the cell's `start_at`, `end_at` |
-| Cell thumbnail | `summaries[program.media_item_id].backdrop_url`, `backdrop_thumbhash`; leave it out of a narrow cell |
+| Cell picture | none, on any kind of channel; draw the program's artwork outside the grid |
 | Cell title, episode line, time range | `program.title`, `subtitle`, `season_number`, `episode_number`, the program's own `start_at`, `end_at` |
 | Rating badge, New | `program.rating`, `program.is_new` |
 | Block cell | `status: "block"`: `block.program_count` and `block.start_at`, `block.end_at`, worded by the client; no title or image |
