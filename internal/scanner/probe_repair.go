@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,8 +112,9 @@ func carryUnprobedChapters(previous []models.MediaChapter, next *models.MediaFil
 // first-frame color range across playback's probe repair, which skips the
 // frame read, when the reprobed stream is the one that was checked. The
 // fields a repair fills in (a missing color range, legacy Dolby Vision
-// provenance) don't count as a difference. Any other difference leaves the track unchecked for the HDR10+
-// backfill.
+// provenance) don't count as a difference. Any other difference leaves the
+// track unchecked for the HDR10+ backfill. A matching stream doesn't prove a
+// matching file: the caller first checks that the file was not replaced.
 func carryCheckedHDR10Plus(previous, next []models.VideoTrack) {
 	if len(previous) == 0 || len(next) == 0 || previous[0].HDR10PlusUnchecked || !next[0].HDR10PlusUnchecked {
 		return
@@ -137,6 +139,17 @@ func carryCheckedHDR10Plus(previous, next []models.VideoTrack) {
 	if previous[0].HDR10Plus {
 		next[0].VideoRangeType = mediaprobe.RangeTypeWithHDR10Plus(next[0])
 	}
+}
+
+// replacedSinceScan reports whether info shows another file than the one file's
+// row describes. Nodes can see one file's modification time at different
+// precisions, down to the two seconds of FAT, so a smaller difference in a file
+// of the same size is not a replacement.
+func replacedSinceScan(file *models.MediaFile, info os.FileInfo) bool {
+	if info.Size() != file.FileSize {
+		return true
+	}
+	return file.FileModifiedAt != nil && info.ModTime().Sub(*file.FileModifiedAt).Abs() >= 2*time.Second
 }
 
 func sameProbeFileRevision(a, b *models.MediaFile) bool {
@@ -529,6 +542,14 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil || probe == nil {
 			return nil, err
 		}
+		// Frame metadata holds only for the file it was read from, and a file
+		// replaced since its scan can look identical in every stream field.
+		// Checked after the probe, so a swap during it shows too.
+		replaced := false
+		if len(probe.VideoTracks) > 0 && probe.VideoTracks[0].HDR10PlusUnchecked {
+			onDisk, err := probeFileInfo(sharedCtx, current.FilePath)
+			replaced = err == nil && replacedSinceScan(current, onDisk)
+		}
 		// The probe may have used all of probeCtx, its end read included;
 		// the write it earned gets its own deadline. Reconcile against the
 		// locked latest row so concurrent backfill writes survive and a
@@ -541,7 +562,9 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			}
 			updated := *latest
 			applyProbeData(&updated, probe, "local")
-			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
+			if !replaced {
+				carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
+			}
 			carryUnprobedChapters(latest.Chapters, &updated)
 			return &updated, true
 		})

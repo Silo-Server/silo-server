@@ -729,12 +729,16 @@ carries `hdr10_plus`, `false` included, only once that frame has been read. A
 PQ track without the key was probed before this check, or the read failed, or
 playback's probe repair rewrote it; the repair skips the frame read to stay
 within its budget and keeps a recorded status only when the reprobed stream
-is unchanged. A failed read is never recorded as "not HDR10+", so a
-misbehaving ffprobe cannot mark the library that way. The
-`backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
-unchecked files and sets `hdr10_plus`, for an HDR10+ file `video_range_type`,
-and `frame_color_range` (below), writing only while the file and the track
-still match the row it read.
+is unchanged and the file on disk has not changed in size or by two seconds or
+more in modification time. Smaller time differences are ignored for coarser
+mount timestamps, a failed stat check keeps the recorded status, and the
+repair leaves the row's stored size, modification time, and hash untouched so
+the next scan still sees a replaced file as changed. A failed read is never
+recorded as "not HDR10+", so a misbehaving ffprobe cannot mark the library
+that way. The `backfill_hdr10_plus` task, at startup and daily, reads the
+first frame of the unchecked files and sets `hdr10_plus`, for an HDR10+ file
+`video_range_type`, and `frame_color_range` (below), writing only while the
+file and the track still match the row it read.
 
 The same read records the frame's color range as `frame_color_range`
 (`unknown` when the frame carries none). The decoder takes the range from the
