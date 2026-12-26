@@ -260,4 +260,17 @@ func TestSoFarReadsTheNearestEarlierPointDB(t *testing.T) {
 	if got := read("600"); got.State != "not_started" || got.UpToSeconds != nil || len(got.Events) != 0 {
 		t.Fatalf("the read at 600 after a same-length edit = %+v, want not_started with no point and no events", got)
 	}
+
+	// Losing access to a listed sidecar can be temporary. Only a catalog
+	// change confirms that the file no longer has any text subtitles.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("450"); got.State != "not_started" {
+		t.Fatalf("listed sidecar unavailable: got %s, want a retryable recap", got.State)
+	}
+	mustExec(t, w.pool, `UPDATE media_files SET external_subtitles = '[]' WHERE id = $1`, file)
+	if got := read("450"); got.State != "empty" || got.UpToSeconds != nil || got.Exact != nil || len(got.Events) != 0 {
+		t.Fatalf("after removing the last track, got %+v, want empty without the stored point", got)
+	}
 }

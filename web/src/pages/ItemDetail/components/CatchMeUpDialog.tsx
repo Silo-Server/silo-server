@@ -202,6 +202,12 @@ export default function CatchMeUpDialog({
   const previously = shown.previously;
   const events = soFar?.events ?? [];
   const translated = previouslyRead?.translation ? previouslyRead : soFarRead;
+  // The file can lose its text track between opening the menu and requesting
+  // the recap or switching to its original language.
+  const lostSubtitles =
+    (soFarRead?.reason === "no_subtitles" || soFar?.reason === "no_subtitles") &&
+    previously.state === "empty" &&
+    !hasRecap(lastSeason);
   const premiere = previouslyRead?.state === "empty" && hasRecap(lastSeason);
   // The footer is about a recap, so it needs one that can be read.
   const summaryShown =
@@ -224,7 +230,7 @@ export default function CatchMeUpDialog({
   };
   // Where the viewer stopped: what happened in this title up to there, always open.
   const current =
-    hasRecap(soFarRead) && soFar ? (
+    hasRecap(soFarRead) && soFar && soFar.state !== "empty" ? (
       <>
         <h3 className="mb-0.5 text-[0.8125rem] font-semibold">{soFarHeading()}</h3>
         {events.length > 0 ? (
@@ -265,6 +271,11 @@ export default function CatchMeUpDialog({
         ) : null}
 
         <ScrollFade className="min-h-0 flex-1 py-3">
+          {lostSubtitles ? (
+            <p role="status" className="px-5 py-3 text-sm">
+              {t("web.player.companion.justSaid.noSubtitles")}
+            </p>
+          ) : null}
           {premiere && episode?.season_number != null ? (
             <Section title={t("web.player.companion.tabs.previously")}>
               <Notice>
@@ -290,7 +301,7 @@ export default function CatchMeUpDialog({
             <div className="px-5">{current}</div>
           ) : (
             <>
-              {hasRecap(previouslyRead) && previously.state !== "ready"
+              {!lostSubtitles && hasRecap(previouslyRead) && previously.state !== "ready"
                 ? notice(previously, "previously")
                 : null}
               <RecapTimeline

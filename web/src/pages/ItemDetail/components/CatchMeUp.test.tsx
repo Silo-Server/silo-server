@@ -611,6 +611,63 @@ describe("the dialog of a title page", () => {
     expect(await screen.findByText("Couldn’t write a recap. Try again later.")).toBeInTheDocument();
   });
 
+  it.each(["request", "Show original"])(
+    "explains when a movie loses its text subtitles during %s",
+    async (action) => {
+      const movie = makeItemDetail("movie", { content_id: "movie:one" });
+      const empty = { state: "empty", reason: "not_an_episode" };
+      const initial =
+        action === "request"
+          ? { state: "not_started" }
+          : { ...soFarReady, translation: { state: "ready", language: "fr" } };
+      serve({
+        read: (query) =>
+          titleRead({
+            previously: empty,
+            last_season: empty,
+            so_far:
+              query.original || posts().length
+                ? { state: "empty", reason: "no_subtitles" }
+                : initial,
+            target: { content_id: movie.content_id, file_id: String(FILE), resume_seconds: 1213.4 },
+          }),
+      });
+      const user = userEvent.setup();
+      renderBars([movie]);
+
+      await user.click(await screen.findByRole("button", BUTTON));
+      if (action === "Show original") {
+        await user.click(await screen.findByRole("button", { name: action }));
+      }
+
+      expect(await screen.findByText("No text subtitles for this video.")).toBeInTheDocument();
+    },
+  );
+
+  it("shows when recaps turn off while reading the original of an earlier episode", async () => {
+    const off = { state: "off" };
+    serve({
+      read: (query) =>
+        titleRead({
+          target: target(1213.4),
+          previously: query.original
+            ? off
+            : { ...previouslyReady, translation: { state: "ready", language: "fr" } },
+          last_season: query.original ? off : nothing,
+          so_far: query.original ? off : { state: "empty", reason: "no_subtitles" },
+        }),
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+
+    await user.click(await screen.findByRole("button", BUTTON));
+    await user.click(await screen.findByRole("button", { name: "Show original" }));
+
+    expect(
+      await screen.findByText("Recaps aren’t available for this library."),
+    ).toBeInTheDocument();
+  });
+
   it("starts the playback with the file and the picks the page's Play would", async () => {
     const movie = makeItemDetail("movie", { content_id: "movie:one" });
     serve({
