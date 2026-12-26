@@ -615,7 +615,8 @@ function WatchPagePlayer({
       replacing={session.replacing}
       replanError={fallingBack ? null : session.error}
       replanErrorTitle={session.errorTitle}
-      replanErrorTransient={session.errorTransient === true}
+      replanErrorTransient={failureTransient}
+      replanErrorReason={session.errorReason}
       sessionId={session.sessionId}
       selectedVersion={selectedVersion}
       resumeVersion={resumeVersion}

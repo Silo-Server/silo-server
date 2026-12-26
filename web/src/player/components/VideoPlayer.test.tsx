@@ -2090,11 +2090,13 @@ describe("VideoPlayer on a tuned channel", () => {
       onPlanFailure,
       replanError: "The library's storage is not reachable.",
       replanErrorTransient: true,
+      replanErrorReason: "source_unavailable",
     });
 
     await waitFor(() =>
       expect(onPlaybackFailed).toHaveBeenCalledExactlyOnceWith({
         transient: true,
+        reason: "source_unavailable",
         message: "The library's storage is not reachable.",
       }),
     );

@@ -602,6 +602,10 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   } | null>(null);
   const tuneRef = useRef<OnAirTune | null>(null);
   tuneRef.current = onAir?.tune ?? null;
+  const livePosition = useCallback(
+    () => (tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0),
+    [],
+  );
   const preferredQuality = quality.qualityPreference ?? currentProfile?.quality_preference;
   const readyItem = item.data && item.data.content_id === mediaItemId ? item.data : null;
   const playKey = onAir?.playKey;
@@ -627,13 +631,13 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           readyItem.versions,
           readyItem.playback_variants,
           preferredQuality,
-          tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0,
+          livePosition(),
         ),
         programTitle: onAirTitle,
         item: readyItem,
       };
     });
-  }, [channelId, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
+  }, [channelId, livePosition, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
 
   // -- A play that did not start --
   const [startFailure, setStartFailure] = useState<StartFailure | null>(null);
@@ -715,10 +719,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, [lookupError, lookupFailed, nextRetryDelayMs, refetchItem]);
 
   // -- The channel's position, for the player's seek limit and "behind live" --
-  const livePosition = useCallback(
-    () => (tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0),
-    [],
-  );
   const transportRef = useRef<PlayerPlaybackTransport | null>(null);
   // What the player last reported; null until this player reports.
   const playbackRef = useRef<{ position: number; duration: number; playing: boolean } | null>(null);

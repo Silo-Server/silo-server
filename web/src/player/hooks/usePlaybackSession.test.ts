@@ -2315,7 +2315,7 @@ describe("a tuned TV channel", () => {
 
     await waitFor(() => expect(startBodies).toHaveLength(2), { timeout: 5000 });
     // A renewal that dropped any of these would write a resume point for the
-    // library title, or let the server swap in a version of another length.
+    // library title, or lose the server's preference for a version as long.
     expect(startBodies[1]).toMatchObject({ origin: "tv", progress_persistence: "client" });
     await waitFor(() => expect(result.current.connectionStatus).toBe("connected"));
 

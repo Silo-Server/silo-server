@@ -1652,17 +1652,18 @@ After `on_air`, call `POST /api/v2/playback/start`
 - `progress_persistence: "client"`;
 - `origin: "tv"`.
 
-Choose the version as for a library play. `file_id` is the title's oldest file,
-which fixes how long the slot is, not what every viewer has to play. The catalog
-item `media_item_id` lists the title's versions. Apply the viewer's saved quality to
-those of the same edition whose length is within 5 seconds of `file_id`'s, and
-start that one, or `file_id` when none fits. Leave `allow_alternate_versions`
-out, so the server can play another version when the device can't play the one
-asked for. With `origin: "tv"` it tries versions within 5 seconds of the
-requested file's length first. Then it tries the others, which end before the
-slot does or are cut off by it, and never one that is already over at
-`start_position`. A client that sends `allow_alternate_versions: false` stays on
-the file it names.
+Choose the version as for a library play. `file_id` is the file the schedule was
+built from. It fixes how long the slot is, not what every viewer has to play.
+The catalog item `media_item_id` lists the title's versions. Apply the viewer's
+saved quality to those of the same edition whose length is within 5 seconds of
+`file_id`'s, and start that one, or `file_id` when none fits. Leave
+`allow_alternate_versions` out, so the server can play another version when the
+device can't play the one asked for. With `origin: "tv"` it tries versions
+within 5 seconds of the requested file's length first. Then it tries the others,
+which end before the slot does or are cut off by it, and never one that is
+already over at `start_position`. As for a library play, a version that keeps
+the viewer's subtitle comes before one that drops it, whatever their lengths. A
+client that sends `allow_alternate_versions: false` stays on the file it names.
 
 Positions count from the start of the program in every version, so
 `start_position_seconds`, `slot_end_at` and the next tune apply unchanged. When a
@@ -1679,17 +1680,20 @@ play.
 A start with `origin: "tv"` can answer `503` with `Retry-After` when the server
 cannot find the file and its storage may be offline: a library folder that is
 unreachable or empty, or a link to nothing. The file stays in the guide and the
-start is worth trying again. (A library play answers `404` there; see
-[missing files](architecture/missing-files.md).) A start that answers `404` for the file means the server found
-the storage and not the file; the file is then marked missing, the slot reads
-as unavailable for every profile, and the next tune answers `no_program`.
+start is worth trying again. (A library play answers `404` there; see [missing
+files](architecture/missing-files.md).) A start that answers `404` for the file
+means the server found the storage and not the file, which is then marked
+missing. If that was another version, start `file_id`. If it was `file_id`, the
+slot reads as unavailable for every profile, and the next tune answers
+`no_program`.
 
-`origin` is a label the client declares; the server does not verify it and
-nothing but the admin session rows and playback history reads it. Omitted, it
-is `library`. `origin: "tv"` without `progress_persistence: "client"` answers
-`422 validation_failed`, and so does a value other than `library` or `tv`.
-With client-owned progress the play writes no resume point and no profile
-history, so a channel never moves where a title resumes.
+`origin` is a label the client declares; the server does not verify it. It shows
+in the admin session rows and playback history. Beyond that it only orders and
+leaves out versions, and allows the `503`, as described above. Omitted, it is
+`library`. `origin: "tv"` without `progress_persistence: "client"` answers `422
+validation_failed`, and so does a value other than `library` or `tv`. With
+client-owned progress the play writes no resume point and no profile history, so
+a channel never moves where a title resumes.
 
 Tune again at `slot_end_at`, after the device slept, and after the events
 socket reconnected. While the answer is `unavailable`, wait

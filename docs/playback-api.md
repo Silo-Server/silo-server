@@ -831,19 +831,19 @@ and cannot be relaxed by a replan. A multipart resume can open another part of t
 same version ([multipart video](progress-api.md#multipart-video)).
 
 The optional start field `origin` says what the play came from: `library`, or
-`tv` for a play a client started from a TV channel after
-`POST /api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a
-start that omits it is stored exactly as it was before the field existed. It
-is a label. The admin session rows and playback history carry it as `origin`.
-The file's access check, the stream limits and the quality and transcode
-decisions are those of the same start without it. Only the search for another
-version reads it, to prefer versions within 5 seconds of the requested file's
-length and to leave out those already over at `start_position`, so a client that
-sends `origin: "tv"` for a file it did not tune gets nothing it would not
-otherwise get. A value other than `library` or `tv`
-is refused. The value is what the client declared and the server does not
-verify it, so nothing may use it to exclude or hide a play (in Insights or a
-parental view, for example) without a source the server verified.
+`tv` for a play a client started from a TV channel after `POST
+/api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a start
+that omits it is stored exactly as it was before the field existed. It is a
+label. The admin session rows and playback history carry it as `origin`. The
+file's access check, the stream limits and the quality and transcode decisions
+are those of the same start without it. The search for another version reads it
+([how](tv-api.md#playing-a-tuned-channel)), and a start whose file may only be
+out of reach answers a retryable `503`, so a client that sends `origin: "tv"`
+for a file it did not tune gets nothing it would not otherwise get. A value
+other than `library` or `tv` is refused. The value is what the client declared
+and the server does not verify it, so nothing may use it to exclude or hide a
+play (in Insights or a parental view, for example) without a source the server
+verified.
 
 `origin: "tv"` requires `progress_persistence: "client"`, and therefore a
 `start_position`. A channel plays a file from wherever its schedule is, so the

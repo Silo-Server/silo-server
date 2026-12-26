@@ -291,6 +291,8 @@ interface VideoPlayerProps {
   replanError?: string | null;
   /** Whether the failure in `replanError` may pass by itself. */
   replanErrorTransient?: boolean;
+  /** The server's reason for the refusal in `replanError`. */
+  replanErrorReason?: string | null;
   /** Title for the replan error, used when surfacing the refusal as a toast. */
   replanErrorTitle?: string | null;
   sessionId: string;
@@ -608,6 +610,7 @@ export function VideoPlayer({
   replacing = false,
   replanError = null,
   replanErrorTransient = false,
+  replanErrorReason = null,
   replanErrorTitle = null,
   sessionId,
   selectedVersion,
@@ -6104,6 +6107,7 @@ export function VideoPlayer({
   const liveFailureFromReplan = liveFailure === "error" && error === replanError;
   const liveFailureTransient = liveFailureFromReplan ? replanErrorTransient : true;
   const liveFailureMessage = liveFailureFromReplan ? (replanError ?? undefined) : undefined;
+  const liveFailureReason = liveFailureFromReplan ? (replanErrorReason ?? undefined) : undefined;
   // The host shows its own card for those; this one is for a library title,
   // and for a channel only while it still reconnects.
   const showConnectionCard =
@@ -6115,9 +6119,10 @@ export function VideoPlayer({
     if (liveFailure === null) return;
     liveRef.current?.onPlaybackFailed?.({
       transient: liveFailureTransient,
-      ...(liveFailureMessage === undefined ? {} : { message: liveFailureMessage }),
+      reason: liveFailureReason,
+      message: liveFailureMessage,
     });
-  }, [liveFailure, liveFailureMessage, liveFailureTransient]);
+  }, [liveFailure, liveFailureMessage, liveFailureReason, liveFailureTransient]);
 
   // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;

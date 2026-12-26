@@ -976,8 +976,7 @@ type StartRequestV3 struct {
 	ProgressPersistence        ProgressPersistenceV3 `json:"progress_persistence,omitempty"`
 	// Origin says what the play came from: library, or tv for a play a
 	// client started from a TV channel. Omitted means library. It is a label
-	// for the admin session and history views; of the playback decisions only
-	// the choice among versions reads it (FollowsSchedule).
+	// for the admin views, except as FollowsSchedule says.
 	Origin                  PlayOriginV3 `json:"origin,omitempty"`
 	AudioTrackID            string       `json:"audio_track_id,omitempty"`
 	AudioTrackIndex         *int         `json:"audio_track_index,omitempty"`

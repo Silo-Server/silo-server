@@ -38,15 +38,6 @@ func fillsSlotV3(req playback.StartRequestV3, base, candidate *models.MediaFile)
 		max(difference, -difference) <= scheduleLengthToleranceSeconds
 }
 
-// slotRankV3 orders versions for a play that follows a schedule: those that fill
-// the slot, then the rest.
-func slotRankV3(req playback.StartRequestV3, base, candidate *models.MediaFile) int {
-	if candidate != nil && fillsSlotV3(req, base, candidate) {
-		return 0
-	}
-	return 1
-}
-
 // startsPastEndV3 reports whether file is over at the position req starts at,
 // for a start whose position another version may not reach: one inside a part,
 // or one a schedule sets.

@@ -2370,7 +2370,6 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		f.planning.audioLanguage = selectedLanguage
 	}
 	var droppedSubtitle, matchingAudio *alternateCandidateV3
-	alternates := f.alternates
 	if planned.request.FollowsSchedule() {
 		// A version of another length ends the program early or cuts it off,
 		// so it is tried after those that fill the slot.
@@ -2379,12 +2378,15 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		if scheduled.Duration <= 0 {
 			scheduled = planned.file
 		}
-		alternates = slices.Clone(alternates)
-		slices.SortStableFunc(alternates, func(a, b *models.MediaFile) int {
-			return cmp.Compare(slotRankV3(planned.request, scheduled, a), slotRankV3(planned.request, scheduled, b))
-		})
+		rank := func(file *models.MediaFile) int {
+			if file != nil && fillsSlotV3(planned.request, scheduled, file) {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(f.alternates, func(a, b *models.MediaFile) int { return cmp.Compare(rank(a), rank(b)) })
 	}
-	for _, alternate := range alternates {
+	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
 			continue
@@ -8183,7 +8185,7 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 		// A part of a multi-part version falls back only to the same part.
 		// These rows are not probed, so only a known duration can rule one out.
 		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) ||
-			(alternate.Duration > 0 && startsPastEndV3(req, alternate)) || !fillsSlotV3(req, base, alternate) {
+			(alternate.Duration > 0 && (startsPastEndV3(req, alternate) || !fillsSlotV3(req, base, alternate))) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {
