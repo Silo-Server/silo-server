@@ -32,12 +32,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Observability for the v2 listener. Every v2 request is counted, timed and
-// logged once, here, with labels that are stable across releases and bounded
-// in cardinality: the operation ID (never the raw path), the method folded
-// into the fixed standard set, the status class, the problem type
-// identifier, the credential class, and a fixed client family. The listener-wide request logger and metrics middleware skip the /api/v2/
-// subtree so a v2 request is not recorded twice with two label vocabularies.
+// Observability for the v2 listener. Every v2 request is counted and logged
+// once, here, and timed unless its operation is untimed (metaUntimed), with
+// labels that are stable across releases and bounded in cardinality: the
+// operation ID (never the raw path), the method folded into the fixed standard
+// set, the status class, the problem type identifier, the credential class, and
+// a fixed client family. The listener-wide request logger and metrics
+// middleware skip the /api/v2/ subtree so a v2 request is not recorded twice
+// with two label vocabularies.
 //
 // Nothing here logs a URL, a query string, a header value other than the
 // clamped client identity, or a body. The request ID is the correlation
@@ -83,7 +85,7 @@ var (
 
 	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "streamapp_apiv2_request_duration_seconds",
-		Help:    "Native API v2 request duration in seconds by operation.",
+		Help:    "Native API v2 request duration in seconds by operation. Media, file download, long poll and WebSocket operations are counted but not timed.",
 		Buckets: prometheus.DefBuckets,
 	}, []string{labelAPIMajor, labelOperationID, labelMethod})
 
@@ -115,7 +117,11 @@ type observation struct {
 	pathPattern string
 	errorCode   string
 	authClass   string
-	userID      *int
+	// quiet writes the access line at debug level (RawOperation.QuietLog).
+	quiet  bool
+	userID *int
+	// untimed keeps the request out of requestDuration (metaUntimed).
+	untimed bool
 	// clientNamedByGate marks a request whose client name the origin gate set
 	// (a session another app's key opened); only then is the reserved name
 	// logged.
@@ -324,7 +330,9 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 		class = "hijacked"
 	}
 	requestsTotal.WithLabelValues(major, o.operationID, method, class, o.errorCode, o.authClass, telemetry.ClientLabel(name)).Inc()
-	requestDuration.WithLabelValues(major, o.operationID, method).Observe(elapsed.Seconds())
+	if !o.untimed {
+		requestDuration.WithLabelValues(major, o.operationID, method).Observe(elapsed.Seconds())
+	}
 	if o.errorCode == TypeValidationFailed.ID {
 		validationFailures.WithLabelValues(o.operationID).Inc()
 	}
@@ -357,7 +365,11 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 		attrs = append(attrs, "user_id", *o.userID)
 	}
 	attrs = append(attrs, o.db.LogAttrs()...)
-	slog.InfoContext(r.Context(), "apiv2 request", attrs...)
+	level := slog.LevelInfo
+	if o.quiet && status != http.StatusTooManyRequests && (status < http.StatusInternalServerError || status == http.StatusServiceUnavailable) {
+		level = slog.LevelDebug
+	}
+	slog.Log(r.Context(), level, "apiv2 request", attrs...)
 }
 
 // methodLabel folds the request method into a bounded label. The observe
@@ -429,9 +441,11 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
 		o.operationID = op.OperationID
 		o.pathPattern = op.Path
+		o.untimed, _ = op.Metadata[metaUntimed].(bool)
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic
 		}
+		o.quiet, _ = op.Metadata[metaQuietLog].(bool)
 	}
 	next(ctx)
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -22,6 +23,9 @@ var userDataTypes = []userdata.Type{
 	usercollections.BackupData{},
 	pgstore.DismissalsBackupData{},
 	pgstore.PreferencesBackupData{NormalizeSort: catalog.NormalizeCollectionSortPreference},
+	// After the preferences: an On Now row names the Home section it
+	// follows, which the preferences' section overrides bring in.
+	tv.HomeRowsBackupData{},
 	notifications.BackupData{},
 }
 
@@ -61,6 +65,7 @@ const (
 	excludedDashboard      = "administrator dashboard layout"
 	excludedDiscord        = "a Discord link is an external sign-in"
 	excludedAllowances     = "rating-limit exceptions, granted again by the household manager"
+	excludedTVState        = "TV guide state naming this server's channels and collections"
 )
 
 // excludedUserTables are the per-user tables neither a restore set nor a
@@ -109,6 +114,18 @@ var excludedUserTables = map[string]string{
 	"profile_title_allowances":             excludedAllowances,
 	"profile_collection_allowances":        excludedAllowances,
 	"profile_server_collection_allowances": excludedAllowances,
+	// TV favorites and hidden collections name this server's channels and
+	// collections. A Live allowance (a collection grant is a profile's
+	// allowance of a collection) widens what a profile reaches, so an
+	// administrator allows it again; a full restore carries it, checked by
+	// profileLimits.looserThan. An access group's allowances have no
+	// account column: they go and come with the group's table.
+	"tv_profile_favorites":          excludedTVState,
+	"tv_profile_hidden_collections": excludedTVState,
+	"tv_access_allowances":          "Live allowances, allowed again by an administrator",
+	// The grants of the build before allowances, kept equal to the
+	// profiles' collection allowances while servers of that build may run.
+	tableTVGrants: "TV collection grants, as the Live allowances",
 	// Downloads, playback, and logs.
 	tableDownloads:                       excludedDownloads,
 	"user_downloads":                     excludedDownloads,
@@ -117,6 +134,9 @@ var excludedUserTables = map[string]string{
 	"download_storage_events":            excludedDownloads,
 	"playback_connections":               excludedPlayback,
 	"playback_plan_outcomes":             excludedPlaybackLogs,
+	"playback_remote_capacity":           excludedPlayback,
+	"playback_remote_history":            excludedPlaybackLogs,
+	"playback_remote_profiles":           "saved groups and control state bound to device logins on this server",
 	"playback_route_events":              excludedPlaybackLogs,
 	"playback_session_lifecycle":         excludedPlaybackLogs,
 	"playback_sessions_sync":             excludedPlayback,
@@ -127,7 +147,10 @@ var excludedUserTables = map[string]string{
 	"jellycompat_playback_sessions":      excludedPlayback,
 	"jellycompat_sessions":               "login sessions",
 	"admin_playback_history":             excludedPlaybackLogs,
+	"tv_live_history":                    excludedPlaybackLogs,
 	"activity_log":                       excludedLogs,
+	"media_transfers":                    excludedLogs,
+	"download_transfers":                 excludedLogs,
 	"api_client_usage_hourly":            "API usage summaries of activity logs",
 	"operational_logs":                   excludedLogs,
 	"policy_decisions":                   excludedLogs,

@@ -27,14 +27,13 @@ var (
 	})
 	directStreamBytesSent = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "silo_direct_stream_bytes_sent_total",
-		Help: "Number of original-file direct stream response body bytes sent.",
+		Help: "Number of original-file direct stream response body bytes sent, counted as they are sent.",
 	})
 )
 
-func recordDirectStreamEnd(outcome httpstream.StreamOutcome, status int, bytesSent, rangeStart int64) {
+func recordDirectStreamEnd(outcome httpstream.StreamOutcome, status int, rangeStart int64) {
 	directStreamActive.Dec()
 	directStreamEnds.WithLabelValues(string(outcome)).Inc()
-	directStreamBytesSent.Add(float64(bytesSent))
 	if status == http.StatusPartialContent && rangeStart > 0 {
 		directStreamRangeResumes.Inc()
 	}

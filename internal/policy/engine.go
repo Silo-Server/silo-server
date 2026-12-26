@@ -118,21 +118,6 @@ func NewEngineWithCustom(ctx context.Context, sources map[string]ActiveSource, o
 	return engine, nil
 }
 
-// NewEngineFromStore loads active custom policy sources and generation from the
-// store, then compiles an engine from that snapshot.
-func NewEngineFromStore(ctx context.Context, store *PolicyStore, opts ...EngineOption) (*Engine, error) {
-	sources, err := store.ActiveSources(ctx)
-	if err != nil {
-		return nil, err
-	}
-	generation, err := store.Generation(ctx)
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, WithRevision(generation))
-	return NewEngineWithCustom(ctx, sources, opts...)
-}
-
 // Reload compiles a new bundle from vendor policy plus active custom sources,
 // then atomically swaps prepared queries and revision. Unlike boot, Reload is
 // strict: any enabled custom source that fails compilation fails the whole

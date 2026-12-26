@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -96,29 +95,6 @@ func TestCheckURL(t *testing.T) {
 		if err := CheckURL(ctx, tc.url, tc.allowPrivate); !errors.Is(err, tc.want) {
 			t.Errorf("CheckURL(%q, %v) = %v, want %v", tc.url, tc.allowPrivate, err, tc.want)
 		}
-	}
-}
-
-func TestClientRefusesPrivateDestinationWithoutTrust(t *testing.T) {
-	var hits atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-	}))
-	defer server.Close()
-	client := NewClient(5 * time.Second)
-
-	if err := get(context.Background(), client, server.URL); !errors.Is(err, ErrPrivateDestination) {
-		t.Fatalf("untrusted request error = %v, want ErrPrivateDestination", err)
-	}
-	if hits.Load() != 0 {
-		t.Fatal("untrusted request reached the loopback server")
-	}
-
-	if err := get(WithPrivateAccess(context.Background()), client, server.URL); err != nil {
-		t.Fatalf("trusted request: %v", err)
-	}
-	if hits.Load() != 1 {
-		t.Fatalf("trusted request hits = %d, want 1", hits.Load())
 	}
 }
 

@@ -84,9 +84,13 @@ has them, lookups and contributions also carry the episode's own provider IDs,
 its title, and whose numbering it follows. Episode rows merge metadata
 providers' episodes by number in the order of the library's episode chain, so
 the numbering is that of the first TVDB or TMDB provider in the chain whose ID
-the episode carries. Automatic sharing skips specials; sharing a manually
-edited special's markers is allowed. Automatic sharing also skips intro
-chapters preceded by a leading recap and intros copied from another version.
+the episode carries. Automatic sharing skips specials, intro chapters preceded
+by a leading recap, and intros copied from another version; sharing a manually
+edited special's markers is allowed. Silo skips single parts of a split movie
+or episode across automatic sharing, manual saves, and
+`POST /api/v2/admin/files/{fileId}/contribute`, except during a brief window
+while a scan is updating the part. Saving markers on a part still works on the
+server, and players still use them.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 
@@ -265,16 +269,21 @@ Credits from every source follow the placement local detection uses, because
 skipping credits that run to the end of the file finishes the item, and playback
 that reaches stored credits in the tail window marks the item watched for the
 profile even below the watched threshold. Offline progress sync, which doesn't
-name the played file, keeps the watched threshold alone. When the
-duration is known, credits
-must start in the file's tail window (for an episode the last 450 seconds or
-40% of the file, whichever is shorter; for anything else the last 900 seconds
-or 25%), at or after the end of the intro, and run from 15 seconds up to the
-window's seconds limit (450 or 900). PUT rejects credits that fail this and
-names the rule they broke. Provider, sidecar, and on-demand results drop those
-occurrences instead, and a refreshed provider that returns only misplaced
-credits loses its stored ones. `markers.CreditsLimits` holds the rule, and `markers.CreditsLimitsForFile` picks
-the episode or movie bounds for a file.
+name the played file, keeps the watched threshold alone. When the duration is
+known, credits must start in the file's tail window (for an episode the last 450
+seconds or 40% of the file, whichever is shorter; for anything else the last 900
+seconds or 25%), at or after the end of the intro, and run from 15 seconds up to
+the window's seconds limit (450 or 900). For a manual edit on a movie, credits
+may instead start anywhere in the last 25% of the file and run up to that
+length, because a long movie's credits can take more than 900 seconds. Players
+still offer to skip these credits, but when they start before the last 900
+seconds, reaching them does not mark the movie watched; only the watched
+threshold or finishing the movie does. PUT rejects credits that break a rule and
+names the rule. Provider, sidecar, and on-demand results drop those occurrences
+instead, and a refreshed provider that returns only misplaced credits loses its
+stored ones. `markers.CreditsLimits` holds the rule,
+`markers.CreditsLimitsForFile` picks the episode or movie bounds for a file, and
+`markers.ManualCreditsLimitsForFile` picks the bounds for a manual edit.
 
 The existing manual fields address one kind at a time. Setting one replaces
 that kind's occurrences with the supplied range; clearing it removes every

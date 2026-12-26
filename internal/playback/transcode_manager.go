@@ -743,7 +743,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		}
 		return transcodeLoadResult{session: session, status: SessionLoaded}
 	}
-	if session.PlayMethod != PlayTranscode {
+	// An HLS remux still needs FFmpeg to package the copied video.
+	hlsRemux := session.PlayMethod == PlayRemux && card != nil && card.isJellyfinHLSRemux()
+	if session.PlayMethod != PlayTranscode && !hlsRemux {
 		if inserted != nil {
 			atomicSessions.ConfirmReconstructedExecution(inserted, 0, card.ToneMapMode, card.EffectiveEncoderHWAccel())
 		}
@@ -778,6 +780,14 @@ func (m *TranscodeManager) completeTranscodeLoad(
 			return transcodeLoadResult{status: SessionMissing}
 		}
 	}
+	// The session can be gone although nothing above expected one. No other
+	// request would then close the runtime.
+	if m.CloseTranscodeSessionIfSessionGone(session.ID, runtime, func() bool {
+		_, err := getSession(session.ID)
+		return !errors.Is(err, ErrSessionNotFound)
+	}) {
+		return transcodeLoadResult{status: SessionMissing}
+	}
 	if current, err := getSession(session.ID); err == nil {
 		session = current
 	}
@@ -804,21 +814,50 @@ func (m *TranscodeManager) ReconstructSessionWithError(ctx context.Context, sess
 	return session, err
 }
 
+// The versioned copy recipe selects the HLS runtime. Jellyfin admission
+// counts it as a remux only when the recipe explicitly copies video.
+func (c RecipeCard) isJellyfinHLSRemux() bool {
+	return c.IsJellyfinCompat && c.PlayMethod == playMethodCopyFMP4V1 && c.VideoStreamCopy()
+}
+
 // reconstructSession returns a nil session when it cannot rebuild, with the
 // admission error when the user's limits refused it.
 func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID string, requestUserID int, card RecipeCard, deferToneMapConfirmation bool) (*Session, *Session, error) {
-	if m == nil || m.Sessions == nil {
+	s := m.rebuiltSession(ctx, sessionID, requestUserID, card, deferToneMapConfirmation)
+	if s == nil {
 		return nil, nil, nil
+	}
+	session, err := m.registerReconstructedSession(ctx, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	slog.InfoContext(ctx, "playback session reconstructed from recipe card", "component", "playback",
+		"session", sessionID, "playback_session_id", sessionID, "user", card.UserID, "method", s.PlayMethod)
+	var inserted *Session
+	if session == s {
+		inserted = s
+		if card.PreparingParty && m.TrackPartyPreparation != nil {
+			m.TrackPartyPreparation(sessionID)
+		}
+	}
+	return session, inserted, nil
+}
+
+// rebuiltSession returns the unregistered playback Session a recipe card
+// describes, or nil when the card is unusable for sessionID and the caller.
+func (m *TranscodeManager) rebuiltSession(ctx context.Context, sessionID string, requestUserID int, card RecipeCard, deferToneMapConfirmation bool) *Session {
+	if m == nil || m.Sessions == nil {
+		return nil
 	}
 	if card.SessionID == "" || card.SessionID != sessionID {
 		// The token's recipe must be for the session id in the URL; a mismatch is
 		// a forged or stale request.
-		return nil, nil, nil
+		return nil
 	}
 	if err := ValidateCopyFMP4RecipeCard(card); err != nil {
 		slog.WarnContext(ctx, "transcode reconstruct copy recipe rejected", "component", "playback",
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
-		return nil, nil, nil
+		return nil
 	}
 	// Re-bind ownership to the card owner. A zero caller is allowed (the authless
 	// transcode delivery routes — HLS master.m3u8 / segment — treat the session
@@ -829,13 +868,15 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		slog.WarnContext(ctx, "transcode reconstruct ownership rejected", "component", "playback",
 			"session", sessionID, "playback_session_id", sessionID,
 			"request_user", requestUserID, "card_user", card.UserID)
-		return nil, nil, nil
+		return nil
 	}
 
 	// An empty PlayMethod is a card written before direct/remux were
 	// reconstructable; treat it as a transcode (the only kind then persisted).
 	method := card.PlayMethod
-	if method == "" || method == playMethodCopyFMP4V1 {
+	if card.isJellyfinHLSRemux() {
+		method = PlayRemux
+	} else if method == "" || method == playMethodCopyFMP4V1 {
 		method = PlayTranscode
 	}
 
@@ -889,6 +930,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		ClientUserAgent:  normalizeClientMetadataValue(card.ClientUserAgent, 512),
 		DeviceID:         normalizeClientMetadataValue(card.DeviceID, 128),
 		DevicePlatform:   normalizeClientMetadataValue(card.DevicePlatform, 40),
+		Origin:           storedPlayOrigin(card.Origin),
 		IsJellyfinCompat: card.IsJellyfinCompat,
 		// So do the reasons the admin views give for the adaptation.
 		AdaptationReasons: NormalizeAdaptationReasons(card.AdaptationReasons),
@@ -928,20 +970,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	}); ok {
 		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
 	}
-	session, err := m.registerReconstructedSession(ctx, s)
-	if err != nil {
-		return nil, nil, err
-	}
-	slog.InfoContext(ctx, "playback session reconstructed from recipe card", "component", "playback",
-		"session", sessionID, "playback_session_id", sessionID, "user", card.UserID, "method", method)
-	var inserted *Session
-	if session == s {
-		inserted = s
-		if card.PreparingParty && m.TrackPartyPreparation != nil {
-			m.TrackPartyPreparation(sessionID)
-		}
-	}
-	return session, inserted, nil
+	return s
 }
 
 // registerReconstructedSession enforces the same per-user concurrency caps a

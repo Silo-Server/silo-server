@@ -3,9 +3,13 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"slices"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/danielgtaylor/huma/v2"
 )
 
 type AdminSettingsInspectionService interface {
@@ -30,6 +34,10 @@ type AdminRestartKeys struct {
 	Prefixes []string `json:"prefixes"`
 }
 type AdminRestartKeysOutput struct{ Body AdminRestartKeys }
+type AdminProfileMetadataLanguages struct {
+	Languages []string `json:"languages" doc:"BCP 47 tags, sorted, that at least one profile chose as its metadata language or as a per-language exception. Profiles that follow the library or each title's original language add none."`
+}
+type AdminProfileMetadataLanguagesOutput struct{ Body AdminProfileMetadataLanguages }
 type AdminSensitiveStatus struct {
 	Configured   []string `json:"configured"`
 	ManagedByEnv []string `json:"managed_by_env"`
@@ -52,7 +60,20 @@ func registerAdminSettingsInspection(reg *Registry) {
 	Register(reg, op("/restart-keys", "getAdminRestartKeys", "Read the compiled keys and prefixes requiring a restart.", false), func(context.Context, *struct{}) (*AdminRestartKeysOutput, error) {
 		return &AdminRestartKeysOutput{Body: AdminRestartKeys{Keys: NonNil(config.RestartRequiredKeys()), Prefixes: NonNil(config.RestartRequiredPrefixes())}}, nil
 	})
+	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
 	Register(reg, op("/sensitive-status", "getAdminSensitiveSettingsStatus", "Read configured secret key names without returning secret values.", true), reg.inspectAdminSensitiveSettings)
+}
+func (reg *Registry) adminProfileMetadataLanguages(ctx context.Context, _ *struct{}) (*AdminProfileMetadataLanguagesOutput, error) {
+	if reg.deps.ProfileMetadataLanguages == nil {
+		return nil, unavailable("profile languages")
+	}
+	languages, err := reg.deps.ProfileMetadataLanguages(ctx)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	languages = slices.DeleteFunc(languages, func(tag string) bool { return tag == access.OriginalMetadataLanguage })
+	slices.Sort(languages)
+	return &AdminProfileMetadataLanguagesOutput{Body: AdminProfileMetadataLanguages{Languages: NonNil(languages)}}, nil
 }
 func adminSettingsInspectionProblem(err error) error {
 	if problem, ok := errors.AsType[*Problem](err); ok {

@@ -213,48 +213,50 @@ func (p *PluginProvider) GetMetadata(ctx context.Context, req MetadataRequest) (
 	resultIDs, workClaims := splitPluginWorkClaims(p.capabilityID, req.ContentType, mergePluginProviderIDs(p.capabilityID, response.GetItem().GetProviderId(), response.GetItem().GetProviderIds()), response.GetItem().GetMetadata())
 
 	return &MetadataResult{
-		HasMetadata:          true,
-		ProviderIDs:          resultIDs,
-		WorkClaims:           workClaims,
-		Title:                response.GetItem().GetTitle(),
-		OriginalTitle:        response.GetItem().GetOriginalTitle(),
-		TitleAliases:         titleAliasesFromPlugin(response.GetItem().GetTitleAliases(), p.Slug()),
-		TitleAliasesComplete: response.GetItem().GetTitleAliasesComplete(),
-		TitleLanguage:        response.GetItem().GetTitleLanguage(),
-		TitleIsFallback:      response.GetItem().GetTitleIsFallback(),
-		SortTitle:            response.GetItem().GetSortTitle(),
-		Overview:             response.GetItem().GetOverview(),
-		OverviewLanguage:     response.GetItem().GetOverviewLanguage(),
-		Tagline:              response.GetItem().GetTagline(),
-		Year:                 int(response.GetItem().GetYear()),
-		Runtime:              int(response.GetItem().GetRuntime()),
-		Genres:               append([]string(nil), response.GetItem().GetGenres()...),
-		Keywords:             keywordsFromPluginMetadata(response.GetItem().GetMetadata()),
-		EpisodeLabels:        episodeLabelsFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata()),
-		Studios:              append([]string(nil), response.GetItem().GetStudios()...),
-		Networks:             append([]string(nil), response.GetItem().GetNetworks()...),
-		Countries:            append([]string(nil), response.GetItem().GetCountries()...),
-		OriginalLanguage:     response.GetItem().GetOriginalLanguage(),
-		ContentRating:        response.GetItem().GetContentRating(),
-		AdvisoryAge:          advisoryAge,
-		AdvisorySource:       advisorySource,
-		Ratings:              ratingsFromStruct(response.GetItem().GetRatings(), p.declaredRatingSources),
-		RatingSources:        ratingSourcesFromStruct(response.GetItem().GetRatings(), p.Slug(), p.declaredRatingSources),
-		People:               p.peopleFromRecords(ctx, response.GetItem().GetPeople()),
-		Videos:               videosFromRecords(p.Slug(), response.GetItem().GetVideos()),
-		PosterPath:           p.remoteArtwork(ctx, response.GetItem().GetPosterPath()),
-		PosterThumbhash:      response.GetItem().GetPosterThumbhash(),
-		BackdropPath:         p.remoteArtwork(ctx, response.GetItem().GetBackdropPath()),
-		ShowStatus:           response.GetItem().GetStatus(),
-		BackdropThumbhash:    response.GetItem().GetBackdropThumbhash(),
-		LogoPath:             p.remoteArtwork(ctx, response.GetItem().GetLogoPath()),
-		SeasonCount:          int(response.GetItem().GetSeasonCount()),
-		FirstAirDate:         response.GetItem().GetFirstAirDate(),
-		LastAirDate:          response.GetItem().GetLastAirDate(),
-		AirTime:              response.GetItem().GetAirTime(),
-		ReleaseDate:          response.GetItem().GetReleaseDate(),
-		DigitalReleaseDate:   movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "digital_release_date"),
-		PhysicalReleaseDate:  movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "physical_release_date"),
+		HasMetadata:           true,
+		ProviderIDs:           resultIDs,
+		WorkClaims:            workClaims,
+		Title:                 response.GetItem().GetTitle(),
+		OriginalTitle:         response.GetItem().GetOriginalTitle(),
+		TitleAliases:          titleAliasesFromPlugin(response.GetItem().GetTitleAliases(), p.Slug()),
+		TitleAliasesComplete:  response.GetItem().GetTitleAliasesComplete(),
+		LocalizedTitles:       localizedTitlesFromPlugin(response.GetItem().GetLocalizedTitles()),
+		LocalizedDescriptions: localizedDescriptionsFromPlugin(response.GetItem().GetLocalizedDescriptions()),
+		TitleLanguage:         response.GetItem().GetTitleLanguage(),
+		TitleIsFallback:       response.GetItem().GetTitleIsFallback(),
+		SortTitle:             response.GetItem().GetSortTitle(),
+		Overview:              response.GetItem().GetOverview(),
+		OverviewLanguage:      response.GetItem().GetOverviewLanguage(),
+		Tagline:               response.GetItem().GetTagline(),
+		Year:                  int(response.GetItem().GetYear()),
+		Runtime:               int(response.GetItem().GetRuntime()),
+		Genres:                append([]string(nil), response.GetItem().GetGenres()...),
+		Keywords:              keywordsFromPluginMetadata(response.GetItem().GetMetadata()),
+		EpisodeLabels:         episodeLabelsFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata()),
+		Studios:               append([]string(nil), response.GetItem().GetStudios()...),
+		Networks:              append([]string(nil), response.GetItem().GetNetworks()...),
+		Countries:             append([]string(nil), response.GetItem().GetCountries()...),
+		OriginalLanguage:      response.GetItem().GetOriginalLanguage(),
+		ContentRating:         response.GetItem().GetContentRating(),
+		AdvisoryAge:           advisoryAge,
+		AdvisorySource:        advisorySource,
+		Ratings:               ratingsFromStruct(response.GetItem().GetRatings(), p.declaredRatingSources),
+		RatingSources:         ratingSourcesFromStruct(response.GetItem().GetRatings(), p.Slug(), p.declaredRatingSources),
+		People:                p.peopleFromRecords(ctx, response.GetItem().GetPeople()),
+		Videos:                videosFromRecords(p.Slug(), response.GetItem().GetVideos()),
+		PosterPath:            p.remoteArtwork(ctx, response.GetItem().GetPosterPath()),
+		PosterThumbhash:       response.GetItem().GetPosterThumbhash(),
+		BackdropPath:          p.remoteArtwork(ctx, response.GetItem().GetBackdropPath()),
+		ShowStatus:            response.GetItem().GetStatus(),
+		BackdropThumbhash:     response.GetItem().GetBackdropThumbhash(),
+		LogoPath:              p.remoteArtwork(ctx, response.GetItem().GetLogoPath()),
+		SeasonCount:           int(response.GetItem().GetSeasonCount()),
+		FirstAirDate:          response.GetItem().GetFirstAirDate(),
+		LastAirDate:           response.GetItem().GetLastAirDate(),
+		AirTime:               response.GetItem().GetAirTime(),
+		ReleaseDate:           response.GetItem().GetReleaseDate(),
+		DigitalReleaseDate:    movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "digital_release_date"),
+		PhysicalReleaseDate:   movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "physical_release_date"),
 	}, nil
 }
 
@@ -277,6 +279,26 @@ func titleAliasesFromPlugin(aliases []*pluginv1.TitleAlias, provider string) []T
 		}
 		out = append(out, TitleAlias{
 			Title: alias.GetTitle(), Language: alias.GetLanguage(), Kind: alias.GetKind(), Provider: provider,
+		})
+	}
+	return out
+}
+
+func localizedTitlesFromPlugin(titles []*pluginv1.LocalizedTitle) []TitleAlias {
+	out := make([]TitleAlias, 0, len(titles))
+	for _, title := range titles {
+		if strings.TrimSpace(title.GetTitle()) != "" {
+			out = append(out, TitleAlias{Title: title.GetTitle(), Language: title.GetLanguage(), Kind: titleAliasKindLocalized})
+		}
+	}
+	return out
+}
+
+func localizedDescriptionsFromPlugin(descriptions []*pluginv1.LocalizedDescription) []LocalizedDescription {
+	out := make([]LocalizedDescription, 0, len(descriptions))
+	for _, description := range descriptions {
+		out = append(out, LocalizedDescription{
+			Overview: description.GetOverview(), Tagline: description.GetTagline(), Language: description.GetLanguage(),
 		})
 	}
 	return out

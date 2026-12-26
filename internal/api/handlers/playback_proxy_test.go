@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,11 +19,18 @@ import (
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 )
 
+// The node counts a segment as delivered only once the client has all of it.
+// The relay must not keep the client waiting for the node's answer: this node
+// holds it back until the relay has returned.
 func TestRelayToTranscodeNodeAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 	const (
 		body       = "complete segment"
 		generation = "17"
 	)
+	transport, ok := transcodeproxy.NodeClient().Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("node client transport is not *http.Transport")
+	}
 	tests := []struct {
 		name        string
 		rangeHeader string
@@ -33,58 +42,72 @@ func TestRelayToTranscodeNodeAcknowledgesOnlyFullDownstreamResponse(t *testing.T
 		{name: "partial range", rangeHeader: "bytes=1-", wantStatus: http.StatusPartialContent},
 	}
 
-	for _, tt := range tests {
+	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var acknowledgements atomic.Int32
-			seenRange := make(chan string, 1)
-			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.Method {
-				case http.MethodGet:
+			// The node transport serves this scheme in memory, so synctest can
+			// tell when no acknowledgement is left running. A scheme can be
+			// registered only once per process.
+			scheme := fmt.Sprintf("relay-ack-%d-%d", time.Now().UnixNano(), i)
+			synctest.Test(t, func(t *testing.T) {
+				var acknowledgements atomic.Int32
+				relayed := make(chan struct{})
+				transport.RegisterProtocol(scheme, relayRoundTrip(func(r *http.Request) (*http.Response, error) {
+					node := httptest.NewRecorder()
+					if r.Method == http.MethodPost {
+						if got := r.Header.Get(transcodeproxy.GenerationHeader); got != generation {
+							t.Errorf("ack generation = %q, want %q", got, generation)
+						}
+						acknowledgements.Add(1)
+						select {
+						case <-relayed:
+						case <-r.Context().Done():
+							t.Error("the relay waited for the acknowledgement")
+						}
+						node.WriteHeader(http.StatusNoContent)
+						return node.Result(), nil
+					}
 					if r.Header.Get(transcodeproxy.RequestHeader) != "1" {
 						t.Error("segment request omitted proxy marker")
 					}
-					seenRange <- r.Header.Get("Range")
-					w.Header().Set(transcodeproxy.GenerationHeader, generation)
-					http.ServeContent(w, r, "seg_00007.ts", time.Time{}, strings.NewReader(body))
-				case http.MethodPost:
-					if r.Header.Get(transcodeproxy.GenerationHeader) != generation {
-						t.Errorf("ack generation = %q, want %q", r.Header.Get(transcodeproxy.GenerationHeader), generation)
+					if got := r.Header.Get("Range"); got != tt.rangeHeader {
+						t.Errorf("forwarded Range = %q, want %q", got, tt.rangeHeader)
 					}
-					acknowledgements.Add(1)
-					w.WriteHeader(http.StatusNoContent)
-				default:
-					http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+					node.Header().Set(transcodeproxy.GenerationHeader, generation)
+					http.ServeContent(node, r, "seg_00007.ts", time.Time{}, strings.NewReader(body))
+					return node.Result(), nil
+				}))
+
+				handler := &PlaybackHandler{JWTSecret: "proxy-test-secret", NodeKeys: nodeauthtest.SameKey("proxy-test-secret")}
+				req := withPlaybackRouteParam(
+					httptest.NewRequest(http.MethodGet, "/playback/transcode/public/segment/seg_00007.ts", nil),
+					"session_id",
+					"public",
+				)
+				req.Header.Set("Range", tt.rangeHeader)
+				rr := httptest.NewRecorder()
+				if err := handler.relayToTranscodeNode(rr, req, scheme+"://node.test", "/transcode/remote/segment/seg_00007.ts"); err != nil {
+					t.Fatalf("relay error = %v", err)
 				}
-			}))
-			defer node.Close()
+				close(relayed)
+				synctest.Wait()
 
-			handler := &PlaybackHandler{JWTSecret: "proxy-test-secret", NodeKeys: nodeauthtest.SameKey("proxy-test-secret")}
-			req := withPlaybackRouteParam(
-				httptest.NewRequest(http.MethodGet, "/playback/transcode/public/segment/seg_00007.ts", nil),
-				"session_id",
-				"public",
-			)
-			req.Header.Set("Range", tt.rangeHeader)
-			rr := httptest.NewRecorder()
-			if err := handler.relayToTranscodeNode(rr, req, node.URL, "/transcode/remote/segment/seg_00007.ts"); err != nil {
-				t.Fatalf("relay error = %v", err)
-			}
-
-			if rr.Code != tt.wantStatus {
-				t.Fatalf("status = %d, want %d; body = %q", rr.Code, tt.wantStatus, rr.Body.String())
-			}
-			if got := <-seenRange; got != tt.rangeHeader {
-				t.Fatalf("forwarded Range = %q, want %q", got, tt.rangeHeader)
-			}
-			if got := rr.Header().Get(transcodeproxy.GenerationHeader); got != "" {
-				t.Fatalf("internal generation leaked downstream: %q", got)
-			}
-			if got := acknowledgements.Load(); got != tt.wantAck {
-				t.Fatalf("acknowledgements = %d, want %d", got, tt.wantAck)
-			}
+				if rr.Code != tt.wantStatus {
+					t.Fatalf("status = %d, want %d; body = %q", rr.Code, tt.wantStatus, rr.Body.String())
+				}
+				if got := rr.Header().Get(transcodeproxy.GenerationHeader); got != "" {
+					t.Fatalf("internal generation leaked downstream: %q", got)
+				}
+				if got := acknowledgements.Load(); got != tt.wantAck {
+					t.Fatalf("acknowledgements = %d, want %d", got, tt.wantAck)
+				}
+			})
 		})
 	}
 }
+
+type relayRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f relayRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 // TestRelayToTranscodeNodeCarriesLongTitleTokenOnce pins the relay's playlist
 // form: the node's playlist names no token, and the API carries the client's

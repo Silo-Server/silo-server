@@ -155,7 +155,7 @@ func registerThemeSongs(reg *Registry) {
 		if method == http.MethodHead {
 			id = "headThemeSongAudio"
 		}
-		raw := RawOperation{Operation: Operation{Operation: huma.Operation{Method: method, Path: Prefix + "/catalog/items/{id}/themes/{theme_id}/audio", OperationID: id, Tags: []string{"catalog"}, Parameters: params, Responses: responses}, Class: ClassPublic, ServiceBacked: true}, Protocol: "theme-audio", Reason: "A scoped playback grant and current access checks authorize theme audio this node serves: original audio with range and conditional HTTP semantics, or a progressive AAC conversion."}
+		raw := RawOperation{Operation: Operation{Operation: huma.Operation{Method: method, Path: Prefix + "/catalog/items/{id}/themes/{theme_id}/audio", OperationID: id, Tags: []string{"catalog"}, Parameters: params, Responses: responses}, Class: ClassPublic, ServiceBacked: true, Untimed: true}, Protocol: "theme-audio", Reason: "A scoped playback grant and current access checks authorize theme audio this node serves: original audio with range and conditional HTTP semantics, or a progressive AAC conversion."}
 		var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if reg.deps.ThemeSongs == nil {
 				writeProblem(w, r, unavailable("theme songs"))

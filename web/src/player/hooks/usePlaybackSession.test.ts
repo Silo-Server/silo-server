@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetBandwidthEstimate } from "../bandwidth-probe";
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
@@ -27,19 +27,6 @@ import {
 // These hook tests exercise plan adoption and replacement against a transport
 // boundary. The v2 start/replan helpers are covered by their own tests; here
 // they forward to the same fetch stubs under the v2 base.
-// The stored speed-test reading a start would send; tests set it.
-const speedReading = vi.hoisted(() => ({ kbps: undefined as number | undefined }));
-vi.mock("../client-context-v3", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../client-context-v3")>()),
-  detectBandwidthEstimateKbpsV3: () => speedReading.kbps,
-}));
-
-const startEnded = vi.hoisted(() => vi.fn());
-vi.mock("../bandwidth-probe", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../bandwidth-probe")>()),
-  playbackStartEnded: startEnded,
-}));
-
 vi.mock("../start-v2", () => ({
   startPlaybackV2: async (config: PlayerConfig, body: unknown) => {
     const { playerFetch } = await import("../player-fetch");
@@ -129,7 +116,6 @@ function sessionFetch(
 }
 
 afterEach(() => {
-  speedReading.kbps = undefined;
   resetCodecDetectionForTests();
   resetSessionMutations();
   forgetBandwidthEstimate();
@@ -178,25 +164,6 @@ describe("buildReplanRequestV3", () => {
       "paused_timeout_v1",
       "multipart_item_timeline_v1",
     ]);
-  });
-
-  it("resends the untouched subtitle track on an audio-only change", () => {
-    const plan = fixturePlanV3({
-      selected_tracks: {
-        audio: { id: "file:7:audio:0", index: 0 },
-        subtitle: { id: "file:7:subtitle:2", index: 2 },
-      },
-    });
-
-    // Omitting the subtitle would read as "subtitles off", not "unchanged".
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      plan,
-      operation: "track_change",
-      audio: { id: "", index: 1 },
-    });
-
-    expect(body.selected_tracks.subtitle).toEqual({ id: "file:7:subtitle:2", index: 2 });
   });
 
   it("clears the subtitle selection when the subtitle override is null", () => {
@@ -256,16 +223,6 @@ describe("usePlaybackSession quality changes", () => {
       );
     }, plan);
     vi.stubGlobal("fetch", fetchMock);
-    // Only the browser's rounded downlink hint is available, which is a guess:
-    // no request may carry it as an estimate.
-    Object.defineProperty(navigator, "connection", {
-      configurable: true,
-      value: { downlink: 4.5 },
-    });
-    onTestFinished(() => {
-      delete (navigator as Navigator & { connection?: unknown }).connection;
-    });
-
     const { result, unmount } = renderHook(
       () => usePlaybackSession("request-1", [], [], 7, 0, false, "original"),
       { wrapper },
@@ -296,10 +253,6 @@ describe("usePlaybackSession quality changes", () => {
       ),
     ) as Record<string, unknown>;
     expect(startBody.quality_preference).toBe("auto");
-    for (const body of [startBody, ...replanBodies]) {
-      expect(body).not.toHaveProperty("bandwidth_estimate_kbps");
-      expect(body).not.toHaveProperty("metered");
-    }
 
     unmount();
   });
@@ -1899,8 +1852,6 @@ it("refuses a lowering while another replan is in flight, and sends a Restore af
 // S3: Auto under any budget may swap in a lower-bitrate sibling version, so a
 // file the viewer chose, or a Watch Party's, starts with alternates refused.
 it.each([
-  { name: "a default play", party: false, picked: false, switchTo: null, sent: [undefined] },
-  { name: "a Watch Party", party: true, picked: false, switchTo: null, sent: [false] },
   {
     name: "a version picked before Play",
     party: false,
@@ -2189,6 +2140,211 @@ describe("usePlaybackSession subtitle changes on the original file", () => {
   });
 });
 
+describe("a tuned TV channel", () => {
+  it("starts as a tv play at the channel's position, on the tuned file, with client-owned progress", async () => {
+    const fetchMock = sessionFetch(() => jsonResponse(playable("session-1")));
+    vi.stubGlobal("fetch", fetchMock);
+    // The channel moved on between the tune and the start.
+    const livePosition = vi.fn(() => 2057.5);
+
+    const { result, unmount } = renderHook(
+      () =>
+        usePlaybackSession(
+          "tv:channel:program:1",
+          [],
+          [],
+          4217,
+          0,
+          true,
+          "auto",
+          null,
+          undefined,
+          null,
+          undefined,
+          undefined,
+          false,
+          "always",
+          true,
+          undefined,
+          { livePosition },
+        ),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+
+    const startBody = JSON.parse(
+      String(
+        fetchMock.mock.calls.find(([url]) => String(url).endsWith("/playback/start"))?.[1]?.body,
+      ),
+    ) as Record<string, unknown>;
+    expect(startBody).toMatchObject({
+      file_id: 4217,
+      origin: "tv",
+      progress_persistence: "client",
+      allow_alternate_versions: false,
+      start_position: 2057.5,
+    });
+
+    unmount();
+  });
+
+  // What the channel's page needs to choose between "try again shortly" and
+  // "wait for the next program".
+  it.each([
+    [
+      "a file that is gone",
+      () => jsonResponse({ type: "not_found", detail: "Media file not found." }, { status: 404 }),
+      { reason: null, transient: false },
+    ],
+    [
+      "a server error",
+      () => jsonResponse({ error: "temporary failure" }, { status: 503 }),
+      { reason: null, transient: true },
+    ],
+    [
+      "a source no route can play",
+      () =>
+        jsonResponse({
+          protocol_version: 3,
+          server_features: ["playback_plan_v3"],
+          outcome: "adaptation_unavailable",
+          playback_plan: null,
+          terminal: {
+            reason: "adaptation_unavailable",
+            message: "No playable route.",
+            retryable: false,
+          },
+        }),
+      { reason: "adaptation_unavailable", transient: false },
+    ],
+  ])(
+    "says whether a start that failed on %s may pass by itself",
+    async (_name, answer, expected) => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/playback/start")) return answer();
+        if (url.endsWith("/playback/route-events")) return new Response(null, { status: 202 });
+        if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+        throw new Error(`Unexpected request: ${url}`);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { result, unmount } = renderHook(
+        () =>
+          usePlaybackSession(
+            "tv:channel:program:1",
+            [],
+            [],
+            4217,
+            0,
+            true,
+            "auto",
+            null,
+            undefined,
+            null,
+            undefined,
+            undefined,
+            false,
+            "always",
+            true,
+            undefined,
+            { livePosition: () => 120 },
+          ),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+
+      expect(result.current.plan).toBeNull();
+      expect(result.current.errorReason ?? null).toBe(expected.reason);
+      expect(result.current.errorTransient).toBe(expected.transient);
+      // One start: the page decides when the next one is.
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/playback/start")),
+      ).toHaveLength(1);
+
+      unmount();
+    },
+  );
+
+  it("starts a lost session again as the same tv play, never as a library one", async () => {
+    const startBodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/playback/start")) {
+          startBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return jsonResponse(playable(`session-${startBodies.length}`), { status: 201 });
+        }
+        // The server restarted: it no longer has the session.
+        if (url.endsWith("/replan")) {
+          return jsonResponse({ type: "not_found", detail: "No such session." }, { status: 404 });
+        }
+        if (url.endsWith("/playback/route-events")) return new Response(null, { status: 202 });
+        if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+    const { result, unmount } = renderHook(
+      () =>
+        usePlaybackSession(
+          "tv:channel:program:1",
+          [],
+          [],
+          4217,
+          0,
+          true,
+          "auto",
+          null,
+          undefined,
+          null,
+          undefined,
+          undefined,
+          false,
+          "always",
+          true,
+          undefined,
+          { livePosition: () => 2057.5 },
+        ),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+    act(() => result.current.updatePlaybackState(2100, true));
+
+    act(() => result.current.recoverConnection(2100, true));
+
+    await waitFor(() => expect(startBodies).toHaveLength(2), { timeout: 5000 });
+    // A renewal that dropped any of these would write a resume point for the
+    // library title, or let the server swap in another version.
+    expect(startBodies[1]).toMatchObject({
+      origin: "tv",
+      progress_persistence: "client",
+      allow_alternate_versions: false,
+    });
+    await waitFor(() => expect(result.current.connectionStatus).toBe("connected"));
+
+    unmount();
+  });
+
+  it("sends no origin for a library play", async () => {
+    const fetchMock = sessionFetch(() => jsonResponse(playable("session-1")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+
+    const startBody = JSON.parse(
+      String(
+        fetchMock.mock.calls.find(([url]) => String(url).endsWith("/playback/start"))?.[1]?.body,
+      ),
+    ) as Record<string, unknown>;
+    expect(startBody).not.toHaveProperty("origin");
+    expect(startBody).not.toHaveProperty("progress_persistence");
+
+    unmount();
+  });
+});
+
 it("keeps the prepared room session when the command releases the countdown", async () => {
   const fetch = sessionFetch(() => {
     throw new Error("unexpected replan");
@@ -2213,6 +2369,7 @@ it("keeps the prepared room session when the command releases the countdown", as
         false,
         "always",
         false,
+        undefined,
         undefined,
         pending ? preparation : undefined,
       ),

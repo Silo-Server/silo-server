@@ -97,6 +97,7 @@ vi.mock("@/hooks/queries/admin/accessGroups", () => ({
         transcode_allowed: false,
         audio_transcode_allowed: true,
         max_streams: 1,
+        conditional_live_streams: -1,
         max_transcodes: 0,
         max_remote_stream_bitrate_kbps: 8000,
         max_local_stream_bitrate_kbps: 0,
@@ -246,12 +247,11 @@ describe("unsaved card changes", () => {
     await ui.click(screen.getByRole("button", { name: "Edit Playback & streaming" }));
     const playback = screen.getByRole("region", { name: "Playback & streaming" });
     await ui.click(
-      within(within(playback).getByRole("group", { name: "Simultaneous streams" })).getByRole(
-        "button",
-        { name: "Custom" },
-      ),
+      within(within(playback).getByRole("group", { name: "Total streams" })).getByRole("button", {
+        name: "Custom",
+      }),
     );
-    const streams = within(playback).getByRole("spinbutton", { name: "Simultaneous streams" });
+    const streams = within(playback).getByRole("spinbutton", { name: "Total streams" });
     await ui.clear(streams);
     await ui.type(streams, "2");
 
@@ -260,8 +260,6 @@ describe("unsaved card changes", () => {
     await ui.click(within(dialog).getByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(router.state.location.search).toBe("?tab=access");
-    expect(within(playback).getByRole("spinbutton", { name: "Simultaneous streams" })).toHaveValue(
-      2,
-    );
+    expect(within(playback).getByRole("spinbutton", { name: "Total streams" })).toHaveValue(2);
   });
 });

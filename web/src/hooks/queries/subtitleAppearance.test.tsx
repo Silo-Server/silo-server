@@ -2,9 +2,12 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { SETTING_KEYS } from "@/lib/settingsContract";
-import { type StoredSettingRow } from "@/lib/settingsResolve";
 import { useSubtitleAppearanceSetting } from "./subtitleAppearance";
-import { createHarness, fakeSettingsServer as fakeServer } from "./settingsServer.test-support";
+import {
+  createHarness,
+  fakeSettingsServer as fakeServer,
+  type StoredSettingRow,
+} from "./settingsServer.test-support";
 
 const v2Mock = vi.hoisted(() => vi.fn());
 vi.mock("@/api/v2/request", async () => {

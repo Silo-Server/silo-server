@@ -85,5 +85,7 @@ func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
 		Description: "The node could not check its local mount. Changing the tone-map mode cannot help this start.",
 		Schema:      &huma.Schema{Type: huma.TypeString, Enum: []any{MountUnresponsiveCode}},
 	}
-	return withJobCapRefusal(op, "a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for")
+	op = withJobCapRefusal(op, "")
+	op.Description += " A same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for" + continuedJobNote
+	return op
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,7 +71,6 @@ const candidateFileColumns = `
 	       COALESCE(mf.file_hash, ''),
 	       COALESCE(mf.file_size, 0),
 	       COALESCE(mf.duration, 0),
-	       COALESCE(mf.presentation_group_key, ''),
 	       COALESCE(mf.edition_key, ''),
 	       mf.chapters,
 	       mf.audio_tracks,
@@ -113,68 +113,51 @@ const baseCandidateWhere = `
 	  AND COALESCE(mf.multi_episode_end, 0) = 0
 	  AND COALESCE(mf.presentation_part_total, 1) <= 1`
 
-// CountEpisodeSeasons counts the seasons ListEligibleCandidatePage pages
-// through, for progress. Counting the files instead would read them all.
-func (r *Repository) CountEpisodeSeasons(ctx context.Context) (int, error) {
-	var count int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM seasons`).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting intro marker seasons: %w", err)
+// ListEpisodeSeasons lists every season in the order a scheduled run checks
+// them: those never tried first, then those tried longest ago. An attempt
+// (seasonAttemptHash) and every stored analysis count, whatever the status,
+// kind or configuration.
+func (r *Repository) ListEpisodeSeasons(ctx context.Context) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT seasons.content_id
+		FROM seasons
+		LEFT JOIN (
+			SELECT season_id, MAX(analyzed_at) AS tried_at
+			FROM intro_season_analysis_state
+			GROUP BY season_id
+		) latest ON latest.season_id = seasons.content_id
+		ORDER BY latest.tried_at NULLS FIRST, seasons.content_id`)
+	if err != nil {
+		return nil, fmt.Errorf("listing intro marker seasons: %w", err)
 	}
-	return count, nil
+	seasonIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing intro marker seasons: %w", err)
+	}
+	return seasonIDs, nil
 }
 
-// episodeCandidateCursor is the last season a page of
-// ListEligibleCandidatePage covered.
-type episodeCandidateCursor struct {
-	seasonID string
-}
-
-// ListEligibleCandidatePage returns the eligible episode files of the next
-// seasons, up to seasons of them, after the season at after (nil for the first
-// page), leaving out the seasons whose check recorded under rules still holds.
-// A page holds every eligible file of each other season it covers, in every
-// library, so a season group and all versions of an episode always land in one
-// page. A season with no eligible file still counts toward seasons.
+// ListEligibleCandidatePage returns the eligible episode files of seasonIDs,
+// leaving out the seasons whose check recorded under rules still holds. A page
+// holds every eligible file of each other season, in every library, so a
+// season group and all versions of an episode always land in one page.
 //
 // The page is read in one snapshot. A season's record says that what its digest
 // names was checked, so the files and stored analyses the run goes on to check
 // must be the ones the digest covers: a library whose detection is off for a
 // moment between two reads would otherwise look done.
-func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
+func (r *Repository) ListEligibleCandidatePage(ctx context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error) {
 	var page episodeCandidatePage
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		return page.read(ctx, tx, after, seasons, rules)
+		return page.read(ctx, tx, seasonIDs, rules)
 	})
 	return page, err
 }
 
-// read fills the page from tx. The seasons are listed first, from the episodes
-// index, so each page reads only its own seasons' files instead of sorting the
-// whole candidate set.
-func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) error {
-	from := ""
-	if after != nil {
-		from = after.seasonID
-	}
-	rows, err := tx.Query(ctx, `
-		SELECT season_id
-		FROM episodes
-		WHERE season_id > $1
-		GROUP BY season_id
-		ORDER BY season_id
-		LIMIT $2`, from, seasons)
-	if err != nil {
-		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
-	}
-	seasonIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
-	}
-	page.seasons = len(seasonIDs)
-	if len(seasonIDs) == seasons {
-		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
-	}
-	if rules.digest != "" && len(seasonIDs) > 0 {
+// read fills the page from tx, reading only the files of seasonIDs.
+func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, seasonIDs []string, rules seasonCheckRules) error {
+	if rules.digest != "" {
+		var err error
 		if seasonIDs, err = page.checkSeasons(ctx, tx, seasonIDs, rules); err != nil {
 			return err
 		}
@@ -182,7 +165,7 @@ func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, after *ep
 	if len(seasonIDs) == 0 {
 		return nil
 	}
-	rows, err = tx.Query(ctx, baseCandidateSelect+`
+	rows, err := tx.Query(ctx, baseCandidateSelect+`
 		  AND e.season_id = ANY($1::text[])
 		ORDER BY e.season_id, mf.media_folder_id, mf.episode_id, mf.id`, seasonIDs)
 	if err != nil {
@@ -191,19 +174,21 @@ func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, after *ep
 	if page.candidates, err = scanCandidates(rows); err != nil {
 		return err
 	}
-	return page.readStates(ctx, tx, seasonIDs, rules.analysisHashes)
+	groupUntaggedAudio(page.candidates, page.candidates)
+	// The attempts are no part of the digest: they only order the page's work.
+	return page.readStates(ctx, tx, seasonIDs, append([]string{seasonAttemptHash(kindIntro), seasonAttemptHash(kindCredits)}, rules.analysisHashes...))
 }
 
-// readStates loads the stored analyses of seasonIDs under any of
-// analysisHashes (see LoadSeasonState). Each holds only what decides whether
-// it still stands: its input signature, status, and time.
-func (page *episodeCandidatePage) readStates(ctx context.Context, tx pgx.Tx, seasonIDs, analysisHashes []string) error {
+// readStates loads the states of seasonIDs stored under any of hashes (see
+// LoadSeasonState). Each holds only its input signature, status, and time,
+// which decide whether an analysis still stands.
+func (page *episodeCandidatePage) readStates(ctx context.Context, tx pgx.Tx, seasonIDs, hashes []string) error {
 	rows, err := tx.Query(ctx, `
 		SELECT media_folder_id, season_id, analysis_group_key, config_hash, input_signature, status, analyzed_at
 		FROM intro_season_analysis_state
 		WHERE season_id = ANY($1::text[])
 		  AND algorithm_version = $2
-		  AND config_hash = ANY($3::text[])`, seasonIDs, AlgorithmVersion, analysisHashes)
+		  AND config_hash = ANY($3::text[])`, seasonIDs, AlgorithmVersion, hashes)
 	if err != nil {
 		return fmt.Errorf("loading intro season states: %w", err)
 	}
@@ -233,7 +218,47 @@ func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID str
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker candidates for episode %s: %w", episodeID, err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
+}
+
+// scanGroupedCandidates scans candidates that may be part of their seasons, and
+// reads the audio languages of the seasons that have a file without one, for
+// groupUntaggedAudio.
+func (r *Repository) scanGroupedCandidates(ctx context.Context, rows pgx.Rows) ([]Candidate, error) {
+	candidates, err := scanCandidates(rows)
+	if err != nil {
+		return nil, err
+	}
+	var seasonIDs []string
+	for i := range candidates {
+		if candidates[i].audioUntagged() && !slices.Contains(seasonIDs, candidates[i].SeasonID) {
+			seasonIDs = append(seasonIDs, candidates[i].SeasonID)
+		}
+	}
+	if len(seasonIDs) == 0 {
+		return candidates, nil
+	}
+	rows, err = r.pool.Query(ctx, `
+		SELECT mf.media_folder_id, e.season_id, mf.episode_id, COALESCE(mf.edition_key, ''), mf.audio_tracks`+
+		baseCandidateFrom+baseCandidateWhere+`
+		  AND e.season_id = ANY($1::text[])`, seasonIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing season audio languages: %w", err)
+	}
+	season, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Candidate, error) {
+		var (
+			c      Candidate
+			tracks []audioTrackLanguage
+		)
+		err := row.Scan(&c.MediaFolderID, &c.SeasonID, &c.EpisodeID, &c.EditionKey, &tracks)
+		c.AudioLanguage = effectiveAudioLanguage(tracks)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading season audio languages: %w", err)
+	}
+	groupUntaggedAudio(candidates, season)
+	return candidates, nil
 }
 
 func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error) {
@@ -248,6 +273,7 @@ func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID i
 	if err != nil {
 		return nil, err
 	}
+	groupUntaggedAudio(candidates, candidates)
 	filtered := candidates[:0]
 	for _, candidate := range candidates {
 		if candidate.AnalysisGroupKey() == analysisGroupKey {
@@ -304,7 +330,7 @@ func (r *Repository) ListChapterSilenceBackfillCandidates(ctx context.Context, l
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker silence backfill candidates: %w", err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
 }
 
 func (r *Repository) LoadSilenceRefinementAttempt(ctx context.Context, fileID int) (*SilenceRefinementAttempt, error) {
@@ -532,7 +558,6 @@ func (r *candidateRow) destinations() []any {
 		&c.FileHash,
 		&c.FileSize,
 		&c.DurationSeconds,
-		&c.PresentationGroupKey,
 		&c.EditionKey,
 		&r.chapters,
 		&r.audio,

@@ -277,20 +277,6 @@ func CheckProfileToken(
 	return nil
 }
 
-// DisabledLibraryIDs resolves the libraries the acting profile has hidden from
-// its own browsing: the canonical profile-scoped ui.disabled_library_ids row.
-//
-// The legacy account-wide disabled_library_ids setting is no longer read. The
-// Postgres migration materialize_retired_settings_fallbacks and SQLite schema
-// v26 copied it onto every profile that had no canonical row, so each profile
-// keeps the value the fallback used to supply; a store restored from a
-// pre-cutover snapshot runs both the backfill and that migration before it
-// serves a request.
-func DisabledLibraryIDs(ctx context.Context, store userstore.UserStore, profileID string) []int {
-	// ui.disabled_library_ids declares no admin_default.
-	return ResolveViewerPreferences(ctx, store, nil, profileID).DisabledLibraryIDs
-}
-
 // parseLibraryIDList decodes a JSON library-id array, dropping anything that
 // is not a positive id. Malformed JSON reads as an empty list.
 func parseLibraryIDList(raw json.RawMessage) []int {

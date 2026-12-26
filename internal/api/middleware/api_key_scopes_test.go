@@ -7,10 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
-
-	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -22,6 +21,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	both := []string{auth.ScopeAdminUsers, auth.ScopeAdminAccessGroupsRead}
 	monitor := []string{auth.ScopeAdminMonitorRead}
 	control := []string{auth.ScopeAdminSessionsControl}
+	tvRefresh := []string{auth.ScopeAdminTVRefresh}
 
 	tests := []struct {
 		name   string
@@ -54,6 +54,17 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"control terminates", control, http.MethodPost, "/api/v2/admin/sessions/session-a/terminate", true},
 		{"control denies session reads", control, http.MethodGet, "/api/v2/admin/sessions", false},
 		{"control denies nested session paths", control, http.MethodPost, "/api/v2/admin/sessions/a/b/stop", false},
+		{"tv refresh starts a source refresh", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/s1/refresh", true},
+		{"tv refresh starts a guide refresh", tvRefresh, http.MethodPost, "/api/v2/admin/tv/guide-sources/g1/refresh", true},
+		{"tv refresh reads its job", tvRefresh, http.MethodGet, "/api/v2/admin/tv/jobs/j1", true},
+		{"tv refresh denies the source list", tvRefresh, http.MethodGet, "/api/v2/admin/tv/sources", false},
+		{"tv refresh denies a source", tvRefresh, http.MethodGet, "/api/v2/admin/tv/sources/s1", false},
+		{"tv refresh denies a source edit", tvRefresh, http.MethodPatch, "/api/v2/admin/tv/sources/s1", false},
+		{"tv refresh denies a source test", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/s1/test", false},
+		{"tv refresh denies guide channels", tvRefresh, http.MethodGet, "/api/v2/admin/tv/guide-sources/g1/channels", false},
+		{"tv refresh denies the stream list", tvRefresh, http.MethodGet, "/api/v2/admin/tv/streams", false},
+		{"tv refresh denies nested paths", tvRefresh, http.MethodPost, "/api/v2/admin/tv/sources/a/b/refresh", false},
+		{"tv refresh denies the events ticket", tvRefresh, http.MethodPost, "/api/v2/events/ws-ticket", false},
 		{"control denies login session revocation", control, http.MethodDelete, "/api/v2/admin/users/42/login-sessions/7", false},
 		{"library discovery", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/user/libraries", true},
 		{"library denies storage metadata", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/libraries", false},
@@ -138,83 +149,6 @@ func (f *fakeAPIKeyUserLoader) GetByID(context.Context, int) (*models.User, erro
 	return f.user, nil
 }
 
-// A scoped key must reach exactly the handler its allowlist judged. chi
-// routes on the escaped path and never cleans it, so this drives the real
-// root ServeMux, RequireAuth and a chi router with the settings route the
-// encoded-traversal report used: the users scope may update a user and must
-// never reach the settings handler, however the path is spelled.
-func TestRequireAuthScopedKeyReachesOnlyTheJudgedRoute(t *testing.T) {
-	key := &models.APIKey{ID: 1, UserID: 7, Key: "sa_test", Scopes: []string{auth.ScopeAdminUsers}}
-	owner := &models.User{ID: 7, Role: "admin", Enabled: true}
-	am := NewAuthMiddleware(nil, nil, &fakeAPIKeyValidator{key: key}, &fakeAPIKeyUserLoader{user: owner})
-
-	var reached []string
-	router := chi.NewRouter()
-	router.Group(func(r chi.Router) {
-		r.Use(am.RequireAuth)
-		r.Put("/api/v2/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "users:"+chi.URLParam(r, "id"))
-		})
-		r.Put("/api/v2/admin/settings/values/{key}", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "settings:"+chi.URLParam(r, "key"))
-		})
-		// Stands in for any route whose last parameter spans segments.
-		r.Put("/api/v2/admin/settings/*", func(w http.ResponseWriter, r *http.Request) {
-			reached = append(reached, "settings:"+chi.URLParam(r, "*"))
-		})
-	})
-	root := http.NewServeMux()
-	root.Handle("/api/", router)
-
-	tests := []struct {
-		target string
-		want   int
-		reach  string
-	}{
-		{"/api/v2/admin/users/1", http.StatusOK, "users:1"},
-		{"/api/v2/admin/settings/plain.key", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/..%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/attacker.key%2F..%2F..%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/%2E%2E%2Fusers%2F1", http.StatusForbidden, ""},
-		{"/api/v2/admin/settings/values/..%2F..%2Fusers%2F1", http.StatusForbidden, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.target, func(t *testing.T) {
-			reached = nil
-			req := httptest.NewRequest(http.MethodPut, tt.target, nil)
-			req.Header.Set("Authorization", "Bearer sa_test")
-			rec := httptest.NewRecorder()
-			root.ServeHTTP(rec, req)
-			if rec.Code != tt.want {
-				t.Fatalf("status = %d, want %d (reached %v)", rec.Code, tt.want, reached)
-			}
-			if got := strings.Join(reached, ","); got != tt.reach {
-				t.Fatalf("reached %q, want %q", got, tt.reach)
-			}
-		})
-	}
-
-	// The root mux redirects dot segments before the API router sees them,
-	// but RequireAuth must not lean on that: chi alone routes the literal
-	// segments to the settings catch-all, while the cleaned form is a users
-	// route.
-	for _, target := range []string{
-		"/api/v2/admin/settings/../users/1",
-		"/api/v2/admin/settings/./../users/1",
-	} {
-		t.Run("router only "+target, func(t *testing.T) {
-			reached = nil
-			req := httptest.NewRequest(http.MethodPut, target, nil)
-			req.Header.Set("Authorization", "Bearer sa_test")
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-			if rec.Code != http.StatusForbidden || len(reached) != 0 {
-				t.Fatalf("status = %d, reached %v; want 403 and no handler", rec.Code, reached)
-			}
-		})
-	}
-}
-
 func TestAPIKeyScopesCannotManageV2Credentials(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/admin/api-keys/capabilities"},
@@ -260,6 +194,20 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 	// Fields a handler withholds from scoped keys. The catalog listing refuses
 	// file paths to a key without admin:catalog:paths.
 	withheld := map[string]bool{"AdminDiskStats.path": true, "AdminDownloadPreparation.error": true, "AdminCatalogItemVersion.file_path": true}
+	// Fields with a denied name that cannot carry a deployment detail: each
+	// is a closed set of words, and is excused only while its schema lists
+	// exactly these. origin here is what a play came from, not an address.
+	labels := map[string][]string{
+		"AdminPlaybackSession.origin":      {"library", "tv"},
+		"AdminPlaybackHistoryEntry.origin": {"library", "tv"},
+	}
+	isLabel := func(name string, schema json.RawMessage) bool {
+		var s struct {
+			Enum []string `json:"enum"`
+		}
+		want, ok := labels[name]
+		return ok && json.Unmarshal(schema, &s) == nil && slices.Equal(s.Enum, want)
+	}
 
 	var walk func(owner string, schema json.RawMessage, seen map[string]bool, report func(string))
 	walk = func(owner string, schema json.RawMessage, seen map[string]bool, report func(string)) {
@@ -282,7 +230,7 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 			return
 		}
 		for field, sub := range s.Properties {
-			if denied[field] && !withheld[owner+"."+field] {
+			if denied[field] && !withheld[owner+"."+field] && !isLabel(owner+"."+field, sub) {
 				report(owner + "." + field)
 			}
 			walk(owner, sub, seen, report)

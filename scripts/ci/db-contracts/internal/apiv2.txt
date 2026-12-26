@@ -1,0 +1,114 @@
+# A movie page that names its other cut gets that cut at the owner's resume point.
+./internal/apiv2 TestAMovieTitlePageNamesItsCutDB
+# A So far request from a movie's title page is written at the resume point with one provider call.
+./internal/apiv2 TestAMovieTitlePageSoFarIsWrittenAtTheResumePointDB
+# A movie's title page targets the movie, its file and the resume point, and reading it repairs no probe and queues no chapter thumbnail.
+./internal/apiv2 TestAMovieTitlePageTargetIsTheFilePlayStartsDB
+# A profile in the recap's own language under another region, pt-BR on a Portuguese recap, gets the recap as written with no request, and a profile's app language translates the recap when the client reports none and wins over the one a request reports.
+./internal/apiv2 TestAProfileInTheRecapsLanguageGetsTheOriginalDB
+./internal/apiv2 TestAProfilesAppLanguageTranslatesTheRecapDB
+# A quality-capped profile does not read the owner's recap of a file it may not play.
+./internal/apiv2 TestARecapIsReadForTheViewersOwnSourcesDB
+# A recap is translated into the viewer's app language in one call and read translated with the recap's own cited lines.
+./internal/apiv2 TestARecapIsTranslatedIntoTheViewersLanguageOnceDB
+# A title above the rating ceiling answers 404 with nothing read or queued, and a same-length subtitle edit reads not_started.
+./internal/apiv2 TestARecapOfATitleAboveTheRatingCeilingIsNotFoundDB
+./internal/apiv2 TestARecapReadsNotStartedAfterASameLengthSubtitleEditDB
+# A playback attempt that is not the viewer's live attempt at the file gets 422.
+./internal/apiv2 TestARecapRequestMustCarryTheViewersLiveAttemptDB
+# A recap written again no longer shows its old translation.
+./internal/apiv2 TestARecapRewrittenAfterItsTranslationReadsNotStartedDB
+# A So far request is written for a pause and nowhere else: a position more than 30 seconds from the playback attempt's last progress report, either way, a point before the first two minutes and a missing position answer 422 with nothing read, claimed, queued or sent; one call reads the lines that ended by the point rounded down to 30 seconds, another profile at that point is answered from the stored row with no second call, and a point past the end is stored at the file's duration.
+./internal/apiv2 TestASoFarPointPastTheEndIsStoredAtTheEndDB
+./internal/apiv2 TestASoFarRecapIsWrittenOnceAndSharedDB
+./internal/apiv2 TestASoFarRequestMustBeNearTheLastSampleDB
+# The title page of a part of a split title names no resume point, also when one part is left, since the saved one is on the whole title: no So far section, and a So far request is refused with nothing read or sent.
+./internal/apiv2 TestASplitTitlePageHasNoResumePointDB
+# A page that names a version of its own title gets that file at the profile's own resume point; a file of another episode or title, a rejected version or a title above the rating ceiling answers 404 with nothing read, queued, limited or sent; and a title page read that names a position answers 422 at query.at.
+./internal/apiv2 TestATitlePageNamesTheVersionItWillPlayDB
+./internal/apiv2 TestATitlePageNamingAFileThatIsNotItsToPlayIsNotFoundDB
+./internal/apiv2 TestATitlePageOfATitleAboveTheRatingCeilingIsNotFoundDB
+./internal/apiv2 TestATitlePageReadCannotNameAPointDB
+# A recap request with no playback attempt takes the server's target and resume point: an at_seconds in its body answers 422, a So far request before the first two minutes answers 422 at kind with nothing read, claimed, queued or sent, a Previously on request writes the recap of the target episode and a So far request writes the point of the target version at the resume point rounded down to 30 seconds.
+./internal/apiv2 TestATitlePageRecapIsWrittenForTheTargetDB
+./internal/apiv2 TestATitlePageRecapRequestCannotNameAPointDB
+./internal/apiv2 TestATitlePageSoFarIsWrittenAtTheResumePointDB
+./internal/apiv2 TestATitlePageSoFarRequestBeforeTwoMinutesIsRefusedDB
+# A translation whose recap was written again during its call is refused and its claim released.
+./internal/apiv2 TestATranslationIsReleasedWhenItsRecapWasRewrittenDB
+# A recap request with a playback attempt must name its file.
+./internal/apiv2 TestAnAttemptRequestMustNameItsFileDB
+# An unsupported or missing app language gets the recap as written with no request.
+./internal/apiv2 TestAnUnsupportedAppLanguageGetsTheOriginalDB
+# A title or file the viewer may not play answers 404 to a question before any allowance, read or provider request, and a barred earlier file gives none of its lines.
+./internal/apiv2 TestAskAccessDB
+# Each question request is charged to at most one allowance, a preparing one to the poll allowance.
+./internal/apiv2 TestAskChargesOneAllowanceDB
+# A question with a missing or unusable provider, or in a library where the feature is off, is refused with nothing sent.
+./internal/apiv2 TestAskIsRefusedWithoutAProviderOrLibraryDB
+# A question needs the viewer's live playback attempt, with the playhead no further than 30 seconds behind its last sample.
+./internal/apiv2 TestAskNeedsTheViewersLiveAttemptDB
+# A question under 3 or over 300 code points, once trimmed, is refused with nothing spent.
+./internal/apiv2 TestAskQuestionLengthDB
+# A split movie's earlier part is cited with its part.
+./internal/apiv2 TestAskSplitMovieCitesTheEarlierPartDB
+# A provider that fails until the deadline, a store that cannot be read and an answer that does not parse each answer 503 with Retry-After.
+./internal/apiv2 TestAskTemporaryFailuresDB
+# An off library has no earlier items, and the earlier page skips an episode the profile may not play.
+./internal/apiv2 TestEarlierIsOffWithTheLibraryDB
+./internal/apiv2 TestEarlierListsOnlyTheViewersEligibleEpisodesDB
+# A granted app gets 403 for a question.
+./internal/apiv2 TestGrantedAppsCannotAskDB
+# A granted app cannot request a recap: it gets 403.
+./internal/apiv2 TestGrantedAppsCannotRequestRecapsDB
+# A recap accepted while its library was on sends nothing once the library is off, whether the run waits for transcripts, waits for an AI slot or is between a failed attempt and its retry, and its claim is released with no cooldown.
+./internal/apiv2 TestRecapConsentIsCheckedAtEverySendDB
+# A recap request counts against the account's own limit even when a stored recap answers it, and a refusal answers 429 before anything else.
+./internal/apiv2 TestRecapRequestsAreCountedPerAccountDB
+# A So far read at a point that is not stored shows the nearest earlier stored point, not exact, under the asked point's state, shows nothing once the file's subtitles changed, and refuses a point before the first two minutes with 422 at query.at.
+./internal/apiv2 TestSoFarReadsTheNearestEarlierPointDB
+# The ninth waiting recap on a node gets 503 with Retry-After.
+./internal/apiv2 TestTheNinthWaitingRecapIsRefusedDB
+# A read for the original gets the recap as written with no request.
+./internal/apiv2 TestTheOriginalRecapIsShownOnRequestDB
+# The title page's target is what Play starts for the profile: the episode the owner stopped in and the first for a profile that has not started, the version the owner last played and not the default, and the resume point, with a So far section there; before the first two minutes it has none; and a version the probe rejected, which Play's resolver does not check, answers 404 and not another version.
+./internal/apiv2 TestTheTitlePageDropsAVersionTheAccessRuleDropsDB
+./internal/apiv2 TestTheTitlePageHasNoSoFarBeforeTwoMinutesDB
+./internal/apiv2 TestTheTitlePageReadsPlayWithoutPreparingFilesDB
+./internal/apiv2 TestTheTitlePageTargetIsTheEpisodePlayStartsDB
+./internal/apiv2 TestTheTitlePageTargetIsTheVersionPlayStartsDB
+./internal/apiv2 TestTheTitlePageTargetResumesWhereTheProfileStoppedDB
+# The Watch Companion's "Just said" read refuses a file the viewer may not play under the item (a quality ceiling, a rating ceiling, another title's file, a denied library, a probe-rejected file) before any transcript read or queued build, and answers the last three lines that ended in the 30 seconds before the playhead, a repeated line once.
+./internal/apiv2 TestWatchDialogueLinesDB
+# A title page offers to catch up a profile that started the title and has been away three days, and no other profile.
+./internal/apiv2 TestTheTitlePageOffersToCatchUpAfterAWhileDB
+# The earlier list with recapped holds the episodes Previously on covers, with their titles.
+./internal/apiv2 TestEarlierListsTheRecappedEpisodesDB
+# An episode opened from the recap is translated into the viewer's app language in one call that later reads reuse, and one the recap does not cover is refused.
+./internal/apiv2 TestAnOpenedEpisodeIsTranslatedOnceDB
+# An episode's page offers to catch up a profile that finished the episode before or stopped in this one, not on a later episode's page, whose recap would spoil it.
+./internal/apiv2 TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB
+
+# What is on now is the tune's answer and the guide's next program for every
+# kind of profile, at the same statement count for a channel of films and one
+# of one-minute clips. A program summary says to a profile only what the
+# catalog item read says, for any number of items at one statement count. A
+# channel's colour and logo are stored, move the lineup revision, and the
+# logo's objects follow the channel.
+./internal/apiv2 TestTVReadsRunAFixedNumberOfStatementsDB
+
+# A guide row's blocks of short programs are the same blocks through any
+# window, page and limit; they hold only programs the profile may play, and
+# a program it may not play parts the run; tune, on-now and the program read
+# still answer single programs at the guide page's statement count; a channel
+# written before the setting has the default; a day of a clips channel is a
+# block a half-hour.
+./internal/apiv2 TestTVGuideOfAClipsChannelDB
+
+# Live TV source refresh, guide, access and playback.
+./internal/apiv2 TestHomeRowsIsAboutWhatTheProfileIsShownDB
+./internal/apiv2 TestOnNowRowWritesAreGuardedDB
+./internal/apiv2 TestOnNowRowsLiveApartFromSectionsDB
+./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
+./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
+./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB

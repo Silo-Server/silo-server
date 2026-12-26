@@ -1,9 +1,5 @@
 import type { AdminJob } from "@/api/types";
 
-export function isActiveAdminJob(job: Pick<AdminJob, "status">) {
-  return job.status === "queued" || job.status === "running";
-}
-
 /**
  * Extracts a library ID from a library refresh admin job payload.
  *
@@ -29,9 +25,4 @@ export function getLibraryRefreshLibraryID(job: Pick<AdminJob, "request_payload"
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
-}
-
-export function getLibraryRefreshLibraryName(job: Pick<AdminJob, "request_payload">) {
-  const value = (job.request_payload as { library_name?: unknown }).library_name;
-  return typeof value === "string" && value.trim() ? value : null;
 }

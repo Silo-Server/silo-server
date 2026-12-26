@@ -195,6 +195,10 @@ export function SearchableSelect({
 }
 
 interface SearchableMultiSelectProps {
+  /** Ties the trigger to a visible label. */
+  id?: string;
+  /** The id of the text that describes the control. */
+  describedBy?: string;
   /** The full list of available options. */
   options: string[];
   /** Currently selected values. */
@@ -211,6 +215,8 @@ interface SearchableMultiSelectProps {
 }
 
 export function SearchableMultiSelect({
+  id,
+  describedBy,
   options,
   value,
   onChange,
@@ -287,8 +293,10 @@ export function SearchableMultiSelect({
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
       <PopoverPrimitive.Trigger asChild disabled={disabled}>
         <button
+          id={id}
           type="button"
           role="combobox"
+          aria-describedby={describedBy}
           aria-expanded={open}
           aria-controls={listboxId}
           className={cn(

@@ -74,12 +74,6 @@ func (w Wrapper) ChildPID(t testing.TB) int {
 	return pid
 }
 
-// LeaderPID waits for the wrapper to start and returns its own pid.
-func (w Wrapper) LeaderPID(t testing.TB) int {
-	t.Helper()
-	return readPID(t, w.leaderFile, "own")
-}
-
 func readPID(t testing.TB, path, which string) int {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)

@@ -28,6 +28,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -152,18 +153,24 @@ type Dependencies struct {
 	AdminDownloadStorage             AdminDownloadStorageService
 	AdminDownloadDevices             AdminDownloadDeviceService
 	// DownloadPrepareAgain prepares a finished download's expired file again.
-	DownloadPrepareAgain           DownloadPrepareAgainService
-	AdminNodeSessions              AdminNodeSessionService
-	AdminPlaybackCommands          AdminPlaybackCommandService
-	AdminPlaybackTerminate         AdminPlaybackTerminateService
-	AdminAutoscanConnections       AdminAutoscanConnectionsService
-	AdminAutoscanInspection        AdminAutoscanInspectionService
-	AdminAutoscanSources           AdminAutoscanSourcesService
-	AutoscanDelivery               AutoscanDeliveryService
-	Onboarding                     OnboardingService
-	DownloadCreation               DownloadCreationService
-	AdminJellyfinCompatStatus      AdminJellyfinCompatStatusService
-	AdminSettingRead               AdminSettingReadService
+	DownloadPrepareAgain DownloadPrepareAgainService
+	AdminNodeSessions    AdminNodeSessionService
+	// AdminMediaTransfers is set only while stream telemetry, which feeds the
+	// record, is enabled.
+	AdminMediaTransfers       AdminMediaTransferService
+	AdminPlaybackCommands     AdminPlaybackCommandService
+	AdminPlaybackTerminate    AdminPlaybackTerminateService
+	AdminAutoscanConnections  AdminAutoscanConnectionsService
+	AdminAutoscanInspection   AdminAutoscanInspectionService
+	AdminAutoscanSources      AdminAutoscanSourcesService
+	AutoscanDelivery          AutoscanDeliveryService
+	Onboarding                OnboardingService
+	DownloadCreation          DownloadCreationService
+	AdminJellyfinCompatStatus AdminJellyfinCompatStatusService
+	AdminSettingRead          AdminSettingReadService
+	// ProfileMetadataLanguages lists the metadata languages profiles chose, as
+	// stored.
+	ProfileMetadataLanguages       func(context.Context) ([]string, error)
 	AdminJellyfinCompatWeb         AdminJellyfinCompatWebService
 	AdminRateLimitsWrite           AdminRateLimitWriteService
 	AdminRateLimits                AdminRateLimitReadService
@@ -317,6 +324,7 @@ type Dependencies struct {
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
 	Playback              PlaybackService
+	PlaybackRemote        RemotePlaybackService
 	PlaybackMedia         *PlaybackMediaHandlers
 	// SubtitleFonts is the installed font collection subtitle clients may read;
 	// nil serves none.
@@ -466,6 +474,63 @@ type Dependencies struct {
 	// WatchlistTitles keeps a profile's watchlist entries for titles the
 	// library doesn't have (*handlers.PersonalDataHandler).
 	WatchlistTitles WatchlistTitleService
+	// TV reports the TV channels capability and gates the /tv operations
+	// (*handlers.TVSettingsHandler).
+	TV TVCapabilityService
+	// AdminTVSettings serves the server's TV settings
+	// (*handlers.TVSettingsHandler).
+	AdminTVSettings AdminTVSettingsService
+	// AdminTVAccess serves Live TV allowances and the access explanation
+	// (*handlers.TVAdminHandler).
+	AdminTVAccess AdminTVAccessService
+	// TVViewer serves one profile's projection of the TV channels: its
+	// collections, channels, guide and programs (*handlers.TVViewerHandler).
+	TVViewer TVViewerService
+	// TVHomeRows serves the On Now rows on Home, the administrator's and each
+	// profile's (*handlers.TVHomeRowsHandler).
+	TVHomeRows TVHomeRowsService
+	// TVLive holds one profile's live TV sessions. Nil in a build without the
+	// live core; every live session route then answers 501.
+	TVLive TVLiveService
+	// ForwardTVLive delivers a request on the live TV owner. False and
+	// no error means this process owns it and the local handler runs.
+	ForwardTVLive func(http.ResponseWriter, *http.Request) (bool, error)
+	// AdminTVSources, AdminTVGuide and AdminTVStreams are the admin side of
+	// live channels, each nil when its part of the live core was not built.
+	AdminTVSources livetv.SourceAdmin
+	AdminTVGuide   livetv.GuideAdmin
+	AdminTVStreams livetv.StreamAdmin
+	// AdminTVLiveHistory reads the live history for the admin insights; nil
+	// when the live core's history part was not built.
+	AdminTVLiveHistory livetv.LiveHistoryReader
+	// TVLiveBufferDefault is the administrator's default of the
+	// tv.live_buffer_seconds setting, in seconds.
+	TVLiveBufferDefault func(context.Context) int
+	// AdminTVPerformance reads how live channels play and sets where their
+	// viewers start; nil answers 501.
+	AdminTVPerformance AdminTVPerformanceService
+	// AdminTVJobs keeps the refresh jobs the source and guide parts start.
+	AdminTVJobs livetv.Jobs
+	// TVLiveDelivery gives the handler of the live delivery paths
+	// (livetv.DeliveryPrefix), or nil while no delivery part is in the build.
+	// It is asked on each request.
+	TVLiveDelivery func() http.Handler
+	// TVLiveFetch checks a request on those paths before it is served here
+	// or sent to the server that holds the channel. An error is a grant this
+	// installation did not issue; a wait is for a session that has spent its
+	// budget of requests. Nil checks nothing.
+	TVLiveFetch func(*http.Request) (wait time.Duration, err error)
+	// TVChannelLogos gives the service of the logos live sources name, or
+	// nil while the live core's logo part is not in the build. It is asked
+	// on each request.
+	TVChannelLogos func() TVChannelLogoService
+	// TVProgramImages gives the service of the images guides name for
+	// their programs, or nil while the live core's guide part is not in the
+	// build. It is asked on each request.
+	TVProgramImages func() TVChannelLogoService
+	// AdminTV authors the server's TV lineup: channels, schedule rules,
+	// collections and collection grants (*handlers.TVAdminHandler).
+	AdminTV AdminTVService
 	// WatchlistRequests gates the watchlist title operations and applies
 	// watchlist requests (*requests.Service).
 	WatchlistRequests WatchlistRequestService
@@ -545,6 +610,15 @@ type Dependencies struct {
 	// CatalogItems answers item, season, and episode reads
 	// (*handlers.CatalogResourceHandler).
 	CatalogItems CatalogItemService
+	// WatchCompanion answers the Watch Companion's reads
+	// (*handlers.CatalogResourceHandler); nil while dialogue is off.
+	WatchCompanion WatchCompanionService
+	// WatchRecaps answers the Watch Companion's recaps
+	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
+	WatchRecaps WatchRecapService
+	// DialogueEnabled is SILO_DIALOGUE_ENABLED. With WatchCompanion nil it
+	// tells a capability turned off from one the server cannot serve.
+	DialogueEnabled bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService
@@ -570,6 +644,10 @@ type Dependencies struct {
 	// uploadPartReadTimeout overrides the backup upload part's read
 	// deadline, for the same reason.
 	uploadPartReadTimeout time.Duration
+	// Now is the server's clock for an operation that reports it; time.Now
+	// when nil. Tests fix it.
+	Now func() time.Time
+
 	// testRegister registers probe operations; tests only.
 	testRegister func(*Registry)
 	// probeSchemas lets testRegister run against the shared base schemas,

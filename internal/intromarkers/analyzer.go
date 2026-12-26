@@ -89,8 +89,8 @@ func WithPlaybackPriority(ctx context.Context) context.Context {
 
 type introRepository interface {
 	CountEnabledLibraries(ctx context.Context) (int, error)
-	CountEpisodeSeasons(ctx context.Context) (int, error)
-	ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error)
+	ListEpisodeSeasons(ctx context.Context) ([]string, error)
+	ListEligibleCandidatePage(ctx context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error)
 	RecordSeasonChecks(ctx context.Context, rules seasonCheckRules, checks []seasonCheck) error
 	ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error)
 	ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error)
@@ -456,12 +456,18 @@ const episodeCandidateSeasonsPerPage = 500
 // at a time: each page gets its chapter passes, then its season groups go to
 // the workers, and the next page loads once the workers have taken them all.
 // A season nothing changed in since a run found nothing to do is not loaded.
+//
+// Pages follow ListEpisodeSeasons and the groups within them sortGroupJobs, so
+// a run that is cut short while it analyzes groups leaves the next one to start
+// with those it did not reach. Progress counts the seasons of the pages reached
+// so far, whether or not their groups are analyzed yet.
 func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, report ProgressFunc) (RunSummary, error) {
 	summary := RunSummary{}
-	total, err := a.repo.CountEpisodeSeasons(ctx)
+	seasonIDs, err := a.repo.ListEpisodeSeasons(ctx)
 	if err != nil {
 		return summary, err
 	}
+	total := len(seasonIDs)
 	seasonsPerPage := a.episodeSeasonsPerPage
 	if seasonsPerPage <= 0 {
 		seasonsPerPage = episodeCandidateSeasonsPerPage
@@ -474,7 +480,7 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	progress := func(message string) {
 		progressMu.Lock()
 		defer progressMu.Unlock()
-		report(5+90*float64(min(checked, total))/float64(max(1, total)), message)
+		report(5+90*float64(checked)/float64(max(1, total)), message)
 	}
 	progress("Checking FFmpeg Chromaprint support")
 	supportErr := a.extractor.Preflight(ctx)
@@ -490,9 +496,8 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	groupSummary := a.analyzeGroups(ctx, analyzeGroupOptions{persistState: true, creditsTail: creditsTail}, func(done int) {
 		progress(fmt.Sprintf("Analyzed %d season groups", done))
 	}, func(send func(groupJob) bool) {
-		var after *episodeCandidateCursor
-		for {
-			page, err := a.repo.ListEligibleCandidatePage(ctx, after, seasonsPerPage, rules)
+		for pageSeasons := range slices.Chunk(seasonIDs, seasonsPerPage) {
+			page, err := a.repo.ListEligibleCandidatePage(ctx, pageSeasons, rules)
 			if err != nil {
 				loadErr = err
 				return
@@ -501,7 +506,7 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 			mergeRunSummary(&summary, pageSummary)
 			mergeRunSummary(&summary, page.skipped)
 			progressMu.Lock()
-			checked += page.seasons
+			checked += len(pageSeasons)
 			progressMu.Unlock()
 			progress(fmt.Sprintf("Checked %d episode files", summary.FilesConsidered))
 			if ctx.Err() != nil {
@@ -516,15 +521,12 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 				mergeRunSummary(&summary, triage.skipped)
 			}
 			a.recordQuietSeasons(ctx, rules, quietSeasons(page, jobs, triage, pageSummary.failedSeasons))
+			sortGroupJobs(triage.open, pageSeasons, page.states)
 			for _, job := range triage.open {
 				if !send(job) {
 					return
 				}
 			}
-			if page.next == nil {
-				return
-			}
-			after = page.next
 		}
 	})
 	mergeRunSummary(&summary, groupSummary)
@@ -557,6 +559,27 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 		report(100, "Episode marker detection completed")
 	}
 	return summary, nil
+}
+
+// sortGroupJobs puts a page's jobs in the order of seasonIDs, and a season's
+// jobs in the order they were last attempted according to states, those never
+// attempted first. A run can be cut short anywhere in a page, even after its
+// first job: in any other order the same seasons could go first every time, or
+// a season's intros could keep its credits or another group waiting for good.
+func sortGroupJobs(jobs []groupJob, seasonIDs []string, states map[seasonStateKey]SeasonState) {
+	position := make(map[string]int, len(seasonIDs))
+	for i, seasonID := range seasonIDs {
+		position[seasonID] = i
+	}
+	attemptedAt := func(job groupJob) time.Time {
+		return states[job.stateKey(seasonAttemptHash(job.kind))].AnalyzedAt
+	}
+	slices.SortStableFunc(jobs, func(a, b groupJob) int {
+		if order := position[a.group.SeasonID] - position[b.group.SeasonID]; order != 0 {
+			return order
+		}
+		return attemptedAt(a).Compare(attemptedAt(b))
+	})
 }
 
 // checkEpisodePage runs the chapter passes over one page of episode files and
@@ -1338,6 +1361,14 @@ func (j groupJob) changedByChapters() bool {
 	return false
 }
 
+// stateKey is the key of the group's stored state under hash.
+func (j groupJob) stateKey(hash string) seasonStateKey {
+	return seasonStateKey{
+		group:        seasonGroupID{mediaFolderID: j.group.MediaFolderID, seasonID: j.group.SeasonID, analysisGroupKey: j.group.AnalysisGroupKey},
+		analysisHash: hash,
+	}
+}
+
 // inputSignature is the signature of what the job's analysis reads.
 func (j groupJob) inputSignature() string {
 	if j.kind == kindCredits {
@@ -1439,11 +1470,9 @@ func (a *Analyzer) triageGroupJobs(states map[seasonStateKey]SeasonState, jobs [
 // standingGroupState returns the state that still stands for job among those
 // stored for its group, under hashes with the run's own first.
 func standingGroupState(job groupJob, states map[seasonStateKey]SeasonState, hashes []string, now time.Time) (SeasonState, bool) {
-	key := seasonStateKey{group: seasonGroupID{mediaFolderID: job.group.MediaFolderID, seasonID: job.group.SeasonID, analysisGroupKey: job.group.AnalysisGroupKey}}
 	signature := ""
 	for i, hash := range hashes {
-		key.analysisHash = hash
-		state, ok := states[key]
+		state, ok := states[job.stateKey(hash)]
 		if !ok {
 			continue
 		}
@@ -1704,6 +1733,14 @@ func sortCandidateGroups(groups []candidateGroup) {
 	})
 }
 
+// recordAttempt stores that a scheduled run is about to analyze state's group
+// for kind. An analysis the run does not live to finish stores nothing else, and
+// without this it would go first again in every run.
+func (a *Analyzer) recordAttempt(ctx context.Context, kind markerKind, state SeasonState) error {
+	state.Status = seasonStatusAttempted
+	return a.repo.UpsertSeasonState(ctx, state, seasonAttemptHash(kind))
+}
+
 func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts analyzeGroupOptions) (RunSummary, error) {
 	summary := RunSummary{}
 	state := SeasonState{
@@ -1722,6 +1759,11 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	if !opts.force && !anyCandidateIn(group.Candidates, opts.unsettledFileIDs) && existing.standsFor(state.InputSignature, time.Now()) {
 		summary.GroupsSkipped++
 		return summary, nil
+	}
+	if opts.persistState {
+		if err := a.recordAttempt(ctx, kindIntro, state); err != nil {
+			return summary, err
+		}
 	}
 
 	// A manual anchor needs its fingerprint to be found in the other files,

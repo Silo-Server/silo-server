@@ -143,7 +143,7 @@ func checkCopySource(ctx context.Context, path, expected string) error {
 		return err
 	}
 	if revision != expected {
-		return fmt.Errorf("%w: the source file changed", ErrKeyframePlanChanged)
+		return fmt.Errorf("%w: %w", ErrKeyframePlanChanged, errCopySourceChanged)
 	}
 	return nil
 }

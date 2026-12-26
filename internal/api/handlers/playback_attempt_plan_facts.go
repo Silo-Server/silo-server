@@ -28,6 +28,7 @@ func applyAttemptPlanFacts(session *playback.Session, record *playback.AttemptRe
 		session.AudioTrackIndex = *record.CurrentPlan.SelectedTracks.Audio.Index
 	}
 	session.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
+	session.MediaTransport = record.CurrentPlan.MediaTransport
 	recipe := record.FrozenRecipe
 	if recipe.PlanID != record.CurrentPlanID || recipe.PlayMethod == "" {
 		return
