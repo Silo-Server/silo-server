@@ -320,7 +320,9 @@ Every 2 seconds the monitor flushes reported changes:
    temp or backup copy, such as Tdarr's `*.partial.old`) starts no scan,
    because no scan catalogs such a file. A deleted book
    [info file](audiobook-metadata.md#info-files) (`metadata.json` or `.opf`)
-   starts none either: the next scan that covers the book updates its metadata.
+   starts no scan either. The next scan that covers an ebook or audiobook
+   checks its metadata again. A scan can skip an unchanged manga chapter
+   and keep the metadata from its deleted `.opf` file.
    `ResolveVanishedFile` queues nothing while the library's root is missing.
    The scan of a vanished folder counts the folder as empty only while its
    parent is still a directory, and then marks its files missing in a movie,
