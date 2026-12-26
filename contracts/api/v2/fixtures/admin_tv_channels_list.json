@@ -1,0 +1,91 @@
+{
+  "items": [
+    {
+      "id": "ch-1",
+      "etag": "\"1fbc639d50ff3e410b0783aa.2d7chh7nzayru\"",
+      "number": "1",
+      "name": "Comedy",
+      "mode": "scheduled",
+      "enabled": true,
+      "tags": [],
+      "schedule_rule": {
+        "sources": {
+          "match": "any",
+          "library_collection_ids": [],
+          "series_ids": []
+        },
+        "filter": {
+          "media_scope": "video",
+          "library_ids": [
+            "3"
+          ],
+          "match": "all",
+          "groups": [
+            {
+              "match": "any",
+              "rules": [
+                {
+                  "field": "genre",
+                  "op": "is",
+                  "value": "Comedy"
+                }
+              ]
+            }
+          ]
+        },
+        "selector": {
+          "library_ids": [
+            "3"
+          ],
+          "genres": [
+            "Comedy"
+          ]
+        },
+        "ordering": "shuffle",
+        "seed": 42,
+        "anchor_at": "2026-01-02T09:00:00.000Z"
+      },
+      "schedule": {},
+      "collection_ids": [],
+      "guide_min_duration_seconds": 300,
+      "created_at": "2026-01-02T09:00:00.000Z",
+      "updated_at": "2026-01-02T09:00:00.000Z"
+    },
+    {
+      "id": "ch-2",
+      "etag": "\"bbc844520bb69475d0a36726.2214fq2dvi9mk\"",
+      "number": "2",
+      "name": "Movies",
+      "mode": "scheduled",
+      "enabled": true,
+      "tags": [],
+      "schedule": {},
+      "collection_ids": [],
+      "guide_min_duration_seconds": 300,
+      "created_at": "2026-01-02T09:00:00.000Z",
+      "updated_at": "2026-01-02T09:00:00.000Z"
+    },
+    {
+      "id": "ch-3",
+      "etag": "\"0cfb7faa8bb15a2aef2074ed.28vvfb8q8hrma\"",
+      "name": "Late Night",
+      "mode": "scheduled",
+      "enabled": false,
+      "tags": [],
+      "schedule": {},
+      "collection_ids": [],
+      "guide_min_duration_seconds": 300,
+      "created_at": "2026-01-02T09:00:00.000Z",
+      "updated_at": "2026-01-02T09:00:00.000Z"
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "counts": {
+    "matching": 3,
+    "total": 3,
+    "enabled": 2,
+    "available": 2
+  }
+}

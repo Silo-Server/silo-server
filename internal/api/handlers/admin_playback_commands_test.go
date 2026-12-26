@@ -35,7 +35,8 @@ func sequencedLane(t *testing.T, control *AdminPlaybackControlHandler, hub *play
 		t.Fatal("expected realtime registration")
 	}
 	t.Cleanup(func() { hub.Unregister(registration) })
-	if !control.playback.setRealtimeConnectionState(session.ID, true) {
+	hub.MarkReady(registration)
+	if !control.playback.followControlConnection(session.ID) {
 		t.Fatal("expected the session to accept a realtime connection state")
 	}
 	return conn
@@ -186,7 +187,7 @@ func answerAsPlayer(t *testing.T, control *AdminPlaybackControlHandler, status p
 			t.Error(err)
 			return
 		}
-		if err := control.playback.handleRealtimeClientMessage(env.SessionID, data); err != nil {
+		if err := control.playback.handleRealtimeClientMessage(nil, env.SessionID, data); err != nil {
 			t.Errorf("player result: %v", err)
 		}
 	}

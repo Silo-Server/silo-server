@@ -34,6 +34,35 @@ func newMutationFenceTestClient(httpClient mutationFenceHTTPClient) *Client {
 	return client
 }
 
+// A caller that finds its object stored skips the PUT, so the check waits for
+// the fence too: otherwise it could reuse an object a storage move left behind.
+func TestObjectMatchesWaitsForTheFence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var heads atomic.Int32
+		client := newMutationFenceTestClient(func(*http.Request) (*http.Response, error) {
+			heads.Add(1)
+			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
+		})
+		release, err := client.BeginMutationFence(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := client.ObjectMatches(t.Context(), client.Bucket(), "k.webp", []byte("image"))
+			done <- err
+		}()
+		synctest.Wait()
+		if got := heads.Load(); got != 0 {
+			t.Fatalf("ObjectMatches passed an active fence: %d requests", got)
+		}
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // PutObjectChecked runs its check after the fence's wait, not before it, so a
 // lock that died while the write queued stops it before the request is sent.
 func TestPutObjectCheckedRunsCheckAfterTheFence(t *testing.T) {

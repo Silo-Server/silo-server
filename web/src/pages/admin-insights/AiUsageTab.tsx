@@ -56,6 +56,8 @@ const FEATURE_LABELS: Record<AIFeature, MessageKey> = {
   metadata_translation: "web.admin.insights.ai.feature.metadataTranslation",
   transcription: "web.admin.insights.ai.feature.transcription",
   embeddings: "web.admin.insights.ai.feature.embeddings",
+  dialogue_recap: "web.admin.insights.ai.feature.dialogueRecap",
+  dialogue_ask: "web.admin.insights.ai.feature.dialogueAsk",
   other: "web.admin.insights.ai.feature.unattributed",
 };
 

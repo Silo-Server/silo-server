@@ -35,11 +35,15 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 		}
 		return s, seq
 	}
+	var pauseChanges []int64
 	apply := func(sequence int64, paused bool) *playback.LifecycleChangeV3 {
 		t.Helper()
 		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: sequence, Position: float64(sequence * 10), IsPaused: paused})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if receipt.PauseChanged {
+			pauseChanges = append(pauseChanges, sequence)
 		}
 		return receipt.Lifecycle
 	}
@@ -68,6 +72,25 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 	if after := apply(5, true); after != nil {
 		t.Fatalf("a stopped lifecycle moved: %+v", after)
 	}
+	// The attempt's own samples decide the pause changes a watch provider hears
+	// of, whatever the lifecycle says.
+	if want := []int64{1, 3, 5}; !slices.Equal(pauseChanges, want) {
+		t.Fatalf("samples %v changed the pause state, want %v", pauseChanges, want)
+	}
+	for _, step := range []struct {
+		sequence int64
+		paused   bool
+		want     int64
+	}{{6, true, 5}, {7, false, 7}, {8, false, 7}} {
+		apply(step.sequence, step.paused)
+		record, err := store.GetAttempt(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if record.PauseSequence != step.want {
+			t.Fatalf("after sample %d the latest pause change is %d, want %d", step.sequence, record.PauseSequence, step.want)
+		}
+	}
 
 	stopID := uuid.NewString()
 	if expired, err := store.ExpireIdleAttempt(ctx, session, stopID, time.Now().Add(-time.Hour)); err != nil || expired {
@@ -80,8 +103,8 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 		t.Fatalf("second expire = %v, %v; want false", expired, err)
 	}
 	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil)
-	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 5 {
-		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 5", receipt, first, err)
+	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 8 {
+		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 8", receipt, first, err)
 	}
 }
 

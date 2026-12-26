@@ -654,15 +654,28 @@ func walkLogicalTree(
 		visitedPhysicalDirs[physical] = struct{}{}
 	}
 	slices.Sort(walk.files)
-	*filePaths = append(*filePaths, walk.files...)
+	// A full video scan walks one root at a time. Keep its winning walk's
+	// buffers instead of copying an entire root to empty destinations.
+	if len(*filePaths) == 0 && len(walk.files) > 0 {
+		*filePaths = walk.files
+	} else {
+		*filePaths = append(*filePaths, walk.files...)
+	}
 	if walkFailures != nil {
 		slices.Sort(walk.failures)
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
-		// Only publish the final walk, so both maps use the winning alias.
-		sidecars.metadata.merge(walk.sidecars.metadata)
-		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		// Only publish the final walk, so every map uses the winning alias.
+		if mode == walkModeEbook {
+			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
+		} else if len(sidecars.metadata) == 0 && len(sidecars.trickplay) == 0 {
+			sidecars.metadata = walk.sidecars.metadata
+			sidecars.trickplay = walk.sidecars.trickplay
+		} else {
+			sidecars.metadata.merge(walk.sidecars.metadata)
+			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		}
 	}
 	return nil
 }
@@ -940,7 +953,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		w.recordFailure(ctx, "read directory", logicalPath, physicalPath, err)
 		return nil
 	}
-	if w.sidecars != nil {
+	if w.sidecars != nil && w.mode != walkModeEbook {
 		w.mu.Lock()
 		w.sidecars.record(logicalPath, entries)
 		w.mu.Unlock()
@@ -957,7 +970,8 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	// allocate their own backing array instead of racing on childRules.
 	childRules = childRules[:len(childRules):len(childRules)]
 
-	var localFiles []string
+	var localFiles, bookInfoNames []string
+	recordsBookInfo := w.sidecars != nil && w.mode == walkModeEbook
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
@@ -965,6 +979,10 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		name := entry.Name()
 		childLogical := filepath.Join(logicalPath, name)
 		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
+			continue
+		}
+		if recordsBookInfo && !entry.IsDir() && isBookInfoName(name) {
+			bookInfoNames = append(bookInfoNames, name)
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -1000,9 +1018,12 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
 		}
 	}
-	if len(localFiles) > 0 {
+	if len(localFiles) > 0 || len(bookInfoNames) > 0 {
 		w.mu.Lock()
 		w.files = append(w.files, localFiles...)
+		if recordsBookInfo {
+			w.sidecars.bookInfo.add(logicalPath, bookInfoNames)
+		}
 		w.mu.Unlock()
 	}
 	return nil
@@ -2277,7 +2298,7 @@ func (s *Scanner) scanScope(
 	// Extras count as seen (so reconciliation keeps their rows) but are
 	// partitioned out of identity inference and match processing.
 	unseenExisting := unseenScanPresence(existing, filePaths)
-	existingCount := len(existing)
+	existingCount := existing.count
 	primaryPaths, extraCandidates := partitionExtraPaths(filePaths, folder.Type, folder.Paths, walkRoots)
 	run, err := s.newScopeRun(ctx, folder, reconcileRoots, len(filePaths))
 	if err != nil {

@@ -1,0 +1,30 @@
+# Merging two books keeps the work id the moved files name over the one a
+# provider gave the surviving book.
+./internal/metadata TestMergeKeepsFileWorkIDDB
+# A TV file whose first match moves it to another ID and then fails to save
+# gets no episode, and one that joined a matched show stays hidden.
+./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
+# A Complete Refresh of a show matched by hand leaves its files out of the
+# library and out of Unmatched Items for hours.
+./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# Refreshing one episode leaves a running show's next episodes off the calendar,
+# or a Reset to Provider of one episode changes the rest of its season.
+./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Two passes matching one new show at once leave an empty copy that holds its
+# episodes' provider IDs, so the real show keeps titles like "Episode 1".
+./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
+# A merge that loses a deadlock to an episode write is dropped, which leaves
+# the show in the library twice for good.
+./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
+# A refresh in another language puts back a poster that was just replaced, or
+# replaces the kept item's artwork when two copies of a title merge.
+./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# The refresh task refreshes a show in DVD or custom order again on every run,
+# for good.
+./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
+# A folder override that names a matched show's ID wipes the show's title,
+# overview and match when no provider answers.
+./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
+
+# A live TV image missing from storage is fetched again.
+./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB

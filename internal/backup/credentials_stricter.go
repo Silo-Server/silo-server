@@ -53,6 +53,10 @@ const whyAccountsRollBack = "accounts roll back whole, as the restore reports be
 // columnEnabled is the switch column most flagged tables name.
 const columnEnabled = "enabled"
 
+// columnDialogueProcessing is the library switch that lets the library's
+// subtitle text go to the server's text provider.
+const columnDialogueProcessing = "dialogue_processing_enabled"
+
 // Tables more than one flag names.
 const (
 	tableLibraries           = "media_folders"
@@ -115,6 +119,10 @@ var stricterFlags = func() []stricterFlag {
 		{table: tableLibraries, column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
 			describe: `format('library %s kept disabled', t.name)`, absentOff: true,
 			describeAbsent: `format('library %s restored disabled: removed after the backup', t.name)`},
+		// A library sends its subtitle text to the text provider when this is
+		// on: one an admin turned off since stays off.
+		{table: tableLibraries, column: columnDialogueProcessing, stricter: false, key: noKey, scope: everyRow,
+			describe: `format('library %s kept without dialogue processing', t.name)`},
 		// Autoscan accepts webhooks with a carried token: off, globally or
 		// for one source, stays off.
 		{table: "autoscan_settings", column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
@@ -282,6 +290,18 @@ var restoredFlagColumns = map[string]string{
 	"media_issues.filing_held":                                "whether the tracker held the last create for an administrator's check",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,
 	"series_root_match_queue.rerun_requested":                 whyQueue,
+	"tv_channels.enabled":                                     "a scheduled channel plays library files, and library, rating and title policy decide each play",
+	"tv_channels.present":                                     "whether the source still lists the channel",
+	"tv_collections.default_visible":                          "whether a collection is listed for a profile by default; it grants nothing: a child profile needs a grant (profileLimits.looserThan compares those) and library policy decides each scheduled slot",
+	"tv_sources.changes_heavily":                              "a source's refresh setting: whether a refresh that shrinks it is applied, not held; it reaches nothing and grants nothing",
+	"tv_sources.infer_program_kinds":                          "whether guides name a kind the guide data does not state; it colors a guide, reaches nothing and grants nothing",
+	"tv_sources.enabled":                                      "the built-in scheduled source connects nowhere; a live source connects only to the address the live server holds for it, and one the live server lacks is restored turned off (secretTables)",
+	"tv_epg_sources.enabled":                                  "a guide source fetches only from the address the live server holds for it, and one the live server lacks is restored turned off (secretTables)",
+	"tv_channels.name_overridden":                             "whether an administrator named the channel; it decides what a source refresh writes, not who may watch",
+	"tv_channels.number_overridden":                           "whether an administrator numbered the channel; it decides what a source refresh writes, not who may watch",
+	"tv_home_rows.enabled":                                    "whether a profile shows its own On Now row; it grants nothing, the channels in it are filtered by the profile's live TV access on every read",
+	"tv_home_row_choices.hidden":                              "whether a profile hides an administrator's On Now row; it grants nothing",
+	"tv_home_row_choices.placed":                              "whether a profile moved an administrator's On Now row; it grants nothing",
 	"user_downloads.transcoded":                               whyFacts,
 	"user_library_playback_preferences.show_forced_subtitles": whyPlayback,
 	"user_login_identifiers.legacy_duplicate":                 whyMigration,
@@ -382,6 +402,25 @@ func keepStricterFlags(ctx context.Context, tx pgx.Tx, live []liveFlags, result 
 			result.pluginProvisionRestricted = true
 		}
 	}
+	return nil
+}
+
+// turnOffDialogueProcessing turns the switch off on every restored library and
+// records which were on. It runs when no live server's flags are kept
+// (stricterFlags): a foreign full restore or a separate restore keeps the
+// destination's own AI settings, so a library's consent to the backed-up
+// server's text provider does not move with it.
+func turnOffDialogueProcessing(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
+	// A backup taken before the column existed has nothing to turn off.
+	has, err := columnExists(ctx, tx, tableLibraries, columnDialogueProcessing)
+	if err != nil || !has {
+		return err
+	}
+	names, err := collectKept(ctx, tx, fmt.Sprintf(`UPDATE %[1]s SET %[2]s = false WHERE %[2]s RETURNING name`, tableLibraries, columnDialogueProcessing))
+	if err != nil {
+		return fmt.Errorf("%s.%s: %w", tableLibraries, columnDialogueProcessing, err)
+	}
+	result.DialogueOff = append(result.DialogueOff, names...)
 	return nil
 }
 

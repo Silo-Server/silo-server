@@ -62,15 +62,11 @@ type episodeCandidatePage struct {
 	candidates []Candidate
 	// inputs are those seasons' digests, by season ID.
 	inputs map[string][]byte
-	// states are those seasons' stored analyses.
+	// states are those seasons' stored analyses and attempts.
 	states map[seasonStateKey]SeasonState
 	// skipped counts the files and season groups of the other seasons, as the
 	// run that last checked them did.
 	skipped RunSummary
-	// seasons is how many seasons the page covers, eligible or not.
-	seasons int
-	// next is nil once no seasons remain.
-	next *episodeCandidateCursor
 }
 
 // buildIdentity names the code of the running build, or is empty when two
@@ -215,6 +211,10 @@ func (page *episodeCandidatePage) checkSeasons(ctx context.Context, tx pgx.Tx, s
 	defer rows.Close()
 	page.inputs = map[string][]byte{}
 	var due []string
+	// Files and counts come from the same snapshot. Cap the reservation in
+	// case one season is unusually large; it still loads in full.
+	const maxReservedFiles = 4096
+	reserve := 0
 	for rows.Next() {
 		var (
 			seasonID                          string
@@ -235,11 +235,15 @@ func (page *episodeCandidatePage) checkSeasons(ctx context.Context, tx pgx.Tx, s
 			}
 			continue
 		}
+		reserve += min(files, maxReservedFiles-reserve)
 		due = append(due, seasonID)
 		page.inputs[seasonID] = inputs
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating intro marker season checks: %w", err)
+	}
+	if reserve > 0 {
+		page.candidates = make([]Candidate, 0, reserve)
 	}
 	return due, nil
 }

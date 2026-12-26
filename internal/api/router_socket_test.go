@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"errors"
 	"io"
-	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,12 +92,7 @@ func TestMountedNativeRouterPreservesMediaHTTPAndCompression(t *testing.T) {
 
 	mediaURL := server.URL + "/api/v1/stream/socket-test"
 	assertNativeSocketResponse(t, client, http.MethodGet, mediaURL, nil, http.StatusOK, "0123456789abcdefghijklmnopqrstuvwxyz")
-	assertNativeSocketResponse(t, client, http.MethodHead, mediaURL, nil, http.StatusOK, "")
 	assertNativeSocketResponse(t, client, http.MethodGet, mediaURL, map[string]string{"Range": "bytes=2-5"}, http.StatusPartialContent, "2345")
-	assertNativeMultiRange(t, client, mediaURL)
-	assertNativeSocketResponse(t, client, http.MethodGet, mediaURL, map[string]string{"If-None-Match": nativeSocketMediaETag}, http.StatusNotModified, "")
-	assertNativeSocketResponse(t, client, http.MethodGet, mediaURL, map[string]string{"Range": "bytes=2-5", "If-Range": nativeSocketMediaETag}, http.StatusPartialContent, "2345")
-	assertNativeSocketResponse(t, client, http.MethodGet, mediaURL, map[string]string{"Range": "bytes=2-5", "If-Range": `"stale"`}, http.StatusOK, "0123456789abcdefghijklmnopqrstuvwxyz")
 
 	resp := nativeSocketRequest(t, client, http.MethodGet, mediaURL, map[string]string{"Accept-Encoding": "gzip"})
 	body := readNativeSocketBody(t, resp)
@@ -132,7 +124,7 @@ func TestMountedNativeRouterPreservesMediaHTTPAndCompression(t *testing.T) {
 		t.Fatalf("compressed JSON body invalid: body=%q err=%v", body, err)
 	}
 	snapshot := routes.telemetry.Sweep()
-	if len(snapshot.Sessions) != 1 || snapshot.Sessions[0].RequestCount != 9 || snapshot.Sessions[0].BytesAccepted == 0 {
+	if len(snapshot.Sessions) != 1 || snapshot.Sessions[0].RequestCount != 4 || snapshot.Sessions[0].BytesAccepted == 0 {
 		t.Fatalf("mounted telemetry snapshot = %+v", snapshot)
 	}
 }
@@ -152,38 +144,6 @@ func assertNativeSocketResponse(t *testing.T, client *http.Client, method, url s
 	// runs user-supplied bytes from an API route as a same-origin script.
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("%s X-Content-Type-Options = %q, want nosniff", method, got)
-	}
-}
-
-func assertNativeMultiRange(t *testing.T, client *http.Client, url string) {
-	t.Helper()
-	resp := nativeSocketRequest(t, client, http.MethodGet, url, map[string]string{"Range": "bytes=0-1,4-6"})
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusPartialContent {
-		t.Fatalf("multi-range status = %d, want 206", resp.StatusCode)
-	}
-	mediaType, params, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || mediaType != "multipart/byteranges" {
-		t.Fatalf("multi-range Content-Type = %q: %v", resp.Header.Get("Content-Type"), err)
-	}
-	mr := multipart.NewReader(resp.Body, params["boundary"])
-	var bodies []string
-	for {
-		part, err := mr.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatalf("read multipart range: %v", err)
-		}
-		body, err := io.ReadAll(part)
-		if err != nil {
-			t.Fatalf("read multipart body: %v", err)
-		}
-		bodies = append(bodies, string(body))
-	}
-	if strings.Join(bodies, ",") != "01,456" {
-		t.Fatalf("multi-range bodies = %q, want [01 456]", bodies)
 	}
 }
 

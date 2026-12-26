@@ -1,5 +1,6 @@
 import type { ItemDetail } from "@/api/types";
 import ActionBar, { type ActionBarProps } from "./ActionBar";
+import { useCatchUpAction } from "./useCatchUpAction";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
 
 type WatchedActionProps =
@@ -17,5 +18,11 @@ interface WatchedActionBarProps extends Omit<ActionBarProps, WatchedActionProps>
 export default function WatchedActionBar({ item, ...props }: WatchedActionBarProps) {
   const watchedActions = useDetailWatchedActions(item);
 
-  return <ActionBar {...props} {...watchedActions} itemTitle={item.title} />;
+  const catchUp = useCatchUpAction(item, props);
+  return (
+    <>
+      <ActionBar {...props} {...watchedActions} {...catchUp.actions} itemTitle={item.title} />
+      {catchUp.dialog}
+    </>
+  );
 }

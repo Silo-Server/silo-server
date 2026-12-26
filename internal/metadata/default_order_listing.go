@@ -330,8 +330,9 @@ func (s *MetadataService) seriesDefaultStructureChain(ctx context.Context, conte
 
 // scopedDefaultOrder is what a season or episode refresh needs to mark the
 // listing of a series without an explicit order: the series' order (for
-// checkEpisodeOrderCurrent) and its numbering provider. ok is false for a
-// series with an explicit order.
+// checkEpisodeOrderCurrent) and its numbering provider. ok is false when the
+// refresh can't mark the listing. preferred is empty for a series with an
+// explicit order.
 type scopedDefaultOrder struct {
 	order     episodeOrderSettings
 	preferred string
@@ -367,7 +368,7 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 		return scopedDefaultOrder{}, err
 	}
 	if !slices.ContainsFunc(seasonChain, func(p Provider) bool { return p != nil && p.Slug() == preferred }) {
-		return scopedDefaultOrder{}, nil
+		return scopedDefaultOrder{preferred: preferred}, nil
 	}
 	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
 }

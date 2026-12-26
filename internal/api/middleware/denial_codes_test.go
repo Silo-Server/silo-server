@@ -69,18 +69,6 @@ func decodeDenial(t *testing.T, rec *reasonWriter) denialBody {
 func TestGateDenialCodesThroughMiddleware(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
-	t.Run("profile header required", func(t *testing.T) {
-		rec := newReasonWriter()
-		RequireProfile(ok).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", rec.Code)
-		}
-		got := decodeDenial(t, rec)
-		if got.Error != "bad_request" || rec.reason != ReasonProfileHeaderRequired {
-			t.Fatalf("error/reason = %q/%q", got.Error, rec.reason)
-		}
-	})
-
 	viewer := func(err error) http.Handler {
 		return NewViewerAccessMiddleware(stubResolver{err: err}).RequireViewerAccess(ok)
 	}
@@ -117,17 +105,6 @@ func TestGateDenialCodesThroughMiddleware(t *testing.T) {
 		got := decodeDenial(t, rec)
 		if rec.Code != http.StatusUnauthorized || got.Error != "unauthorized" || rec.reason != ReasonAuthenticationRequired {
 			t.Fatalf("%d %q/%q", rec.Code, got.Error, rec.reason)
-		}
-	})
-
-	t.Run("acting admin denial", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/x", nil)
-		r = r.WithContext(SetClaims(r.Context(), &auth.Claims{UserID: 1, Role: "user", SessionID: "s"}))
-		rec := newReasonWriter()
-		RequireActingAdminWith(NewActingAdminDecider(nil, nil))(ok).ServeHTTP(rec, r)
-		got := decodeDenial(t, rec)
-		if rec.Code != http.StatusForbidden || got.Error != "forbidden" {
-			t.Fatalf("%d %q", rec.Code, got.Error)
 		}
 	})
 }

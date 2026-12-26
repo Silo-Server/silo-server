@@ -120,6 +120,20 @@ rules are in [architecture/episode-ordering.md](architecture/episode-ordering.md
 `getLibraryCapabilities` reports `episode_ordering` when the server supports
 the setting and the series operations.
 
+## Dialogue processing
+
+The library resource carries `dialogue_processing_enabled`, the library's Watch
+Companion opt-in: when it is on, the library's subtitle dialogue may be sent to the
+server's AI provider to write recaps and answer viewers' questions. It appears on every
+library read; a server that predates it omits it, which a client reads as `false`. It is optional
+on `createLibrary` (omitted means `false`), and is an optional, non-nullable member
+of the `updateLibrary` body (omitted leaves it unchanged). Existing libraries have it
+off. Turning it off needs no AI provider. It takes effect only while the server's
+`SILO_DIALOGUE_ENABLED` variable is on and an AI provider is set.
+
+A restore keeps the setting off on a library where it is off here, and a restore
+with no live server turns it off on every restored library.
+
 ## Real-time monitoring
 
 The library resource carries `realtime_monitoring`, the library's real-time

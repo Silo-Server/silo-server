@@ -306,6 +306,9 @@ func (s *Postgres) getAttempt(ctx context.Context, predicate string, value any) 
 	if record.LastSample, err = decodeProgressSample(sampleJSON); err != nil {
 		return nil, err
 	}
+	if record.PauseSequence, err = decodePauseSequence(sampleJSON); err != nil {
+		return nil, err
+	}
 	if len(desiredJSON) > 0 {
 		record.DesiredTracks = &playback.DesiredTracksV3{}
 		if err := json.Unmarshal(desiredJSON, record.DesiredTracks); err != nil {
@@ -570,6 +573,19 @@ func (s *Postgres) RecordRouteEvent(ctx context.Context, record playback.RouteEv
 	return tag.RowsAffected() == 1, nil
 }
 
+// decodePauseSequence reads which sample last changed the pause state. ApplyProgress
+// stores it with the sample; a server too old to do so leaves it out.
+func decodePauseSequence(data []byte) (int64, error) {
+	if len(data) == 0 {
+		return 0, nil
+	}
+	var stored struct {
+		PauseSequence int64 `json:"pause_sequence"`
+	}
+	err := json.Unmarshal(data, &stored)
+	return stored.PauseSequence, err
+}
+
 func decodeProgressSample(data []byte) (*playback.ProgressSampleV3, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -587,7 +603,7 @@ const progressAppliesSQL = `session_id = $1::uuid AND expires_at > NOW() AND sto
 		      AND party_preparation_revision IS NULL AND last_sequence < $2`
 
 const lockProgressAttemptSQL = `
-		SELECT 1 FROM playback_v3_attempts
+		SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) FROM playback_v3_attempts
 		WHERE ` + progressAppliesSQL + `
 		FOR NO KEY UPDATE`
 
@@ -610,7 +626,10 @@ const applyProgressSQL = `
 			        WHEN ($3::jsonb->>'is_paused')::boolean AND (last_sample->>'is_paused')::boolean
 			         AND last_sample->'position' = $3::jsonb->'position' AND last_sample ? 'accepted_at'
 			         AND NOT ` + savesSinceLastSampleSQL + `
-			        THEN last_sample->'accepted_at' ELSE to_jsonb(clock_timestamp()) END)
+			        THEN last_sample->'accepted_at' ELSE to_jsonb(clock_timestamp()) END,
+			        'pause_sequence', CASE
+			        WHEN ($3::jsonb->>'is_paused')::boolean = COALESCE((last_sample->>'is_paused')::boolean, FALSE)
+			        THEN COALESCE(last_sample->'pause_sequence', '0'::jsonb) ELSE $3::jsonb->'sequence' END)
 			WHERE ` + progressAppliesSQL + `
 			RETURNING (last_sample->>'accepted_at')::timestamptz AS accepted_at
 		), changed AS (
@@ -646,8 +665,18 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// follow that writer's commit. A sample that does not apply matches no row
 	// in either statement, so it takes no lock and changes nothing.
 	batch := &pgx.Batch{}
-	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence)
 	receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
+	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence).QueryRow(func(row pgx.Row) error {
+		var wasPaused bool
+		if err := row.Scan(&wasPaused); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		receipt.PauseChanged = sample.IsPaused != wasPaused
+		return nil
+	})
 	applied := false
 	batch.Queue(applyProgressSQL, sessionID, sample.Sequence, sampleJSON, state).QueryRow(func(row pgx.Row) error {
 		var changedSeq *int64

@@ -316,6 +316,19 @@ four hours. The key's revision and scope are rechecked every 15 seconds; see
 `GET /api/v2/admin/sessions/command-capabilities`. It grants no reads beyond
 that; combine it with `admin:monitor:read` to find the sessions to act on.
 
+## TV refresh scope
+
+`admin:tv:refresh` admits `POST /api/v2/admin/tv/sources/{source_id}/refresh`,
+`POST /api/v2/admin/tv/guide-sources/{guide_source_id}/refresh` and
+`GET /api/v2/admin/tv/jobs/{job_id}`, for a scheduler that keeps live channels
+and their guide current. It refreshes without `force`: a refresh past the
+shrink gate needs what an edit of the source needs, so a scoped key that sends
+`force` is refused (`403 permission_denied`) and a held refresh stays held
+until an administrator applies it. It reads no source, address, channel or
+stream, and the events socket refuses it. The three routes answer `501
+capability_unsupported` on a server without live sources
+([tv-api.md](tv-api.md)).
+
 ## Custom overlays scope
 
 `admin:overlays` admits the custom card overlay management routes, for a tool
