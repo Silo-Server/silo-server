@@ -14473,6 +14473,7 @@
               "transcription",
               "embeddings",
               "dialogue_recap",
+              "dialogue_ask",
               "other"
             ],
             "type": "string"
@@ -36500,7 +36501,7 @@
         "additionalProperties": false,
         "properties": {
           "allow_private": {
-            "description": "Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way",
+            "description": "Allow private networks, including other private hosts reached via redirects or DNS. Without it, only public addresses are reached. For URL sources, not files, this also permits this server on the configured host and explicit port. Loopback, link-local and metadata stay refused",
             "type": "boolean"
           },
           "file": {
@@ -38541,7 +38542,7 @@
         "additionalProperties": false,
         "properties": {
           "base_url": {
-            "description": "The device's origin, for one discovery does not find. Write-only",
+            "description": "Tuner base URL when discovery misses. Keeps a path prefix like /hdhr for discover.json and fallback lineup.json, and honors same-device LineupURL. Use an explicit port on this host. Write-only",
             "format": "uri",
             "maxLength": 2048,
             "type": "string"
@@ -57848,7 +57849,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false",
+            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false",
             "examples": [
               false
             ],
@@ -58356,7 +58357,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps; omitted means false",
+            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
             "examples": [
               false
             ],
@@ -59207,7 +59208,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Turning it off needs no AI provider",
+            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider",
             "examples": [
               false
             ],
@@ -81232,6 +81233,215 @@
         ],
         "type": "object"
       },
+      "WatchAsk": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "The answer in the question's language, citing sources as [1], [2] before closing punctuation; null when nothing could be read or the lines do not say",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/WatchAskCoverage"
+          },
+          "retry_after_seconds": {
+            "description": "Seconds before asking again while preparing, else null",
+            "examples": [
+              3
+            ],
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sources": {
+            "description": "One entry per cited line, in the order first cited. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/WatchAskSource"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "preparing: the playing file's subtitles are being read and nothing was sent to the AI provider, ask again in retry_after_seconds",
+            "enum": [
+              "ready",
+              "preparing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "retry_after_seconds",
+          "answer",
+          "sources",
+          "coverage"
+        ],
+        "type": "object"
+      },
+      "WatchAskCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "episodes_read": {
+            "description": "Of those, how many had at least one line or stored summary offered to the AI provider for this question",
+            "examples": [
+              9
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "episodes_total": {
+            "description": "Earlier episodes in reach that have a file the viewer may play in this library; for a split movie its earlier parts; 0 for a movie in one file, and while state is preparing",
+            "examples": [
+              14
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "Whether episodes_read is below episodes_total",
+            "type": "boolean"
+          },
+          "playing_subtitles": {
+            "description": "The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone",
+            "enum": [
+              "ready",
+              "preparing",
+              "none",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "episodes_total",
+          "episodes_read",
+          "partial",
+          "playing_subtitles"
+        ],
+        "type": "object"
+      },
+      "WatchAskRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "at_seconds": {
+            "description": "The playhead the question is about, in seconds from the start of the video. It must not be ahead of the attempt's last progress report, nor more than 30 seconds behind it",
+            "examples": [
+              862.4
+            ],
+            "format": "double",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "file_id": {
+            "description": "The file playing; it must be one the viewer may play under the item",
+            "examples": [
+              "48213"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "playback_attempt_id": {
+            "description": "The viewer's live playback attempt at file_id",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "question": {
+            "description": "3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8",
+            "examples": [
+              "Why did they leave the city?"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "playback_attempt_id",
+          "at_seconds",
+          "question"
+        ],
+        "type": "object"
+      },
+      "WatchAskSource": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "The episode the file plays, or the movie",
+            "examples": [
+              "episode:example-s03e14"
+            ],
+            "type": "string"
+          },
+          "episode": {
+            "description": "The episode's number; absent for a movie",
+            "examples": [
+              14
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_id": {
+            "description": "The file the line is in",
+            "examples": [
+              "48213"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "n": {
+            "description": "The pin number in answer",
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "part": {
+            "description": "The part of a split movie the file plays; absent unless the movie is split",
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "season": {
+            "description": "The episode's season; absent for a movie",
+            "examples": [
+              3
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_seconds": {
+            "description": "When the line appears, in seconds from the start of the file",
+            "examples": [
+              1119.8
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "text": {
+            "description": "The line as it was offered to the AI provider, markup removed",
+            "examples": [
+              "So that's it, we're stranded?"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "file_id",
+          "content_id",
+          "start_seconds",
+          "text"
+        ],
+        "type": "object"
+      },
       "WatchAudioTrack": {
         "additionalProperties": false,
         "properties": {
@@ -81367,6 +81577,10 @@
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
           },
+          "ask": {
+            "description": "Whether the viewer can ask a question about the story: the capability is available, a text provider is set and working, and the session is not a granted app",
+            "type": "boolean"
+          },
           "just_said": {
             "description": "Whether the Just said read answers: the capability is available. It needs no AI provider",
             "type": "boolean"
@@ -81390,7 +81604,7 @@
             "type": "string"
           },
           "text_provider": {
-            "description": "Whether the server has an AI text provider, for the disclosure of what recaps send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps send subtitle text to it once it works, and recaps may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set",
+            "description": "Whether the server has an AI text provider, for the disclosure of what recaps and questions send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps and questions send subtitle text to it once it works, and recaps and ask may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set",
             "enum": [
               "none",
               "set",
@@ -190328,7 +190542,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409.",
+        "summary": "Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409.",
         "tags": [
           "tv"
         ],
@@ -333720,6 +333934,219 @@
             "reason": "reading the catalog"
           }
         },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/watch/{id}/companion/ask": {
+      "post": {
+        "operationId": "askWatchCompanion",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The movie or episode playing, or the series it belongs to",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The movie or episode playing, or the series it belongs to",
+              "examples": [
+                "episode:example-s03e15"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchAskRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchAsk"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Ask a question about the story up to the playhead. Sends the question and subtitle text up to that point, of this file and the episodes or parts before it, to the server's AI provider. Neither the question nor the answer is stored.",
+        "tags": [
+          "watch"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a question spends the server's AI budget"
+          }
+        },
+        "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
     },

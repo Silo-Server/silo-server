@@ -206,7 +206,7 @@ func TestOnlyTheDescribingEditionHasTheEmbeddingDB(t *testing.T) {
 		}
 	}
 	book := shelf.id("rating or library")
-	editions := shelf.visible(shelfViewer{}, true, true)
+	editions := shelf.visible(shelfViewer{}, forList, true)
 	editions = slices.DeleteFunc(editions, func(id string) bool { return id == book || !strings.HasPrefix(id, book) })
 	slices.Sort(editions)
 	if len(editions) != 2 {

@@ -16,7 +16,7 @@ import (
 // that holds Silo's own documents takes its place.
 func TestMeilisearchNeverTellsOfAHiddenTitleDB(t *testing.T) {
 	shelf := newBookshelf(t)
-	index := newSearchIndexOf(t, shelf.pool, shelf.prefix, shelf.visible(shelfViewer{}, true, false))
+	index := newSearchIndexOf(t, shelf.pool, shelf.prefix, shelf.visible(shelfViewer{}, forList, false))
 	whole := index.search(t, index.ids)
 	queries := []string{
 		shelf.prefix,
@@ -32,8 +32,8 @@ func TestMeilisearchNeverTellsOfAHiddenTitleDB(t *testing.T) {
 		t.Run(viewer.name, func(t *testing.T) {
 			t.Parallel()
 			filter := shelf.filter(viewer)
-			seen := shelf.visible(viewer, true, false)
-			only := index.search(t, shelf.visible(viewer, true, true)) // with the documents of the editions they may see
+			seen := shelf.visible(viewer, forList, false)
+			only := index.search(t, shelf.visible(viewer, forList, true)) // with the documents of the editions they may see
 			for _, query := range queries {
 				got, want := searchShelfIndex(t, whole, account+1, query, filter), searchShelfIndex(t, only, account+1, query, filter)
 				if !reflect.DeepEqual(got, want) {

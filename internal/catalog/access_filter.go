@@ -259,11 +259,8 @@ const matchNothingSQL = "1 = 0"
 
 // InSomeLibraryWhere requires the media item whose content ID is
 // contentIDExpr to belong to at least one library. Listings that name no
-// library apply it for every viewer, an unrestricted administrator included:
-// an item in no library is either gone or held only by the scanner's file
-// removal grace until a replacement file relinks it (see
-// docs/architecture/missing-files.md), and its library pages already leave it
-// out. Reads by ID do not apply it.
+// library apply it even for an unrestricted administrator. The viewer's own
+// video history can also show removed titles (ItemRead.History).
 func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }

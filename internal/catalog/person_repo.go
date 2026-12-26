@@ -946,7 +946,7 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	viewer.ExcludedMediaTypes = slices.DeleteFunc(slices.Clone(filter.ExcludedMediaTypes), func(excluded string) bool {
 		return excluded != bookItemType && !slices.Contains(editionItemTypes, excluded)
 	})
-	read := ItemRead{Listed: scope.Listed, ByKey: true, Fenced: true, OnePerBook: true, Types: types} // an episode's series is no book either
+	read := ItemRead{Listed: scope.Listed, Detail: !scope.Listed, ByKey: true, Fenced: true, OnePerBook: true, Types: types} // an episode's series is no book either
 	if scope.LibraryID > 0 {
 		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below
 	}

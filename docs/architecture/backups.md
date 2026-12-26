@@ -1483,8 +1483,9 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). A content id this catalog holds is the same
 item. Every other one the document lists is matched up front, before any
-data type reads it, by the history import matcher's rules
-(`historyimport.MatchAllOn`): its provider-id lookups are collected for all
+data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
+follows the history import matching rules and still matches retained items
+without library membership. Its provider-id lookups are collected for all
 items and read in batches, one query per lookup and provider column for up
 to 20,000 values, and a lookup that finds nothing is remembered, so a
 document's unknown items cost a few reads, not one each. The reads run in
@@ -1678,6 +1679,15 @@ The export reads the data once to learn which items it names, keeping no
 row, and once to write it, and refuses (413) a document larger than an
 import accepts.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Exports and imports share one admission (`ProfileTransfer.admit`): one per
 account and two per server at a time, refused (409) rather than queued, and
 taken before either opens a transaction. An import's slot is taken before
@@ -1728,6 +1738,11 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
+
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document

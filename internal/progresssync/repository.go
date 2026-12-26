@@ -287,13 +287,32 @@ func (r *Repository) readPage(ctx context.Context, tx pgx.Tx, s Snapshot, id Ide
 	}
 	for _, item := range ids {
 		if !visible[item] {
-			return Page{}, ErrResetRequired
+			return Page{}, expireSnapshotAndReset(ctx, tx, s.ID)
 		}
 	}
 	if end := after + len(page.Items); end < s.ItemCount {
 		page.Next = &Position{SnapshotID: s.ID, InstallationID: s.InstallationID, Generation: s.Generation, AccessDigest: s.AccessDigest, Identity: id, PageSize: s.PageSize, After: end}
 	}
 	return page, nil
+}
+
+// A page that lost an item cannot be served as an immutable replacement.
+// Commit the early expiry before returning the reset so a new request can
+// use this slot. Normal cleanup keeps the request ID for replay protection.
+func expireSnapshotAndReset(ctx context.Context, tx pgx.Tx, snapshotID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE progress_bootstrap_snapshots
+		SET expires_at=clock_timestamp() WHERE id=$1 AND expires_at>clock_timestamp()`, snapshotID); err != nil {
+		// Once admitted, only expiry or deletion changes this row. A competing
+		// reader that already retired it leaves us with the same reset result.
+		if pgerr, ok := errors.AsType[*pgconn.PgError](err); ok && pgerr.Code == "40001" {
+			return ErrResetRequired
+		}
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return ErrResetRequired
 }
 
 // Cleanup enforces no authority decision; readers and admission check expiry even

@@ -413,7 +413,7 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 	conditions := []string{excludeEmbeddingIDsCondition, "mi.type IN ('movie', 'series')"}
 	args := []any{centroid, seedIDs, limit}
 	argIdx := len(args) + 1
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, Types: recommendableMediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: recommendableMediaTypes}, filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 			SELECT e.media_item_id,
 			       e.embedding::halfvec(3072) <=> $1::halfvec(3072) AS distance
@@ -534,7 +534,7 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs,
 		conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", len(args)))
 	}
 	argIdx := len(args) + 1
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, OnePerBook: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 	catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
@@ -711,7 +711,7 @@ func (r *Repo) findTasteProfileCandidates(
 			return []ScoredItem{}, map[string]CandidateDetails{}, nil
 		}
 	}
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 
 	columns, names := `COALESCE(mi.genres, '{}'::text[]) AS genres`, `genres`
 	if withDetails {
@@ -2188,7 +2188,7 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		GROUP  BY wa.item_id
 		HAVING COUNT(DISTINCT wa.user_id) >= $2
 		ORDER  BY accounts DESC, MAX(wa.updated_at) DESC, wa.item_id
-		LIMIT  $3`, watchedActivityCTE, recommendationItemEligibilityWhereClause("mi"))
+		LIMIT  $3`, watchedActivityCTE, listedRecommendationEligibility())
 	rows, err := r.pool.Query(ctx, query, days, minAccounts, limit, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get popular items: %w", err)
@@ -2207,6 +2207,12 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// Global rows apply their limit before any viewer-specific filtering.
+// A title kept for history must not displace a title still in a library.
+func listedRecommendationEligibility() string {
+	return recommendationItemEligibilityWhereClause("mi") + " AND " + catalog.InSomeLibraryWhere("mi.content_id")
 }
 
 // recommendableItemConditions are the predicates every non-personal row
@@ -2253,7 +2259,7 @@ func recentlyAddedQuery(conditions []string, limitArg int) string {
 // Added row (see recentlyAddedQuery): those added in the last days days when
 // days is positive, else any. It is not access-filtered.
 func (r *Repo) GetRecentlyAddedItems(ctx context.Context, days, limit int) ([]ScoredItem, error) {
-	var conditions []string
+	conditions := []string{catalog.InSomeLibraryWhere("mi.content_id")}
 	args := []any{recommendableMediaTypes}
 	if days > 0 {
 		conditions = append(conditions, addedAtSQL+" > NOW() - make_interval(days => $2)")
@@ -2397,7 +2403,7 @@ func appendAccessConditions(filter catalog.AccessFilter, conditions *[]string, a
 		*args = append(*args, filter.AllowedContentIDs)
 		*argIdx++
 	}
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{Types: recommendableMediaTypes}, filter, conditions, args, argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, Types: recommendableMediaTypes}, filter, conditions, args, argIdx)
 }
 
 // countTitlesByType counts the titles of each recommendableMediaTypes entry
@@ -2450,7 +2456,7 @@ func (r *Repo) TopGenre(ctx context.Context) (string, error) {
 // server nobody has watched anything on yet, genres rank by how many titles
 // they hold, then by name. Episodes are resolved to their parent series.
 func (r *Repo) GetTopGenres(ctx context.Context, limit int) ([]string, error) {
-	eligible := strings.Join(recommendableItemConditions(), " AND ")
+	eligible := listedRecommendationEligibility() + " AND mi.type = ANY($1)"
 	query := fmt.Sprintf(`
 		WITH %s,
 		catalog_genres AS (
@@ -2513,7 +2519,7 @@ func (r *Repo) GetGenreSamplerItems(ctx context.Context, genre string, limit int
 		          COALESCE(c.accounts, 0) DESC,
 		          mi.year DESC NULLS LAST,
 		          mi.content_id
-		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, recommendationItemEligibilityWhereClause("mi"), catalogRatingOrderSQL)
+		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, listedRecommendationEligibility(), catalogRatingOrderSQL)
 	rows, err := r.pool.Query(ctx, query, genre, limit, crowdMinAccounts, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get genre sampler items: %w", err)
@@ -2609,7 +2615,7 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	}
 	// ExcludedMediaTypes too, which a surface such as Jellyfin compatibility sets
 	// to keep types it does not serve out of the rows it reads.
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, OnePerBook: mediaTypes != nil, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, OnePerBook: mediaTypes != nil, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 	if mediaTypes != nil {
 		catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
 	}
@@ -2661,7 +2667,7 @@ func (r *Repo) PresentMediaTypes(ctx context.Context, mediaTypes []string, filte
 	}
 	args := []any{mediaTypes}
 	argIdx := 2
-	catalog.ApplyItemAccess("mi", catalog.ItemRead{ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(presentMediaTypesQuery, strings.Join(conditions, " AND ")), args...)
 	if err != nil {

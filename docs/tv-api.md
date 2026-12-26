@@ -651,8 +651,8 @@ A window outside that reads as unavailable time.
 ### Program summaries
 
 A guide program is compact text the schedule stored. `include=summary` adds
-what a cell with artwork needs, read from the catalog for the acting
-profile:
+what a cell's title and the selected program's details need, read from the
+catalog for the acting profile:
 
 ```
 GET /api/v2/tv/guide?include=summary&backdrop_width=640&logo_width=480
@@ -1105,7 +1105,7 @@ moves what it answers.
 | **Full Guide cell** | one cell of `getTVGuide?include=summary` |
 | Channel column | `channel` of the row, as above |
 | Cell position and width | the cell's `start_at`, `end_at` |
-| Cell thumbnail | `summaries[program.media_item_id].backdrop_url`, `backdrop_thumbhash`; leave it out of a narrow cell |
+| Cell picture | none, on any kind of channel; draw the program's artwork outside the grid |
 | Cell title, episode line, time range | `program.title`, `subtitle`, `season_number`, `episode_number`, the program's own `start_at`, `end_at` |
 | Rating badge, New | `program.rating`, `program.is_new` |
 | Block cell | `status: "block"`: `block.program_count` and `block.start_at`, `block.end_at`, worded by the client; no title or image |
@@ -2735,6 +2735,21 @@ address, reads and writes answer only `address_origin`: its scheme, host
 and port. A source read from a file answers `address_file` instead, its path in
 that directory. Omit the configuration on an edit to keep
 it, or send its complete replacement, including headers.
+
+A manual tuner `base_url` keeps an optional path prefix like `/hdhr` for
+`discover.json` and fallback `lineup.json`, and honors a same-device
+`LineupURL`. Remote tuner streams may use other ports. Playlists and guides
+need `allow_private` for private networks, while loopback, link-local and
+metadata addresses stay refused. A manual tuner, or a URL playlist or guide
+with `allow_private`, may connect to this server only on its configured host
+and explicit port across all fetches, excluding Silo, database and cache
+ports. File sources have no exception.
+
+A guide source read from a file or URL accepts plain XML or gzip (`.xml.gz`)
+and needs no compression setting. The server detects gzip from the content
+regardless of file name or suffix, including an HTTP gzip response around a
+gzip file. It unpacks up to two gzip layers in all, with limits of 64 MiB per
+compressed layer and 512 MiB for the XML.
 
 Replacing the configuration clears the last result and sets
 `status: "never_refreshed"`. An enabled channel source queues a fresh

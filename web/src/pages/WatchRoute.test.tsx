@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 
 import type { FileVersion, Profile, WatchDetail } from "@/api/types";
 import { createAppIntl, setAppIntl, type Messages } from "@/i18n";
@@ -7,7 +9,12 @@ import {
   resolveAutoSubtitleSelection,
 } from "./ItemDetail/components/prePlaySelection";
 import pseudo from "@/locales/en-XA.json";
+import {
+  WatchPlaybackControllerContext,
+  type WatchPlaybackControllerValue,
+} from "@/playback/watchPlaybackContext";
 
+import WatchRoute from "./WatchRoute";
 import {
   createWatchRouteRequest,
   buildWatchHref,
@@ -55,6 +62,77 @@ function makeWatchDetail(overrides: Partial<WatchDetail> = {}): WatchDetail {
     ...overrides,
   };
 }
+
+describe("buildWatchRouteRequest", () => {
+  it("reads the start of a jump from t and keeps it in the href and the request key", () => {
+    const jump = makeRequest("fileId=42&t=88.4");
+
+    expect(jump.startSeconds).toBe(88.4);
+    expect(buildWatchHref(jump)).toBe("/watch/movie-1?fileId=42&t=88.4");
+    // A second jump in the same file must restart the request.
+    expect(jump.requestKey).not.toBe(makeRequest("fileId=42&t=120").requestKey);
+    expect(jump.requestKey).not.toBe(makeRequest("fileId=42").requestKey);
+  });
+
+  it("reads the line a jump was started for from line, and keeps it in the href and the request key", () => {
+    const jump = makeRequest("fileId=42&t=88.4&line=90.4");
+
+    expect(jump.lineSeconds).toBe(90.4);
+    expect(buildWatchHref(jump)).toBe("/watch/movie-1?fileId=42&t=88.4&line=90.4");
+    // The same start for another line is another request.
+    expect(jump.requestKey).not.toBe(makeRequest("fileId=42&t=88.4&line=91").requestKey);
+    expect(jump.requestKey).not.toBe(makeRequest("fileId=42&t=88.4").requestKey);
+    // Plain jumps and plain plays name no line.
+    expect(makeRequest("fileId=42&t=88.4").lineSeconds).toBeUndefined();
+    expect(buildWatchHref(makeRequest("fileId=42&t=88.4"))).toBe("/watch/movie-1?fileId=42&t=88.4");
+    for (const bad of ["-5", "soon", ""]) {
+      expect(makeRequest(`t=88.4&line=${bad}`).lineSeconds).toBeUndefined();
+    }
+  });
+
+  it("keeps a jump to the very start and ignores a start that is not a time", () => {
+    expect(makeRequest("t=0").startSeconds).toBe(0);
+    expect(buildWatchHref(makeRequest("t=0"))).toBe("/watch/movie-1?t=0");
+    expect(makeRequest("t=-5").startSeconds).toBeUndefined();
+    expect(makeRequest("t=soon").startSeconds).toBeUndefined();
+    expect(makeRequest("t=").startSeconds).toBeUndefined();
+  });
+});
+
+describe("WatchRoute", () => {
+  afterEach(cleanup);
+
+  it("hands the player the same request a jump started, start and line included", () => {
+    const syncRouteRequest = vi.fn();
+    const controller = {
+      syncRouteRequest,
+      handleRouteExit: vi.fn(),
+    } as unknown as WatchPlaybackControllerValue;
+
+    render(
+      <WatchPlaybackControllerContext.Provider value={controller}>
+        <MemoryRouter initialEntries={["/watch/movie-1?fileId=42&t=88.4&line=90.4"]}>
+          <Routes>
+            <Route path="/watch/:id" element={<WatchRoute />} />
+          </Routes>
+        </MemoryRouter>
+      </WatchPlaybackControllerContext.Provider>,
+    );
+
+    const started = createWatchRouteRequest({
+      contentId: "movie-1",
+      fileId: 42,
+      startSeconds: 88.4,
+      lineSeconds: 90.4,
+    });
+    expect(syncRouteRequest).toHaveBeenCalledTimes(1);
+    expect(syncRouteRequest.mock.calls[0]?.[0]).toMatchObject({
+      startSeconds: 88.4,
+      lineSeconds: 90.4,
+    });
+    expect(syncRouteRequest.mock.calls[0]?.[0].requestKey).toBe(started.requestKey);
+  });
+});
 
 describe("buildWatchPageProps", () => {
   /** CD1 (file 11) and CD2 (file 21), and the same movie as one file (31). */
@@ -219,6 +297,46 @@ describe("buildWatchPageProps", () => {
       forceInitialPosition: true,
     });
   });
+
+  it("hands the player the line a jump was started for, and no line for any other start", () => {
+    const item = makeWatchDetail();
+    const jump = buildWatchPageProps({
+      request: makeRequest("fileId=42&t=88.4&line=90.4"),
+      item,
+      currentProfile: profile,
+    });
+    const plain = buildWatchPageProps({
+      request: makeRequest("fileId=42&t=88.4"),
+      item,
+      currentProfile: profile,
+    });
+
+    expect(jump).toMatchObject({ initialPosition: 88.4, lineSeconds: 90.4 });
+    expect(plain.lineSeconds).toBeUndefined();
+  });
+
+  it.each([88.4, 0])(
+    "starts a jump to %s seconds there even when the title has a saved resume point",
+    (startSeconds) => {
+      const props = buildWatchPageProps({
+        request: makeRequest(`fileId=42&t=${startSeconds}`),
+        item: makeWatchDetail({
+          user_data: {
+            played: false,
+            is_in_progress: true,
+            position_seconds: 480,
+            duration_seconds: 3600,
+          },
+        }),
+        currentProfile: profile,
+      });
+
+      expect(props).toMatchObject({
+        initialPosition: startSeconds,
+        forceInitialPosition: true,
+      });
+    },
+  );
 });
 
 describe("initial subtitle track", () => {

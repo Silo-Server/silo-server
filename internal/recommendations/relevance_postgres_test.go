@@ -31,6 +31,7 @@ type relevanceFixture struct {
 	worker *Worker
 	reader *Reader
 	prefix string
+	folder int
 }
 
 func newRelevanceFixture(t *testing.T, name string) *relevanceFixture {
@@ -38,11 +39,7 @@ func newRelevanceFixture(t *testing.T, name string) *relevanceFixture {
 	pool := newEngineTestPool(t)
 	prefix := "trel-" + name + "-" + uuid.NewString()[:8] + "-"
 	cleanupRecoMediaItems(t, pool, prefix)
-	return relevanceFixtureOn(pool, prefix)
-}
 
-// relevanceFixtureOn is the fixture over pool, its titles under prefix.
-func relevanceFixtureOn(pool *pgxpool.Pool, prefix string) *relevanceFixture {
 	store := pgstore.NewPostgresProvider(pool)
 	ratings := catalog.NewRatingsRepo(pool)
 	engine := NewEngine(pool, ratings, catalog.NewItemRepository(pool), nil, store, config.RecommendationsConfig{DiversityLambda: 0.7})
@@ -56,6 +53,7 @@ func relevanceFixtureOn(pool *pgxpool.Pool, prefix string) *relevanceFixture {
 		worker: w,
 		reader: NewReader(engine.repo, ratings, nil, store),
 		prefix: prefix,
+		folder: newTestLibrary(t, pool, prefix+"library"),
 	}
 }
 
@@ -64,7 +62,7 @@ func relevanceFixtureOn(pool *pgxpool.Pool, prefix string) *relevanceFixture {
 func (f *relevanceFixture) movie(t *testing.T, name string, genres []string, rating string, ratingAge int, vec []float32) string {
 	t.Helper()
 	id := f.prefix + name
-	seedRecoMediaItem(t, f.pool, id, "movie", "matched")
+	seedTitle(t, f.pool, id, "movie", f.folder, "")
 	if _, err := f.pool.Exec(t.Context(), `UPDATE media_items SET genres = $2, content_rating = $3, content_rating_age = $4 WHERE content_id = $1`, id, genres, rating, ratingAge); err != nil {
 		t.Fatal(err)
 	}

@@ -62,6 +62,11 @@ func TestImportWatchedRetriesPendingWatchesDB(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1,$2)`, movie, otherMovie)
 	})
 
+	folderID := seedWatchLibrary(t, pool, movie)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$3),($2,$3)`, movie, otherMovie, folderID); err != nil {
+		t.Fatal(err)
+	}
+
 	// The provider's read now returns nothing new; the kept watch imports.
 	if got := sync(conn); got.Found != 0 || got.Unmatched != 0 || got.Imported != 2 {
 		t.Fatalf("sync after the titles arrive = %+v, want both kept watches imported", got)
@@ -84,14 +89,11 @@ func TestImportWatchedRetriesPendingWatchesDB(t *testing.T) {
 	// the previous one never imports.
 	setLibrary := func(present bool) {
 		t.Helper()
-		query := `DELETE FROM media_items WHERE content_id=$1`
-		args := []any{otherMovie}
+		query := `DELETE FROM media_item_libraries WHERE content_id=$1 AND media_folder_id=$2`
 		if present {
-			query = `INSERT INTO media_items (content_id,type,title,year,genres,tmdb_id,status)
-				VALUES ($1,'movie','Other',2026,'{}',$2,'matched')`
-			args = append(args, otherTMDBID)
+			query = `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`
 		}
-		if _, err := pool.Exec(ctx, query, args...); err != nil {
+		if _, err := pool.Exec(ctx, query, otherMovie, folderID); err != nil {
 			t.Fatal(err)
 		}
 	}

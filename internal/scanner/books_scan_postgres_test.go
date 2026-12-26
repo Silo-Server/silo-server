@@ -961,11 +961,7 @@ func (l *booksLibrary) requireVisible(t *testing.T, contentID string, want bool)
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := items.GetByID(ctx, contentID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		opened := items.EnsureLoadedAccessible(ctx, item, filter) == nil
+		opened := items.EnsureAccessible(ctx, contentID, filter) == nil
 		if listed[contentID] != want || byID[contentID] != want || progress[contentID] != want || opened != want {
 			t.Errorf("%s viewer: listed %v, by ID %v, progress %v, opened %v; want %v",
 				name, listed[contentID], byID[contentID], progress[contentID], opened, want)

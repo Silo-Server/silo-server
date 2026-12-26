@@ -23,6 +23,7 @@ import {
   RECENT_ROOMS_KEY,
 } from "@/pages/watchtogether/hooks/useRecentRooms";
 import TVWatch from "./TVWatch";
+import { itemKeys } from "@/hooks/queries/keys";
 
 // The harness is in TVWatch.test-support.tsx; the mocks are declared here
 // because vi.mock applies to the file that calls it.
@@ -124,6 +125,51 @@ it("leaves Page Down and digits to the guide while it is docked, and a remote's 
   fireEvent.click(screen.getByRole("button", { name: "Full Guide" }));
   fireEvent.keyDown(document.body, { key: "ChannelUp" });
   await playerFor("ch-3");
+});
+
+it("prepares only the adjacent item and plays what the boundary tune actually names", async () => {
+  const end = Date.now() + 30_000;
+  server.tunes.set("ch-2", [onAir("a", 4217, end), onAir("replacement", 4220, end + MINUTE)]);
+  server.upcoming.set("ch-2", () => [
+    { title: "b", startMs: end, endMs: end + MINUTE },
+    { title: "c", startMs: end + MINUTE, endMs: end + 2 * MINUTE },
+  ]);
+  server.preload.mockResolvedValue({ content_id: "item-b", versions: [{ file_id: 4218 }] });
+  renderPage("/live/watch/ch-2");
+  const first = await playerFor("a");
+  expect(server.preload).not.toHaveBeenCalled();
+  await advance(26_000);
+  expect(server.preload).toHaveBeenCalledOnce();
+  expect(server.preload.mock.calls[0]![0]).toBe("item-b");
+  expect(server.queryClient?.getQueryData(itemKeys.watchDetail("item-b", 4218))).toMatchObject({
+    content_id: "item-b",
+  });
+  expect(first.mounted).toBe(true);
+  expect(server.tuneCalls).toEqual(["ch-2"]);
+  await advance(5_000);
+  expect((await playerFor("replacement")).props.fileId).toBe(4220);
+  expect(allPlayers()).toHaveLength(2);
+});
+
+it("does not put an old profile's late preload back into a cleared cache", async () => {
+  const end = Date.now() + 30_000;
+  server.tunes.set("ch-2", [onAir("a", 4217, end)]);
+  server.upcoming.set("ch-2", () => [{ title: "b", startMs: end, endMs: end + MINUTE }]);
+  let finish!: (data: unknown) => void;
+  server.preload.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  renderPage("/live/watch/ch-2");
+  await playerFor("a");
+  await advance(26_000);
+  expect(server.preload).toHaveBeenCalledOnce();
+  await act(async () => {
+    server.queryClient!.clear();
+    finish({ content_id: "item-b", versions: [{ file_id: 4218 }] });
+  });
+  expect(server.queryClient!.getQueryData(itemKeys.watchDetail("item-b", 4218))).toBeUndefined();
 });
 
 describe("opening TV from a Watch Party", () => {

@@ -926,9 +926,8 @@ func (r *ItemRepository) ListSeriesIDs(ctx context.Context, contentIDs []string)
 // allowed to see — replaces a per-item EnsureAccessible loop alongside the
 // existing batch GetByIDs (audit 2026-05-01 §3.3).
 //
-// Library access uses the shared per-item EXISTS / NOT EXISTS predicates
-// (libraryAccessConditions), the same semantics EnsureAccessible and
-// EnsureAccessibleIDs enforce.
+// ApplyItemAccess is the rule, as it is for EnsureAccessible and
+// EnsureAccessibleIDs.
 func (r *ItemRepository) GetByIDsWithAccess(ctx context.Context, contentIDs []string, access AccessFilter) ([]*models.MediaItem, error) {
 	return r.getByIDsWithAccess(ctx, contentIDs, access, itemAccessConditions)
 }
@@ -978,7 +977,7 @@ func (r *ItemRepository) buildGetByIDsWithAccessSQL(contentIDs []string, access 
 // whether the viewer may see an item addressed by ID (ApplyItemAccess).
 func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
-	ApplyItemAccess("mi", ItemRead{ByKey: true}, access, &conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Detail: true, ByKey: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -2623,31 +2622,23 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
-// EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
-// read, whose existence needs no second read: a viewer who may see every item
-// costs no query. A book and an edition cost one even then, since a library can
-// hide their format.
-func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, item *models.MediaItem, filter AccessFilter) error {
-	hideable := item.Type == bookItemType || slices.Contains(editionItemTypes, item.Type)
-	limited := filter.Active() || len(filter.ExcludedMediaTypes) > 0 || !filter.seesEveryLibrary()
-	if !hideable && !limited {
-		return nil
-	}
-	return r.EnsureAccessible(ctx, item.ContentID, filter)
+func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {
+	args := []any{contentID}
+	argIdx := 2
+	conditions := append([]string{"mi.content_id = $1"}, itemAccessConditions(filter, &args, &argIdx)...)
+	return "SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + " LIMIT 1", args
 }
 
-func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {
-	var conditions []string
-	var args []any
-	argIdx := 1
-
-	conditions = append(conditions, fmt.Sprintf("mi.content_id = $%d", argIdx))
-	args = append(args, contentID)
-	argIdx++
-
-	ApplyItemAccess("mi", ItemRead{ByKey: true}, filter, &conditions, &args, &argIdx)
-
-	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
+// Read the row and authorize it in one statement, including for unrestricted viewers.
+func (r *ItemRepository) getAccessibleByID(ctx context.Context, contentID string, filter AccessFilter) (*models.MediaItem, error) {
+	items, err := r.GetByIDsWithAccess(ctx, []string{contentID}, filter)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, ErrItemNotFound
+	}
+	return items[0], nil
 }
 
 // EnsureAccessibleIDs is the batch form of EnsureAccessible: it returns the set
@@ -2697,17 +2688,14 @@ func ensureAccessibleIDs(ctx context.Context, db rowQuerier, contentIDs []string
 }
 
 func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, listed bool) (string, []any) {
-	var conditions []string
-	var args []any
-	argIdx := 1
-
-	conditions = append(conditions, fmt.Sprintf("mi.content_id = ANY($%d)", argIdx))
-	args = append(args, contentIDs)
-	argIdx++
-
-	ApplyItemAccess("mi", ItemRead{Listed: listed, ByKey: true, OnePerBook: listed}, filter, &conditions, &args, &argIdx)
-
-	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
+	args := []any{contentIDs}
+	argIdx := 2
+	build := itemAccessConditions
+	if listed {
+		build = listedItemAccessConditions
+	}
+	conditions := append([]string{"mi.content_id = ANY($1)"}, build(filter, &args, &argIdx)...)
+	return "SELECT mi.content_id FROM media_items mi WHERE " + strings.Join(conditions, " AND "), args
 }
 
 // GetItemsInLibrary returns a membership map for the provided content IDs within

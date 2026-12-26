@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -43,7 +44,8 @@ func NewPlaylist(importDir string) *Playlist {
 func (a *Playlist) Kind() tv.SourceKind { return tv.SourceKindPlaylist }
 
 func playlistPolicy(config *livetv.PlaylistConfig) livetv.AddressPolicy {
-	return livetv.AddressPolicy{AllowPrivate: config.AllowPrivate}
+	base, _ := url.Parse(config.Location.URL.Reveal())
+	return livetv.AddressPolicy{AllowPrivate: config.AllowPrivate}.ForSource(base)
 }
 
 // Lineup reads the document, parses it and keys it: every channel it

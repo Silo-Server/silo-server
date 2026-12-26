@@ -7497,7 +7497,7 @@ export interface paths {
     /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20. */
     get: operations["listAdminTVSources"];
     put?: never;
-    /** Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409. */
+    /** Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409. */
     post: operations["createAdminTVSource"];
     delete?: never;
     options?: never;
@@ -18051,6 +18051,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/watch/{id}/companion/ask": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask a question about the story up to the playhead. Sends the question and subtitle text up to that point, of this file and the episodes or parts before it, to the server's AI provider. Neither the question nor the answer is stored. */
+    post: operations["askWatchCompanion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/watch/{id}/companion/earlier": {
     parameters: {
       query?: never;
@@ -24366,6 +24383,7 @@ export interface components {
         | "transcription"
         | "embeddings"
         | "dialogue_recap"
+        | "dialogue_ask"
         | "other";
       /**
        * Format: int64
@@ -33879,7 +33897,7 @@ export interface components {
       since: string;
     };
     AdminTVPlaylistConfig: {
-      /** @description Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way */
+      /** @description Allow private networks, including other private hosts reached via redirects or DNS. Without it, only public addresses are reached. For URL sources, not files, this also permits this server on the configured host and explicit port. Loopback, link-local and metadata stay refused */
       allow_private?: boolean;
       /** @description A file in the server's TV import directory, by its path relative to that directory */
       file?: string;
@@ -34874,7 +34892,7 @@ export interface components {
     AdminTVTunerConfig: {
       /**
        * Format: uri
-       * @description The device's origin, for one discovery does not find. Write-only
+       * @description Tuner base URL when discovery misses. Keeps a path prefix like /hdhr for discover.json and fallback lineup.json, and honors same-device LineupURL. Use an explicit port on this host. Write-only
        */
       base_url?: string;
       /** @description A device discoverAdminTVTuners found; the server looks its address up itself */
@@ -42351,7 +42369,7 @@ export interface components {
        */
       chapter_thumbnails_supported: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42602,7 +42620,7 @@ export interface components {
        */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps; omitted means false
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42989,7 +43007,7 @@ export interface components {
       /** @example false */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps. Turning it off needs no AI provider
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -52546,6 +52564,112 @@ export interface components {
       /** Format: int64 */
       width?: number;
     };
+    WatchAsk: {
+      /** @description The answer in the question's language, citing sources as [1], [2] before closing punctuation; null when nothing could be read or the lines do not say */
+      answer: string | null;
+      coverage: components["schemas"]["WatchAskCoverage"];
+      /**
+       * Format: int64
+       * @description Seconds before asking again while preparing, else null
+       * @example 3
+       */
+      retry_after_seconds: number | null;
+      /** @description One entry per cited line, in the order first cited. Empty, never null */
+      sources: components["schemas"]["WatchAskSource"][];
+      /**
+       * @description preparing: the playing file's subtitles are being read and nothing was sent to the AI provider, ask again in retry_after_seconds
+       * @enum {string}
+       */
+      state: "ready" | "preparing";
+    };
+    WatchAskCoverage: {
+      /**
+       * Format: int64
+       * @description Of those, how many had at least one line or stored summary offered to the AI provider for this question
+       * @example 9
+       */
+      episodes_read: number;
+      /**
+       * Format: int64
+       * @description Earlier episodes in reach that have a file the viewer may play in this library; for a split movie its earlier parts; 0 for a movie in one file, and while state is preparing
+       * @example 14
+       */
+      episodes_total: number;
+      /** @description Whether episodes_read is below episodes_total */
+      partial: boolean;
+      /**
+       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
+       * @enum {string}
+       */
+      playing_subtitles: "ready" | "preparing" | "none" | "failed";
+    };
+    WatchAskRequestBody: {
+      /**
+       * Format: double
+       * @description The playhead the question is about, in seconds from the start of the video. It must not be ahead of the attempt's last progress report, nor more than 30 seconds behind it
+       * @example 862.4
+       */
+      at_seconds: number;
+      /**
+       * @description The file playing; it must be one the viewer may play under the item
+       * @example 48213
+       */
+      file_id: string;
+      /** @description The viewer's live playback attempt at file_id */
+      playback_attempt_id: string;
+      /**
+       * @description 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8
+       * @example Why did they leave the city?
+       */
+      question: string;
+    };
+    WatchAskSource: {
+      /**
+       * @description The episode the file plays, or the movie
+       * @example episode:example-s03e14
+       */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description The episode's number; absent for a movie
+       * @example 14
+       */
+      episode?: number;
+      /**
+       * @description The file the line is in
+       * @example 48213
+       */
+      file_id: string;
+      /**
+       * Format: int64
+       * @description The pin number in answer
+       * @example 1
+       */
+      n: number;
+      /**
+       * Format: int64
+       * @description The part of a split movie the file plays; absent unless the movie is split
+       * @example 1
+       */
+      part?: number;
+      /**
+       * Format: int64
+       * @description The episode's season; absent for a movie
+       * @example 3
+       */
+      season?: number;
+      /**
+       * Format: double
+       * @description When the line appears, in seconds from the start of the file
+       * @example 1119.8
+       */
+      start_seconds: number;
+      /**
+       * @description The line as it was offered to the AI provider, markup removed
+       * @example So that's it, we're stranded?
+       */
+      text: string;
+    };
     WatchAudioTrack: {
       /** Format: int64 */
       bit_depth?: number;
@@ -52599,6 +52723,8 @@ export interface components {
     WatchCompanionCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description Whether the viewer can ask a question about the story: the capability is available, a text provider is set and working, and the session is not a granted app */
+      ask?: boolean;
       /** @description Whether the Just said read answers: the capability is available. It needs no AI provider */
       just_said: boolean;
       /** @description Whether the viewer can ask for recaps: the capability is available, a text provider is set and working, and the session is not a granted app */
@@ -52611,7 +52737,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /**
-       * @description Whether the server has an AI text provider, for the disclosure of what recaps send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps send subtitle text to it once it works, and recaps may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set
+       * @description Whether the server has an AI text provider, for the disclosure of what recaps and questions send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps and questions send subtitle text to it once it works, and recaps and ask may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set
        * @enum {string}
        */
       text_provider: "none" | "set" | "unknown";
@@ -214073,6 +214199,155 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  askWatchCompanion: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The movie or episode playing, or the series it belongs to */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WatchAskRequestBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WatchAsk"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

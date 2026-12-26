@@ -20,6 +20,9 @@ const (
 	// maxWaiting is how many recaps one node holds at once, from the claim to
 	// the write. The next is refused with ErrQueueFull.
 	maxWaiting = 8
+	// maxWaitingAsk is how many Asks one node holds at once, apart from the
+	// recaps. The next is refused with ErrQueueFull.
+	maxWaitingAsk = 8
 	// defaultPoll is how often a run looks at the store while it waits.
 	defaultPoll = 2 * time.Second
 	// defaultSettleTimeout bounds a run's wait for transcripts. A build's
@@ -50,6 +53,10 @@ type Config struct {
 	Chat        Chat
 	Consent     Consent
 	Slots       *Slots
+	// Payloads and Freshness are what an Ask reads earlier transcripts and
+	// checks them against their files through.
+	Payloads  dialogue.PayloadReader
+	Freshness TranscriptFreshness
 	// Poll, RenewEvery and SettleTimeout default to 2 s, a third of ClaimLease
 	// and 15 minutes; tests shorten them.
 	Poll          time.Duration
@@ -57,15 +64,24 @@ type Config struct {
 	SettleTimeout time.Duration
 }
 
-// Service writes and reads "Previously on" and "Last season" recaps.
+// Service writes and reads "Previously on" and "Last season" recaps, and
+// answers Asks.
 type Service struct {
-	cfg     Config
-	waiting chan struct{}
+	cfg Config
+	// waiting holds the recaps in hand, and asking the Asks.
+	waiting, asking chan struct{}
+	// digestReads is where an Ask reads stored digests: cfg.Store, or a test's
+	// stand-in.
+	digestReads digestReader
 }
 
 // NewService returns a Service over cfg.
 func NewService(cfg Config) *Service {
-	return &Service{cfg: cfg, waiting: make(chan struct{}, maxWaiting)}
+	return &Service{
+		cfg:     cfg,
+		waiting: make(chan struct{}, maxWaiting), asking: make(chan struct{}, maxWaitingAsk),
+		digestReads: cfg.Store,
+	}
 }
 
 // stopped reports whether the server is stopping.
@@ -633,17 +649,8 @@ func (s *Service) call(ctx context.Context, plan RecapPlan, p Priority, prompt P
 				return errDigestLost
 			}
 		}
-		// The call is pinned to cfg, so live is read from the outer ctx: gctx
-		// carries the pinned config and would only answer with it.
-		live, err := s.cfg.Chat.TextConfig(ctx)
-		if err != nil {
+		if err := s.stillSendsTo(ctx, cfg); err != nil {
 			return err
-		}
-		if !live.TextConfigured() {
-			return ErrNoProvider
-		}
-		if !sameDestination(cfg, live) {
-			return ErrProviderChanged
 		}
 		return s.cfg.Consent.Check(gctx, plan)
 	}
@@ -653,4 +660,21 @@ func (s *Service) call(ctx context.Context, plan RecapPlan, p Priority, prompt P
 		return "", "", s.cause(ctx, err)
 	}
 	return raw, cfg.ChatModel, nil
+}
+
+// stillSendsTo reports why a call pinned to pinned may no longer send: nil while
+// the live settings still name that destination. ctx is the run's, not the
+// gate's, which carries the pinned settings and would only answer with them.
+func (s *Service) stillSendsTo(ctx context.Context, pinned llm.Config) error {
+	live, err := s.cfg.Chat.TextConfig(ctx)
+	if err != nil {
+		return err
+	}
+	if !live.TextConfigured() {
+		return ErrNoProvider
+	}
+	if !sameDestination(pinned, live) {
+		return ErrProviderChanged
+	}
+	return nil
 }

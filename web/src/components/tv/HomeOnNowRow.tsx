@@ -96,6 +96,7 @@ export function HomeOnNowRow({
             row.total ? (
               <Link
                 to={liveTVHrefOf(source)}
+                data-nav-row-end
                 className="text-muted-foreground hover:text-foreground shrink-0 text-sm font-medium"
               >
                 {t("web.tv.onNow.seeAll", { count: formatCount(row.total) })}
@@ -115,7 +116,10 @@ export function HomeOnNowRow({
           }))}
         >
           {failed ? (
-            <div role="alert" className="flex items-center gap-3 text-sm">
+            <div
+              role="alert"
+              className="flex items-center gap-3 px-4 text-sm sm:px-6 lg:px-10 xl:px-12"
+            >
               <p>{t("web.tv.onNow.loadFailed")}</p>
               <Button type="button" size="sm" variant="outline" onClick={row.refresh}>
                 {t("common.retry")}

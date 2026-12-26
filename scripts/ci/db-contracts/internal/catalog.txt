@@ -20,6 +20,12 @@
 # The rows beside a book name an author, a series or a book that the viewer may
 # not see.
 ./internal/catalog TestBooksBesideABookOfHiddenEditionsDB
+# A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
+./internal/catalog TestEarlierSeriesEpisodes
+# Removing the last file or library must leave playback history with a title.
+./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# The History page loses removed titles or shows them to a restricted profile.
+./internal/catalog TestHistoryWithoutLibraryDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB

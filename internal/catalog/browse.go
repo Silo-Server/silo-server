@@ -85,6 +85,7 @@ type BrowseFilters struct {
 	// (AccessFilter.Viewer).
 	Viewer *AccessFilter
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
+	historySource     bool
 	contentSourceSQL  string
 	contentSourceArgs []any
 }
@@ -960,19 +961,20 @@ func facetItemsOf(filters BrowseFilters, baseRelation string, mediaScope string)
 		))
 	}
 
-	// With no library named, an item must still belong to one (see
-	// InSomeLibraryWhere), so a filter value never comes only from an item the
-	// listing leaves out. The membership table follows the scope here.
-	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
-		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
-			membershipTable,
-			membershipKey,
-			libraryContentExpr,
-		))
-	}
-
 	if isEpisodeCatalogScope(mediaScope) {
+		switch {
+		case len(positiveLibraryConditions) > 0:
+		case len(filters.DisabledLibraryIDs) > 0:
+			conditions = append(conditions, fmt.Sprintf(
+				"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
+				membershipTable,
+				membershipKey,
+				libraryContentExpr,
+			))
+		case filters.historySource:
+			// History facets must cover the same removed videos as the page.
+			baseRelation = episodeHistoryBaseRelation
+		}
 		if len(filters.DisabledLibraryIDs) > 0 {
 			conditions = append(conditions, fmt.Sprintf(
 				"NOT EXISTS (SELECT 1 FROM %s mil_scope_out WHERE mil_scope_out.%s = %s AND mil_scope_out.media_folder_id = ANY($%d))",
@@ -993,9 +995,10 @@ func facetItemsOf(filters BrowseFilters, baseRelation string, mediaScope string)
 		appendEpisodeParentLibraryAccessByEpisodeID(libraryContentExpr, parentAccess, &conditions, &args, &argIdx)
 		applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	} else {
-		// The conditions above keep the item itself to these libraries; a book
-		// also needs an edition the viewer may see in one of them.
-		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, filters.facetViewer(), &conditions, &args, &argIdx)
+		// With libraries named, the condition above keeps the item itself to them; a
+		// book also needs an edition the viewer may see in one of them.
+		read := ItemRead{Listed: true, History: filters.historySource, InLibrary: len(positiveLibraryConditions) > 0, OnePerBook: true, ByKey: filters.namesItems(), Types: types}
+		ApplyItemAccess("mi", read, filters.facetViewer(), &conditions, &args, &argIdx)
 	}
 
 	items = &facetItems{relation: baseRelation, args: args}

@@ -2841,6 +2841,11 @@ demo restriction; reads do not.
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
 
+When personal and admin history imports, watch provider sync, and webhook sync
+match provider IDs, the movie or series must belong to a library. For episodes,
+the parent series must belong to a library. If two titles share an ID and one is
+removed, the remaining title can match.
+
 Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
 list items also include the same tag in `etag`, so clients can edit the displayed
 version directly. Send that exact tag in `If-Match` on source,

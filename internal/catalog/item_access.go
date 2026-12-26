@@ -19,9 +19,18 @@ var editionItemTypes = []string{librarykind.FormatAudiobook, librarykind.FormatE
 // ItemRead describes the query whose media_items rows ApplyItemAccess limits.
 type ItemRead struct {
 	// Listed also demands that the item is in a library, as every listing and
-	// count does (see InSomeLibraryWhere). A read by ID leaves it unset, so a
-	// title that only the scanner's file removal grace holds still opens.
+	// count does (see InSomeLibraryWhere).
 	Listed bool
+	// History makes an exception to Listed for movies and shows: the query joins the
+	// profile's own plays, among which a removed title still shows.
+	History bool
+	// Detail says that the query opens items by their IDs, or tells of such items. A
+	// title that only the scanner's file removal grace holds still opens. A movie or show
+	// that has neither a library nor a file opens only for a profile whose own History
+	// shows it: another profile's plays may be all that keeps it.
+	//
+	// A query that sets neither Listed nor Detail asks for the limits alone.
+	Detail bool
 	// InLibrary says that the query already keeps to items in a library the
 	// filter allows, by a join on media_item_libraries. The filter's
 	// AllowedLibraryIDs must then name the libraries of that join: a book is
@@ -109,7 +118,7 @@ type accessBinds struct {
 	args   *[]any
 	argIdx *int
 
-	allowed, disabled, tags, ceiling, advisory, titles, types int
+	allowed, disabled, tags, ceiling, advisory, titles, types, user, profile int
 }
 
 func (b *accessBinds) bind(position *int, value any) int {
@@ -179,12 +188,17 @@ func (b *accessBinds) libraryConditions(alias, id string, read ItemRead, judged 
 	case len(b.filter.DisabledLibraryIDs) > 0:
 		// An item in no library must not pass a list of disabled ones.
 		conditions = append(conditions, "EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = "+id+")")
+	case read.Listed && read.History && judged != noRow:
+		conditions = append(conditions, "("+isVideoSQL(alias)+" OR "+InSomeLibraryWhere(id)+")")
 	case read.Listed:
 		conditions = append(conditions, InSomeLibraryWhere(id))
 	case judged == everyRow:
 		conditions = append(conditions, itemShownByFormatSQL(id))
 	default:
 		conditions = append(conditions, notHiddenByBookFormatSQL(id))
+	}
+	if read.Detail && judged != noRow && b.filter.seesEveryLibrary() {
+		conditions = append(conditions, b.removedVideoCondition(alias, id))
 	}
 	if disabled > 0 {
 		exemptBooks := ""
@@ -195,6 +209,29 @@ func (b *accessBinds) libraryConditions(alias, id string, read ItemRead, judged 
 			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d)%s)", id, disabled, exemptBooks))
 	}
 	return conditions
+}
+
+// isVideoSQL holds for the movies and shows among the rows of alias, the only items whose
+// metadata outlives their files and libraries (HasVideoPlaybackSQL).
+func isVideoSQL(alias string) string {
+	return alias + ".type IN ('" + playableTypeMovie + "', '" + playableTypeSeries + "')"
+}
+
+// removedVideoCondition is what ItemRead.Detail demands of a removed movie or show: that
+// the profile's own History shows it, or an episode of it.
+func (b *accessBinds) removedVideoCondition(alias, id string) string {
+	opens := []string{"NOT " + isVideoSQL(alias), InSomeLibraryWhere(id), "EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = " + id + ")"}
+	if b.filter.UserID > 0 && b.filter.ProfileID != "" {
+		opens = append(opens, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM (
+				SELECT %[1]s AS content_id
+				UNION ALL
+				SELECT e.content_id FROM episodes e WHERE e.series_id = %[1]s
+			) target JOIN user_watch_history h ON h.media_item_id = target.content_id
+			WHERE h.user_id = $%[2]d AND h.profile_id = $%[3]d AND %[4]s
+		)`, id, b.bind(&b.user, b.filter.UserID), b.bind(&b.profile, b.filter.ProfileID), historyEntryVisibleSQL))
+	}
+	return "(" + strings.Join(opens, " OR ") + ")"
 }
 
 // limitConditions are the limits an item's own row decides: excluded tags, the

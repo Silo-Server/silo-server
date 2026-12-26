@@ -19,7 +19,8 @@ import (
 
 func TestBuildFilterAccessibleContentIDsSQL_AllowedDisabledAndRatingPlaceholders(t *testing.T) {
 	sql, _ := buildFilterAccessibleContentIDsSQL(
-		[]string{"a"}, []int{1}, []int{9}, access.MaturityLimits{MaxContentRating: "R"},
+		[]string{"a"}, AccessFilter{AllowedLibraryIDs: []int{1}, DisabledLibraryIDs: []int{9},
+			MaturityLimits: access.MaturityLimits{MaxContentRating: "R"}}, ItemRead{ByKey: true},
 	)
 
 	// The allowed predicate applies to both branches (item + episode), and to

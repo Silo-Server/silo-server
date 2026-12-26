@@ -33,9 +33,9 @@ func NewTuner() *Tuner { return &Tuner{clients: newClientPool(), openTimeout: Op
 func (a *Tuner) Kind() tv.SourceKind { return tv.SourceKindTuner }
 
 // tunerPolicy is a tuner's: a device on the server's network, and that
-// device only, on any of its ports.
+// device only. A tuner on this server is held to the configured port.
 func tunerPolicy(base *url.URL) livetv.AddressPolicy {
-	return livetv.AddressPolicy{AllowPrivate: true, DeviceHost: base.Hostname()}
+	return livetv.AddressPolicy{AllowPrivate: true, DeviceHost: base.Hostname()}.ForSource(base)
 }
 
 // deviceAddrs are the device's addresses: the one its base names, when that
@@ -72,8 +72,8 @@ type tunerChannel struct {
 	DRM         int    `json:"DRM"`
 }
 
-// base is the device's origin: the scheme, host and port of its BaseURL,
-// nothing else of it.
+// Keep a virtual tuner's directory prefix, including escaped profile names.
+// Query parameters and fragments do not belong to the discovery documents.
 func tunerBase(config livetv.SourceConfig) (*url.URL, error) {
 	if config.Tuner == nil {
 		return nil, livetv.ErrInvalid
@@ -82,7 +82,7 @@ func tunerBase(config livetv.SourceConfig) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
+	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}, nil
 }
 
 func (a *Tuner) readJSON(ctx context.Context, client *http.Client, u *url.URL, into any) error {

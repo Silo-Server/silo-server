@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -22,7 +24,26 @@ type shelfItem struct {
 	age       int // content_rating_age, 0 for unrated
 	advisory  int // 0 for none
 	tags      []string
+	// kept is what still tells of an item in no library, beside its row: "" for a play of
+	// the profile, and else one of the values below.
+	kept string
 }
+
+const (
+	keptByEpisode = "a play of its episode"
+	keptByOther   = "a play of another profile"
+	keptByFile    = "a play of another profile, and a file that is missing"
+)
+
+// shelfReading is what a read asks of an item beside the viewer's limits.
+type shelfReading int
+
+const (
+	forLimits  shelfReading = iota // nothing
+	forDetails                     // that the item opens by its ID
+	forList                        // a library
+	forHistory                     // a play of the profile, and a library unless it is a movie or show
+)
 
 // shelfViewer is a viewer's access as this test states it, apart from the SQL.
 type shelfViewer struct {
@@ -36,16 +57,23 @@ type shelfViewer struct {
 }
 
 // sees is the rule for one item: every limit, on this item.
-func (v shelfViewer) sees(item shelfItem, listed bool) bool {
+func (v shelfViewer) sees(item shelfItem, reading shelfReading) bool {
 	in := slices.DeleteFunc(slices.Clone(item.libraries), func(library string) bool {
 		return library == "ebooks-only" && item.kind == "audiobook"
 	})
 	overlaps := func(libraries []string) bool {
 		return slices.ContainsFunc(in, func(library string) bool { return slices.Contains(libraries, library) })
 	}
+	video, played := item.kind == "movie" || item.kind == "series", item.kept == "" || item.kept == keptByEpisode
 	switch {
-	case len(in) == 0 && (len(item.libraries) > 0 || listed || v.allowed != nil || v.disabled != nil):
+	case reading == forHistory && !played:
+		return false
+	case len(in) == 0 && (len(item.libraries) > 0 || v.allowed != nil || v.disabled != nil):
 		return false // hidden by its format, or in no library
+	case len(in) == 0 && (reading == forList || reading == forHistory && !video):
+		return false
+	case len(in) == 0 && reading == forDetails && video && !played && item.kept != keptByFile:
+		return false // What keeps it is none of this profile's.
 	case v.allowed != nil && !overlaps(v.allowed), overlaps(v.disabled):
 		return false
 	case v.without == item.kind:
@@ -98,21 +126,21 @@ func (s *bookshelf) filter(viewer shelfViewer) AccessFilter {
 
 // visible is what the viewer may see, by this test's own rule. eachEdition adds
 // the editions of books, which lists leave out.
-func (s *bookshelf) visible(viewer shelfViewer, listed, eachEdition bool) []string {
+func (s *bookshelf) visible(viewer shelfViewer, reading shelfReading, eachEdition bool) []string {
 	seen := []string{}
 	for name, item := range s.loose {
-		if viewer.sees(item, listed) {
+		if viewer.sees(item, reading) {
 			seen = append(seen, s.id(name))
 		}
 	}
 	for name, held := range s.books {
-		if slices.ContainsFunc(held, func(edition shelfItem) bool { return viewer.sees(edition, listed) }) {
+		if slices.ContainsFunc(held, func(edition shelfItem) bool { return viewer.sees(edition, reading) }) {
 			seen = append(seen, s.id(name))
 		}
 	}
 	if eachEdition {
 		for editionID, edition := range s.editions {
-			if viewer.sees(edition, listed) {
+			if viewer.sees(edition, reading) {
 				seen = append(seen, editionID)
 			}
 		}
@@ -157,37 +185,45 @@ func newBookshelf(t *testing.T) *bookshelf {
 		t.Fatal(err)
 	}
 	const profileID = "shelf"
-	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, $1)`, profileID, userID)
+	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, $1), ('another', $2, 'another')`, profileID, userID)
 
 	a, b, both := []string{"a"}, []string{"b"}, []string{"a", "b"}
 	books := map[string][]shelfItem{
-		"fine":               {{"audiobook", a, 8, 8, nil}},
-		"adult":              {{"audiobook", a, 17, 16, nil}, {"ebook", b, 17, 16, nil}},
-		"unrated":            {{"ebook", a, 0, 0, nil}},
-		"rating or library":  {{"audiobook", a, 17, 8, nil}, {"ebook", b, 8, 8, nil}},
-		"advice or library":  {{"audiobook", a, 8, 16, nil}, {"ebook", b, 8, 8, nil}},
-		"tag or library":     {{"audiobook", a, 8, 8, []string{"gore"}}, {"ebook", b, 8, 8, nil}},
-		"rating or advice":   {{"audiobook", a, 8, 16, nil}, {"ebook", a, 17, 8, nil}},
-		"rating or tag":      {{"audiobook", b, 8, 8, []string{"gore"}}, {"ebook", b, 17, 8, nil}},
-		"advice or tag":      {{"audiobook", a, 8, 16, nil}, {"ebook", a, 8, 8, []string{"gore"}}},
-		"in both libraries":  {{"audiobook", both, 8, 8, nil}, {"ebook", b, 17, 16, nil}},
-		"hidden":             {{"audiobook", []string{"ebooks-only"}, 8, 8, nil}},
-		"hidden twice":       {{"audiobook", []string{"ebooks-only"}, 8, 8, nil}, {"audiobook", []string{"ebooks-only"}, 8, 8, nil}},
-		"rating or format":   {{"audiobook", []string{"ebooks-only"}, 8, 8, nil}, {"ebook", []string{"ebooks-only"}, 17, 16, nil}},
-		"shown elsewhere":    {{"audiobook", []string{"ebooks-only", "b"}, 8, 8, nil}},
-		"file removal grace": {{"audiobook", nil, 8, 8, nil}},
-		"grace or format":    {{"audiobook", nil, 8, 8, nil}, {"audiobook", []string{"ebooks-only"}, 8, 8, nil}},
+		"fine":               {{"audiobook", a, 8, 8, nil, ""}},
+		"adult":              {{"audiobook", a, 17, 16, nil, ""}, {"ebook", b, 17, 16, nil, ""}},
+		"unrated":            {{"ebook", a, 0, 0, nil, ""}},
+		"rating or library":  {{"audiobook", a, 17, 8, nil, ""}, {"ebook", b, 8, 8, nil, ""}},
+		"advice or library":  {{"audiobook", a, 8, 16, nil, ""}, {"ebook", b, 8, 8, nil, ""}},
+		"tag or library":     {{"audiobook", a, 8, 8, []string{"gore"}, ""}, {"ebook", b, 8, 8, nil, ""}},
+		"rating or advice":   {{"audiobook", a, 8, 16, nil, ""}, {"ebook", a, 17, 8, nil, ""}},
+		"rating or tag":      {{"audiobook", b, 8, 8, []string{"gore"}, ""}, {"ebook", b, 17, 8, nil, ""}},
+		"advice or tag":      {{"audiobook", a, 8, 16, nil, ""}, {"ebook", a, 8, 8, []string{"gore"}, ""}},
+		"in both libraries":  {{"audiobook", both, 8, 8, nil, ""}, {"ebook", b, 17, 16, nil, ""}},
+		"hidden":             {{"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""}},
+		"hidden twice":       {{"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""}, {"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""}},
+		"rating or format":   {{"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""}, {"ebook", []string{"ebooks-only"}, 17, 16, nil, ""}},
+		"shown elsewhere":    {{"audiobook", []string{"ebooks-only", "b"}, 8, 8, nil, ""}},
+		"file removal grace": {{"audiobook", nil, 8, 8, nil, ""}},
+		"grace or format":    {{"audiobook", nil, 8, 8, nil, ""}, {"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""}},
 	}
 	// Items of their own, judged by the same rule as before books existed.
 	loose := map[string]shelfItem{
-		"movie fine":     {"movie", a, 8, 8, nil},
-		"movie adult":    {"movie", a, 17, 16, nil},
-		"movie tagged":   {"movie", b, 8, 8, []string{"gore"}},
-		"series fine":    {"series", both, 8, 0, nil},
-		"loose fine":     {"audiobook", b, 8, 8, nil},
-		"loose adult":    {"ebook", a, 17, 16, nil},
-		"loose hidden":   {"audiobook", []string{"ebooks-only"}, 8, 8, nil},
-		"loose in grace": {"ebook", nil, 8, 8, nil},
+		"movie fine":     {"movie", a, 8, 8, nil, ""},
+		"movie adult":    {"movie", a, 17, 16, nil, ""},
+		"movie tagged":   {"movie", b, 8, 8, []string{"gore"}, ""},
+		"series fine":    {"series", both, 8, 0, nil, ""},
+		"loose fine":     {"audiobook", b, 8, 8, nil, ""},
+		"loose adult":    {"ebook", a, 17, 16, nil, ""},
+		"loose hidden":   {"audiobook", []string{"ebooks-only"}, 8, 8, nil, ""},
+		"loose in grace": {"ebook", nil, 8, 8, nil, ""},
+		// Removed: an audiobook or ebook goes by the grace alone, a movie or show by who played it.
+		"loose of another":  {"audiobook", nil, 8, 8, nil, keptByOther},
+		"movie removed":     {"movie", nil, 8, 8, nil, ""},
+		"movie adult gone":  {"movie", nil, 17, 16, nil, ""},
+		"movie of another":  {"movie", nil, 8, 8, nil, keptByOther},
+		"movie in grace":    {"movie", nil, 8, 8, nil, keptByFile},
+		"series removed":    {"series", nil, 8, 8, nil, keptByEpisode},
+		"series of another": {"series", nil, 8, 8, nil, keptByOther},
 	}
 
 	shelf := &bookshelf{pool: pool, prefix: prefix, folders: folders, userID: userID, profileID: profileID, books: books, loose: loose, editions: map[string]shelfItem{}}
@@ -213,7 +249,18 @@ func newBookshelf(t *testing.T) *bookshelf {
 		exec(`INSERT INTO people (id, name) VALUES ($1, $2)`, personID, contentID)
 		exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $3)`, personID, contentID, int(models.PersonKindAuthor))
 		if item.kind != bookItemType {
-			exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, contentID, userID, profileID)
+			player, played := profileID, contentID
+			switch item.kept {
+			case keptByEpisode:
+				played += "-pilot"
+				exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Pilot')`, played, contentID)
+			case keptByFile:
+				exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, missing_since) VALUES ($1, $2, '/' || $1, now())`, contentID, folders["a"])
+				fallthrough
+			case keptByOther:
+				player = "another"
+			}
+			exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, played, userID, player)
 		}
 		exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, userID, profileID, contentID)
 		exec(`INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating) VALUES ($1, $2, $3, 5)`, userID, profileID, contentID)
@@ -287,6 +334,9 @@ func newBookshelf(t *testing.T) *bookshelf {
 // still opens by the rule for any other item, and an edition without a book as
 // itself. Only editions were played here, so history shows their books.
 //
+// A movie or show that was removed, with its files, stays in the history of a profile that
+// played it, and opens for that profile alone. An audiobook or ebook has no such rule.
+//
 // It takes more than a second: every pair of limits runs through every read.
 func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 	shelf := newBookshelf(t)
@@ -305,7 +355,7 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 					t.Fatalf("%s: %v", read.name, err)
 				}
 				slices.Sort(got)
-				if expected := shelf.visible(seen, read.listed, read.eachEdition); !slices.Equal(got, expected) {
+				if expected := shelf.visible(seen, read.reading, read.eachEdition); !slices.Equal(got, expected) {
 					for _, contentID := range shelf.all {
 						shown, may := slices.Contains(got, contentID), slices.Contains(expected, contentID)
 						if shown != may {
@@ -333,7 +383,7 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 				got = append(got, group.Name)
 			}
 			slices.Sort(got)
-			expected := slices.DeleteFunc(shelf.visible(inside, true, false), func(contentID string) bool {
+			expected := slices.DeleteFunc(shelf.visible(inside, forList, false), func(contentID string) bool {
 				return strings.Contains(contentID, "-movie-") || strings.Contains(contentID, "-series-")
 			})
 			if !slices.Equal(got, expected) {
@@ -344,9 +394,8 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 }
 
 type shelfRead struct {
-	name string
-	// listed reads leave out an item that is in no library.
-	listed bool
+	name    string
+	reading shelfReading
 	// eachEdition reads answer for an edition as for any item, and do not
 	// show its book in its place.
 	eachEdition bool
@@ -376,33 +425,57 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 		}
 		return ids, err
 	}
+	scopeOf := func(filter AccessFilter) access.Scope {
+		return access.Scope{UserID: filter.UserID, ProfileID: filter.ProfileID, AllowedLibraryIDs: filter.AllowedLibraryIDs, DisabledLibraryIDs: filter.DisabledLibraryIDs, MaturityLimits: filter.MaturityLimits}
+	}
 	filters := func(filter AccessFilter) BrowseFilters {
 		return BrowseFilters{LibraryIDs: filter.AllowedLibraryIDs, DisabledLibraryIDs: filter.DisabledLibraryIDs, MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes, ContentIDs: all, Limit: 100}
 	}
 	return []shelfRead{
-		{"read by ID", false, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
-			loaded, err := items.GetByIDs(ctx, all)
-			if err != nil {
-				return nil, err
-			}
+		{"read by ID", forDetails, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			var ids []string
-			for _, item := range loaded {
-				if err := items.EnsureLoadedAccessible(ctx, item, filter); err == nil {
+			for _, id := range all {
+				if item, err := items.getAccessibleByID(ctx, id, filter); err == nil {
 					ids = append(ids, item.ContentID)
+				} else if !errors.Is(err, ErrItemNotFound) {
+					return nil, err
 				}
 			}
 			return ids, nil
 		}},
-		{"batch access", false, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"batch access", forDetails, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return keysOf(items.EnsureAccessibleIDs(ctx, all, filter))
 		}},
-		{"batch by ID", false, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"batch by ID", forDetails, true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetByIDsWithAccess(ctx, all, filter))
 		}},
-		{"progress", false, true, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
-			return keysOf(filterAccessibleContentIDs(ctx, pool, all, filter.AllowedLibraryIDs, filter.DisabledLibraryIDs, filter.MaturityLimits))
+		{"limits alone", forLimits, true, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			return keysOf(NewLibraryItemRepository(pool).FilterAccessibleContentIDs(ctx, all, filter.AllowedLibraryIDs, filter.DisabledLibraryIDs, filter.MaturityLimits))
 		}},
-		{"ratings", false, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"progress upload", forDetails, true, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			return keysOf(NewLibraryItemRepository(pool).FilterProgressWriteIDs(ctx, all, scopeOf(filter)))
+		}},
+		{"progress page", forList, true, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			return keysOf(FilterListedContentIDs(ctx, pool, all, scopeOf(filter)))
+		}},
+		{"person by ID", forDetails, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			var names []string
+			rows, err := pool.Query(ctx, `SELECT id, name FROM people WHERE name LIKE $1 || '%'`, prefix)
+			if err != nil {
+				return nil, err
+			}
+			credited, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+				ID   int64
+				Name string
+			}])
+			for _, person := range credited {
+				if _, visible := people.GetVisible(ctx, person.ID, filter); visible == nil {
+					names = append(names, person.Name)
+				}
+			}
+			return names, err
+		}},
+		{"ratings", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := ratings.ListPage(ctx, userID, profileID, filter, nil, 200)
 			ids := make([]string, 0, len(page))
 			for _, rating := range page {
@@ -410,10 +483,10 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return ids, err
 		}},
-		{"listed by ID", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"listed by ID", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetListedByIDsWithAccess(ctx, all, filter))
 		}},
-		{"personal list", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"personal list", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := items.ListVisiblePersonalPage(ctx, PersonalListFavorites, userID, profileID, filter, nil, 200)
 			ids := make([]string, 0, len(page))
 			for _, row := range page {
@@ -421,7 +494,7 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return ids, err
 		}},
-		{"favorites", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"favorites", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := browse.BrowseFavorites(ctx, BrowseFavoritesFilters{UserID: userID, ProfileID: profileID, Limit: 100,
 				AllowedLibraryIDs: filter.AllowedLibraryIDs, DisabledLibraryIDs: filter.DisabledLibraryIDs, MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes})
 			if err != nil {
@@ -429,14 +502,14 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"browse", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"browse", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := browse.Browse(ctx, filters(filter))
 			if err != nil {
 				return nil, err
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"browse by type", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"browse by type", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			// Each type on its own, where a book's conditions take another form.
 			var ids []string
 			for _, kind := range []string{bookItemType, "movie", "series", "audiobook,ebook"} {
@@ -451,7 +524,7 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return ids, nil
 		}},
-		{"catalog page", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"catalog page", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			filter.AllowedContentIDs = all
 			page, err := NewCatalogResolver(browse, items).Resolve(ctx, CatalogRequest{Source: CatalogSourceQuery, Limit: 200, SkipTotal: true}, filter)
 			if err != nil {
@@ -459,21 +532,21 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"rated row", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"rated row", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			filter.AllowedContentIDs = all
 			return idsOf((&DiscoveryRepository{pool: pool}).ListByRatingThreshold(ctx, RatingFilter{Min: 8, MinVotes: 1, Filter: filter, Limit: 200}))
 		}},
-		{"search", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"search", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			found, _, err := items.Search(ctx, prefix, nil, 200, 0, filter)
 			return idsOf(found, err)
 		}},
-		{"search hits", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"search hits", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetSearchItemsByIDsWithAccess(ctx, all, filter))
 		}},
-		{"genre facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"genre facet", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctArrayColumnWithSource(ctx, pool, "genres", filters(filter), mediaItemsBaseRelation, "")
 		}},
-		{"whole genre facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"whole genre facet", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			// Of the whole catalog, whose other genres are not the shelf's.
 			everything := filters(filter)
 			everything.ContentIDs = nil
@@ -489,10 +562,10 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return genres, err
 		}},
-		{"author facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"author facet", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctPeopleByKindWithSource(ctx, pool, models.PersonKindAuthor, filters(filter), mediaItemsBaseRelation, "")
 		}},
-		{"author counts", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"author counts", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			// A name once for each title counted under it: a book is one.
 			values, _, err := searchDistinctPeopleByKindWithSource(ctx, pool, models.PersonKindAuthor, filters(filter), mediaItemsBaseRelation, "", prefix+"%", 200)
 			var names []string
@@ -501,30 +574,30 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 			}
 			return names, err
 		}},
-		{"history", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"history", forHistory, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := NewCatalogResolver(browse, items).Resolve(ctx, CatalogRequest{Source: CatalogSourceHistory, Limit: 200, SkipTotal: true}, filter)
 			if err != nil {
 				return nil, err
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"history facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"history facet", forHistory, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			scope, err := NewCatalogResolver(browse, items).facetSearchScope(ctx, CatalogRequest{Source: CatalogSourceHistory}, filter)
 			if err != nil {
 				return nil, err
 			}
 			return listDistinctArrayColumnWithSource(ctx, pool, "genres", scope.filters, scope.baseRelation, scope.mediaScope)
 		}},
-		{"server collection covers", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"server collection covers", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			covers, err := NewLibraryCollectionRepository(pool).ListCollectionCollageSources(ctx, all, filter)
 			return slices.Collect(maps.Keys(covers)), err
 		}},
-		{"personal collection covers", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"personal collection covers", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			covers := map[string][]string{}
 			err := (&PersonalCollectionCollages{pool: pool}).listMemberSources(ctx, userID, all, filter, covers)
 			return slices.Collect(maps.Keys(covers)), err
 		}},
-		{"people", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"people", forList, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			found, err := people.SearchScoped(ctx, prefix, 200, "", filter)
 			names := make([]string, 0, len(found))
 			for _, person := range found {

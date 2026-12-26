@@ -333,6 +333,12 @@ not duplicate it. `ItemRead` tells it what the query already guarantees:
   `ApplyItemAccess` adds nothing for books.
 - `InLibrary`: when the query joins a library. The filter names that library so
   a book appears there only if the viewer may see an edition in that library.
+- `Listed`: when the query is a list or a count, so the item must be in a
+  library. `History` with it lets the movies and shows that were removed stay in
+  a list of the profile's own plays.
+- `Detail`: when the query opens items by ID. A removed movie or show then opens
+  only for a profile whose own History shows it; see
+  [missing-files.md](missing-files.md).
 - `ByKey`: when the query looks up items by ID, person, or search term.
 
 Reads by key test each candidate book with a subquery. Library reads instead

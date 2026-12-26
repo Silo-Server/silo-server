@@ -1957,12 +1957,9 @@ type detailTarget struct {
 }
 
 func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID string, filter AccessFilter) (*detailTarget, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, item, filter); err != nil {
-			return nil, err
-		}
 		presented, err := s.presentedItems(ctx, []*models.MediaItem{item}, filter)
 		if err != nil {
 			return nil, err
@@ -3318,12 +3315,9 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 // playback payload. Movies resolve by media item content ID; episodes resolve
 // by episode content ID via their linked series and episode file records.
 func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, filter AccessFilter) (*WatchDetail, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, item, filter); err != nil {
-			return nil, err
-		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
 			return nil, err
 		}

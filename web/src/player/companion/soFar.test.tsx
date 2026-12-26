@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { V2ProblemError } from "@/api/v2/request";
 
-import { ATTEMPT, FILE, POST, READ, calls, notAPremiere, type Args } from "./recaps.test-support";
+import { FILE, LIVE, POST, READ, calls, notAPremiere, type Args } from "./recaps.test-support";
 import { useCompanion } from "./useCompanion";
 import type { PauseReceipt } from "./usePlayStarted";
 
@@ -149,7 +149,7 @@ function Harness({
     canReplay,
     onReplay,
     enabled: true,
-    attemptId: ATTEMPT,
+    ...LIVE,
     playStarted,
     paused,
     pauseId,
@@ -339,7 +339,7 @@ describe("request for So far", () => {
       body: {
         file_id: String(FILE),
         kind: "so_far",
-        playback_attempt_id: ATTEMPT,
+        playback_attempt_id: LIVE.attemptId,
         app_language: "en",
         at_seconds: 1213,
       },

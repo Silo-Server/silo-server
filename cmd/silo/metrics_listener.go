@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
 
@@ -69,6 +70,7 @@ func startMetricsListener(serving bool) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	netguard.ReserveLocalAddress(context.Background(), ln.Addr().String())
 	slog.Info("metrics listener enabled", "address", addr)
 	go func() {
 		if serveErr := srv.Serve(ln); serveErr != nil && serveErr != http.ErrServerClosed {

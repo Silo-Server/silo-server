@@ -2452,6 +2452,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Chat:        aiClient,
 			Consent:     companion.Consent{Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
+			Payloads:    dialogueStore,
+			Freshness:   dialogueLister,
 		})
 		watchCompanionHandler = &handlers.WatchCompanionHandler{
 			CatalogResourceHandler: catalogResourceHandler,

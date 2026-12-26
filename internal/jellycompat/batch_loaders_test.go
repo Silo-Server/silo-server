@@ -57,16 +57,16 @@ func TestApplyCompatAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T) {
 
 // countingItemRepo is an in-memory itemRepoForBatchLoader fake. It records
 // invocation counts so tests can assert that the compatPool() == nil fallback
-// uses the batched GetByIDsWithAccess instead of a per-item EnsureAccessible
+// uses the batched GetListedByIDsWithAccess instead of a per-item EnsureAccessible
 // loop (audit 2026-05-01 §3.3).
 type countingItemRepo struct {
-	itemsByID                map[string]*models.MediaItem
-	getByIDsCalls            int
-	getByIDsWithAccessCalls  int
-	getItemsInLibraryCalls   int
-	libraryMembership        map[int]map[string]bool
-	getByIDsWithAccessAccess catalog.AccessFilter
-	getByIDsWithAccessIDs    []string
+	itemsByID              map[string]*models.MediaItem
+	getByIDsCalls          int
+	listedCalls            int
+	getItemsInLibraryCalls int
+	libraryMembership      map[int]map[string]bool
+	listedAccess           catalog.AccessFilter
+	listedIDs              []string
 }
 
 func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.MediaItem, error) {
@@ -80,10 +80,10 @@ func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*
 	return out, nil
 }
 
-func (r *countingItemRepo) GetByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	r.getByIDsWithAccessCalls++
-	r.getByIDsWithAccessAccess = access
-	r.getByIDsWithAccessIDs = append([]string(nil), contentIDs...)
+func (r *countingItemRepo) GetListedByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
+	r.listedCalls++
+	r.listedAccess = access
+	r.listedIDs = append([]string(nil), contentIDs...)
 	out := make([]*models.MediaItem, 0, len(contentIDs))
 	for _, id := range contentIDs {
 		if it, ok := r.itemsByID[id]; ok {
@@ -134,7 +134,7 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	if len(got) != 0 {
 		t.Errorf("expected empty result when libraryID is outside the access allowlist; got %v", got)
 	}
-	if repo.getByIDsWithAccessCalls != 0 {
-		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
+	if repo.listedCalls != 0 {
+		t.Errorf("expected zero GetListedByIDsWithAccess calls; got %d", repo.listedCalls)
 	}
 }

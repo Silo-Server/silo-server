@@ -176,3 +176,63 @@ func seedLibrariesWithOneItemEach(t *testing.T, pool *pgxpool.Pool, prefix strin
 	}
 	return libraries, items
 }
+
+// A play can name the movie itself or an episode that cascades with its series.
+// Each kind of playback record must protect the title on its own.
+func TestCleanupKeepsPlaybackTitlesDB(t *testing.T) {
+	pool := newTestPool(t)
+	for _, mode := range []string{"scan", "delete library"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			prefix := fmt.Sprintf("playback-cleanup-%d", time.Now().UnixNano())
+			var folder, user int
+			if err := pool.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&user); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+				batchEquivExec(t, pool, `DELETE FROM media_files WHERE media_folder_id=$1`, folder)
+				batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+				batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, folder)
+			})
+			if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES ('mixed',$1) RETURNING id`, prefix).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			admin, watched, series, unused := prefix+"-admin", prefix+"-watched", prefix+"-series", prefix+"-unused"
+			episode := prefix + "-episode"
+			ids := []string{admin, watched, series, unused}
+			batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status)
+				SELECT id, CASE WHEN id=$2 THEN 'series' ELSE 'movie' END, id, 'released' FROM unnest($1::text[]) id`, ids, series)
+			batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT unnest($1::text[]), $2`, ids, folder)
+			batchEquivExec(t, pool, `INSERT INTO media_files(content_id,media_folder_id,file_path,missing_since)
+				SELECT id, $2, '/' || id || '.mkv', now()-interval '2 days' FROM unnest($1::text[]) id`, ids, folder)
+			batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,still_path) VALUES ($1,$2,1,1,'')`, episode, series)
+			batchEquivExec(t, pool, `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_item_id,media_file_id,started_at,ended_at,play_method)
+				VALUES ($1,$2,'p',$1,1,now(),now(),'direct')`, admin, user)
+			batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id) VALUES ($1,$2,'p',$1)`, watched, user)
+			batchEquivExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,'p',$2,30)`, user, episode)
+
+			if mode == "scan" {
+				repo := NewLibraryItemRepository(pool).WithRemovalGrace(24 * time.Hour)
+				if _, _, _, err := repo.ReconcileFolderMembership(ctx, folder, nil); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := NewFolderRepository(pool).Delete(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+
+			var titles []string
+			var memberships, episodes int
+			if err := pool.QueryRow(ctx, `SELECT array_agg(title ORDER BY title),
+				(SELECT count(*) FROM media_item_libraries WHERE media_folder_id=$2),
+				(SELECT count(*) FROM episodes WHERE content_id=$3)
+				FROM media_items WHERE content_id=ANY($1)`, ids, folder, episode).Scan(&titles, &memberships, &episodes); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(titles, []string{admin, series, watched}) || memberships != 0 || episodes != 1 {
+				t.Fatalf("titles %v, memberships %d, episodes %d; want only playback titles, no memberships and one episode", titles, memberships, episodes)
+			}
+		})
+	}
+}

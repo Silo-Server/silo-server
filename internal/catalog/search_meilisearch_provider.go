@@ -1754,11 +1754,11 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 	}
 	if access.AllowedLibraryIDs != nil {
 		parts = append(parts, "library_ids IN ["+joinMeilisearchIntFilterValues(access.AllowedLibraryIDs)+"]")
+	} else {
+		// History-only titles must not consume a hit before SQL hydration.
+		parts = append(parts, "library_ids IS NOT EMPTY")
 	}
 	if len(access.DisabledLibraryIDs) > 0 {
-		if access.AllowedLibraryIDs == nil {
-			parts = append(parts, "library_ids IS NOT EMPTY")
-		}
 		// A book in a disabled library may have an edition in another one, so the
 		// database decides (dropHiddenHits), as it does for the rating limits.
 		outside := "library_ids NOT IN [" + joinMeilisearchIntFilterValues(access.DisabledLibraryIDs) + "]"

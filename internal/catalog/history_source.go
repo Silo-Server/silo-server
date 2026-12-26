@@ -67,6 +67,7 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	}
 	executor := r.queryExecutorForScope(def.MediaScope, nil)
 	executor.joinsSource = true // historyJoin, below
+	executor.historySource = true
 	applyCollectionSearchPredicate(executor, req.SearchQuery)
 	access.NamePrefix = req.NamePrefix
 	build, err := executor.buildPreviewPagePlan(def, access, req.Limit, req.Offset)
@@ -111,6 +112,7 @@ func scopeHistoryFacetFilters(filters *BrowseFilters, req CatalogRequest, access
 		req.SnapshotAt = new(time.Now().UTC())
 	}
 	baseQuery, args := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(req.Query.MediaScope))
+	filters.historySource = true
 	filters.contentSourceSQL = "SELECT display_id FROM (" + baseQuery + ") history_source"
 	filters.contentSourceArgs = args
 }
@@ -131,6 +133,17 @@ func HistoryCountsAsWatchedSQL(alias string) string {
 		)`, alias)
 }
 
+// The history-listing cutoff, so plays a mark unwatched kept stay
+// listed; a NULL removed_before predates the column.
+const historyEntryVisibleSQL = `NOT EXISTS (
+			SELECT 1
+			FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = h.user_id
+			  AND hhi.profile_id = h.profile_id
+			  AND hhi.media_item_id = h.media_item_id
+			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
+		)`
+
 func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, episodeScope bool) (string, []any) {
 	args := []any{access.UserID, access.ProfileID}
 	argIdx := 3
@@ -138,16 +151,7 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 	plays := []string{
 		"h.user_id = $1",
 		"h.profile_id = $2",
-		// The history-listing cutoff, so plays a mark unwatched kept stay
-		// listed; a NULL removed_before predates the column.
-		`NOT EXISTS (
-			SELECT 1
-			FROM user_history_hidden_items hhi
-			WHERE hhi.user_id = h.user_id
-			  AND hhi.profile_id = h.profile_id
-			  AND hhi.media_item_id = h.media_item_id
-			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
-		)`,
+		historyEntryVisibleSQL,
 	}
 
 	if snapshot != nil {

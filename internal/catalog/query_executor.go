@@ -74,6 +74,8 @@ type QueryExecutor struct {
 	// readsTitles says that the plan's titleKey is read. For a limited viewer it is the
 	// key of the title that a book is shown with, which is not the one it sorts by.
 	readsTitles bool
+	// historySource joins the profile's own plays, including removed titles.
+	historySource bool
 	// cursorPage is set on forCursorPage's copy.
 	cursorPage bool
 	// listedTitles is set on withListedMatches' copy.
@@ -646,6 +648,9 @@ func (e *QueryExecutor) buildPartPlan(
 			1,
 			e.pagesByDateAdded(def, libraryIDs),
 		)
+		if e.historySource && len(libraryIDs) == 0 && len(access.DisabledLibraryIDs) == 0 && !libraryScopeEmpty {
+			baseRelation = episodeHistoryBaseRelation
+		}
 	}
 	if strings.TrimSpace(baseRelation) == "" {
 		baseRelation = mediaItemsBaseRelation
@@ -767,7 +772,7 @@ func (e *QueryExecutor) buildPartPlan(
 		// their own membership.
 		listed := baseRelation == mediaItemsBaseRelation
 		read, viewer := part.access(ItemRead{
-			Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
+			Listed: listed, History: e.historySource, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
 			// A page of books that are tested by their editions looks up what it walks by.
 			// The planner takes the matches to be few, and would find and sort all.
 			ByKey: e.joinsSource || e.limitsCandidates(access) || part.isPlain() && !e.countsOnly,

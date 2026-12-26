@@ -1,8 +1,9 @@
 import { useId, type ReactNode } from "react";
 
+import { MediaCarouselTrack } from "@/components/MediaCarousel";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const CARD = "flex w-(--on-now-card-width) shrink-0 snap-start";
+const CARD = "flex w-(--on-now-card-width)";
 // A card with a title of one line: its picture, and 6.5625rem for the channel,
 // the title, the facts and what is next. Read by the empty cards here and by
 // OnNowCard, for a card not drawn yet.
@@ -31,10 +32,10 @@ export function HomeOnNowFrame({
   return (
     <section
       aria-labelledby={title === undefined ? undefined : headingId}
-      className="space-y-3 px-4 sm:px-6 lg:px-12"
+      className={`${CARD_SIZE} group/carousel space-y-3`}
       data-testid="home-on-now-row"
     >
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="carousel-header flex items-baseline justify-between gap-3 px-4 sm:px-6 lg:px-10 xl:px-12">
         {title === undefined ? (
           <Skeleton className="h-7 w-48" />
         ) : (
@@ -44,27 +45,30 @@ export function HomeOnNowFrame({
         )}
         {seeAll}
       </div>
-      <ul
-        className={`${CARD_SIZE} scrollbar-none -mx-1 flex snap-x list-none gap-5 overflow-x-auto px-1 pt-0.5 pb-1`}
-      >
-        {cards
-          ? cards.map(({ id, card }) => (
-              <li key={id} className={CARD}>
+      {cards ? (
+        cards.length > 0 && (
+          <MediaCarouselTrack>
+            {cards.map(({ id, card }) => (
+              <div key={id} className={CARD}>
                 {card}
-              </li>
-            ))
-          : Array.from({ length: 4 }, (_, index) => (
-              <li
-                key={index}
-                aria-hidden="true"
-                className={`${CARD} h-(--on-now-card-height) flex-col gap-2`}
-              >
-                <Skeleton className="aspect-video w-full rounded-xl" />
-                <Skeleton className="h-4 w-2/5 rounded" />
-                <Skeleton className="h-5 w-4/5 rounded" />
-              </li>
+              </div>
             ))}
-      </ul>
+          </MediaCarouselTrack>
+        )
+      ) : (
+        <div
+          aria-hidden="true"
+          className="flex gap-4 overflow-hidden ps-4 sm:ps-6 lg:gap-5 lg:ps-10 xl:ps-12"
+        >
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className={`${CARD} h-(--on-now-card-height) shrink-0 flex-col gap-2`}>
+              <Skeleton className="aspect-video w-full rounded-xl" />
+              <Skeleton className="h-4 w-2/5 rounded" />
+              <Skeleton className="h-5 w-4/5 rounded" />
+            </div>
+          ))}
+        </div>
+      )}
       {children}
     </section>
   );

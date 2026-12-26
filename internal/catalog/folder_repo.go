@@ -932,8 +932,12 @@ func (r *FolderRepository) DeleteWithStats(
 		progress(0, orphanTotal, "Deleting orphaned items")
 	}
 	rawDirs := make(map[string]struct{})
+	// Played items keep their membership until phase 3. Advance past every
+	// candidate, including those the guarded delete leaves in place.
+	var after orphanCursor
+	processed := 0
 	for {
-		ids, err := r.collectOrphanBatch(ctx, id, orphanDeleteBatch)
+		ids, err := r.collectOrphanBatch(ctx, id, &after, orphanDeleteBatch)
 		if err != nil {
 			return nil, err
 		}
@@ -961,14 +965,15 @@ func (r *FolderRepository) DeleteWithStats(
 			// cascade would delete the shared media_items row (and the
 			// newly-added membership), dropping the item from the other library.
 			rows, e := tx.Query(ctx, `
-				DELETE FROM media_items
-				WHERE content_id = ANY($1)
+				DELETE FROM media_items mi
+				WHERE mi.content_id = ANY($1)
+				AND NOT `+HasVideoPlaybackSQL+`
 				AND NOT EXISTS (
 					SELECT 1 FROM `+LibraryMembershipsWithHidden+` other
-					WHERE other.content_id = media_items.content_id
+					WHERE other.content_id = mi.content_id
 					AND other.media_folder_id <> $2
 				)
-				AND `+noBookEditionsWhere("media_items.content_id")+`
+				AND `+noBookEditionsWhere("mi.content_id")+`
 				RETURNING content_id`, ids, id)
 			if e != nil {
 				return e
@@ -989,8 +994,9 @@ func (r *FolderRepository) DeleteWithStats(
 			return nil, fmt.Errorf("deleting orphaned items: %w", err)
 		}
 		stats.OrphanedItems += len(deletedContentIDs)
+		processed += len(ids)
 		if progress != nil {
-			progress(stats.OrphanedItems, orphanTotal, "Deleting orphaned items")
+			progress(processed, orphanTotal, "Deleting orphaned items")
 		}
 	}
 
@@ -1203,13 +1209,19 @@ func moveCollectionToLibrary(ctx context.Context, tx pgx.Tx, collectionID, slug 
 	return errors.New("slug kept being claimed by other writers")
 }
 
+type orphanCursor struct {
+	firstSeen time.Time
+	contentID string
+}
+
 // collectOrphanBatch returns up to limit content IDs whose only library
-// membership is the given folder. A membership hidden by the library's book
-// formats counts, so those books are deleted with their library and one hidden
-// in another library survives.
-func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID, limit int) ([]string, error) {
+// membership is the given folder, from the one after the cursor on, in the order
+// of the folder's (first_seen_at, content_id) index. A membership hidden by the
+// library's book formats counts, so those books are deleted with their library
+// and one hidden in another library survives.
+func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID int, after *orphanCursor, limit int) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT mil.content_id
+		SELECT mil.first_seen_at, mil.content_id
 		FROM `+LibraryMembershipsWithHidden+` mil
 		WHERE mil.media_folder_id = $1
 		AND NOT EXISTS (
@@ -1218,18 +1230,19 @@ func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID, lim
 			AND other.media_folder_id <> $1
 		)
 		AND `+noBookEditionsWhere("mil.content_id")+`
-		LIMIT $2`, folderID, limit)
+		AND (mil.first_seen_at, mil.content_id) > ($2, $3)
+		ORDER BY mil.first_seen_at, mil.content_id
+		LIMIT $4`, folderID, after.firstSeen, after.contentID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("finding orphaned items: %w", err)
 	}
 	defer rows.Close()
 	var ids []string
 	for rows.Next() {
-		var contentID string
-		if err := rows.Scan(&contentID); err != nil {
+		if err := rows.Scan(&after.firstSeen, &after.contentID); err != nil {
 			return nil, fmt.Errorf("scanning orphan content_id: %w", err)
 		}
-		ids = append(ids, contentID)
+		ids = append(ids, after.contentID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating orphan rows: %w", err)

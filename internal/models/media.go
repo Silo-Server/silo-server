@@ -30,7 +30,7 @@ type MediaFolder struct {
 	IntroDetectionEnabled    bool
 	// DialogueProcessingEnabled opts the library into Watch Companion: its
 	// subtitle dialogue may be sent to the server's AI provider to write
-	// recaps. Off by default.
+	// recaps and answer viewers' questions. Off by default.
 	DialogueProcessingEnabled bool
 	// TrickplayEnabled turns on seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.

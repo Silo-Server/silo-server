@@ -1,6 +1,7 @@
 package audiobooks
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -22,10 +23,18 @@ func TestSimilarAudiobooksAreRecordingsDB(t *testing.T) {
 	}
 	t.Cleanup(func() { database.ClosePool(pool) })
 	recs := recommendations.NewRepo(pool)
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, f.unique).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library) })
 	add := func(name, kind string, distance float32) string {
 		t.Helper()
 		id := f.unique + "-" + name
 		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, $2, $1, 'matched')`, id, kind); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library); err != nil {
 			t.Fatal(err)
 		}
 		if distance >= 0 {
