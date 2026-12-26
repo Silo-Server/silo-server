@@ -305,6 +305,7 @@ func (f *fakeIntroRepository) RecordArtifactFailure(_ context.Context, failure m
 type fakeFingerprintExtractor struct {
 	mu                  sync.Mutex
 	preflightCalls      int
+	preflightErr        error
 	extractCalls        int
 	creditsExtractCalls int
 	// creditsErr is returned by every ExtractCredits call.
@@ -315,7 +316,7 @@ func (f *fakeFingerprintExtractor) Preflight(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.preflightCalls++
-	return nil
+	return f.preflightErr
 }
 
 func (f *fakeFingerprintExtractor) Extract(context.Context, Candidate) (Fingerprint, bool, error) {
