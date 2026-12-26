@@ -53,15 +53,24 @@ export function totalAudiobookDuration(files: AudiobookFile[]): number {
 /**
  * Flattens per-file chapters into the player's chapter shape with absolute
  * start/end offsets and a contiguous 0-based index across the whole book.
+ *
+ * A chapter ends no later than the next one starts, or than its file does: a
+ * file's precise length can run past the whole seconds the book is laid out
+ * on, which would overlap the next file's first chapter. A chapter without an
+ * end runs to that same limit.
  */
 export function buildPlayerChapters(files: AudiobookFile[]): PlayerChapter[] {
   const out: PlayerChapter[] = [];
   let offset = 0;
   let nextIndex = 0;
   for (const file of files) {
-    for (const chapter of file.chapters ?? []) {
+    const fileChapters = file.chapters ?? [];
+    for (const chapter of fileChapters) {
       const start = offset + chapter.start_seconds;
-      const end = offset + (chapter.end_seconds || chapter.start_seconds);
+      const nextStart = fileChapters.find((other) => other.start_seconds > chapter.start_seconds);
+      const limit = nextStart?.start_seconds ?? file.duration_seconds ?? 0;
+      const ownEnd = chapter.end_seconds > chapter.start_seconds ? chapter.end_seconds : limit;
+      const end = offset + (limit > chapter.start_seconds ? Math.min(ownEnd, limit) : ownEnd);
       out.push({
         index: nextIndex++,
         title:
@@ -74,6 +83,24 @@ export function buildPlayerChapters(files: AudiobookFile[]): PlayerChapter[] {
     offset += file.duration_seconds ?? 0;
   }
   return out;
+}
+
+/**
+ * How far before a chapter's end the sleep timer pauses, in book seconds, so
+ * the next chapter's first syllable is never heard.
+ */
+export const CHAPTER_SLEEP_LEAD_SECONDS = 0.15;
+
+/**
+ * Where an end-of-chapter sleep timer set at `seconds` pauses: the end of the
+ * chapter playing there, or of the next one from a gap between chapters or
+ * from the point where the timer paused the last. Null after the last chapter.
+ */
+export function chapterSleepEnd(chapters: PlayerChapter[], seconds: number): number | null {
+  const chapter = chapters.find(
+    ({ end_seconds }) => end_seconds > seconds + CHAPTER_SLEEP_LEAD_SECONDS,
+  );
+  return chapter?.end_seconds ?? null;
 }
 
 /** Absolute start of the chapter after `current`, or null at the last chapter. */

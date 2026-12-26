@@ -3,7 +3,13 @@ import { toast } from "sonner";
 import { captureProfileRequestContextAs } from "@/api/client";
 import { t, useAppLanguage } from "@/i18n";
 import { useReportMediaProgress } from "@/hooks/queries/progress";
-import { buildPlayerChapters, nextChapterStart, prevChapterStart } from "@/lib/audiobooks/chapters";
+import {
+  CHAPTER_SLEEP_LEAD_SECONDS,
+  buildPlayerChapters,
+  chapterSleepEnd,
+  nextChapterStart,
+  prevChapterStart,
+} from "@/lib/audiobooks/chapters";
 import type { AudiobookFile } from "@/lib/audiobooks/types";
 import { getPersistedVolume, persistVolume } from "@/player/components/VolumeControl";
 import {
@@ -60,6 +66,8 @@ export interface AudiobookPlayback {
   rate: number;
   chapters: PlayerChapter[];
   currentChapter: PlayerChapter | null;
+  /** Seconds until the current chapter ends at the current speed; 0 without one. */
+  chapterTimeLeft: number;
   volume: number;
   muted: boolean;
   togglePlay: () => void;
@@ -70,7 +78,12 @@ export interface AudiobookPlayback {
   setMuted: (muted: boolean) => void;
   nextChapter: () => void;
   prevChapter: () => void;
-  sleep: { setting: SleepSetting; remainingMs: number | null };
+  sleep: {
+    setting: SleepSetting;
+    remainingMs: number | null;
+    /** Whether a chapter ends at or after the playhead, for the timer to pause at. */
+    endOfChapterAvailable: boolean;
+  };
   setSleep: (next: SleepSetting) => void;
 }
 
@@ -295,6 +308,35 @@ export function useAudiobookPlayback({
   // Wall-clock time playback last paused, for smart rewind on resume. Cleared
   // by explicit seeks so a hand-picked position is never second-guessed.
   const pausedAtRef = useRef<number | null>(null);
+
+  const [sleepSetting, setSleepSetting] = useState<SleepSetting>({ kind: "off" });
+  // Where the end-of-chapter timer pauses, in book seconds; null unless that
+  // timer is set. The ref is for seeks and media events, which must see a new
+  // target before the next render.
+  const [sleepChapterEndSeconds, setSleepChapterEndSeconds] = useState<number | null>(null);
+  const sleepChapterEndRef = useRef<number | null>(null);
+  const chaptersRef = useRef(chapters);
+  useEffect(() => {
+    chaptersRef.current = chapters;
+  }, [chapters]);
+
+  const setSleepAt = useCallback((next: SleepSetting, positionSeconds: number) => {
+    const end =
+      next.kind === "end-of-chapter" ? chapterSleepEnd(chaptersRef.current, positionSeconds) : null;
+    sleepChapterEndRef.current = end;
+    setSleepChapterEndSeconds(end);
+    setSleepSetting(next.kind === "end-of-chapter" && end == null ? { kind: "off" } : next);
+  }, []);
+
+  // A position the listener picked moves the timer to the chapter they landed
+  // in; without this, a seek past the old target would pause at once.
+  const followSeekWithSleep = useCallback(
+    (positionSeconds: number) => {
+      if (sleepChapterEndRef.current == null) return;
+      setSleepAt({ kind: "end-of-chapter" }, positionSeconds);
+    },
+    [setSleepAt],
+  );
 
   const setAbsoluteTime = useCallback(
     (seconds: number) => {
@@ -539,6 +581,7 @@ export function useAudiobookPlayback({
     initialSeekAppliedRef.current = true;
     currentTimeRef.current = target;
     setCurrentTime(target);
+    followSeekWithSleep(target);
     if (
       samePart &&
       audio &&
@@ -563,7 +606,7 @@ export function useAudiobookPlayback({
     autoPlayPendingRef.current = autoPlay;
     setBuffered(null);
     setActiveFileIndex(index);
-  }, [autoPlay, contentId, duration, initialPositionSeconds, parts]);
+  }, [autoPlay, contentId, duration, followSeekWithSleep, initialPositionSeconds, parts]);
 
   useEffect(() => {
     if (!fileId || !activePart) {
@@ -761,14 +804,25 @@ export function useAudiobookPlayback({
       if (nextIndex < parts.length) {
         const nextPart = parts[nextIndex];
         if (nextPart) {
+          // A chapter that ends with its file ends here: load the next file
+          // paused, ready for Play.
+          const sleepEnd = sleepChapterEndRef.current;
+          const sleeping =
+            sleepEnd != null && sleepEnd <= nextPart.start + CHAPTER_SLEEP_LEAD_SECONDS;
+          if (sleeping) {
+            setSleepAt({ kind: "off" }, nextPart.start);
+            playingRef.current = false;
+            setPlaying(false);
+          }
           pendingLocalSeekRef.current = 0;
-          playAfterSourceSwitchRef.current = true;
+          playAfterSourceSwitchRef.current = !sleeping;
           setBuffered(null);
           setAbsoluteTime(nextPart.start);
           setActiveFileIndex(nextIndex);
           return;
         }
       }
+      if (sleepChapterEndRef.current != null) setSleepAt({ kind: "off" }, duration);
       currentTimeRef.current = duration;
       setCurrentTime(duration);
       playingRef.current = false;
@@ -829,6 +883,7 @@ export function useAudiobookPlayback({
     rate,
     recoverFromPlanFailure,
     setAbsoluteTime,
+    setSleepAt,
     stopSession,
   ]);
 
@@ -861,7 +916,7 @@ export function useAudiobookPlayback({
     };
   }, []);
 
-  const seekTo = useCallback(
+  const movePlayhead = useCallback(
     (seconds: number) => {
       pausedAtRef.current = null;
       const target = clampedBookTime(seconds, duration);
@@ -892,6 +947,14 @@ export function useAudiobookPlayback({
     [activeFileIndex, duration, parts, playing],
   );
 
+  const seekTo = useCallback(
+    (seconds: number) => {
+      followSeekWithSleep(clampedBookTime(seconds, duration));
+      movePlayhead(seconds);
+    },
+    [duration, followSeekWithSleep, movePlayhead],
+  );
+
   // Resolves once the element plays, or once a source switch that will play
   // is queued; rejects when the element refuses to play, so a remote resume
   // is reported as rejected instead of completed. A queued switch does not
@@ -914,7 +977,9 @@ export function useAudiobookPlayback({
       if (rewind > 0) {
         const target = clampedBookTime(currentTimeRef.current - rewind, duration);
         const targetIndex = findPartIndex(parts, target);
-        seekTo(target);
+        // Not the listener's seek: a sleep timer set for the next chapter
+        // keeps it, even if the rewind lands in the one before.
+        movePlayhead(target);
         if (targetIndex !== activeFileIndex) {
           // The rewind crossed a file boundary; playback resumes once the new
           // source is ready instead of racing the source switch.
@@ -924,7 +989,7 @@ export function useAudiobookPlayback({
       }
     }
     return audio.play();
-  }, [activeFileIndex, duration, parts, seekTo, smartRewindEnabled]);
+  }, [activeFileIndex, duration, movePlayhead, parts, seekTo, smartRewindEnabled]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -1071,9 +1136,7 @@ export function useAudiobookPlayback({
     if (target != null) seekTo(target);
   }, [chapters, currentChapter, seekTo]);
 
-  const [sleepSetting, setSleepSetting] = useState<SleepSetting>({ kind: "off" });
   const [sleepTargetMs, setSleepTargetMs] = useState<number | null>(null);
-  const [sleepChapterEndSeconds, setSleepChapterEndSeconds] = useState<number | null>(null);
   const [sleepNowMs, setSleepNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -1081,24 +1144,11 @@ export function useAudiobookPlayback({
       setSleepTargetMs(null);
       return;
     }
-    setSleepChapterEndSeconds(null);
     // Restart the clock with the target: the ticker only refreshes it a second later.
     const now = Date.now();
     setSleepNowMs(now);
     setSleepTargetMs(now + sleepSetting.seconds * 1000);
   }, [sleepSetting]);
-
-  useEffect(() => {
-    if (sleepSetting.kind !== "end-of-chapter") {
-      setSleepChapterEndSeconds(null);
-      return;
-    }
-    setSleepTargetMs(null);
-    setSleepChapterEndSeconds((current) => {
-      if (current != null && current > currentTime) return current;
-      return currentChapter?.end_seconds ?? null;
-    });
-  }, [currentChapter, currentTime, sleepSetting]);
 
   useEffect(() => {
     if (sleepTargetMs == null) return;
@@ -1115,17 +1165,52 @@ export function useAudiobookPlayback({
     setSleepTargetMs(null);
   }, [sleepNowMs, sleepTargetMs]);
 
+  // Time updates come about four times a second, which at 3x is most of a
+  // second of audio. A timer aimed at the boundary pauses on it instead; each
+  // time update, seek and speed change aims it again.
   useEffect(() => {
-    if (sleepSetting.kind !== "end-of-chapter" || sleepChapterEndSeconds == null) return;
-    if (currentTime < sleepChapterEndSeconds) return;
-    const audio = audioRef.current;
-    if (audio && !audio.paused) audio.pause();
-    setSleepSetting({ kind: "off" });
-    setSleepChapterEndSeconds(null);
-  }, [sleepSetting, sleepChapterEndSeconds, currentTime]);
+    if (sleepChapterEndSeconds == null || !playing) return;
+    let timer: number | undefined;
+    const check = () => {
+      const audio = audioRef.current;
+      const part = activePartRef.current;
+      // While another source loads, the element's clock isn't the book's.
+      if (!audio || !part || audio.paused || pendingLocalSeekRef.current != null) return;
+      // A chapter that ends with its file plays out; `ended` stops it there.
+      if (sleepChapterEndSeconds >= part.end - CHAPTER_SLEEP_LEAD_SECONDS) return;
+      const position = audiobookAbsoluteTime(
+        part.start,
+        timelineOffsetSecondsRef.current,
+        audio.currentTime,
+      );
+      const left = sleepChapterEndSeconds - CHAPTER_SLEEP_LEAD_SECONDS - position;
+      if (left > 0) {
+        timer = window.setTimeout(check, Math.max(20, (left / rate) * 1000));
+        return;
+      }
+      setSleepAt({ kind: "off" }, position);
+      // Setting the timer again from here has to see this chapter as over.
+      setAbsoluteTime(position);
+      audio.pause();
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [currentTime, playing, rate, setAbsoluteTime, setSleepAt, sleepChapterEndSeconds]);
 
-  const setSleep = useCallback((next: SleepSetting) => setSleepSetting(next), []);
-  const sleepRemainingMs = sleepTargetMs == null ? null : Math.max(0, sleepTargetMs - sleepNowMs);
+  const setSleep = useCallback(
+    (next: SleepSetting) => setSleepAt(next, currentTimeRef.current),
+    [setSleepAt],
+  );
+  let sleepRemainingMs: number | null = null;
+  if (sleepChapterEndSeconds != null) {
+    sleepRemainingMs = (Math.max(0, sleepChapterEndSeconds - currentTime) / rate) * 1000;
+  } else if (sleepTargetMs != null) {
+    sleepRemainingMs = Math.max(0, sleepTargetMs - sleepNowMs);
+  }
+  const endOfChapterAvailable = chapterSleepEnd(chapters, currentTime) != null;
+  const chapterTimeLeft = currentChapter
+    ? Math.max(0, currentChapter.end_seconds - currentTime) / rate
+    : 0;
 
   return {
     audioRef,
@@ -1138,6 +1223,7 @@ export function useAudiobookPlayback({
     rate,
     chapters,
     currentChapter,
+    chapterTimeLeft,
     volume,
     muted,
     togglePlay,
@@ -1148,7 +1234,7 @@ export function useAudiobookPlayback({
     setMuted,
     nextChapter,
     prevChapter,
-    sleep: { setting: sleepSetting, remainingMs: sleepRemainingMs },
+    sleep: { setting: sleepSetting, remainingMs: sleepRemainingMs, endOfChapterAvailable },
     setSleep,
   };
 }

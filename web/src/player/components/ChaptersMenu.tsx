@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ListVideo } from "lucide-react";
+import { Check, ListVideo } from "lucide-react";
 import type { PlayerChapter } from "../types";
 import { findActiveChapterIndex } from "../utils/chapters";
 import { formatTime } from "../utils/formatTime";
@@ -10,6 +10,12 @@ import { numberText, useT } from "@/i18n";
 interface ChaptersMenuProps {
   chapters: PlayerChapter[];
   currentTime: number;
+  /**
+   * The audiobook chapter being listened to, or null before it is known. Set,
+   * it marks that chapter as playing, ticks the ones before it, and shows how
+   * long each one is. Leave it out for video.
+   */
+  listeningIndex?: number | null;
   onSeek: (seconds: number) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -19,6 +25,7 @@ interface ChaptersMenuProps {
 export function ChaptersMenu({
   chapters,
   currentTime,
+  listeningIndex,
   onSeek,
   open: controlledOpen,
   onOpenChange,
@@ -36,9 +43,10 @@ export function ChaptersMenu({
     [controlledOpen, onOpenChange, open],
   );
   const menuRef = useRef<HTMLDivElement>(null);
+  const showsListening = listeningIndex !== undefined;
   const activeIndex = useMemo(
-    () => findActiveChapterIndex(chapters, currentTime),
-    [chapters, currentTime],
+    () => (showsListening ? (listeningIndex ?? -1) : findActiveChapterIndex(chapters, currentTime)),
+    [chapters, currentTime, listeningIndex, showsListening],
   );
   // Thumbnails only when the file has them: a column of empty frames reads as
   // broken, so without any the list leads with chapter numbers instead.
@@ -73,6 +81,7 @@ export function ChaptersMenu({
           <div className="hud-scroll-list hud-chapter-list">
             {chapters.map((chapter, index) => {
               const current = index === activeIndex;
+              const finished = showsListening && index < activeIndex;
               return (
                 <button
                   key={chapter.index}
@@ -95,7 +104,7 @@ export function ChaptersMenu({
                     />
                   ) : (
                     <span aria-hidden="true" className="hud-chapter-number">
-                      {numberText(index + 1)}
+                      {finished ? <Check className="size-4" /> : numberText(index + 1)}
                     </span>
                   )}
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -111,6 +120,11 @@ export function ChaptersMenu({
                         : formatTime(chapter.start_seconds)}
                     </span>
                   </span>
+                  {showsListening && (
+                    <span dir="ltr" className="hud-item-secondary tabular-nums">
+                      {formatTime(chapter.end_seconds - chapter.start_seconds)}
+                    </span>
+                  )}
                 </button>
               );
             })}

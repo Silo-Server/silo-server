@@ -222,10 +222,18 @@ function attachAudio(
 }
 
 /** Mounts the hook against a real audio element and records each playback state. */
-async function renderAudioHarness(initialPositionSeconds = 0) {
+async function renderAudioHarness(
+  initialPositionSeconds = 0,
+  options: Partial<Parameters<typeof useAudiobookPlayback>[0]> = {},
+) {
   const onPlayback = vi.fn<(playback: AudiobookPlayback) => void>();
   function Harness() {
-    const playback = useAudiobookPlayback({ contentId: "c", files, initialPositionSeconds });
+    const playback = useAudiobookPlayback({
+      contentId: "c",
+      files,
+      initialPositionSeconds,
+      ...options,
+    });
     useEffect(() => {
       onPlayback(playback);
     }, [playback]);
@@ -365,6 +373,125 @@ describe("useAudiobookPlayback", () => {
     expect(JSON.parse(String(starts[1]?.[1]?.body))).toMatchObject({
       start_position: 360,
       progress_persistence: "client",
+    });
+  });
+
+  describe("end-of-chapter sleep timer", () => {
+    /** Plays the book from `position`, with a clock that `listen` advances. */
+    async function playFrom(
+      position: number,
+      options: Partial<Parameters<typeof useAudiobookPlayback>[0]> = {},
+    ) {
+      const { audio, onPlayback } = await renderAudioHarness(position, options);
+      let paused = true;
+      Object.defineProperty(audio, "paused", { get: () => paused });
+      const play = vi.spyOn(audio, "play").mockImplementation(async () => {
+        paused = false;
+        fireEvent.play(audio);
+      });
+      const pause = vi.spyOn(audio, "pause").mockImplementation(() => {
+        paused = true;
+        fireEvent.pause(audio);
+      });
+      await act(async () => {
+        fireEvent.loadedMetadata(audio);
+      });
+      return {
+        audio,
+        play,
+        pause,
+        player: () => {
+          const current = onPlayback.mock.lastCall?.[0];
+          if (!current) throw new Error("expected a playback state");
+          return current;
+        },
+        // No time updates: the pause has to come from the timer itself.
+        listen: (seconds: number) =>
+          act(() => {
+            for (let ms = 0; ms < seconds * 1000; ms += 10) {
+              if (!paused) audio.currentTime += 0.01 * audio.playbackRate;
+              vi.advanceTimersByTime(10);
+            }
+          }),
+      };
+    }
+
+    it("counts down at the playback speed and pauses on the boundary after a speed change", async () => {
+      const { audio, player, listen, pause } = await playFrom(290, { contentId: "sleep-speed" });
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      expect(player().sleep.remainingMs).toBe(10_000);
+
+      act(() => player().setRate(2.5));
+      expect(player().sleep.remainingMs).toBe(4_000);
+      expect(player().chapterTimeLeft).toBe(4);
+
+      listen(3.9);
+      expect(pause).not.toHaveBeenCalled();
+      listen(0.2);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(audio.currentTime).toBeGreaterThanOrEqual(299.85);
+      expect(audio.currentTime).toBeLessThan(300);
+      expect(player().sleep.setting).toEqual({ kind: "off" });
+    });
+
+    it("moves to the chapter a seek lands in, forward and back", async () => {
+      const { player, listen, pause } = await playFrom(100);
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+
+      act(() => player().seekTo(400));
+      listen(1);
+      expect(pause).not.toHaveBeenCalled();
+      expect(player().sleep.remainingMs).toBe(200_000);
+
+      act(() => player().seekTo(298));
+      expect(player().sleep.remainingMs).toBe(2_000);
+      listen(2);
+      expect(pause).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the next chapter when set after a pause and smart rewind backs up on Play", async () => {
+      const { player, listen, pause } = await playFrom(299);
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      listen(1);
+      expect(pause).toHaveBeenCalledOnce();
+
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      act(() => vi.advanceTimersByTime(70_000));
+      await act(async () => player().togglePlay());
+      expect(player().currentTime).toBeLessThan(291);
+      listen(15);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(player().sleep.setting).toEqual({ kind: "end-of-chapter" });
+    });
+
+    it("stops before the next file when the chapter ends with its file", async () => {
+      // The scanner ends a file's only chapter at the precise length, past the
+      // whole seconds the next file starts on.
+      const part = (id: number): AudiobookFile => ({
+        id,
+        duration_seconds: 300,
+        chapters: [
+          { index: 0, title: `${id}`, source: "embedded", start_seconds: 0, end_seconds: 300.4 },
+        ],
+      });
+      const { audio, player, play } = await playFrom(290, { files: [part(1), part(2)] });
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      play.mockClear();
+
+      fireEvent.ended(audio);
+      await flushAsyncWork();
+      await act(async () => {
+        fireEvent.loadedMetadata(audio);
+      });
+      expect(startCalls()).toHaveLength(2);
+      expect(play).not.toHaveBeenCalled();
+      expect(player().playing).toBe(false);
+      expect(player().currentTime).toBe(300);
+      expect(player().sleep.setting).toEqual({ kind: "off" });
+
+      // Set again there, it runs to the end of the second file's chapter.
+      act(() => player().setSleep({ kind: "end-of-chapter" }));
+      expect(player().sleep.remainingMs).toBe(300_000);
     });
   });
 });

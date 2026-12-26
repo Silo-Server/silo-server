@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { numberText, useT } from "@/i18n";
-import { formatListeningTimeLeft } from "@/lib/audiobooks/duration";
+import { formatHoursMinutes, formatListeningTimeLeft } from "@/lib/audiobooks/duration";
 import { getAverageColor } from "@/lib/thumbhash";
 import { SeekBar } from "@/player/components/SeekBar";
 import { formatTime } from "@/player/utils/formatTime";
@@ -19,6 +19,9 @@ import "@/pages/audiobooks/audiobooks.css";
 
 /** Chapters listed under "Coming up" beside the controls on wide screens. */
 const COMING_UP_LIMIT = 5;
+
+/** Separator between the chapter number and the time left in it. */
+const CHAPTER_SEPARATOR = " · ";
 
 type TimeMode = "total" | "remaining" | "remaining-at-speed";
 
@@ -46,7 +49,7 @@ export function NowListening({
   onCollapse,
 }: NowListeningProps) {
   const t = useT();
-  const [timeMode, setTimeMode] = useState<TimeMode>("total");
+  const [timeMode, setTimeMode] = useState<TimeMode>("remaining-at-speed");
   const rootRef = useRef<HTMLDivElement>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
 
@@ -80,11 +83,11 @@ export function NowListening({
 
   const cycleTimeMode = () => {
     setTimeMode((mode) => {
-      if (mode === "total") return "remaining";
-      if (mode === "remaining") {
-        return playback.rate !== 1 ? "remaining-at-speed" : "total";
-      }
-      return "total";
+      if (mode === "remaining-at-speed") return "total";
+      // At 1x both remaining readings match, so skip the raw one: a later
+      // speed change then keeps showing the time it takes to hear.
+      if (mode === "total" && playback.rate !== 1) return "remaining";
+      return "remaining-at-speed";
     });
   };
 
@@ -93,7 +96,11 @@ export function NowListening({
   const comingUp = currentChapter
     ? playback.chapters.slice(currentChapter.index + 1, currentChapter.index + 1 + COMING_UP_LIMIT)
     : [];
-  const bookTimeLeft = formatListeningTimeLeft(playback.currentTime, playback.duration);
+  const bookTimeLeft = formatListeningTimeLeft(
+    playback.currentTime,
+    playback.duration,
+    playback.rate,
+  );
   const tint = posterThumbhash ? getAverageColor(posterThumbhash) : null;
   const tintStyle = tint ? ({ "--book-tint": tint } as CSSProperties) : undefined;
   const hasNextChapter =
@@ -139,6 +146,14 @@ export function NowListening({
                   index: currentChapter.index + 1,
                   total: playback.chapters.length,
                 })}
+                {playback.chapterTimeLeft >= 1 && (
+                  <>
+                    {CHAPTER_SEPARATOR}
+                    {t("web.audiobooks.chapters.leftInChapter", {
+                      time: formatHoursMinutes(playback.chapterTimeLeft),
+                    })}
+                  </>
+                )}
               </p>
             )}
             <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.025em] text-balance sm:text-[2.125rem]">
@@ -279,12 +294,14 @@ export function NowListening({
             <SleepTimerMenu
               setting={playback.sleep.setting}
               remainingMs={playback.sleep.remainingMs}
+              endOfChapterAvailable={playback.sleep.endOfChapterAvailable}
               onChange={playback.setSleep}
             />
             {hasChapters && (
               <ChaptersMenu
                 chapters={playback.chapters}
                 currentTime={playback.currentTime}
+                listeningIndex={currentChapter?.index ?? null}
                 onSeek={playback.seekTo}
               />
             )}

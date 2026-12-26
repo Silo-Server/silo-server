@@ -29,14 +29,18 @@ export function formatHoursMinutes(totalSeconds: number): string {
   });
 }
 
-/** "27 hr 14 min left" for an in-progress listen; null without a duration. */
+/**
+ * "27 hr 14 min left" for an in-progress listen; null without a duration.
+ * `rate` turns the audio left into the time it takes to hear at that speed.
+ */
 export function formatListeningTimeLeft(
   positionSeconds: number | undefined,
   durationSeconds: number | undefined,
+  rate = 1,
 ): string | null {
   if (!durationSeconds || durationSeconds <= 0) {
     return null;
   }
-  const remaining = Math.max(durationSeconds - (positionSeconds ?? 0), 0);
+  const remaining = Math.max(durationSeconds - (positionSeconds ?? 0), 0) / rate;
   return t("web.audiobooks.duration.left", { duration: formatHoursMinutes(remaining) });
 }

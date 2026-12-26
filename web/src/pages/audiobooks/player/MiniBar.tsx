@@ -1,6 +1,7 @@
 import { useRootHeightProperty } from "@/hooks/useRootHeightProperty";
 import { X, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useT } from "@/i18n";
+import { formatListeningTimeLeft } from "@/lib/audiobooks/duration";
 import { SeekBar } from "@/player/components/SeekBar";
 import { formatTime } from "@/player/utils/formatTime";
 import { ChaptersMenu } from "@/player/components/ChaptersMenu";
@@ -17,6 +18,8 @@ import type { AudiobookPrefs } from "./useAudiobookPrefs";
 
 /** Separator between elapsed and total time; not text, so not translated. */
 const TIME_SEPARATOR = "/";
+/** Separator between the chapter and the time left in it. */
+const CHAPTER_SEPARATOR = "·";
 
 interface MiniBarProps {
   contentId: string;
@@ -101,12 +104,20 @@ export function MiniBar({
               </div>
             ) : null}
             {playback.currentChapter ? (
-              <div
-                data-testid="minibar-chapter-title"
-                className="text-muted-foreground truncate text-[0.6875rem] leading-tight"
-                title={playback.currentChapter.title}
-              >
-                {playback.currentChapter.title}
+              <div className="text-muted-foreground flex gap-1 text-[0.6875rem] leading-tight">
+                <span
+                  data-testid="minibar-chapter-title"
+                  className="truncate"
+                  title={playback.currentChapter.title}
+                >
+                  {playback.currentChapter.title}
+                </span>
+                {playback.chapterTimeLeft >= 1 && (
+                  <span className="hidden shrink-0 gap-1 sm:flex">
+                    <span aria-hidden="true">{CHAPTER_SEPARATOR}</span>
+                    {formatListeningTimeLeft(0, playback.chapterTimeLeft)}
+                  </span>
+                )}
               </div>
             ) : null}
             <div className="text-muted-foreground flex items-center gap-2 text-[0.625rem] leading-tight uppercase">
@@ -215,12 +226,14 @@ export function MiniBar({
           <SleepTimerMenu
             setting={playback.sleep.setting}
             remainingMs={playback.sleep.remainingMs}
+            endOfChapterAvailable={playback.sleep.endOfChapterAvailable}
             onChange={playback.setSleep}
           />
           {hasChapters && (
             <ChaptersMenu
               chapters={playback.chapters}
               currentTime={playback.currentTime}
+              listeningIndex={playback.currentChapter?.index ?? null}
               onSeek={playback.seekTo}
             />
           )}

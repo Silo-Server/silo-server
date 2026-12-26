@@ -11,6 +11,8 @@ export type SleepSetting =
 interface SleepTimerMenuProps {
   setting: SleepSetting;
   remainingMs: number | null;
+  /** Offers "End of chapter"; off where no chapter end is left to pause at. */
+  endOfChapterAvailable: boolean;
   onChange: (next: SleepSetting) => void;
 }
 
@@ -23,7 +25,12 @@ function formatCountdown(ms: number): string {
   return numberText(`${m}:${String(s).padStart(2, "0")}`);
 }
 
-export function SleepTimerMenu({ setting, remainingMs, onChange }: SleepTimerMenuProps) {
+export function SleepTimerMenu({
+  setting,
+  remainingMs,
+  endOfChapterAvailable,
+  onChange,
+}: SleepTimerMenuProps) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -103,17 +110,19 @@ export function SleepTimerMenu({ setting, remainingMs, onChange }: SleepTimerMen
               {t("web.player.sleepTimer.minutes", { minutes: seconds / 60 })}
             </button>
           ))}
-          <button
-            role="menuitem"
-            type="button"
-            className="w-full px-4 py-2 text-start text-sm text-white/85 hover:bg-white/10"
-            onClick={() => {
-              onChange({ kind: "end-of-chapter" });
-              setOpen(false);
-            }}
-          >
-            {t("web.player.sleepTimer.endOfChapter")}
-          </button>
+          {endOfChapterAvailable && (
+            <button
+              role="menuitem"
+              type="button"
+              className="w-full px-4 py-2 text-start text-sm text-white/85 hover:bg-white/10"
+              onClick={() => {
+                onChange({ kind: "end-of-chapter" });
+                setOpen(false);
+              }}
+            >
+              {t("web.player.sleepTimer.endOfChapter")}
+            </button>
+          )}
         </div>
       )}
     </div>
