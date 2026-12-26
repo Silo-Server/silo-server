@@ -932,6 +932,14 @@ HEVC claim offer the original first, and the player rejects it. With older serve
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.
 
+`aac` in `audio_decode_codecs` covers every AAC profile, including xHE-AAC
+(`mp4a.40.42`), which many AAC decoders cannot play. On a delivery with
+`aac_without_xhe_v1`, a track ffprobe reports as xHE-AAC is never copied. The
+planner converts it instead, and ordinary AAC is copied as before. The web
+player probes the media element and MSE separately and marks each delivery
+that needs it. A client that sends nothing keeps the old meaning of `aac`.
+Servers advertise the restriction under the same feature name.
+
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for
 different degradation warnings and different diagnostics. A class the client
@@ -1533,6 +1541,11 @@ the server will not hand back a plan whose key is in that list. `attempt_count`
 (1–8) bounds the whole recovery chain. Together they mean a device that fails
 every route reaches a terminal instead of cycling forever.
 
+A plan key does not stop another container from carrying the same audio. When a
+client reports `decoder_error`, `decoder_failure` or `decoder_failed` on a plan
+that copied an xHE-AAC track, the server treats every delivery as if it sent
+`aac_without_xhe_v1` for the rest of the attempt.
+
 Failure, seek, and quality replans may omit unchanged track identities. The
 server overlays only identities present in those requests and preserves the
 durable selected subtitle otherwise. Only `operation: "track_change"` gives an
@@ -1969,7 +1982,11 @@ help. Delivered inside a `201` (start) or `200` (replan), never a 4xx.
 the administrator's local or remote per-stream bitrate limit). `audio_conversion_unsupported` is not
 retryable when the selected audio track has no codec FFmpeg can name, and so
 no decoder: the planner refuses it before any route is tried, and choosing
-another track is the remedy. `source_metadata_incomplete` is retryable:
+another track is the remedy. The same applies to an xHE-AAC track the client
+cannot play when FFmpeg lacks a decoder for part of it. FFmpeg decodes some
+xHE-AAC files and not others, so before converting one the server decodes ten
+seconds from its start and ten from its middle.
+`source_metadata_incomplete` is retryable:
 the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,
 corrupt, truncated) and it carries no stream metadata. The scanner and the

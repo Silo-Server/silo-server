@@ -1,0 +1,141 @@
+package playback
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// xHE-AAC (MPEG-D USAC, mp4a.40.42) shares its codec name with ordinary AAC
+// in ffprobe and in every client's codec list, but needs its own decoder.
+// Many devices that play AAC cannot play it, and FFmpeg decodes only part of
+// it: a file that uses a coding tool FFmpeg lacks loses those frames, and
+// FFmpeg still exits 0 with a full-length output that is mostly damaged.
+const (
+	// audioProfileXHEAAC is the profile ffprobe reports for it.
+	audioProfileXHEAAC = "xHE-AAC"
+
+	// audioDecodeProbeSeconds is decoded at the start and again from the
+	// middle, because an intro can be coded with other tools than the speech
+	// after it.
+	audioDecodeProbeSeconds = 10
+	// Decoding both samples takes well under a second. As for
+	// dvRPUProbeTimeout, the timeout only covers a cold disk or mount.
+	audioDecodeProbeTimeout = 6 * time.Second
+	// ffmpegNotImplemented is FFmpeg's text for AVERROR_PATCHWELCOME, its
+	// answer to a stream feature it knows of and has no decoder for. Damaged
+	// data gets other errors, which say nothing about the rest of the file.
+	ffmpegNotImplemented = "not yet implemented in ffmpeg"
+)
+
+func isXHEAACTrack(track models.AudioTrack) bool {
+	return normalizeCodecV3(track.Codec) == audioCodecAACV3 && strings.EqualFold(strings.TrimSpace(track.Profile), audioProfileXHEAAC)
+}
+
+// deliveryRefusesSourceAudioV3 reports whether a delivery that accepts AAC
+// rules out this source's AAC because it is xHE-AAC.
+func deliveryRefusesSourceAudioV3(request StartRequestV3, deliveryClass string, source SourceDescriptorV3) bool {
+	return source.xheAAC && deliverySupportsFeatureV3(request, deliveryClass, FeatureAACWithoutXHEV3)
+}
+
+// WithoutXHEAACV3 returns playback context with every delivery marked as
+// unable to decode xHE-AAC.
+func WithoutXHEAACV3(playbackContext ClientPlaybackContextV3) ClientPlaybackContextV3 {
+	playbackContext.Deliveries = maps.Clone(playbackContext.Deliveries)
+	for class, delivery := range playbackContext.Deliveries {
+		if !HasFeatureV3(delivery.Features, FeatureAACWithoutXHEV3) {
+			delivery.Features = append(slices.Clone(delivery.Features), FeatureAACWithoutXHEV3)
+			playbackContext.Deliveries[class] = delivery
+		}
+	}
+	return playbackContext
+}
+
+// RefusesXHEAACV3 reports whether every delivery is marked as unable to decode
+// xHE-AAC. A browser can refuse it on one delivery and play it on another.
+func RefusesXHEAACV3(playbackContext ClientPlaybackContextV3) bool {
+	for _, delivery := range playbackContext.Deliveries {
+		if !HasFeatureV3(delivery.Features, FeatureAACWithoutXHEV3) {
+			return false
+		}
+	}
+	return len(playbackContext.Deliveries) > 0
+}
+
+// XHEAACDecodeFailedV3 reports whether a client's failure of plan, playing
+// file, shows that it cannot decode xHE-AAC: its decoder failed while the plan
+// sent such a track unchanged. Another container would carry the same audio.
+func XHEAACDecodeFailedV3(plan PlanV3, file *models.MediaFile, failureClassification string) bool {
+	switch failureClassification {
+	// Web, then Android and Roku, then Apple.
+	case "decoder_error", "decoder_failure", "decoder_failed":
+	default:
+		return false
+	}
+	audio := plan.SelectedTracks.Audio
+	if file == nil || audio == nil || audio.Index == nil || *audio.Index < 0 || *audio.Index >= len(file.AudioTracks) {
+		return false
+	}
+	return isXHEAACTrack(file.AudioTracks[*audio.Index]) && planCopiesAACV3(plan)
+}
+
+// planCopiesAACV3 reports whether the client receives the source's own AAC
+// rather than AAC the server encoded.
+func planCopiesAACV3(plan PlanV3) bool {
+	return strings.EqualFold(plan.EffectiveRecipe.AudioCodec, audioCodecAACV3) &&
+		!slices.ContainsFunc(plan.Transformations, func(transformation TransformationV3) bool {
+			return transformation.Name == TransformationAudioToAACV3
+		})
+}
+
+var sharedAudioDecodeProbe sourceProbeCache
+
+// AudioTrackDecodes reports whether FFmpeg has the decoders this file's audio
+// track needs, by decoding two short samples. No probe metadata answers that:
+// two xHE-AAC files with the same ffprobe output can differ. It fails open,
+// like DVRPUStrippable, when the samples cannot be read.
+func AudioTrackDecodes(ctx context.Context, ffmpegPath, inputPath string, audioIndex int, durationSeconds float64) bool {
+	bin := ResolveFFmpegPath(ffmpegPath)
+	key, ok := sourceProbeKey(bin, inputPath)
+	if !ok {
+		return true
+	}
+	return sharedAudioDecodeProbe.ask(ctx, key+"|"+strconv.Itoa(audioIndex), func(ctx context.Context) (bool, bool) {
+		started := time.Now()
+		decodes, conclusive := runAudioDecodeProbe(ctx, bin, inputPath, audioIndex, durationSeconds)
+		slog.InfoContext(ctx, "audio decode probed", "component", "playback", "input", inputPath, "audio_track", audioIndex,
+			"decodes", decodes, "conclusive", conclusive, "took_ms", time.Since(started).Milliseconds())
+		return decodes, conclusive
+	})
+}
+
+func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex int, durationSeconds float64) (decodes, conclusive bool) {
+	probeCtx, cancel := context.WithTimeout(ctx, audioDecodeProbeTimeout)
+	defer cancel()
+
+	sample := strconv.Itoa(audioDecodeProbeSeconds)
+	args := []string{"-hide_banner", "-nostats", "-nostdin", "-v", "error", "-t", sample, "-i", inputPath}
+	mapping := []string{"-map", "0:a:" + strconv.Itoa(audioIndex)}
+	if durationSeconds > 2*audioDecodeProbeSeconds {
+		args = append(args, "-ss", strconv.FormatFloat(durationSeconds/2, 'f', 3, 64), "-t", sample, "-i", inputPath)
+		mapping = append(mapping, "-map", "1:a:"+strconv.Itoa(audioIndex))
+	}
+	args = append(append(args, mapping...), "-f", "null", "-")
+	cmd := fspath.CommandContext(probeCtx, bin, args...)
+	output := &cappedBuffer{limit: maxDVRPUProbeOutput}
+	cmd.Stdout, cmd.Stderr = output, output
+	err := cmd.Run()
+
+	// As for the RPU probe, stderr is the signal and not the exit code.
+	if strings.Contains(strings.ToLower(output.String()), ffmpegNotImplemented) {
+		return false, true
+	}
+	return true, err == nil
+}

@@ -90,6 +90,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.AudioCodec = firstNonEmptyV3(normalizeCodecV3(track.Codec), source.AudioCodec)
 		source.AudioChannels = track.Channels
 		source.AudioLayout = normalizeLayoutV3(track.Layout)
+		source.xheAAC = isXHEAACTrack(track)
 	}
 	if source.DynamicRange == "" {
 		if file.HDR {

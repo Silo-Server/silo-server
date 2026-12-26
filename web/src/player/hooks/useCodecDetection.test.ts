@@ -68,6 +68,17 @@ it("uses the media element's High 10 answer for native HLS and the MSE answer fo
   );
 });
 
+it("rules out xHE-AAC on each delivery whose decoder plays only ordinary AAC", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
+    type.includes("mp4a.40") ? "probably" : "",
+  );
+  vi.stubGlobal("MediaSource", { isTypeSupported: (type: string) => type.includes("mp4a.40.2") });
+  const routes = buildDeliveriesV3(probeWebCapabilities(), "Chrome/158");
+  expect(routes.original_http?.features).not.toContain("aac_without_xhe_v1");
+  expect(routes.progressive?.features).not.toContain("aac_without_xhe_v1");
+  expect(routes.hls?.features).toContain("aac_without_xhe_v1");
+});
+
 const supported = { supported: true, smooth: true, powerEfficient: true, keySystemAccess: null };
 
 it.each([

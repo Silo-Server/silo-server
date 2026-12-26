@@ -2161,6 +2161,7 @@ func (h *PlaybackHandler) plannerInputWithSubtitlesV3(ctx context.Context, p pla
 		Settings:             p.settings,
 		Registry:             h.transformationRegistryV3(ctx),
 		DVRPUStrippable:      h.lazyDVRPUStrippableV3(ctx, file),
+		AudioDecodable:       h.lazyAudioDecodableV3(ctx, file, audioIndex),
 		Now:                  time.Now(),
 		AttemptedKeys:        p.attemptedKeys,
 		AdditionalSubtitles:  additional,
@@ -6827,6 +6828,13 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	if err != nil || currentEffectiveFile == nil {
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "source_unavailable", message: "The effective media source is unavailable."}
 	}
+	// Keep a decoder that failed on xHE-AAC from getting it again in another
+	// container, for the rest of the attempt: the finding is stored with the
+	// normalized request, and a later replan resends the client's own lists.
+	if !seekScopedRecovery && (playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
+		playback.XHEAACDecodeFailedV3(record.CurrentPlan, currentEffectiveFile, req.Failure.Classification)) {
+		start.ClientPlaybackContext = playback.WithoutXHEAACV3(start.ClientPlaybackContext)
+	}
 	// An implicit resume can move playback to another part. Keep the
 	// original ID for plan identity, but choose versions and remap tracks
 	// only within the part whose clock the client is reporting.
@@ -9183,6 +9191,17 @@ func (h *PlaybackHandler) lazyDVRPUStrippableV3(ctx context.Context, file *model
 			strippable = playback.DVRPUStrippable(ctx, h.playbackConfig().FFmpegPath, file.FilePath)
 		})
 		return strippable
+	}
+}
+
+// lazyAudioDecodableV3 defers the audio decode probe until the planner is
+// about to convert a track it needs the answer for. The planner memoizes it.
+func (h *PlaybackHandler) lazyAudioDecodableV3(ctx context.Context, file *models.MediaFile, audioIndex int) func() bool {
+	if file == nil || strings.TrimSpace(file.FilePath) == "" || audioIndex < 0 {
+		return nil
+	}
+	return func() bool {
+		return playback.AudioTrackDecodes(ctx, h.playbackConfig().FFmpegPath, file.FilePath, audioIndex, float64(file.Duration))
 	}
 }
 

@@ -341,6 +341,34 @@ describe("useAudiobookPlayback", () => {
     });
   });
 
+  it("stops showing a book as playing when no route is left after a decoder error", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      fireEvent.pause(this);
+    });
+    stubPlaybackFetch(
+      (body, count) => audioOnlyDecision(`session-${count}`, body.start_position),
+      (url) =>
+        url.endsWith("/replan")
+          ? jsonResponse({
+              outcome: "terminal",
+              terminal: { reason: "audio_conversion_unsupported", message: "", retryable: false },
+            })
+          : undefined,
+    );
+    const { audio, onPlayback } = await renderAudioHarness();
+    act(() => {
+      fireEvent.play(audio);
+    });
+    expect(onPlayback.mock.lastCall?.[0].playing).toBe(true);
+    act(() => {
+      fireEvent.error(audio);
+    });
+    await flushAsyncWork();
+    expect(onPlayback.mock.lastCall?.[0].playing).toBe(false);
+  });
+
   it("maps anchored player time and restarts a non-global seek at its file-local target", async () => {
     stubPlaybackFetch((body, count) =>
       audioOnlyDecision(`anchored-${count}`, body.start_position, {

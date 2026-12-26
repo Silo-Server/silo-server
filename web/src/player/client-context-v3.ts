@@ -15,6 +15,7 @@
 
 import {
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
+  FEATURE_AAC_WITHOUT_XHE_V3,
   FEATURE_H264_8BIT_ONLY_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
   PROTOCOL_V3,
@@ -111,6 +112,9 @@ export interface WebCapabilityProbe {
   /** H.264 High 10 support in the media element and MediaSource respectively. */
   h264High10?: boolean;
   mseH264High10?: boolean;
+  /** xHE-AAC support in the media element and MediaSource respectively. */
+  xheAAC?: boolean;
+  mseXHEAAC?: boolean;
   /** Audio codec names the browser reported support for. */
   codecsAudio: string[];
   /** Codecs accepted by MediaSource, independent of the media element. */
@@ -184,8 +188,10 @@ function buildDeliveryCapability(
   probe: WebCapabilityProbe,
   overrides: Partial<DeliveryCapabilityV3>,
   high10 = probe.h264High10,
+  xheAAC = probe.xheAAC,
 ): DeliveryCapabilityV3 {
   const video = overrides.video_codecs ?? probe.codecsVideo;
+  const audio = overrides.audio_decode_codecs ?? probe.codecsAudio;
   return {
     enabled: true,
     supported_on_device: true,
@@ -208,6 +214,7 @@ function buildDeliveryCapability(
     features: [
       "explicit_codec_lists_v1",
       ...(video.includes("h264") && !high10 ? [FEATURE_H264_8BIT_ONLY_V3] : []),
+      ...(audio.includes("aac") && !xheAAC ? [FEATURE_AAC_WITHOUT_XHE_V3] : []),
       ...(overrides.features ?? []),
     ],
   };
@@ -322,6 +329,7 @@ export function buildDeliveriesV3(
         hdr_details: hlsHDRDetails,
       },
       useNativeHLS ? probe.h264High10 : probe.mseH264High10,
+      useNativeHLS ? probe.xheAAC : probe.mseXHEAAC,
     ),
   };
 }

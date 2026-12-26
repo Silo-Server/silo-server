@@ -380,7 +380,10 @@ export function useAudiobookPlayback({
       const playbackAttemptId = playbackAttemptIdRef.current;
       if (!plan || !sessionId || !playbackAttemptId || replanInFlightPlanKeyRef.current) return;
       if (failedPlanKeyRef.current === plan.plan_attempt_key) return;
+      // A failed element still counts as playing until it is paused, so with no
+      // route left the controls would show a book that plays without sound.
       if (attemptCountRef.current > MAX_ATTEMPT_COUNT_V3) {
+        audioRef.current?.pause();
         toast.error(t("web.audiobooks.player.playbackFailed"), {
           description: t("web.audiobooks.player.playbackFailedDetail"),
         });
@@ -462,6 +465,7 @@ export function useAudiobookPlayback({
               ...(decision.terminal ? { fallbackReason: decision.terminal.reason } : {}),
             }),
           );
+          audioRef.current?.pause();
           toast.error(terminal.title, { description: terminal.message });
           return;
         }
