@@ -306,3 +306,23 @@ func TestRunImageVAAPIQSVAndVideoToolboxToneMap(t *testing.T) {
 		},
 	})
 }
+
+// FFmpeg can report a read error but still exit zero. An empty image in
+// that case must not tell the chapter worker that the video has ended.
+func TestImageReadErrorIsNotAnEmptySeek(t *testing.T) {
+	for _, exit := range []bool{false, true} {
+		runner := Runner{Exec: fakeExec(func(_ context.Context, _ []string, _, stderr io.Writer) error {
+			_, _ = io.WriteString(stderr, "Input/output error\n")
+			if exit {
+				_, _ = io.WriteString(stderr, "Nothing was written because a stream received no packets.\n")
+				return errors.New("exit status 234")
+			}
+			return nil
+		})}
+		_, err := runner.Run(t.Context(), imageRequest(nil))
+		var failure *Error
+		if !errors.As(err, &failure) || failure.Reason == ReasonEmpty || !strings.Contains(err.Error(), "Input/output error") {
+			t.Errorf("nonzero exit=%v: lost read error: %v", exit, err)
+		}
+	}
+}

@@ -73,3 +73,33 @@ func TestProcessRequestKeepsTheOldImageWhenItsReplacementFails(t *testing.T) {
 		t.Fatalf("retired %v with no replacement", queue.scheduled)
 	}
 }
+
+func TestChapterStartWithoutAFrameOrWithADecodeFailure(t *testing.T) {
+	const noPackets = "ffmpeg sampling failed (exit): exit status 234: received no packets"
+	for _, tc := range []struct {
+		name, reason, message string
+		wantRetry             bool
+	}{
+		{"remote no packets", reasonChapterExtractFailed, noPackets, false},
+		{"timeout after a hardware miss", reasonCPUTimeout, "hardware extraction failed: " + noPackets + "; cpu fallback failed: timeout", true},
+		{"other CPU failure after a hardware miss", reasonChapterExtractFailed, "hardware extraction failed: " + noPackets + "; cpu fallback failed: read error", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, repo, _, _ := widthTestService(t, nil)
+			repo.file.Chapters = repo.file.Chapters[2:]
+			s.extractFrameFunc = func(_ context.Context, _ *models.MediaFile, seek float64, _ string) ([]byte, string, error) {
+				if seek > 20 {
+					return nil, reasonChapterExtractFailed, &remoteStatusError{message: "ffmpeg sampling failed (empty)"}
+				}
+				return nil, tc.reason, &remoteStatusError{message: tc.message}
+			}
+			if _, err := s.processRequest(t.Context(), ChapterThumbnailRequest{FileID: 42}, false); err != nil {
+				t.Fatal(err)
+			}
+			ch := repo.file.Chapters[0]
+			if (ch.ThumbnailRetryAfter != nil) != tc.wantRetry || isChapterEligible(ch, s.now().Add(48*time.Hour), 320) != tc.wantRetry {
+				t.Fatalf("want retry %v, got %+v", tc.wantRetry, ch)
+			}
+		})
+	}
+}
