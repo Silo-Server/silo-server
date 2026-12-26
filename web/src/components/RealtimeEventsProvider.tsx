@@ -82,6 +82,7 @@ import {
 import {
   dropInactiveWatchDetail,
   scheduleMediaSurfaceInvalidation,
+  scheduleProgressInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
 import type { ReactNode } from "react";
@@ -601,7 +602,11 @@ function handleUserStateEvent(
     payload.content_id && (payload.change === "progress" || payload.change === "watched")
       ? dropInactiveWatchDetail(queryClient, payload.content_id)
       : undefined;
-  scheduleMediaSurfaceInvalidation(
+  const scheduleRefresh =
+    payload.change === "progress" && !payload.playback_stopped
+      ? scheduleProgressInvalidation
+      : scheduleMediaSurfaceInvalidation;
+  scheduleRefresh(
     queryClient,
     payload.content_id
       ? {

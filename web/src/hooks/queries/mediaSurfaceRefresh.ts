@@ -51,6 +51,9 @@ interface InvalidateMediaSurfaceOptions {
   skipSimilarItems?: boolean;
   // Progress has a separate Home refresh and does not change favorites.
   progressOnly?: boolean;
+  // Mark lists on screen stale but leave their refetch for later
+  // (scheduleProgressInvalidation).
+  skipOpenLists?: boolean;
   // Items already found related to itemId, such as through a watch detail
   // dropped since (dropInactiveWatchDetail), which was the only link from an
   // episode to its series.
@@ -77,6 +80,9 @@ const MEDIA_SURFACE_REFRESH_DELAY_MS = 600;
 // sustained event stream (a history import, a watch-provider sync) re-arms the
 // timer indefinitely and the surfaces never refresh at all.
 const MEDIA_SURFACE_REFRESH_MAX_WAIT_MS = 3000;
+// How long an open list may show an older resume position while an item keeps
+// saving it: the wait Home gives ordinary progress.
+const PROGRESS_LIST_REFRESH_MS = 30_000;
 const MEDIA_SURFACE_PREFIXES = [
   itemKeys.all,
   progressKeys.all,
@@ -538,8 +544,19 @@ export async function invalidateMediaSurfaceQueries(
     !cacheHasItemDetail(queryClient, options.itemId)
       ? { ...options, refreshItemKeyedLists: true, listOwnerIds: itemKeyedListOwners(queryClient) }
       : options;
+  const isWaitingList = (query: Query) =>
+    Boolean(options.skipOpenLists) && query.isActive() && !getQueryKeyItemId(query.queryKey);
   const matches = (query: Query) =>
-    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds);
+    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds) && !isWaitingList(query);
+  if (options.skipOpenLists) {
+    // Stale without a request, so a list left and reopened meanwhile reloads.
+    void queryClient.invalidateQueries({
+      predicate: (query) =>
+        isWaitingList(query) &&
+        shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds),
+      refetchType: "none",
+    });
+  }
   const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
     !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
@@ -759,6 +776,9 @@ export function scheduleMediaSurfaceInvalidation(
     progressOnly: existing
       ? Boolean(existing.options.progressOnly && options.progressOnly)
       : options.progressOnly,
+    skipOpenLists: existing
+      ? Boolean(existing.options.skipOpenLists && options.skipOpenLists)
+      : options.skipOpenLists,
     watchedKeys: [...(existing?.options.watchedKeys ?? []), ...(options.watchedKeys ?? [])],
     // A later event without a series (one whose lookup failed, say) mustn't
     // drop the series an earlier event for the same item named.
@@ -786,4 +806,34 @@ export function scheduleMediaSurfaceInvalidation(
   );
 
   clientInvalidations.set(key, { timer, deadline, options: mergedOptions });
+}
+
+const progressListWaits = new WeakMap<
+  QueryClient,
+  Map<string | undefined, InvalidateMediaSurfaceOptions | undefined>
+>();
+
+// An audiobook player saves its position every few seconds for as long as it
+// plays. The first save refreshes everything at once, as a single change such
+// as a cleared position must. While more follow, the item itself refreshes
+// each time and the lists on screen once per PROGRESS_LIST_REFRESH_MS.
+export function scheduleProgressInvalidation(
+  queryClient: QueryClient,
+  options: InvalidateMediaSurfaceOptions,
+) {
+  const { itemId } = options;
+  const waits = progressListWaits.get(queryClient) ?? new Map();
+  progressListWaits.set(queryClient, waits);
+  if (waits.has(itemId)) {
+    waits.set(itemId, options);
+    scheduleMediaSurfaceInvalidation(queryClient, { ...options, skipOpenLists: true });
+    return;
+  }
+  waits.set(itemId, undefined);
+  scheduleMediaSurfaceInvalidation(queryClient, options);
+  setTimeout(() => {
+    const owed = waits.get(itemId);
+    waits.delete(itemId);
+    if (owed) scheduleProgressInvalidation(queryClient, owed);
+  }, PROGRESS_LIST_REFRESH_MS);
 }
