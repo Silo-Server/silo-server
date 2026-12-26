@@ -2967,6 +2967,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
+			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
 			if deps.RecWorker != nil {
 				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
