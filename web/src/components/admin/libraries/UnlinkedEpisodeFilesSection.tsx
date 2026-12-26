@@ -49,10 +49,12 @@ export function UnlinkedEpisodeFilesSection() {
     isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
     refetch,
   } = useUnlinkedEpisodeFiles({ search: debouncedSearch });
   const files = useMemo(() => flattenUnlinkedEpisodeFiles(data), [data]);
+  const loadFailed = isError && !isFetchNextPageError;
   const searching = debouncedSearch.trim() !== "";
   const pag = usePagination(files);
 
@@ -93,10 +95,10 @@ export function UnlinkedEpisodeFilesSection() {
           pag.setPage(0);
         }}
       />
-      {isError && !isFetchNextPageError && (
+      {loadFailed && (
         <div role="alert" className={cn(MESSAGE_CLASS, "text-destructive space-y-2")}>
           <p>{t("web.admin.libraries.unlinkedEpisodeFiles.loadFailed")}</p>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
             {t("common.retry")}
           </Button>
         </div>
@@ -180,7 +182,7 @@ export function UnlinkedEpisodeFilesSection() {
             variant="outline"
             size="sm"
             className={cn("h-7 text-xs", TOUCH_CONTROL_CLASS)}
-            disabled={isFetchingNextPage}
+            disabled={isFetching || loadFailed}
             onClick={() => {
               void fetchNextPage();
             }}
