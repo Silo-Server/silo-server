@@ -1115,3 +1115,50 @@ func TestProfileImportRequiresLibraryDB(t *testing.T) {
 		t.Fatalf("listed match: imported %d plays, unmatched %v", n, result.Unmatched)
 	}
 }
+
+// A retained video can have progress in one profile and a visible play in
+// another. Both own their data, but only the latter may see catalog details.
+func TestProfileExportRetainedVideoDetailsDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	user := testAccount(t, pool, "export-"+sfx, "h", nil, nil)
+	watched, progress := "watched-"+sfx, "progress-"+sfx
+	testProfile(t, pool, user, watched, "Watched", true, "")
+	testProfile(t, pool, user, progress, "Progress", false, "")
+	movie, series, episode := "movie-"+sfx, "series-"+sfx, "episode-"+sfx
+	testMovie(t, pool, movie, "Removed movie", "provider-"+sfx, 0)
+	dbExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,tvdb_id) VALUES ($1,'series','Removed show','matched',$2)`, series, "tv-"+sfx)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, series) })
+	dbExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
+	for _, id := range []string{movie, episode} {
+		dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, progress, id)
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES(gen_random_uuid()::text,$1,$2,$3,true)`, user, watched, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "export-" + sfx, nil })
+	for _, profile := range []string{progress, watched} {
+		data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := ParseProfileExport(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Items) != 2 {
+			t.Fatalf("%s: expected two item references, got %v", profile, doc.Items)
+		}
+		for _, ref := range doc.Items {
+			if !strings.Contains(string(doc.Data[userdata.WatchHistory]), ref.ContentID) {
+				t.Errorf("%s: lost watch data for %s", profile, ref.ContentID)
+			}
+			if profile == progress {
+				if ref != (ItemRef{ContentID: ref.ContentID}) {
+					t.Errorf("progress alone included catalog details: %+v", ref)
+				}
+			} else if ref.Title == "" || ref.ContentID == episode && (ref.Series == nil || ref.Series.ContentID != series) {
+				t.Errorf("visible history lost catalog details: %+v", ref)
+			}
+		}
+	}
+}

@@ -1679,6 +1679,15 @@ The export reads the data once to learn which items it names, keeping no
 row, and once to write it, and refuses (413) a document larger than an
 import accepts.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Exports and imports share one admission (`ProfileTransfer.admit`): one per
 account and two per server at a time, refused (409) rather than queued, and
 taken before either opens a transaction. An import's slot is taken before
@@ -1733,8 +1742,7 @@ rather than recomputed per item, and its recommendations refreshed once.
 Interactive `POST /api/v2/profile/import` matches only current library items
 for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
-missing titles. Admin backup restores still match retained titles, and export
-stays unchanged.
+missing titles. Admin backup restores still match retained titles.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document

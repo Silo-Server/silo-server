@@ -599,11 +599,19 @@ favorites and watchlist, personal collections, dismissals, preferences, and
 notification preferences, leaving out titles the profile may not see now.
 It holds no account fields, password or PIN hashes, or access fields.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Interactive `POST /api/v2/profile/import` matches only current library items
 for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
-missing titles. Admin backup restores still match retained titles, and export
-stays unchanged.
+missing titles. Admin backup restores still match retained titles.
 
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,

@@ -247,13 +247,23 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 		doc.Data[dt.ID()] = exp.Data
 		items = append(items, exp.Items...)
 	}
-	if doc.Items, err = readItemRefs(ctx, tx, items); err != nil {
-		return nil, err
-	}
-	// The count an import checks: every item the data names, once.
+	// A profile owns its progress even when it may no longer open the
+	// title. Keep the record and ID, but describe only accessible items.
 	slices.Sort(items)
-	if len(slices.Compact(items)) > maxProfileItems {
+	items = slices.Compact(items)
+	if len(items) > maxProfileItems {
 		return nil, ErrProfileExportTooLarge
+	}
+	visible, err := catalog.FilterDetailContentIDs(ctx, tx, items, access.Scope{
+		UserID: userID, ProfileID: profileID, AllowedLibraryIDs: scope.AllowedLibraryIDs,
+		DisabledLibraryIDs: scope.DisabledLibraryIDs, MaturityLimits: scope.Maturity,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("checking profile export details: %w", err)
+	}
+	lookup := slices.DeleteFunc(slices.Clone(items), func(id string) bool { return !visible[id] })
+	if doc.Items, err = describeItemRefs(ctx, tx, items, lookup); err != nil {
+		return nil, err
 	}
 	out, err := json.Marshal(doc)
 	if err == nil && len(out) > MaxProfileImportBytes {
@@ -264,7 +274,7 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 
 // exportVisibility is the Keep of a profile's export: every item the
 // profile's data names, read in the export's snapshot, checked once against
-// the catalog visibility the importer applies (contentFilter), and the
+// library and maturity limits for the profile's records, and the
 // profile's rating ceiling for watchlisted titles outside the library. The
 // first pass only records the items each type asks about and keeps no row,
 // so the data is held in memory once.
@@ -282,7 +292,7 @@ func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scop
 	if len(ids) == 0 {
 		return keep, nil
 	}
-	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.AllowedLibraryIDs, nil, scope.Maturity)
+	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.transferLibraryIDs(), nil, scope.Maturity)
 	if err != nil {
 		return keep, fmt.Errorf("checking access to items: %w", err)
 	}
@@ -301,13 +311,23 @@ func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scop
 type ProfileImportScope struct {
 	UserID    int
 	ProfileID string
-	// AllowedLibraryIDs are the libraries the profile can see; nil when it
-	// is unrestricted. Items and library preferences outside them are left
-	// out.
-	AllowedLibraryIDs []int
+	// Use the viewer's catalog scope for descriptors, including an empty
+	// allowlist if the profile hid every allowed library.
+	AllowedLibraryIDs  []int
+	DisabledLibraryIDs []int
+	HiddenLibraryIDs   []int
 	// Maturity is the profile's content-rating and advisory limits (the
 	// viewer scope's MaturityLimits): items they hide are left out too.
 	Maturity access.MaturityLimits
+}
+
+// A profile's own hidden libraries still participate in record transfer.
+// Adding them back here must not widen the scope for catalog details.
+func (s ProfileImportScope) transferLibraryIDs() []int {
+	if s.AllowedLibraryIDs == nil || len(s.HiddenLibraryIDs) == 0 {
+		return s.AllowedLibraryIDs
+	}
+	return append(slices.Clone(s.AllowedLibraryIDs), s.HiddenLibraryIDs...)
 }
 
 // ProfileImportResult is what an import did, per data type.
@@ -518,13 +538,14 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 			libraries[id] = true
 		}
 	}
-	visible, err := items.visibleTo(ctx, tx, contentFilter{libraries: scope.AllowedLibraryIDs, limits: scope.Maturity})
+	allowedLibraries := scope.transferLibraryIDs()
+	visible, err := items.visibleTo(ctx, tx, contentFilter{libraries: allowedLibraries, limits: scope.Maturity})
 	if err != nil {
 		return nil, err
 	}
-	if scope.AllowedLibraryIDs != nil {
+	if allowedLibraries != nil {
 		allowed := map[int]bool{}
-		for _, id := range scope.AllowedLibraryIDs {
+		for _, id := range allowedLibraries {
 			allowed[id] = libraries[id]
 		}
 		libraries = allowed
@@ -537,7 +558,7 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 		Untrusted: true,
 		Vetted:    vetted,
 	}
-	target.Collections = transferCollections(tx, target, doc.Data[userdata.Collections], scope.AllowedLibraryIDs)
+	target.Collections = transferCollections(tx, target, doc.Data[userdata.Collections], allowedLibraries)
 	for _, dt := range userDataTypes {
 		raw, ok := doc.Data[dt.ID()]
 		if !ok {

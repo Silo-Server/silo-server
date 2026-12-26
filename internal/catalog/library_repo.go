@@ -284,7 +284,7 @@ func libraryAndMaturityConditions(filter AccessFilter, args *[]any, argIdx *int)
 	return conditions
 }
 
-func progressAccessFilter(scope access.Scope) AccessFilter {
+func contentAccessFilter(scope access.Scope) AccessFilter {
 	return AccessFilter{
 		UserID: scope.UserID, ProfileID: scope.ProfileID,
 		AllowedLibraryIDs: scope.AllowedLibraryIDs, DisabledLibraryIDs: scope.DisabledLibraryIDs,
@@ -295,7 +295,13 @@ func progressAccessFilter(scope access.Scope) AccessFilter {
 // FilterProgressWriteIDs uses the same profile-bound rule as item details.
 // A different profile's playback cannot authorize a new progress write.
 func (r *LibraryItemRepository) FilterProgressWriteIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, r.pool, ids, progressAccessFilter(scope), itemAccessConditions)
+	return FilterDetailContentIDs(ctx, r.pool, ids, scope)
+}
+
+// FilterDetailContentIDs applies the viewer's item detail access in one
+// batch, using the caller's transaction for a consistent profile export.
+func FilterDetailContentIDs(ctx context.Context, db RowQuerier, ids []string, scope access.Scope) (map[string]bool, error) {
+	return filterAccessibleContentIDs(ctx, db, ids, contentAccessFilter(scope), itemAccessConditions)
 }
 
 // FilterListedContentIDs excludes unlisted titles from progress pages.
@@ -306,7 +312,7 @@ func (r *LibraryItemRepository) FilterListedContentIDs(ctx context.Context, ids 
 // FilterListedContentIDs applies the progress listing rule on a pool or
 // inside a bootstrap snapshot.
 func FilterListedContentIDs(ctx context.Context, db RowQuerier, ids []string, scope access.Scope) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, db, ids, progressAccessFilter(scope), listedItemAccessConditions)
+	return filterAccessibleContentIDs(ctx, db, ids, contentAccessFilter(scope), listedItemAccessConditions)
 }
 
 func filterAccessibleContentIDs(ctx context.Context, db RowQuerier, contentIDs []string, filter AccessFilter, conditions itemConditions) (map[string]bool, error) {
