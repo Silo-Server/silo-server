@@ -152,7 +152,9 @@ VideoPlayer (page)
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   PCM uses six or eight channels when `destination.maxChannelCount` allows it. Otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits
-  overs. At a playback rate other than 1 the worklet's read head still steps
+  overs. AC-3 and E-AC-3 decode without the stream's dynamic range
+  compression, which can cut loud sounds and boost quiet ones by up to 24 dB.
+  At a playback rate other than 1 the worklet's read head still steps
   through the queue at that rate, which keeps the clock and the credits as at
   1x, but the samples come from a WSOLA time stretcher (`timeStretch.ts`) that
   keeps the pitch. Above 1x each sequence starts half its skip past the head,
