@@ -12,9 +12,15 @@ library, and scheduled ebook enrichment neither counts nor claims one. Counts
 follow the same rule: collection item counts, a person's credit counts, and
 the admin dashboard totals count titles in a library, and the dashboard's file
 and storage totals count present files only.
-For a viewer whose library access is unrestricted, a read by ID still opens
-such an item (or a person credited only on it), and History can show played
-movies and shows with no library membership while existing access filters apply.
+For an unrestricted viewer, reads by ID still open unlisted non-video items and
+unlisted movies or series with remaining file rows during grace, along with
+people credited only on them. Once a movie or series has no library membership
+and no file rows, by-ID reads, batch and collection lookups, and person credits
+require that viewer's own still-visible History entry under the same account and
+profile. Episode access follows its parent series, and episode history counts
+for the series. History shows played unlisted movies and shows for unrestricted
+viewers under existing viewing limits, and the admin playback log stays
+unchanged.
 The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.

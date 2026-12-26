@@ -203,6 +203,22 @@ func (s *Service) finishActorOnce(ctx context.Context, actor Actor, digest strin
 	if scopeDigest(current) != digest {
 		return ErrResetRequired
 	}
+	// A different page can retire the snapshot during the authority checks.
+	// Read its current state after those checks, outside the repeatable read.
+	// Capability discovery has no snapshot.
+	if snapshot.ID != "" {
+		var active bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM progress_bootstrap_snapshots
+			WHERE id=$1 AND user_id=$2 AND profile_id=$3 AND expires_at>clock_timestamp()
+		)`, snapshot.ID, actor.Input.UserID, actor.Input.ProfileID).Scan(&active)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrResetRequired
+		}
+	}
 	return nil
 }
 func (s *Service) CreateSnapshot(ctx context.Context, actor Actor, requestID string, limit int) (Page, error) {

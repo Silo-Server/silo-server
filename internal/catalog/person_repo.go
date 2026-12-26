@@ -940,7 +940,7 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	if scope.Listed {
 		ApplyListedLibraryAccessFilter("access_item.content_id", filter, &conditions, args, argIdx)
 	} else {
-		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		appendDetailLibraryAccess("access_item", filter, &conditions, args, argIdx)
 	}
 	applyAccessFilter("access_item", AccessFilter{MaturityLimits: filter.MaturityLimits}, &conditions, args, argIdx)
 	applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, args, argIdx)

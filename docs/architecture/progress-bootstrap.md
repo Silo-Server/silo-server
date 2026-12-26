@@ -98,7 +98,10 @@ evaluate those facts; custom policy is never replaced with a local approximation
 The strict preference path propagates read failures rather than applying degraded
 visibility defaults. A final fresh transaction rechecks generation, authority and
 returned-item visibility, with mandatory current-credential/PIN callbacks around
-the operation. The transport supplies that callback from authenticated request state; a nil
+the operation.
+After the final authority check, the service rechecks that the snapshot is still
+active before returning any page, including terminal pages.
+The transport supplies that callback from authenticated request state; a nil
 callback is rejected.
 
 Application lifecycle wiring starts RunCleanup with its cancellable context.

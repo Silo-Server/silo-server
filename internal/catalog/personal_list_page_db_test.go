@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -162,6 +163,28 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 	batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, episode, user)
 
+	items := NewItemRepository(pool)
+	detail := NewDetailService(items, NewEpisodeRepository(pool), NewSeasonRepository(pool), nil, nil)
+	for _, tc := range []struct {
+		viewer  AccessFilter
+		allowed bool
+	}{
+		{AccessFilter{UserID: user, ProfileID: "p"}, true},
+		{AccessFilter{UserID: user, ProfileID: "other"}, false},
+		{AccessFilter{UserID: user + 1, ProfileID: "p"}, false},
+		{AccessFilter{UserID: user, ProfileID: "p", DisabledLibraryIDs: []int{1}}, false},
+	} {
+		for _, target := range []string{id, series, episode} {
+			_, err := detail.resolveDetailTarget(ctx, target, tc.viewer)
+			if tc.allowed && err != nil || !tc.allowed && !errors.Is(err, ErrItemNotFound) {
+				t.Errorf("detail %s for %d/%s: %v, want access=%t", target, tc.viewer.UserID, tc.viewer.ProfileID, err, tc.allowed)
+			}
+		}
+		visible, err := items.EnsureAccessibleIDs(ctx, []string{id, series}, tc.viewer)
+		if err != nil || visible[id] != tc.allowed || visible[series] != tc.allowed {
+			t.Errorf("batch access=%v, %v, want access=%t", visible, err, tc.allowed)
+		}
+	}
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
 	for _, scope := range []struct {
 		kind, title, genre string
@@ -195,5 +218,10 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 		if !slices.Equal(facets.Genres, []string{scope.genre}) {
 			t.Errorf("%s history genres = %v, want %s", scope.kind, facets.Genres, scope.genre)
 		}
+	}
+
+	batchEquivExec(t, pool, `INSERT INTO user_history_hidden_items(user_id,profile_id,media_item_id,hidden_before,removed_before) VALUES($1,'p',$2,now(),now())`, user, id)
+	if err := items.EnsureAccessible(ctx, id, AccessFilter{UserID: user, ProfileID: "p"}); !errors.Is(err, ErrItemNotFound) {
+		t.Errorf("detail after removing from History: %v", err)
 	}
 }

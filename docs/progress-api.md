@@ -48,6 +48,9 @@ A terminal page has `complete=true`, `page.has_more=false`, no next cursor, and 
 acknowledgement, continuation cursor, or incremental checkpoint. An empty terminal
 snapshot is a valid instruction to clear the matching server-derived cache.
 
+After the final authority check, the service rechecks that the snapshot is
+still active before returning any page, including terminal pages.
+
 Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and 64
 MiB of retained normalized JSON payload. There are at most two active snapshots
 per account. Snapshots expire after 15 minutes. Authorized page rechecks also

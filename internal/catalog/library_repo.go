@@ -237,13 +237,8 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 
 // FilterAccessibleContentIDs returns the subset of contentIDs that pass the
 // viewer's access scope, checking library membership and the content-rating
-// ceiling. It is the batched, set-oriented mirror of the per-item predicate the
-// detail/watch path enforces (ItemRepository.EnsureAccessible +
-// applyAccessFilter), so list endpoints (e.g. continue-watching) can drop
-// out-of-scope items in one query instead of letting the client discover them
-// via per-item 404s.
-//
-// Semantics match EnsureAccessible exactly:
+// ceiling for progress writes and backup reads. This check does not
+// authorize catalog details for a video retained by another profile.
 //   - A media item (movie/series) is accessible when its media_items row
 //     satisfies the rating ceiling and — when the viewer is library-restricted
 //     — it has a media_item_libraries membership in a permitted folder (within
@@ -256,9 +251,7 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 //     series for multi-folder shows, which would re-introduce the dead-tile /
 //     leak this filter exists to prevent.
 //   - When the viewer has no library restriction, membership is not required
-//     (matching EnsureAccessible, which only joins media_item_libraries when a
-//     library restriction is set, so a rating-only viewer is gated on rating
-//     alone).
+//     for these operations. A rating-only viewer is gated on rating alone.
 //
 // A non-nil but empty allowedFolderIDs, or a content-rating ceiling that
 // permits no ratings, means nothing is accessible. limits carries the viewer's

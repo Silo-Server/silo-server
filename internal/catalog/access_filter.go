@@ -351,10 +351,36 @@ func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, condit
 	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
 }
 
+// A video with neither files nor memberships may exist solely because of
+// another profile's playback. Only the viewer's own visible History can
+// authorize it. Missing file rows preserve ordinary by-ID access during grace.
+func appendDetailLibraryAccess(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	key := alias + ".content_id"
+	if filter.AllowedLibraryIDs != nil || len(filter.DisabledLibraryIDs) > 0 {
+		appendLibraryAccessConditions(key, filter, conditions, args, argIdx)
+		return
+	}
+	allowed := []string{alias + ".type NOT IN ('movie','series')", InSomeLibraryWhere(key),
+		"EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = " + key + ")"}
+	if filter.UserID > 0 && filter.ProfileID != "" {
+		allowed = append(allowed, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM (
+				SELECT %s AS content_id
+				UNION ALL
+				SELECT e.content_id FROM episodes e WHERE e.series_id = %s
+			) target JOIN user_watch_history h ON h.media_item_id = target.content_id
+			WHERE h.user_id = $%d AND h.profile_id = $%d AND `+historyEntryVisibleSQL+`
+		)`, key, key, *argIdx, *argIdx+1))
+		*args = append(*args, filter.UserID, filter.ProfileID)
+		*argIdx += 2
+	}
+	*conditions = append(*conditions, "("+strings.Join(allowed, " OR ")+")")
+}
+
 // InSomeLibraryWhere requires the media item whose content ID is
 // contentIDExpr to belong to at least one library. Listings that name no
-// library apply it even for an unrestricted administrator. Reads by ID
-// and the viewer's own video history can also show removed titles.
+// library apply it even for an unrestricted administrator. The viewer's own
+// video history can also show removed titles.
 func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
@@ -371,7 +397,7 @@ func listingMembershipWhere(history bool) string {
 
 // ApplyListedLibraryAccessFilter is appendLibraryAccessConditions for
 // listings such as search: with no library restriction it still applies
-// InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
+// InSomeLibraryWhere. Detail reads use appendDetailLibraryAccess.
 func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
