@@ -65,6 +65,7 @@ export function useToggleWatchlist(itemId: string) {
         itemId,
         skipItemDetail: true,
         skipSimilarItems: true,
+        homeTitles: new Set([itemId]),
       });
     },
   });

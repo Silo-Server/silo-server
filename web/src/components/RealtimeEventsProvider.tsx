@@ -3,7 +3,7 @@ import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImpo
 import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
-import type { QueryClient, QueryFilters } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryFilters } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
@@ -84,6 +84,12 @@ import {
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
+import {
+  mayHaveChanged,
+  mergeChangedTitles,
+  titlesChangedByPlay,
+  type ChangedTitles,
+} from "@/hooks/queries/homeRowRefresh";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -539,15 +545,40 @@ function updateHistoryImportCaches(
   );
 }
 
+/**
+ * The titles whose Home cards a user_state event changed, or undefined when it
+ * may have changed any row: a kind of change added later, removed history, or a
+ * cleared mark, which can bring a title back to a row that left it out.
+ */
+function titlesChangedByEvent(queryClient: QueryClient, payload: UserStatePayload): ChangedTitles {
+  const { change, content_id, series_id } = payload;
+  if (!content_id) return undefined;
+  if (
+    change === "favorite" ||
+    change === "watchlist" ||
+    change === "home_dismissal" ||
+    (change === "not_interested" && payload.not_interested)
+  ) {
+    return new Set([content_id]);
+  }
+  // Progress on a video never clears its watched state.
+  if (change === "progress" || (change === "watched" && payload.played)) {
+    return titlesChangedByPlay(queryClient, { content_id, series_id });
+  }
+  return undefined;
+}
+
 function handleUserStateEvent(
   queryClient: QueryClient,
   payload: UserStatePayload,
   activeProfileID: string | null | undefined,
-  scheduleHomeProgress: (playbackStopped: boolean) => void,
+  scheduleHomeProgress: (playbackStopped: boolean, homeTitles: ChangedTitles) => void,
 ) {
   if (payload.profile_id && activeProfileID && payload.profile_id !== activeProfileID) {
     return;
   }
+  // Before the watch detail that may name the item's series is dropped below.
+  const homeTitles = titlesChangedByEvent(queryClient, payload);
 
   if (payload.content_id) {
     updateCatalogItemDetail(queryClient, payload.content_id, (detail) => {
@@ -612,16 +643,21 @@ function handleUserStateEvent(
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
           progressOnly: payload.change === "progress",
+          homeTitles,
         }
       : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );
   // Bulk progress sync can emit one event per title. Keep one Home refresh
   // for the whole burst, while finalized playback can advance its deadline.
   if (payload.change === "progress") {
-    scheduleHomeProgress(payload.playback_stopped === true);
+    scheduleHomeProgress(payload.playback_stopped === true, homeTitles);
   } else if (userStateChangeAffectsSectionMembership(payload.change)) {
     void queryClient
-      .invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" })
+      .invalidateQueries({
+        queryKey: sectionKeys.home(),
+        refetchType: "none",
+        predicate: (query) => mayHaveChanged(query, homeTitles),
+      })
       .then(() => bumpHomeRefreshSignal(queryClient));
   }
 }
@@ -666,6 +702,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     timer: number;
     authority: ProfileRequestContextSnapshot;
     playbackStopped: boolean;
+    titles: ChangedTitles;
+    // Its wait is over; a player or a hidden page can still hold it back.
+    due: boolean;
   } | null>(null);
   const watchStateScopeRef = useRef<ProfileRequestContextSnapshot | null>(null);
   // A focus read can land before a connection comes back. It cannot see a
@@ -996,31 +1035,34 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           queryClient,
           message.data as UserStatePayload,
           activeProfileIDRef.current,
-          (playbackStopped) => {
+          (playbackStopped, homeTitles) => {
             if (!realtimeAuthority?.profileId) return;
             const pending = homeProgressRefreshRef.current;
+            let titles = homeTitles;
             if (pending) {
-              if (
-                isEventsAuthorityActive(pending.authority) &&
-                (!playbackStopped || pending.playbackStopped)
-              ) {
-                return;
+              if (isEventsAuthorityActive(pending.authority)) {
+                titles = mergeChangedTitles(pending.titles, titles);
+                if (pending.due || !playbackStopped || pending.playbackStopped) {
+                  pending.titles = titles;
+                  return;
+                }
               }
               window.clearTimeout(pending.timer);
             }
-            homeProgressRefreshRef.current = {
+            const refresh = {
               authority: realtimeAuthority,
               playbackStopped,
+              titles,
+              due: false,
               timer: window.setTimeout(
                 () => {
-                  homeProgressRefreshRef.current = null;
-                  if (!isEventsAuthorityActive(realtimeAuthority)) return;
-                  watchStateCatchUpRef.current = realtimeAuthority;
+                  refresh.due = true;
                   setCatchUpSignal((signal) => signal + 1);
                 },
                 playbackStopped ? 600 : 30_000,
               ),
             };
+            homeProgressRefreshRef.current = refresh;
           },
         );
         break;
@@ -1079,7 +1121,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     const catchUpWatchState =
       watchStateAuthority !== null && isEventsAuthorityActive(watchStateAuthority);
     const catchUpOnFocus = shouldCatchUpOnFocusRef.current;
-    if (!catchUpOnFocus && !catchUpWatchState) {
+    const progress = homeProgressRefreshRef.current;
+    const progressDue =
+      progress !== null && progress.due && isEventsAuthorityActive(progress.authority);
+    if (!catchUpOnFocus && !catchUpWatchState && !progressDue) {
       return;
     }
     // The foreground player covers the routed app and owns everything it
@@ -1095,14 +1140,23 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     const homeAuthority = catchUpWatchState ? watchStateAuthority : captureEventsAuthority();
     watchStateCatchUpRef.current = null;
     if (homeAuthority?.profileId) {
-      if (homeProgressRefreshRef.current) {
-        window.clearTimeout(homeProgressRefreshRef.current.timer);
+      // After missed frames nothing says what changed, so every row is read again.
+      const titles = catchUpOnFocus || catchUpWatchState ? undefined : progress?.titles;
+      if (progress) {
+        window.clearTimeout(progress.timer);
         homeProgressRefreshRef.current = null;
       }
       watchStateScopeRef.current = homeAuthority;
       // Home's row queries have no live observers. Mark them stale before
       // restarting its load queue, including a first read that raced the gap.
-      const homeQueries = { queryKey: sectionKeys.home() };
+      // Chosen once: cancelling a read puts its row back as it was before.
+      const changed = new Set(
+        queryClient.getQueryCache().findAll({
+          queryKey: sectionKeys.home(),
+          predicate: (query) => mayHaveChanged(query, titles),
+        }),
+      );
+      const homeQueries = { predicate: (query: Query) => changed.has(query) };
       void queryClient
         .cancelQueries(homeQueries)
         .then(() => {
