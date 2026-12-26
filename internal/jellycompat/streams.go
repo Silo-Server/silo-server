@@ -508,6 +508,11 @@ func (h *PlaybackHandler) HandleHEVCV1HLSSegment(w http.ResponseWriter, r *http.
 // upstream session to the play session while this one was being created.
 var errUpstreamReplaced = errors.New("upstream session replaced concurrently")
 
+// errServerVideoTranscodingDisabled refuses a new full video encode after the
+// live server switch is turned off. Existing upstreams and video-copy HLS
+// routes remain usable.
+var errServerVideoTranscodingDisabled = errors.New("video transcoding is disabled on this server")
+
 // errAudioDownmixCapabilityUnavailable keeps the exact audio_to_aac recipe
 // probe failure internal while allowing Jellyfin transports to return a
 // retryable unavailable response instead of starting an incompatible FFmpeg
@@ -971,7 +976,6 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			// the policy-error path uses those nodes, so return their capacity now.
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
 			if !compatLocalHLSRouteAllowed(decision.Shape.Workload, routingPolicy) {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 				writeError(w, http.StatusServiceUnavailable, compatRoutingPolicyUnsatisfiedCode, "A local transcode won a concurrent start but local execution or API egress is forbidden")
 				return
 			}
@@ -1016,6 +1020,12 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		if startErr != nil {
 			lastPreparationErr = startErr
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
+			if errors.Is(startErr, errServerVideoTranscodingDisabled) {
+				// The same policy applies to every worker and the local fallback.
+				h.teardownRefusedEncode(context.WithoutCancel(r.Context()), playSession)
+				writeCompatTranscodeError(w, startErr)
+				return
+			}
 			excludedNodes[strings.TrimRight(tcNode.URL, "/")] = struct{}{}
 			if errors.Is(startErr, errRemoteSoftwareToneMapStartFailed) {
 				requiredToneMapMode = tonemap.ModeSoftware
@@ -2086,6 +2096,68 @@ func (h *PlaybackHandler) HandleDeleteActiveEncodings(w http.ResponseWriter, r *
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// A refusal can release only the session it claimed, even if another request
+// switches sources before cleanup runs.
+func (h *PlaybackHandler) teardownRefusedEncode(ctx context.Context, play *PlaybackSession) {
+	upstream, sendStop := h.claimRefusedEncode(ctx, play)
+	if upstream == nil {
+		return
+	}
+	h.cleanupPlaySession(ctx, play, upstream, upstream.TranscodeNodeURL)
+	if sendStop {
+		h.deliverCompatTerminalDetached(ctx, play.ID, play.CompatToken, true, play.ExpiresAt, true)
+	}
+}
+
+// Stage the stop in the same write that hides the play. Recovery cannot
+// deliver a stop if the process exits between two separate writes.
+func (h *PlaybackHandler) claimRefusedEncode(ctx context.Context, play *PlaybackSession) (*playback.Session, bool) {
+	upstreamID := play.UpstreamSessionID
+	unlockReports := h.compatScrobbleLocks.lock(upstreamID)
+	defer unlockReports()
+	unlock := h.tm.LockSessionLifecycle(upstreamID)
+	defer unlock()
+	// A switch retires its old session before attaching the replacement.
+	// In that interval the play still names the session we no longer own.
+	upstream, _ := h.compatStopSnapshot(play, nil)
+	if upstream == nil || h.tm.GetTranscodeSession(upstreamID) != nil {
+		return nil, false
+	}
+	event, sendStop := h.compatScrobbleEvent(ctx, compatScrobbleStop, play, upstream, nil, nil)
+	token := play.CompatToken
+	startedAt := play.ResumeScrobbleSentAt
+	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		if current.CompatToken != token || current.UpstreamSessionID != upstreamID || !current.ResumeScrobbleSentAt.Equal(startedAt) ||
+			current.TranscodeStarted || current.Recipe != nil {
+			return errUpstreamReplaced
+		}
+		// ActiveEncodings on another replica can hide the play without a
+		// stop. A replay may fill that marker but must keep an existing stop.
+		if current.Terminal && (!sendStop || current.TerminalScrobbleEvent != nil) {
+			return errUpstreamReplaced
+		}
+		current.Terminal = true
+		if sendStop {
+			current.TerminalScrobbleEvent = &event
+			current.TerminalAuthoritative = true
+			current.TerminalEventVersion++
+		}
+		return nil
+	})
+	if errors.Is(err, errUpstreamReplaced) || errors.Is(err, ErrSessionNotFound) {
+		return nil, false
+	}
+	if err != nil {
+		// Update keeps the local claim on a database failure. Release the
+		// stream slot only if that claim still covers this unstarted session.
+		cached, ok := h.playbackStore.GetFinalizable(play.ID, token)
+		if !ok || !cached.Terminal || cached.UpstreamSessionID != upstreamID || cached.TranscodeStarted || cached.Recipe != nil {
+			return nil, false
+		}
+	}
+	return upstream, sendStop
+}
+
 // teardownPlaySession stages the authoritative stop before resource cleanup,
 // then delivers it through a leased durable record. The record is removed only
 // after watch-sync accepts the event, so a provider-queue failure remains
@@ -3001,6 +3073,11 @@ func (h *PlaybackHandler) ensureUpstream(
 		return nil, errUpstreamReplaced
 	}
 
+	// Refuse a new encode before retiring the stream it would replace.
+	if compatSessionMethod(method, source) == playback.PlayTranscode && !h.videoTranscodingEnabled() {
+		return nil, errServerVideoTranscodingDisabled
+	}
+
 	// replaced is this replica's copy of the upstream session a switch of play
 	// method or media source retires. Its play ends once the switch has moved
 	// the play off it.
@@ -3038,7 +3115,7 @@ func (h *PlaybackHandler) ensureUpstream(
 	// The loser stops its session instead of leaving an orphan that counts
 	// toward the user's stream limits until stale cleanup.
 	if updateErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-		if current.UpstreamSessionID != observedUpstreamID {
+		if current.Terminal || current.UpstreamSessionID != observedUpstreamID {
 			return errUpstreamReplaced
 		}
 		current.UpstreamSessionID = session.ID
@@ -3201,6 +3278,9 @@ func (h *PlaybackHandler) reconstructUpstream(
 // elsewhere.
 func (h *PlaybackHandler) retireUpstream(ctx context.Context, compatSession *Session, playSession *PlaybackSession) (replaced *playback.Session) {
 	oldUpstreamSessionID := playSession.UpstreamSessionID
+	// Keep a refused start from claiming the old session between the
+	// switch's stop report and removal of the native stream.
+	unlockReports := h.compatScrobbleLocks.lock(oldUpstreamSessionID)
 	transcodeNodeURL := ""
 	if current, err := h.sessionMgr.GetSession(oldUpstreamSessionID); err == nil {
 		transcodeNodeURL = current.TranscodeNodeURL
@@ -3217,6 +3297,7 @@ func (h *PlaybackHandler) retireUpstream(ctx context.Context, compatSession *Ses
 		}
 	}
 	_ = h.sessionMgr.StopSession(oldUpstreamSessionID)
+	unlockReports()
 	h.tm.CloseTranscodeSession(oldUpstreamSessionID, transcodeNodeURL)
 	// The switch discards the old upstream session: drop its node recipe so
 	// the abandoned id cannot reconstruct ffmpeg after a node restart. Best
@@ -3310,6 +3391,10 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 	}
 
 	transcodeSession, err := h.ensureTranscodeSessionWithToneMapMode(ctx, playSessionID, playSession.UpstreamSessionID, source, requiredToneMapMode)
+	if errors.Is(err, errServerVideoTranscodingDisabled) {
+		h.teardownRefusedEncode(ctx, playSession)
+		return nil, err
+	}
 	if err != nil {
 		requestErr := ctx.Err()
 		// A rebuild that found the native session gone has closed its own
@@ -3598,12 +3683,19 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// the replacement in the same output directory.
 		h.tm.CloseTranscodeSessionIf(upstreamSessionID, existing, "")
 	}
+	// A rejected attempt can leave the first encode to a different backend.
+	start := func(opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
+		if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, false); err != nil {
+			return nil, err
+		}
+		return playback.StartTranscode(ctx, opts)
+	}
 	manifestDeadline := time.Now().Add(compatManifestStartupTimeout)
 	// A disabled pipeline returns opts unchanged. An enabled one never carries
 	// a tone-map recipe, so the tone-map downgrade below cannot apply to it.
-	transcodeSession, err := playback.StartTranscode(ctx, autoPipeline.Current())
-	if err != nil && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
-		transcodeSession, err = playback.StartTranscode(ctx, opts)
+	transcodeSession, err := start(autoPipeline.Current())
+	if err != nil && !errors.Is(err, errServerVideoTranscodingDisabled) && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+		transcodeSession, err = start(opts)
 		if err == nil {
 			manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
 		}
@@ -3663,9 +3755,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				replaceUnlock()
 				return nil, readyErr
 			}
-			transcodeSession, err = playback.StartTranscode(ctx, opts)
-			if err != nil && retryText && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
-				transcodeSession, err = playback.StartTranscode(ctx, opts)
+			transcodeSession, err = start(opts)
+			if err != nil && retryText && !errors.Is(err, errServerVideoTranscodingDisabled) &&
+				downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+				transcodeSession, err = start(opts)
 			}
 			if err != nil {
 				replaceUnlock()
@@ -3684,7 +3777,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// An explicit hardware backend has no fallback order, but its decoder
 		// can still reject the source, so it is waited on too.
 		var successor *playback.TranscodeSession
-		transcodeSession, successor, err = h.awaitCompatAutoTranscode(ctx, upstreamSessionID, source, requiredToneMapMode, autoPipeline, transcodeSession)
+		transcodeSession, successor, err = h.awaitCompatAutoTranscode(ctx, upstreamSessionID, source, requiredToneMapMode, autoPipeline, transcodeSession, start)
 		if err != nil {
 			return nil, err
 		}
@@ -3777,6 +3870,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 	requiredToneMapMode tonemap.Mode,
 	pipeline *playback.AutoTranscodePipeline,
 	transcodeSession *playback.TranscodeSession,
+	start func(playback.TranscodeOpts) (*playback.TranscodeSession, error),
 ) (*playback.TranscodeSession, *playback.TranscodeSession, error) {
 	var stageDeadline time.Time
 	for {
@@ -3849,7 +3943,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 			"next_software_decode", next.SoftwareVideoDecode,
 			"error", readyErr,
 		)
-		replacement, err := playback.StartTranscode(ctx, next)
+		replacement, err := start(next)
 		if err != nil {
 			replaceUnlock()
 			return nil, nil, err

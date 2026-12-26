@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -255,3 +256,87 @@ var (
 		SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
 	}
 )
+
+// Turn off encoding after the GPU rejects subtitles but before a CPU retry.
+func TestEnsureTranscodeSessionDisabledDuringSubtitleRetry(t *testing.T) {
+	h, _, _, _, source := newManifestToneMapFailoverHandler(t, "https://node.example", true)
+	h.HWAccel = tonemap.BackendQSV
+	h.cfg = &config.Config{}
+	h.cfg.Playback.TranscodeEnabled = true
+	h.cfg.Playback.HWDevice = filepath.Join(t.TempDir(), "gpu")
+	settings := h.SettingsRepo.(stubSettingsReader).values
+	settings[config.PlaybackTranscodeSoftwareToneMapSettingKey] = "false"
+	settings[config.Allow4KTranscodeSettingKey] = "true"
+	source.Version.VideoTracks[0].Width, source.Version.VideoTracks[0].Height = 3840, 2160
+	source.TargetVideoCodec, source.TargetResolution, source.TargetBitrateKbps = "hevc", "2160p", 20_000
+	source.SubtitleBurnIn, source.SubtitleCodec, source.SubtitleTrackIndex = true, "ass", 0
+	hardware := testPQHardwareToneMap
+	hardware.Filter = tonemap.HardwareFilterSiloOpenCL
+	h.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{hardware}}, nil
+	}
+	h.TranscodeDir = t.TempDir()
+	h.FFmpegPath = filepath.Join(t.TempDir(), "ffmpeg")
+	const script = `#!/bin/sh
+case " $* " in
+  *" -filters "*) echo ' ... silo_subtitles_opencl V->V';;
+  *" -f lavfi "*) printf 'lavfi.signalstats.YAVG=18\nlavfi.signalstats.YMAX=235\n';;
+  *" -f hls "*)
+    echo "$*" >> "$(dirname "$0")/starts"
+    echo '[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles' >&2
+    exit 1;;
+esac
+`
+	if err := os.WriteFile(h.FFmpegPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeMatchingToneMapFFprobe(t, h.FFmpegPath, source.Version.VideoTracks[0])
+	logPath := filepath.Join(filepath.Dir(h.FFmpegPath), "starts")
+	h.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := h.cfg.Playback
+		_, err := os.Stat(logPath)
+		cfg.TranscodeEnabled = os.IsNotExist(err)
+		return cfg
+	}
+	defer h.tm.CloseTranscodeSession("upstream-1", "")
+
+	_, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+	calls := readCompatFFmpegInvocations(t, logPath)
+	if !errors.Is(err, errServerVideoTranscodingDisabled) || len(calls) != 1 || !strings.Contains(calls[0], "silo_subtitles_opencl=") {
+		t.Fatalf("subtitle retry error = %v, starts = %d, want disabled transcoding after one GPU attempt", err, len(calls))
+	}
+}
+
+// The worker rejects hardware tone mapping just as the admin disables encoding.
+func TestStartRemoteTranscodeDisabledDuringToneMapRetry(t *testing.T) {
+	var starts modeRecorder
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/hw-capabilities":
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{testPQHardwareToneMap, testPQSoftwareToneMap}})
+		case "/transcode/start":
+			var request transcodenode.TranscodeStartRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Error(err)
+			}
+			starts.record(request.ToneMapMode)
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(node.Close)
+	h, _, _, _, source := newManifestToneMapFailoverHandler(t, node.URL, true)
+	h.RecipeNodeStore = &stubRecipeNodeStore{}
+	h.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: len(starts.snapshot()) == 0}
+	}
+	file, err := h.fileResolver.GetByID(t.Context(), source.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.startRemoteTranscode(t.Context(), "play-1", "upstream-1", source, file, 0, node.URL)
+	if got := starts.snapshot(); !errors.Is(err, errServerVideoTranscodingDisabled) || len(got) != 1 || got[0] != tonemap.ModeHardware {
+		t.Fatalf("worker retry error = %v, starts = %v, want disabled transcoding after one hardware attempt", err, got)
+	}
+}

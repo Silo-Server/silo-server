@@ -12,6 +12,8 @@ func requireCompatWorkerRouting(handler *PlaybackHandler) {
 		var cfg config.PlaybackConfig
 		if previous != nil {
 			cfg = previous()
+		} else {
+			cfg.TranscodeEnabled = true
 		}
 		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
 		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly

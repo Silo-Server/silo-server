@@ -70,11 +70,11 @@ const (
 )
 
 type playbackInfoRequest struct {
-	// accountTranscodingDisabled refuses video encodes but still allows an HLS
-	// copy of the video. accountAudioTranscodingDisabled also refuses audio
-	// conversion; like admission (transcodingDisabledError), it applies only
-	// while video transcoding is off too.
-	accountTranscodingDisabled      bool
+	// Either the server or the account can forbid video encodes. HLS
+	// can still copy the video. As in transcodingDisabledError, the
+	// account's audio limit applies only when that account forbids
+	// video transcoding too.
+	videoTranscodingDisabled        bool
 	accountAudioTranscodingDisabled bool
 	serverBitrateCapKbps            int
 	// episode says the item is an episode, which picks its end-credits
@@ -1599,6 +1599,45 @@ func (h *PlaybackHandler) playbackRoutingPolicy() config.PlaybackRoutingPolicy {
 	return config.DefaultPlaybackRoutingPolicy()
 }
 
+// videoTranscodingEnabled reads the live server switch. A handler without a
+// config provider is a test or minimal embedding and keeps the historical
+// enabled default used by config loading.
+func (h *PlaybackHandler) videoTranscodingEnabled() bool {
+	if h.PlaybackConfig != nil {
+		return h.PlaybackConfig().TranscodeEnabled
+	}
+	if h.cfg != nil {
+		return h.cfg.Playback.TranscodeEnabled
+	}
+	return true
+}
+
+// Attaching a native session can precede the first encoder launch. Check the
+// live switch again at launch, but allow a committed encode to resume on
+// the same upstream after a seek, audio change or worker failover.
+func (h *PlaybackHandler) checkVideoEncodeStart(playSessionID, upstreamID string, source PlaybackMediaSource, remote bool) error {
+	if compatHLSCopiesVideo(source) || h.videoTranscodingEnabled() {
+		return nil
+	}
+	// Local starts already hold the lifecycle lock. A worker preparing its
+	// request can lose to a local start before it reaches this check.
+	if remote && h.tm != nil {
+		unlock := h.tm.LockSessionLifecycle(upstreamID)
+		defer unlock()
+		if h.tm.GetTranscodeSession(upstreamID) != nil {
+			return errRemoteStartAdoptedLocal
+		}
+	}
+	if h.playbackStore != nil {
+		play, ok := h.playbackStore.Get(playSessionID)
+		if ok && play.UpstreamSessionID == upstreamID && play.TranscodeStarted && play.Recipe != nil &&
+			play.Recipe.MediaFileID == source.FileID && compatRecipeTargetVideoMatchesSource(play.Recipe, source) {
+			return nil
+		}
+	}
+	return errServerVideoTranscodingDisabled
+}
+
 // compatProgressiveRemuxRouteAvailable reports whether a Jellyfin client may
 // use any progressive-remux transport admitted by the current policy. This is
 // a structural check only: temporary node capacity remains a runtime concern.
@@ -2152,6 +2191,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 		return result, resp.StatusCode, false, nil
 	}
+	if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+		return err
+	}
 	nodeResponse, status, cleanupRequired, err := dispatch(reqBody)
 	initialValidationErr := error(nil)
 	if isCompatToneMapExecutionError(err) {
@@ -2190,6 +2232,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		reqBody.HWAccel = toneMapRecipe.hwAccel
 		if autoVideoToolboxBitrate > 0 {
 			reqBody.TargetBitrateKbps = source.TargetBitrateKbps
+		}
+		if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+			return err
 		}
 		nodeResponse, status, cleanupRequired, err = dispatch(reqBody)
 		validationErr = nil
@@ -2601,7 +2646,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "The server could not load the account's playback limits")
 		return
 	}
-	req.accountTranscodingDisabled = limits.TranscodingDisabled
+	req.videoTranscodingDisabled = limits.TranscodingDisabled || !h.videoTranscodingEnabled()
 	req.accountAudioTranscodingDisabled = limits.TranscodingDisabled && limits.AudioTranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
@@ -3131,7 +3176,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 			Version:               version,
 			ServerBitrateCapKbps:  req.serverBitrateCapKbps,
 			StreamLocation:        req.streamLocation,
-			CanBurnSubtitle:       allowHLS && !req.accountTranscodingDisabled && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
+			CanBurnSubtitle:       allowHLS && !req.videoTranscodingDisabled && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
 			TargetBitrateKbps:     max(targetBitrateKbps, 0),
 			TargetResolution:      targetResolution,
 			TargetAudioChannels:   targetAudioChannels,
@@ -3725,7 +3770,7 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 	}
 	defaultTrackIdx := *defaultIdx - len(version.VideoTracks)
 	defaultTrack := version.AudioTracks[defaultTrackIdx]
-	allowConversion := planner.allowHLS && !planner.req.accountTranscodingDisabled
+	allowConversion := planner.allowHLS && !planner.req.videoTranscodingDisabled
 	if !planner.profile.needsPassthroughFallback(defaultTrack.Codec) {
 		if allowConversion {
 			return PlaybackMediaSource{}, false
