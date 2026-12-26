@@ -217914,6 +217914,12 @@
       "value": "Kanál pokračuje dalším pořadem."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tento pořad je dostupný jen ve 4K a pro toto zařízení je nutné ho překódovat, ale překódování 4K je na tomto serveru vypnuté."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

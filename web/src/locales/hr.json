@@ -202087,6 +202087,12 @@
       "value": "Kanal se nastavlja sljedećom emisijom."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ova emisija dostupna je samo u 4K rezoluciji i za ovaj se uređaj mora transkodirati, ali transkodiranje 4K sadržaja isključeno je na ovom poslužitelju."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

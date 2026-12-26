@@ -218164,6 +218164,12 @@
       "value": "Kanał wznowi odtwarzanie od następnego programu."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ten program jest dostępny tylko w 4K i na tym urządzeniu wymaga transkodowania, ale transkodowanie 4K jest wyłączone na tym serwerze."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

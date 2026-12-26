@@ -171800,6 +171800,12 @@
       "value": "채널이 다음 프로그램으로 이어져요."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "이 프로그램은 4K로만 제공돼서 이 기기에서 재생하려면 트랜스코딩이 필요하지만, 이 서버에서는 4K 트랜스코딩이 꺼져 있어요."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

@@ -185130,6 +185130,12 @@
       "value": "De zender gaat verder met het volgende programma."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Dit programma is alleen beschikbaar in 4K en moet voor dit apparaat worden getranscodeerd, maar 4K-transcodering staat uit op deze server."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

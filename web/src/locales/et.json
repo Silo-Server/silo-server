@@ -187474,6 +187474,12 @@
       "value": "Kanal jätkab järgmise saatega."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "See saade on saadaval ainult 4K-s ja tuleb selle seadme jaoks transkodeerida, kuid 4K-transkodeerimine on selles serveris välja lülitatud."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

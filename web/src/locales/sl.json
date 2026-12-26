@@ -217449,6 +217449,12 @@
       "value": "Kanal se nadaljuje z naslednjo oddajo."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ta oddaja je na voljo samo v 4K in jo je treba za to napravo prekodirati, vendar je prekodiranje 4K na tem strežniku izklopljeno."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

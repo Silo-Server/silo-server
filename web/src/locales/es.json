@@ -201543,6 +201543,12 @@
       "value": "El canal continúa con el siguiente programa."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Este programa solo está disponible en 4K y hay que transcodificarlo para este dispositivo, pero la transcodificación 4K está desactivada en este servidor."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

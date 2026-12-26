@@ -185632,6 +185632,12 @@
       "value": "A csatorna a következő műsorral folytatódik."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ez a műsor csak 4K-ban érhető el, és ehhez az eszközhöz át kell kódolni, de ezen a szerveren ki van kapcsolva a 4K-átkódolás."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

@@ -200046,6 +200046,12 @@
       "value": "הערוץ ימשיך בתוכנית הבאה."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "התוכנית הזו זמינה רק ב-4K ונדרשת לה המרת קידוד עבור המכשיר הזה, אבל המרת קידוד ב-4K כבויה בשרת הזה."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

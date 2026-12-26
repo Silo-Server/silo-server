@@ -202060,6 +202060,12 @@
       "value": "El canal continua amb el programa següent."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Aquest programa només està disponible en 4K i s’ha de transcodificar per a aquest dispositiu, però la transcodificació 4K està desactivada en aquest servidor."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

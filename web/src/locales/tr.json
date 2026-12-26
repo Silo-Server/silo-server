@@ -184110,6 +184110,12 @@
       "value": "Kanal sonraki programla devam ediyor."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Bu program yalnızca 4K olarak mevcut ve bu cihaz için kod dönüştürme gerekiyor, ancak bu sunucuda 4K kod dönüştürme kapalı."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

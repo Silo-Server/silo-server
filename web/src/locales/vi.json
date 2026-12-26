@@ -186730,6 +186730,12 @@
       "value": "Kênh sẽ tiếp tục với chương trình tiếp theo."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Chương trình này chỉ có ở độ phân giải 4K và cần được chuyển mã cho thiết bị này, nhưng máy chủ này đã tắt chuyển mã 4K."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

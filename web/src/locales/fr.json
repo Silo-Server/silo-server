@@ -200906,6 +200906,12 @@
       "value": "La chaîne reprendra avec le programme suivant."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ce programme n’est disponible qu’en 4K et doit être transcodé pour cet appareil, mais le transcodage 4K est désactivé sur ce serveur."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

@@ -204570,6 +204570,12 @@
       "value": "Kanāls turpināsies ar nākamo raidījumu."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Šis raidījums ir pieejams tikai 4K kvalitātē, un šai ierīcei tas ir jātranskodē, taču 4K transkodēšana šajā serverī ir izslēgta."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

@@ -172158,6 +172158,12 @@
       "value": "频道将从下一个节目继续播放。"
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "此节目仅提供4K版本，需要转码才能在此设备上播放，但此服务器已关闭4K转码。"
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

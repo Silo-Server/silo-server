@@ -185990,6 +185990,12 @@
       "value": "Kanalen fortsætter med det næste program."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Dette program er kun tilgængeligt i 4K og skal transkodes til denne enhed, men 4K-transkodning er slået fra på denne server."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

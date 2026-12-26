@@ -218290,6 +218290,12 @@
       "value": "Kanál pokračuje ďalším programom."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tento program je dostupný iba v rozlíšení 4K a pre toto zariadenie ho treba prekódovať, ale prekódovanie 4K je na tomto serveri vypnuté."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

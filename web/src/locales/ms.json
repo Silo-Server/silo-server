@@ -170772,6 +170772,12 @@
       "value": "Saluran akan diteruskan dengan rancangan seterusnya."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Rancangan ini hanya tersedia dalam 4K dan perlu ditranskod untuk peranti ini, tetapi transkod 4K dimatikan di pelayan ini."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

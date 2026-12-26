@@ -186018,6 +186018,12 @@
       "value": "Kanalen fortsätter med nästa program."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Det här programmet finns bara i 4K och måste omkodas för den här enheten, men 4K-omkodning är avstängd på den här servern."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

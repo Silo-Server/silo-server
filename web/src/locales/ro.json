@@ -202148,6 +202148,12 @@
       "value": "Canalul continuă cu emisiunea următoare."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Această emisiune este disponibilă doar în 4K și trebuie transcodată pentru acest dispozitiv, dar transcodarea 4K este dezactivată pe acest server."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

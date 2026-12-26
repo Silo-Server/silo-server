@@ -170938,6 +170938,12 @@
       "value": "Saluran berlanjut dengan acara berikutnya."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Acara ini hanya tersedia dalam 4K dan perlu ditranskode untuk perangkat ini, tetapi transkode 4K dinonaktifkan di server ini."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

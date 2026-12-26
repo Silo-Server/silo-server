@@ -219963,6 +219963,12 @@
       "value": "Kanalas bus tęsiamas nuo kitos laidos."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ši laida pasiekiama tik 4K raiška ir šiam įrenginiui ją reikia perkoduoti, tačiau šiame serveryje 4K perkodavimas išjungtas."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

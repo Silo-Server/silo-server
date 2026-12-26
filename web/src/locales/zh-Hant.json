@@ -172688,6 +172688,12 @@
       "value": "頻道將接著播放下一個節目。"
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "此節目只提供 4K 版本，必須為此裝置轉碼，但此伺服器已關閉 4K 轉碼。"
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,

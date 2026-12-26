@@ -186640,6 +186640,12 @@
       "value": "Kanava jatkuu seuraavalla ohjelmalla."
     }
   ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tämä ohjelma on saatavilla vain 4K-laatuisena, ja se on transkoodattava tätä laitetta varten, mutta 4K-transkoodaus on poistettu käytöstä tällä palvelimella."
+    }
+  ],
   "web.tv.player.startFailed.retrying": [
     {
       "type": 0,
