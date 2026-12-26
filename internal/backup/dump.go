@@ -96,9 +96,8 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 // dumpOutput is pg_dump's stdout, which ends the same way whether pg_dump
 // finished or died partway. At its end it waits for the exit status, and a
 // failure fails the read, so the destination discards the write instead of
-// storing a dump that is cut off. When ctx ended and killed pg_dump, the read
-// fails with ctx's cause: the server stopping or a lost lock is not pg_dump's
-// failure.
+// storing a dump that is cut off. If shutdown or lock loss canceled the dump,
+// report that cause even if pg_dump exited before CommandContext killed it.
 type dumpOutput struct {
 	ctx    context.Context //nolint:containedctx // scoped to one dump
 	stdout io.Reader
@@ -117,12 +116,10 @@ func (o *dumpOutput) Read(p []byte) (int, error) {
 	n, err := o.stdout.Read(p)
 	if errors.Is(err, io.EOF) {
 		if waitErr := o.wait(); waitErr != nil {
-			err = waitErr
-			// An exit status is pg_dump's own; a killed process has none.
-			exit, ok := errors.AsType[*exec.ExitError](waitErr)
-			if o.ctx.Err() != nil && (!ok || !exit.Exited()) {
-				err = context.Cause(o.ctx)
+			if cause := context.Cause(o.ctx); cause != nil {
+				err = cause
 			} else {
+				err = waitErr
 				o.failed.Store(true)
 			}
 		}

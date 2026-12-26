@@ -1,15 +1,36 @@
 package backup
 
 import (
+	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// pg_dump can exit on its own after shutdown starts but before CommandContext
+// kills it. Make that ordering deterministic at the point we wait for its exit.
+func TestDumpCanceledBeforeNonzeroExit(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out := &dumpOutput{
+		ctx:    ctx,
+		stdout: strings.NewReader(""),
+		wait: func() error {
+			cancel()
+			return exec.CommandContext(t.Context(), "sh", "-c", "exit 1").Run()
+		},
+	}
+	if _, err := io.Copy(io.Discard, out); !errors.Is(err, context.Canceled) {
+		t.Fatalf("dump returned %v, want shutdown cancellation", err)
+	}
+}
 
 // No secret reaches pg_dump's command line, where ps shows it: the
 // password and an sslpassword are taken out, and pgx-only parameters, which
