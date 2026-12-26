@@ -81,6 +81,7 @@ type BrowseFilters struct {
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
+	historySource     bool
 	contentSourceSQL  string
 	contentSourceArgs []any
 }
@@ -686,10 +687,9 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
-	// Without the membership join or an allowance an item must still belong to
-	// some library; the allowance's EXISTS already requires that.
+	// A membership join or library allowance already requires a library.
 	if !needsLibJoin && allowedArgIdx == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+		conditions = append(conditions, listingMembershipWhere(filters.historySource && len(filters.DisabledLibraryIDs) == 0))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(

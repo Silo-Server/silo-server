@@ -1,6 +1,10 @@
+# Removing the last file or library must leave playback history with a title.
+./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
+# The History page loses removed titles or shows them to a restricted profile.
+./internal/catalog TestHistoryWithoutLibraryDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB

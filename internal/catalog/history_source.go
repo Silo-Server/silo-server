@@ -65,7 +65,9 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	if useHistoryOrder {
 		def.Sort = QuerySort{}
 	}
-	build, err := r.queryExecutorForScope(def.MediaScope, nil).buildPreviewPagePlan(def, access, req.Limit, req.Offset)
+	executor := r.queryExecutorForScope(def.MediaScope, nil)
+	executor.historySource = true
+	build, err := executor.buildPreviewPagePlan(def, access, req.Limit, req.Offset)
 	if err != nil {
 		return previewPagePlan{}, err
 	}
@@ -125,6 +127,7 @@ func scopeHistoryFacetFilters(filters *BrowseFilters, req CatalogRequest, access
 		req.SnapshotAt = new(time.Now().UTC())
 	}
 	baseQuery, args := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(req.Query.MediaScope))
+	filters.historySource = true
 	filters.contentSourceSQL = "SELECT display_id FROM (" + baseQuery + ") history_source"
 	filters.contentSourceArgs = args
 }

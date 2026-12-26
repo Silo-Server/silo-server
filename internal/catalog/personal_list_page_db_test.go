@@ -137,3 +137,40 @@ func assertPersonalListPagePlans(t *testing.T, pool *pgxpool.Pool, lists []Perso
 		}
 	}
 }
+
+// The History page reads from the catalog. A play is still visible after
+// cleanup, but it cannot confer access to a viewer limited to a library.
+func TestHistoryWithoutLibraryDB(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := t.Context()
+	id := fmt.Sprintf("removed-movie-%d", time.Now().UnixNano())
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, id)
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status) VALUES($1,'movie',$1,'matched')`, id)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES($1,$2,'p',$1,true)`, id, user)
+
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
+	for _, cursor := range []bool{true, false} {
+		req := CatalogRequest{Source: CatalogSourceHistory, Limit: 10, CursorPaging: cursor, UseSourceOrder: true}
+		for _, tc := range []struct {
+			allowed, disabled []int
+			want              int
+		}{
+			{nil, nil, 1}, {[]int{1}, nil, 0}, {nil, []int{1}, 0},
+		} {
+			result, err := resolver.Resolve(ctx, req, AccessFilter{UserID: user, ProfileID: "p", AllowedLibraryIDs: tc.allowed, DisabledLibraryIDs: tc.disabled})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Items) != tc.want {
+				t.Errorf("cursor=%t, allowed=%v, disabled=%v: got %d history items, want %d", cursor, tc.allowed, tc.disabled, len(result.Items), tc.want)
+			}
+		}
+	}
+}

@@ -2361,7 +2361,7 @@ func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, condition
 	// the fuzzy fallback that share this helper used it. The helper emits
 	// independent EXISTS/NOT EXISTS subqueries keyed on mi.content_id and needs
 	// no JOIN, and as a listing it leaves out an item in no library.
-	appendListedLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
+	ApplyListedLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
 
 	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
 
@@ -2705,7 +2705,7 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	argIdx++
 
 	if listed {
-		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+		ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	} else {
 		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
 	}

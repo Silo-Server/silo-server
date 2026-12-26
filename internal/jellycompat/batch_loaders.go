@@ -164,7 +164,7 @@ func applyCompatLibraryAccess(
 	if access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0 {
 		return false
 	}
-	catalog.ApplyLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
+	catalog.ApplyListedLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
 	return true
 }
 

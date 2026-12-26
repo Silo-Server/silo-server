@@ -353,19 +353,26 @@ func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, condit
 
 // InSomeLibraryWhere requires the media item whose content ID is
 // contentIDExpr to belong to at least one library. Listings that name no
-// library apply it for every viewer, an unrestricted administrator included:
-// an item in no library is either gone or held only by the scanner's file
-// removal grace until a replacement file relinks it (see
-// docs/architecture/missing-files.md), and its library pages already leave it
-// out. Reads by ID do not apply it.
+// library apply it even for an unrestricted administrator. Reads by ID
+// and the viewer's own video history can also show removed titles.
 func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
-// appendListedLibraryAccessConditions is appendLibraryAccessConditions for
+// Only use this without a library restriction. History joins the viewer's
+// own plays, so a removed video may still appear there, even during grace.
+func listingMembershipWhere(history bool) string {
+	membership := InSomeLibraryWhere("mi.content_id")
+	if history {
+		return "(mi.type IN ('movie', 'series') OR " + membership + ")"
+	}
+	return membership
+}
+
+// ApplyListedLibraryAccessFilter is appendLibraryAccessConditions for
 // listings such as search: with no library restriction it still applies
 // InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
-func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
 		return

@@ -169,4 +169,12 @@ func TestPlayedPagesSkipOnlyVisibleTitlesDB(t *testing.T) {
 	if result := page(t, "&Limit=0"); len(result.Items) != 0 || result.TotalRecordCount != len(both) {
 		t.Fatalf("Limit=0: %d items, total %d; want only the total %d", len(result.Items), result.TotalRecordCount, len(both))
 	}
+
+	// Even an unrestricted library listing must skip fileless titles kept
+	// solely so native playback history can identify them.
+	h.accessFilter = nil
+	jellyfin12Exec(t, pool, `DELETE FROM media_item_libraries WHERE media_folder_id=ANY($1)`, []int{shownLib, hiddenLib})
+	if result := page(t, "&Limit=5"); len(result.Items) != 0 || result.TotalRecordCount != 0 {
+		t.Fatalf("after removal: %d items, total %d, want an empty library listing", len(result.Items), result.TotalRecordCount)
+	}
 }

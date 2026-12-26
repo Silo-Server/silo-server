@@ -638,7 +638,7 @@ func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx p
 			if contentIDs == nil && len(protectedPathPrefixes) == 0 && !r.moveInventory.IsZero() {
 				inventoryAt = &r.moveInventory
 			}
-			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt, scope, keepAnyFile)
+			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt, scope, mode)
 			if err != nil {
 				return 0, 0, nil, err
 			}
@@ -720,7 +720,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 }
 
 // deleteOrphanedItemsAndImageDirs deletes the orphanIDs that still have no
-// library membership and no present file, and returns the IDs it deleted,
+// library membership, present file or applicable playback hold. It returns the IDs it deleted,
 // plus the artwork directories that no surviving row references any more.
 //
 // A present file spares the item because scanners publish a new item in
@@ -738,14 +738,18 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 // item as gone and reported its directories as unreferenced, so the caller
 // would delete artwork a surviving item still uses. The raw paths are read
 // first because the deleted rows are gone afterwards.
-func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time, scope *BookCleanupScope, keepAnyFile bool) ([]string, []string, error) {
+func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time, scope *BookCleanupScope, mode membershipReconcileMode) ([]string, []string, error) {
 	rawImageDirs, err := collectRawImageDirs(ctx, tx, orphanIDs)
 	if err != nil {
 		return nil, nil, err
 	}
 	args := []any{orphanIDs, folderID, inventoryAt}
 	keepFile := playableFileExists
-	if keepAnyFile {
+	playbackGuard := ""
+	switch mode {
+	case reconcileMissingFiles:
+		playbackGuard = " AND NOT " + HasVideoPlaybackSQL
+	case reconcileFilelessRelinks:
 		keepFile = anyMediaFilePredicate
 	}
 	if scope != nil {
@@ -787,7 +791,7 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 			SELECT 1
 			FROM linked_files mf
 			WHERE mf.content_id = mi.content_id AND mf.keep_item
-		  )
+		  )`+playbackGuard+`
 		RETURNING mi.content_id
 	`, args...)
 	if err != nil {
