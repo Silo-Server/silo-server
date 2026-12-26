@@ -341,21 +341,22 @@ describe("useAudiobookPlayback", () => {
     });
   });
 
-  it("stops showing a book as playing when no route is left after a decoder error", async () => {
-    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
-      this: HTMLMediaElement,
-    ) {
-      fireEvent.pause(this);
-    });
+  it.each([
+    [
+      "no route is left",
+      () =>
+        jsonResponse({
+          outcome: "terminal",
+          terminal: { reason: "audio_conversion_unsupported", message: "", retryable: false },
+        }),
+    ],
+    ["the recovery request fails", () => jsonResponse({ detail: "Unavailable" }, { status: 503 })],
+  ])("stops showing a book as playing when %s after a decoder error", async (_, replan) => {
+    // No pause event, as from an element that a new source already reset.
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     stubPlaybackFetch(
       (body, count) => audioOnlyDecision(`session-${count}`, body.start_position),
-      (url) =>
-        url.endsWith("/replan")
-          ? jsonResponse({
-              outcome: "terminal",
-              terminal: { reason: "audio_conversion_unsupported", message: "", retryable: false },
-            })
-          : undefined,
+      (url) => (url.endsWith("/replan") ? replan() : undefined),
     );
     const { audio, onPlayback } = await renderAudioHarness();
     act(() => {
@@ -367,6 +368,7 @@ describe("useAudiobookPlayback", () => {
     });
     await flushAsyncWork();
     expect(onPlayback.mock.lastCall?.[0].playing).toBe(false);
+    expect(pause).toHaveBeenCalled();
   });
 
   it("maps anchored player time and restarts a non-global seek at its file-local target", async () => {

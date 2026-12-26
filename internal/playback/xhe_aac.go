@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"maps"
@@ -74,8 +75,8 @@ func RefusesXHEAACV3(playbackContext ClientPlaybackContextV3) bool {
 // sent such a track unchanged. Another container would carry the same audio.
 func XHEAACDecodeFailedV3(plan PlanV3, file *models.MediaFile, failureClassification string) bool {
 	switch failureClassification {
-	// Web, then Android and Roku, then Apple.
-	case "decoder_error", "decoder_failure", "decoder_failed":
+	// Web and Apple, then Android and Roku.
+	case "decoder_error", "decoder_failure":
 	default:
 		return false
 	}
@@ -123,19 +124,39 @@ func runAudioDecodeProbe(ctx context.Context, bin, inputPath string, audioIndex 
 	sample := strconv.Itoa(audioDecodeProbeSeconds)
 	args := []string{"-hide_banner", "-nostats", "-nostdin", "-v", "error", "-t", sample, "-i", inputPath}
 	mapping := []string{"-map", "0:a:" + strconv.Itoa(audioIndex)}
-	if durationSeconds > 2*audioDecodeProbeSeconds {
+	if durationSeconds > audioDecodeProbeSeconds {
 		args = append(args, "-ss", strconv.FormatFloat(durationSeconds/2, 'f', 3, 64), "-t", sample, "-i", inputPath)
 		mapping = append(mapping, "-map", "1:a:"+strconv.Itoa(audioIndex))
 	}
 	args = append(append(args, mapping...), "-f", "null", "-")
 	cmd := fspath.CommandContext(probeCtx, bin, args...)
-	output := &cappedBuffer{limit: maxDVRPUProbeOutput}
+	// The whole output is searched: a damaged first sample can print more than
+	// a capped buffer holds before the second one reaches the missing decoder.
+	output := &textSearcher{text: ffmpegNotImplemented}
 	cmd.Stdout, cmd.Stderr = output, output
 	err := cmd.Run()
 
 	// As for the RPU probe, stderr is the signal and not the exit code.
-	if strings.Contains(strings.ToLower(output.String()), ffmpegNotImplemented) {
+	if output.found {
 		return false, true
 	}
 	return true, err == nil
+}
+
+// textSearcher reports whether a stream contains text, which is lowercase
+// ASCII, in any letter case. It keeps only what a match split between two
+// writes needs.
+type textSearcher struct {
+	text  string
+	tail  []byte
+	found bool
+}
+
+func (s *textSearcher) Write(p []byte) (int, error) {
+	if !s.found {
+		window := append(s.tail, p...)
+		s.found = bytes.Contains(bytes.ToLower(window), []byte(s.text))
+		s.tail = append(s.tail[:0], window[max(0, len(window)-len(s.text)+1):]...)
+	}
+	return len(p), nil
 }

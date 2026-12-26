@@ -1,21 +1,25 @@
 package handlers
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// #3479: a client that lists only "aac" gets the xHE-AAC original. Once its
-// decoder fails, no later plan of the attempt may copy that audio again,
-// including one that follows an unrelated failure.
-func TestReplanPlaybackV2DoesNotRepeatXHEAACAfterDecoderError(t *testing.T) {
-	file := &models.MediaFile{
-		ID: 42, ContentID: "book-1", BaseType: "audiobook", FilePath: writePlaybackTestMediaFile(t, "book.m4b"),
-		Container: "mp4", CodecAudio: "aac", Bitrate: 128, AudioChannels: 2, Duration: 3600,
-		AudioTracks: []models.AudioTrack{{Codec: "aac", Profile: "xHE-AAC", Channels: 2, Layout: "stereo", Default: true}},
-	}
+const (
+	audioConvertedV3 = "server_audio_adaptation"
+	audioCopiedV3    = "client_decode_supported"
+	audioRefusedV3   = "refused"
+)
+
+func xheAACHandler(t *testing.T, file *models.MediaFile) (*PlaybackHandler, playback.StartRequestV3) {
+	t.Helper()
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
@@ -23,32 +27,112 @@ func TestReplanPlaybackV2DoesNotRepeatXHEAACAfterDecoderError(t *testing.T) {
 	}))
 	start := v3HandlerStartRequest()
 	start.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	return handler, start
+}
+
+func xheAACBook(t *testing.T, tracks ...models.AudioTrack) *models.MediaFile {
+	t.Helper()
+	return &models.MediaFile{
+		ID: 42, ContentID: "book-1", BaseType: "audiobook", FilePath: writePlaybackTestMediaFile(t, "book.m4b"),
+		Container: "mp4", CodecAudio: tracks[0].Codec, Bitrate: 128, AudioChannels: 2, Duration: 3600, AudioTracks: tracks,
+	}
+}
+
+// xheAACAttempt is an attempt by a client that lists only "aac", so it starts
+// with the xHE-AAC original.
+type xheAACAttempt struct {
+	handler   *PlaybackHandler
+	start     playback.StartRequestV3
+	sessionID string
+	plan      *playback.PlanV3
+	attempted []string
+}
+
+func startXHEAACAttempt(t *testing.T) *xheAACAttempt {
+	t.Helper()
+	handler, start := xheAACHandler(t, xheAACBook(t, models.AudioTrack{Codec: "aac", Profile: "xHE-AAC", Channels: 2, Layout: "stereo", Default: true}))
 	decision := startPlayableDecisionV2(t, handler, marshalV3StartRequest(t, start))
-	sessionID := decision.SessionID
 	if decision.PlaybackPlan.Delivery != playback.DeliveryOriginalHTTPV3 {
 		t.Fatalf("start delivery = %s, want the original file", decision.PlaybackPlan.Delivery)
 	}
+	return &xheAACAttempt{handler: handler, start: start, sessionID: decision.SessionID, plan: decision.PlaybackPlan}
+}
 
-	var attempted []string
-	fail := func(id, classification string) playback.DecisionResponseV3 {
-		t.Helper()
-		plan := decision.PlaybackPlan
-		attempted = append(attempted, plan.PlanAttemptKey)
-		return replanPlaybackDecisionV2(t, handler, sessionID, playback.ReplanRequestV3{
-			ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationFailureRecoveryV3,
-			PlaybackAttemptID: start.PlaybackAttemptID, ReplanRequestID: "replan-" + id, FailedPlanID: plan.PlanID,
-			PlanAttemptID: "plan-attempt-" + id, PlanAttemptKey: plan.PlanAttemptKey, AttemptedPlanKeys: attempted,
-			AttemptCount: len(attempted), QualityPreference: "original", PositionSeconds: 12,
-			Failure:      playback.FailureV3{Classification: classification},
-			Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext,
+// replan checks what the plan after one replan does with the audio.
+func (a *xheAACAttempt) replan(t *testing.T, operation playback.ReplanOperationV3, classification, output, want string) {
+	t.Helper()
+	a.attempted = append(a.attempted, a.plan.PlanAttemptKey)
+	id := fmt.Sprintf("%s-%04d", operation, len(a.attempted))
+	a.start.ClientPlaybackContext.Output.OutputContextID = output
+	decision := replanPlaybackDecisionV2(t, a.handler, a.sessionID, playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: operation,
+		PlaybackAttemptID: a.start.PlaybackAttemptID, ReplanRequestID: "replan-" + id, FailedPlanID: a.plan.PlanID,
+		PlanAttemptID: "plan-attempt-" + id, PlanAttemptKey: a.plan.PlanAttemptKey, AttemptedPlanKeys: a.attempted,
+		AttemptCount: len(a.attempted), QualityPreference: "original", PositionSeconds: 12, SelectedTracks: a.plan.SelectedTracks,
+		Failure:      playback.FailureV3{Classification: classification},
+		Capabilities: a.start.Capabilities, ClientPlaybackContext: a.start.ClientPlaybackContext,
+	})
+	got := audioRefusedV3
+	if a.plan = decision.PlaybackPlan; a.plan != nil {
+		got = a.plan.Claims.Audio.Reason
+	}
+	if got != want {
+		t.Fatalf("audio after %s %q = %s, want %s", operation, classification, got, want)
+	}
+}
+
+// #3479: once a decoder fails on xHE-AAC, no later plan on that output may copy
+// it again, including one that follows an unrelated failure. A new output is
+// judged by what the client says about it.
+func TestReplanPlaybackV2DoesNotRepeatXHEAACAfterDecoderError(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// failure is how the client reports the decoder error.
+		failure playback.ReplanOperationV3
+
+		operation      playback.ReplanOperationV3
+		classification string
+		output         string
+		want           string
+	}{
+		{name: "then another failure", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "startup_timeout", output: "route-1", want: audioRefusedV3},
+		{name: "after a seek", failure: playback.ReplanOperationSeekFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "startup_timeout", output: "route-1", want: audioRefusedV3},
+		{name: "then a new output", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationOutputChangeV3, output: "route-2", want: audioCopiedV3},
+		{name: "then a new output reported as a failure", failure: playback.ReplanOperationFailureRecoveryV3, operation: playback.ReplanOperationFailureRecoveryV3, classification: "output_route_changed", output: "route-2", want: audioCopiedV3},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			attempt := startXHEAACAttempt(t)
+			attempt.replan(t, test.failure, "decoder_error", "route-1", audioConvertedV3)
+			attempt.replan(t, test.operation, test.classification, test.output, test.want)
 		})
 	}
+}
 
-	decision = fail("decoder-0001", "decoder_error")
-	if decision.PlaybackPlan == nil || decision.PlaybackPlan.Claims.Audio.Reason != "server_audio_adaptation" {
-		t.Fatalf("replan after the decoder error = %#v, want converted audio", decision.PlaybackPlan)
+// Each candidate start track gets its own decode check, not the one for the
+// track the viewer's preferences chose.
+func TestPlayableStartAudioV3ChecksTheTrackItPlans(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg, calls := filepath.Join(dir, "ffmpeg"), filepath.Join(dir, "calls")
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\necho \"$@\" >>'"+calls+"'\n"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	if decision = fail("startup-0002", "startup_timeout"); decision.PlaybackPlan != nil {
-		t.Fatalf("replan after the conversion failed = %s with audio %q, want a refusal", decision.PlaybackPlan.Delivery, decision.PlaybackPlan.Claims.Audio.Reason)
+	file := xheAACBook(t,
+		models.AudioTrack{Codec: "truehd", Channels: 2, Layout: "stereo", Language: "eng", Default: true},
+		models.AudioTrack{Codec: "aac", Profile: "xHE-AAC", Channels: 2, Layout: "stereo", Language: "eng"},
+	)
+	handler, request := xheAACHandler(t, file)
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{FFmpegPath: ffmpeg, TranscodeEnabled: true}
+	}
+	request.ClientPlaybackContext = playback.WithoutXHEAACV3(request.ClientPlaybackContext)
+
+	handler.playableStartAudioV3(t.Context(), request, file, file, 0, playback.PlannerSettingsV3{TranscodeEnabled: true})
+
+	asked, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatalf("no decode check ran: %v", err)
+	}
+	if !strings.Contains(string(asked), "-map 0:a:1 ") || strings.Contains(string(asked), "0:a:0") {
+		t.Fatalf("decode checks = %q, want only the xHE-AAC track", asked)
 	}
 }

@@ -4686,6 +4686,7 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 	return playback.PreferUnconvertedAudioTrackV3(file, chosen, func(index int) playback.StartAudioOutcomeV3 {
 		input := base
 		input.AudioTrackIndex = index
+		input.AudioDecodable = h.lazyAudioDecodableV3(ctx, file, index)
 		input.Now = time.Now()
 		result, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
 		if capabilityErr != nil {
@@ -6829,9 +6830,12 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "source_unavailable", message: "The effective media source is unavailable."}
 	}
 	// Keep a decoder that failed on xHE-AAC from getting it again in another
-	// container, for the rest of the attempt: the finding is stored with the
-	// normalized request, and a later replan resends the client's own lists.
-	if !seekScopedRecovery && (playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
+	// container: the finding is stored with the normalized request, and a later
+	// replan resends the client's own lists. It holds until the output changes,
+	// since the new one can decode differently and the request describes it. A
+	// seek reanchor replays its frozen recipe and reports no failure.
+	newOutput := outputChange || (intentChange && req.Failure.Classification == "output_route_changed")
+	if !seekReanchor && (!newOutput && playback.RefusesXHEAACV3(record.NormalizedRequest.ClientPlaybackContext) ||
 		playback.XHEAACDecodeFailedV3(record.CurrentPlan, currentEffectiveFile, req.Failure.Classification)) {
 		start.ClientPlaybackContext = playback.WithoutXHEAACV3(start.ClientPlaybackContext)
 	}

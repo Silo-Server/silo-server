@@ -1542,9 +1542,10 @@ the server will not hand back a plan whose key is in that list. `attempt_count`
 every route reaches a terminal instead of cycling forever.
 
 A plan key does not stop another container from carrying the same audio. When a
-client reports `decoder_error`, `decoder_failure` or `decoder_failed` on a plan
-that copied an xHE-AAC track, the server treats every delivery as if it sent
-`aac_without_xhe_v1` for the rest of the attempt.
+client reports `decoder_error` or `decoder_failure` on a plan that copied an xHE-AAC track, in a `failure_recovery` or a
+`seek_failure_recovery`, the server treats every delivery as if it sent
+`aac_without_xhe_v1`. That lasts for the rest of the attempt or until the output
+changes, when the new request's own features apply again.
 
 Failure, seek, and quality replans may omit unchanged track identities. The
 server overlays only identities present in those requests and preserves the
