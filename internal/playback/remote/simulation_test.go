@@ -17,8 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 type simPlay struct { // one attempt and its player
@@ -336,7 +334,7 @@ func (s *sim) respond(c *simScreen, req ResponseRequest) error {
 				control = op.State.ID
 			}
 			if req.Result == resultReady && cmd.Action == commandOffer {
-				return r.acceptOffer(ctx, tx, a, op, self, req, s.now, playback.SessionLimits{})
+				return r.acceptOffer(ctx, tx, a, op, self, req, s.now, allowance{})
 			}
 			if (req.Result == statusFailed || req.Result == resultDeclined) && cmd.PlaybackAttemptID != "" {
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {

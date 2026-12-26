@@ -12,6 +12,11 @@ POST /downloads/prepare	non-media
 GET /downloads/prepare/{artifact_id}/progress	non-media
 GET /hw-capabilities	non-media
 GET /identify	non-media
+POST /live/start	non-media
+DELETE /live/{job_id}	non-media
+POST /live/{job_id}/feed	non-media
+GET /live/{job_id}/playlist	media	manifest	internal_relay	false	true
+GET /live/{job_id}/segment	media	playback	internal_relay	false	true
 POST /media-samples/run	non-media
 GET /metrics	non-media
 GET /remux/{session_id}	media	playback	internal_relay	false	true
@@ -38,6 +43,11 @@ POST /downloads/prepare	non-media
 GET /downloads/prepare/{artifact_id}/progress	non-media
 GET /hw-capabilities	non-media
 GET /identify	non-media
+POST /live/start	non-media
+DELETE /live/{job_id}	non-media
+POST /live/{job_id}/feed	non-media
+GET /live/{job_id}/playlist	media	manifest	internal_relay	false	true
+GET /live/{job_id}/segment	media	playback	internal_relay	false	true
 POST /media-samples/run	non-media
 GET /metrics	non-media
 GET /remux/{session_id}	media	playback	internal_relay	false	true

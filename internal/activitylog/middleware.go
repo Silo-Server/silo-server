@@ -35,6 +35,19 @@ var excludedPrefixes = []string{
 	"/api/v1/ready",
 	"/api/v2/admin/logs",
 	"/api/internal/nodes/",
+	// Live TV delivery: a player fetches a playlist every few seconds and a
+	// segment as often for as long as a channel is watched, and the paths
+	// take no credential but a grant, so a flood of made-up grants would be
+	// a row a request too. None of it is activity; the session's start,
+	// heartbeats and stop are, and they are logged.
+	"/api/v2/tv/live/s/",
+	// Channel logos: a guide page asks for dozens at once, by signed URL,
+	// and a fast scroll for hundreds. Images are not activity; the reads
+	// that listed the channels are.
+	"/api/v2/tv/channel-logos/",
+	// Program images, for the same reasons: On Now and the guide's details
+	// ask for them by signed URL as they are shown.
+	"/api/v2/tv/program-images/",
 }
 
 // streamPrefixes are paths logged once per play, not per request. A segment or
