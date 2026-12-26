@@ -1,0 +1,183 @@
+package playback
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+)
+
+// FFmpeg takes a failed read of the short track for its end, and a file that is
+// cut off there need not even make it log anything. The player must get all the
+// sound, whether it asks while FFmpeg runs or later.
+func TestFailedReadDoesNotSilenceShortAudio(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	tests := []struct {
+		name, file string
+		serve      func([]byte) http.HandlerFunc
+	}{
+		{"MKV, connection lost", "source.mkv", func(data []byte) http.HandlerFunc { return serveLost(data, 25) }},
+		{"MKV, cut off", "source.mkv", serveCutOff},
+		{"MP4, cut off", "source.mp4", serveCutOff},
+		{"MPEG-TS, cut off", "source.ts", serveCutOff},
+	}
+	for _, tc := range tests {
+		for _, slow := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, slow encode %v", tc.name, slow), func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+				defer cancel()
+				opts := failingShortAudio(ctx, t, ffmpeg, ffprobe, tc.file, slow, tc.serve)
+				session, err := StartTranscode(ctx, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = session.Close() })
+				if !slow {
+					select {
+					case <-session.Done():
+					case <-ctx.Done():
+						t.Fatal("transcode did not finish")
+					}
+				}
+				checkTone(ctx, t, ffmpeg, playSegments(ctx, t, session, 0, 15), 15)
+			})
+		}
+	}
+}
+
+// A seek stops the run before it is known to have failed. What it wrote stays
+// for a seek back, but not the silence.
+func TestSeekKeepsNoSilenceOfAFailedRead(t *testing.T) {
+	ffmpeg, ffprobe := realFFmpeg(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	session, err := StartTranscode(ctx, failingShortAudio(ctx, t, ffmpeg, ffprobe, "source.mkv", true, serveCutOff))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	silent := filepath.Join(session.Opts().OutputDir, "seg_00003.ts")
+	for {
+		if _, err := os.Stat(silent); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("no silent segment")
+		case <-time.After(outputPollInterval):
+		}
+	}
+	if err := session.Restart(ctx, 20, 10); err != nil {
+		t.Fatal(err)
+	}
+	for number := 3; number < 10; number++ {
+		segment, err := session.OpenSegment(fmt.Sprintf("seg_%05d.ts", number))
+		if err == nil {
+			_ = segment.Close()
+		}
+		if !errors.Is(err, ErrSegmentNotFound) {
+			t.Errorf("segment %d is served after the seek: %v", number, err)
+		}
+	}
+}
+
+// failingShortAudio returns options for a 30-second file whose second audio
+// track has 15 seconds of sound. FFmpeg reads the file normally the first time
+// it is an input, and from the handler the second time.
+func failingShortAudio(ctx context.Context, t *testing.T, ffmpeg, ffprobe, file string, slow bool, serve func([]byte) http.HandlerFunc) TranscodeOpts {
+	t.Helper()
+	source := filepath.Join(t.TempDir(), file)
+	var muxer []string
+	if filepath.Ext(file) == ".mp4" {
+		muxer = []string{"-movflags", "+faststart"}
+	}
+	makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 15}}, muxer...)
+	data, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(serve(data))
+	t.Cleanup(server.Close)
+
+	bin := t.TempDir()
+	if err := os.Symlink(ffprobe, filepath.Join(bin, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	pace := ""
+	if slow {
+		pace = "-readrate 12"
+	}
+	wrapper := fmt.Sprintf(`#!/bin/sh
+last= seen=
+for arg; do
+	shift
+	case "$last$arg" in
+	-protocol_whitelistfile) arg=file,http,tcp ;;
+	"-i%s") [ -z "$seen" ] || arg=%s/%s; seen=1 ;;
+	esac
+	set -- "$@" "$arg"
+	last=$arg
+done
+exec '%s' %s "$@"
+`, source, server.URL, file, ffmpeg, pace)
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return TranscodeOpts{
+		InputPath: source, OutputDir: t.TempDir(), FFmpegPath: filepath.Join(bin, "ffmpeg"), HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video",
+		TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30, SegmentDuration: 2,
+	}
+}
+
+// serveCutOff serves the first quarter of the file as if it were all of it.
+func serveCutOff(data []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data[:len(data)/4]))
+	}
+}
+
+// serveLost closes the connection after the given part of the file.
+func serveLost(data []byte, percent int) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data[:len(data)*percent/100])
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// playSegments asks for the segments in order, as a player does, and returns
+// what it is served.
+func playSegments(ctx context.Context, t *testing.T, session *TranscodeSession, from, end int) []byte {
+	t.Helper()
+	var stream []byte
+	for number := from; number < end; number++ {
+		segment, err := OpenSegmentWithRecovery(ctx, session, fmt.Sprintf("seg_%05d.ts", number), SegmentRecoveryOptions{Restart: session.RestartSegmentSince})
+		if err != nil {
+			t.Fatalf("segment %d: %v", number, err)
+		}
+		data, err := io.ReadAll(segment.File)
+		_ = segment.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream = append(stream, data...)
+	}
+	return stream
+}
+
+func checkTone(ctx context.Context, t *testing.T, ffmpeg string, stream []byte, want float64) {
+	t.Helper()
+	if tone := toneSeconds(ctx, t, ffmpeg, stream); math.Abs(tone-want) > 0.1 {
+		t.Errorf("%.2f s of the tone are heard, want %.2f", tone, want)
+	}
+}

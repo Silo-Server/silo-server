@@ -162,7 +162,10 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 // restart is under way), or a newer run writes it soon enough that the
 // request waits for it, as a request deciding now would.
 func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
-	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 {
+	s.mu.Lock()
+	soundRead := s.shortAudioRead
+	s.mu.Unlock()
+	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && soundRead.covers(segNum, info) {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

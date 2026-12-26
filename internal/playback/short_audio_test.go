@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,81 +133,6 @@ func TestTranscodeCarriesAudioToTheEndOfTheVideo(t *testing.T) {
 	}
 }
 
-// FFmpeg takes a failed read of the short track for its end. The silence must
-// not take the place of the sound that it could not read.
-func TestFailedReadDoesNotSilenceShortAudio(t *testing.T) {
-	ffmpeg, ffprobe := realFFmpeg(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	defer cancel()
-	source := filepath.Join(t.TempDir(), "source.mkv")
-	makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 15}})
-	data, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-		_, _ = w.Write(data[:len(data)/4])
-		panic(http.ErrAbortHandler)
-	}))
-	defer server.Close()
-
-	// This FFmpeg reads the file normally the first time it is an input, and
-	// from the server the second time.
-	bin := t.TempDir()
-	if err := os.Symlink(ffprobe, filepath.Join(bin, "ffprobe")); err != nil {
-		t.Fatal(err)
-	}
-	wrapper := fmt.Sprintf(`#!/bin/sh
-last= seen=
-for arg; do
-	shift
-	case "$last$arg" in
-	-protocol_whitelistfile) arg=file,http,tcp ;;
-	"-i%s") [ -z "$seen" ] || arg=%s/source.mkv; seen=1 ;;
-	esac
-	set -- "$@" "$arg"
-	last=$arg
-done
-exec '%s' "$@"
-`, source, server.URL, ffmpeg)
-	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	session, err := StartTranscode(ctx, TranscodeOpts{
-		InputPath: source, OutputDir: t.TempDir(), FFmpegPath: filepath.Join(bin, "ffmpeg"), HWAccel: HWAccelNone, SourceVideoCodec: "mpeg2video",
-		TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30, SegmentDuration: 2,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = session.Close() })
-	select {
-	case <-session.Done():
-	case <-ctx.Done():
-		t.Fatal("transcode did not finish")
-	}
-	session.mu.Lock()
-	log := session.stderr.String()
-	session.mu.Unlock()
-	if !strings.Contains(log, ffmpegDemuxErrorLine) {
-		t.Fatalf("the read did not fail: %s", log)
-	}
-
-	// The player asks for the first segment that is not there.
-	segment, err := OpenSegmentWithRecovery(ctx, session, "seg_00000.ts", SegmentRecoveryOptions{
-		Restart: func(ctx context.Context, number int, _ time.Time) (SegmentRecoveryTarget, bool, error) {
-			return session.RestartSegmentSince(ctx, number, time.Time{})
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = segment.Close()
-	checkRunSound(ctx, t, session, 0, 30, 15, 15)
-}
-
 func realFFmpeg(t *testing.T) (ffmpeg, ffprobe string) {
 	t.Helper()
 	if testing.Short() {
@@ -314,11 +237,19 @@ func checkRunSound(ctx context.Context, t *testing.T, session *TranscodeSession,
 			t.Errorf("run from %g, segment %d: sound %.3f to %.3f, want the video's %.3f to %.3f", seek, number, audio[0], audio[1], video[0], video[1])
 		}
 	}
+	if tone := toneSeconds(ctx, t, opts.FFmpegPath, stream); math.Abs(tone-want) > 0.1 {
+		t.Errorf("run from %g: %.2f s of the tone are heard, want %.2f", seek, tone, want)
+	}
+}
+
+// toneSeconds is how long the joined segments are not silent.
+func toneSeconds(ctx context.Context, t *testing.T, ffmpeg string, stream []byte) float64 {
+	t.Helper()
 	all := filepath.Join(t.TempDir(), "run.ts")
 	if err := os.WriteFile(all, stream, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	samples, err := exec.CommandContext(ctx, opts.FFmpegPath, "-v", "error", "-i", all, "-map", "0:a", "-ac", "1", "-ar", "8000", "-f", "s16le", "-").Output()
+	samples, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", all, "-map", "0:a", "-ac", "1", "-ar", "8000", "-f", "s16le", "-").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,9 +264,7 @@ func checkRunSound(ctx context.Context, t *testing.T, session *TranscodeSession,
 			tone += 0.01
 		}
 	}
-	if math.Abs(tone-want) > 0.1 {
-		t.Errorf("run from %g: %.2f s of the tone are heard, want %.2f", seek, tone, want)
-	}
+	return tone
 }
 
 // restateLastTrackLength overwrites the DURATION tag of the last track.

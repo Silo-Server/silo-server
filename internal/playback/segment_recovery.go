@@ -119,7 +119,7 @@ func OpenSegmentWithRecovery(
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
 	// manifest window.
-	if !decision.RestartOnTimeout || opts.Restart == nil {
+	if !decision.RestartOnTimeout && !decision.Progress.soundRead.wasDropped() || opts.Restart == nil {
 		return nil, err
 	}
 

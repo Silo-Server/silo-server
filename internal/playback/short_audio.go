@@ -22,6 +22,9 @@ const (
 	// shortAudioTailSeconds is how much of the end of a file is read to see
 	// whether its audio gets there.
 	shortAudioTailSeconds = 5.0
+	// shortAudioHeadPackets is how many packets are read at the start of the
+	// file first, to place the end relative to them.
+	shortAudioHeadPackets = 8
 	// silenceInterleaveSeconds is how far the muxer lets sound and video get
 	// apart before it writes them into different segments. FFmpeg's default is
 	// ten seconds. While a slow encoder works through its last frames, nothing
@@ -38,8 +41,10 @@ const (
 // file's own clock, which -copyts keeps. Only track is set for a track that is
 // not short, or when that is unknown.
 type shortAudio struct {
-	track               int
-	fileStart, videoEnd float64
+	track, video                    int // video is the stream index
+	fileStart, videoStart, videoEnd float64
+	// audioEnd is 0 when the end of the file holds none of the track.
+	audioEnd float64
 }
 
 // resolveShortAudio finds out whether the selected audio track of an encoded
@@ -62,7 +67,8 @@ func resolveShortAudio(ctx context.Context, opts TranscodeOpts) TranscodeOpts {
 
 type shortAudioStream struct {
 	mediaprobe.Stream
-	Index int `json:"index"`
+	Index     int    `json:"index"`
+	StartTime string `json:"start_time"`
 }
 
 type shortAudioReport struct {
@@ -94,10 +100,11 @@ func (r shortAudioReport) tracks(index int) (video, audio *shortAudioStream) {
 	return video, audio
 }
 
-// end is when the last packet read of the stream is over, or 0.
+// end is when the last packet of the stream is over that was read at the end of
+// the file, or 0.
 func (r shortAudioReport) end(stream int) float64 {
 	end := 0.0
-	for _, packet := range r.Packets {
+	for _, packet := range r.Packets[min(shortAudioHeadPackets, len(r.Packets)):] {
 		if pts, err := strconv.ParseFloat(packet.PTS, 64); err == nil && packet.Stream == stream {
 			duration, _ := strconv.ParseFloat(packet.Duration, 64)
 			end = max(end, pts+duration)
@@ -123,13 +130,17 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 	if err != nil {
 		return none, fmt.Errorf("file start: %w", err)
 	}
-	videoEnd := tail.end(video.Index)
+	videoEnd, audioEnd := tail.end(video.Index), tail.end(audio.Index)
 	// A file whose video does not get to the stored duration was not read to
 	// its end, or has another problem (#7080).
-	if videoEnd < fileStart+opts.TotalDuration-shortAudioSeconds || videoEnd-max(tail.end(audio.Index), fileStart) < shortAudioSeconds {
+	if videoEnd < fileStart+opts.TotalDuration-shortAudioSeconds || videoEnd-max(audioEnd, fileStart) < shortAudioSeconds {
 		return none, nil
 	}
-	return shortAudio{track: track, fileStart: fileStart, videoEnd: videoEnd}, nil
+	videoStart, err := strconv.ParseFloat(video.StartTime, 64)
+	if err != nil {
+		videoStart = fileStart
+	}
+	return shortAudio{track: track, video: video.Index, fileStart: fileStart, videoStart: videoStart, videoEnd: videoEnd, audioEnd: audioEnd}, nil
 }
 
 // probeAudioTail reads the packets at the end of the file. The position is
@@ -140,8 +151,8 @@ func probeAudioTail(ctx context.Context, opts TranscodeOpts) (shortAudioReport, 
 	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, false)
 	args := []string{
 		"-v", "error", "-of", "json", "-analyzeduration", analyzeDuration, "-probesize", probeSize,
-		"-read_intervals", fmt.Sprintf("%%+#8,+%.3f%%", max(opts.TotalDuration-shortAudioTailSeconds, 0)),
-		"-show_entries", "format=start_time:stream=index,codec_type:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
+		"-read_intervals", fmt.Sprintf("%%+#%d,+%.3f%%", shortAudioHeadPackets, max(opts.TotalDuration-shortAudioTailSeconds, 0)),
+		"-show_entries", "format=start_time:stream=index,codec_type,start_time:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
 	}
 	if !fspath.IsRelayed(opts.InputPath) {
 		args = append(args, localMediaInputRestrictions()...)
@@ -182,7 +193,7 @@ func fillsShortAudio(opts TranscodeOpts) bool {
 // when it is ten seconds behind, and writes segments without any. An input that
 // feeds only the track reaches the end as soon as its sound is out, while
 // FFmpeg holds the video back. The silence starts there, wherever that is. Only
-// a failed read looks the same to FFmpeg (dropCutShortAudio).
+// a failed read looks the same to FFmpeg (shortAudioRead).
 func appendShortAudioInputs(args []string, opts TranscodeOpts) []string {
 	if !fillsShortAudio(opts) {
 		return args
@@ -211,29 +222,47 @@ func appendShortAudioArgs(args []string, opts TranscodeOpts) []string {
 	if n := len(args); args[n-2] == "-af" {
 		filters, args = args[n-1]+",", args[:n-2]
 	}
+	input, short := shortAudioInput(args), opts.shortAudio
+	return append(args,
+		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[%d:a:0]aresample[silence];[sound][silence]concat=v=0:a=1,atrim=end=%.3f%s",
+			input, short.track, filters, short.fileStart+opts.SeekSeconds, input+1, short.videoEnd, shortAudioPad),
+		"-max_interleave_delta", strconv.Itoa(silenceInterleaveSeconds*1_000_000))
+}
+
+// shortAudioInput is the input that reads the short track; the silence follows it.
+func shortAudioInput(args []string) int {
 	inputs := 0
 	for _, arg := range args {
 		if arg == "-i" {
 			inputs++
 		}
 	}
-	short := opts.shortAudio
-	return append(args,
-		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[%d:a:0]aresample[silence];[sound][silence]concat=v=0:a=1,atrim=end=%.3f%s",
-			inputs-2, short.track, filters, short.fileStart+opts.SeekSeconds, inputs-1, short.videoEnd, shortAudioPad),
-		"-max_interleave_delta", strconv.Itoa(silenceInterleaveSeconds*1_000_000))
+	return inputs - 2
 }
 
-// dropCutShortAudio cleans up after a filled run that could not read its input
-// to the end. FFmpeg takes a failed read for the end of the sound, and exits 0
-// with silence in place of the rest. It is killed when it reports the failure,
-// but may have written such a segment by then, so none of the run's segments
-// stay. The next request restarts FFmpeg, as after any failed read, without
+// appendShortAudioReport lists the packets read of the short track on stdout,
+// for shortAudioRead. The video comes along only where nothing else shows that
+// the read got to the end of the file: an MP4 file is then not read for it.
+func appendShortAudioReport(args []string, opts TranscodeOpts) []string {
+	if !fillsShortAudio(opts) {
+		return args
+	}
+	input, short := shortAudioInput(args), opts.shortAudio
+	args = append(args, "-map", fmt.Sprintf("%d:a:%d", input, short.track))
+	if short.audioEnd == 0 {
+		args = append(args, "-map", fmt.Sprintf("%d:%d", input, short.video))
+	}
+	// Report each packet at once, not when the other stream has caught up.
+	return append(args, "-c", "copy", "-max_interleave_delta", "1", "-flush_packets", "1", "-f", "framecrc", "pipe:1")
+}
+
+// dropCutShortAudio cleans up after a filled run that did not read the track to
+// its end. The next request restarts FFmpeg, as after any failed read, without
 // silence: a file that always fails there would stop every run before it gets
-// past the point. Must hold s.mu.
+// past the point. None of the run's segments stay. Must hold s.mu.
 func (s *TranscodeSession) dropCutShortAudio(ctx context.Context, run TranscodeOpts) {
 	s.cleanStaleSegments(run.StartSegmentNumber)
 	s.opts.shortAudio = &shortAudio{track: run.shortAudio.track}
-	slog.WarnContext(ctx, "source read failed; audio that ends before the video is no longer filled with silence",
+	slog.WarnContext(ctx, "audio track not read to its end; audio that ends before the video is no longer filled with silence",
 		"component", "playback", "playback_session_id", run.LogSessionID())
 }

@@ -1320,10 +1320,19 @@ sound, FFmpeg holds the video back until it has, and a silent input takes over.
 The price is that the file is read twice, and that the part after the last sound
 is read through before the encode goes on.
 
-A failed read looks like the end of the sound to FFmpeg, which would go on with
-silence in its place. When a run with the silent input logs `Error during demuxing`,
-the server kills it and deletes its segments. The next segment request restarts
-FFmpeg, and the session plays on without the silent input.
+A failed read looks like the end of the sound to FFmpeg, which goes on with
+silence in its place and, when the file is cut off there, need not log anything. So
+the run also lists on stdout, as `framecrc` lines, the packets it reads from the
+second input. The server hands out a segment only when the sound up to the
+segment's end has been read, or when the read got to the end of the track: to the
+last packet that the look at the end of the file found or, if it found none, to the
+end of the video. Until then the segment counts as not yet written.
+
+A run that ends without getting there, writes a segment that starts after the last
+sound it read, or logs `Error during demuxing` is stopped and its segments are
+deleted. The segment requests that wait for it restart FFmpeg, and the session
+plays on without the silent input. A seek that stops the run first deletes the
+segments that were not handed out.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not
