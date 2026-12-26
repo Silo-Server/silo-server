@@ -49,7 +49,7 @@ export function ChannelVersionsField({
             <Button
               size="sm"
               variant={value === choice ? "default" : "outline"}
-              className="max-@md:min-h-11"
+              className="h-auto min-h-8 max-w-full py-1 whitespace-normal @max-md:min-h-11"
             >
               {t(TEXT[choice].name)}
             </Button>

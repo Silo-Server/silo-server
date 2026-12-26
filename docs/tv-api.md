@@ -2572,8 +2572,8 @@ field does not take, a value of the wrong kind) is `422` at
 that does not exist is `422` at the member that names it.
 
 Whatever the rule, a channel schedules from at most 50,000 files (one per
-movie and episode: the oldest file of a title in the libraries kept that
-`versions` allows), 14 days and 20,000 slots ahead.
+movie and episode: the oldest file of a title in the libraries kept, or the one
+`versions` picks), 14 days and 20,000 slots ahead.
 
 `ordering` is one of:
 
