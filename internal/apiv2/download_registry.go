@@ -186,8 +186,15 @@ func downloadEntryOf(row *downloads.Download) DownloadEntry {
 	}
 	return out
 }
+
+// downloadLimitProblem answers a request the account's download limits refuse.
+func downloadLimitProblem(err error) *Problem {
+	return NewProblem(TypeRateLimited, err.Error()).WithRetryAfter(downloads.LimitRetryAfter(err))
+}
 func downloadProblem(err error) *Problem {
 	switch {
+	case downloads.LimitRetryAfter(err) > 0:
+		return downloadLimitProblem(err)
 	// Before not-found: an upstream 5xx is both, and v2 reports it as retryable.
 	case errors.Is(err, downloads.ErrAssetUnavailable):
 		return NewProblem(TypeDependencyUnavailable, "The asset is temporarily unavailable.").WithRetryAfter(5)

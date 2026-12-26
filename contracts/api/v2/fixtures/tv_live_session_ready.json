@@ -1,0 +1,64 @@
+{
+  "id": "session-7",
+  "channel_id": "ch-104",
+  "mode": "live",
+  "state": "ready",
+  "expires_at": "2026-01-02T09:00:45.000Z",
+  "heartbeat_interval_seconds": 15,
+  "master_url": "/api/v2/tv/live/s/grant-session-7/master.m3u8",
+  "timeshift_window_seconds": 1800,
+  "window_start": "2026-01-02T08:50:00.000Z",
+  "live_offset_seconds": 12,
+  "inventory": {
+    "captions": [
+      "CC1"
+    ]
+  },
+  "playback": {
+    "method": "transcode",
+    "source": {
+      "input": "ts",
+      "video_codec": "mpeg2video",
+      "width": 1920,
+      "height": 1080,
+      "frame_rate": 29.97,
+      "interlaced": true,
+      "audio_codec": "ac3",
+      "audio_channels": 6
+    },
+    "video": {
+      "action": "transcode",
+      "codec": "h264",
+      "width": 1920,
+      "height": 1080,
+      "frame_rate": 29.97,
+      "deinterlaced": true,
+      "scaled": false
+    },
+    "audio": {
+      "action": "transcode",
+      "codec": "aac",
+      "channels": 2
+    },
+    "reasons": [
+      {
+        "code": "video_codec_not_h264",
+        "value": "mpeg2video"
+      },
+      {
+        "code": "interlaced"
+      },
+      {
+        "code": "audio_codec",
+        "value": "ac3"
+      }
+    ],
+    "health": {
+      "restarts": 0,
+      "reconnects": 0,
+      "speed": 1,
+      "output_bitrate_kbps": 8000
+    },
+    "measured_at": "2026-01-02T09:00:00.000Z"
+  }
+}

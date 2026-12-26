@@ -27,6 +27,7 @@ func TestParseProfileExportRefusesHostileDocuments(t *testing.T) {
 		doc  string
 		want error
 	}{
+		{"Live TV allowances", `{` + head + `,"live_tv_targets":[],"data":{},"items":[]}`, ErrProfileImportAccessFields},
 		{"a PIN hash", `{` + head + `,"pin_hash":"x","data":{},"items":[]}`, ErrProfileImportAccessFields},
 		{"a newer version", fmt.Sprintf(`{"format":"silo-profile-export","version":%d,"data":{}}`, ProfileExportVersion+1), ErrProfileExportTooNew},
 		{"unknown fields", `{` + head + `,"extra":true,"data":{},"items":[]}`, nil},

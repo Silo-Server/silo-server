@@ -6789,6 +6789,944 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/tv/access/explain": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Why a profile does or does not see Live: the access mode, the allowances that apply to it, whether it may use Live and how many channels it sees, and with channel_id each rule's verdict on that channel and through which allowance. An unknown account, profile or channel answers 404. */
+    get: operations["explainAdminTVAccess"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/access/groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the Live allowances of an access group: every account in it. They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
+    get: operations["getAdminTVGroupAccess"];
+    /** Replace the whole set of Live allowances of an access group: every account in it. An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
+    put: operations["replaceAdminTVGroupAccess"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/access/reach": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Configured allowances for a source or collection. Lists access groups, accounts and profiles whose allowances name the target or reach its enabled channels. Child and rating rules can further limit what a profile sees. Exactly one of source_id and collection_id. An unknown source or collection answers 404. Readable while TV channels are turned off. */
+    get: operations["getAdminTVAccessReach"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/access/users/{user_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the Live allowances of an account: every profile of it. They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
+    get: operations["getAdminTVUserAccess"];
+    /** Replace the whole set of Live allowances of an account: every profile of it. An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
+    put: operations["replaceAdminTVUserAccess"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the Live allowances of one profile (its collection allowances are its grants). They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
+    get: operations["getAdminTVProfileAccess"];
+    /** Replace the whole set of Live allowances of one profile (its collection allowances are its grants). An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
+    put: operations["replaceAdminTVProfileAccess"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channel-ids": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the ids of the channels the filters of listAdminTVChannels keep, in the lineup's order, with how many they keep in all: what a page that builds a list of its own, such as a collection's draft, adds when it is asked for every channel of a search. It reads the server's index of the lineup and no channel; at most 10000 ids, as many as a collection holds. Readable while TV channels are turned off. */
+    get: operations["listAdminTVChannelIDs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channel-numbers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the next free channel number and, with number, whether a channel already has that number and which. Numbers are labels: two channels may share one, so a clash is something to warn about, never a refusal. */
+    get: operations["getAdminTVChannelNumbers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the server's TV channels, scheduled and live together, each with its schedule rule. This is the one lineup every profile's view is cut from, disabled channels included. A live source has no bound on its channels, so the list is paged, at most 200 a page, and the server filters, searches, orders and counts it: q, enabled, kind, source_id, collection_id (or uncollected) and has_rule narrow it, sort orders it (number is the lineup's own order, and q the viewers' own search), and every page carries counts, how many channels the filters keep and how many the lineup has, of the same moment as its rows. A page's rows are read as they are stored now. A cursor is sent with the filters and sort that made it. switchAdminTVChannels turns every channel a filter keeps on or off. Readable while TV channels are turned off. */
+    get: operations["listAdminTVChannels"];
+    put?: never;
+    /** Create a scheduled channel, in one write with its schedule rule and the collections that list it when the body carries them: all of it is stored or none. Without schedule_rule it has nothing on air until putAdminTVScheduleRule gives it a rule. A channel created on with a rule has its timeline built before the answer, within about 20 seconds; warnings says what the build found, or that it was left to a background run; number_in_use and number_used_by say when another channel has its number. Other kinds of channel cannot be created. A server holds at most 500 scheduled channels; one more answers 409. Works while TV channels are turned off. */
+    post: operations["createAdminTVChannel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one TV channel with its schedule rule, the state of its timeline, the collections that list it, and the validator its writes take. The read is not conditional: the validator does not cover schedule or collection_ids. */
+    get: operations["getAdminTVChannel"];
+    put?: never;
+    post?: never;
+    /** Delete a TV channel with its schedule rule and timeline. It leaves every collection that listed it, each of which gets a new validator, and every profile's favorites. To take a channel off the air and keep it, turn it off instead. */
+    delete: operations["deleteAdminTVChannel"];
+    options?: never;
+    head?: never;
+    /** Change a TV channel; omitted members keep their values. Turning a channel on rebuilds its timeline before the answer, within about 20 seconds; warnings says what the rebuild found, or that it was left to a background run. Its schedule rule is changed with putAdminTVScheduleRule. */
+    patch: operations["updateAdminTVChannel"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace the whole set of TV collections that list a channel. The channel leaves the collections not named and joins each new one at its end; a collection it stays in keeps its order. Every collection changed gets a new validator, as replaceAdminTVCollectionChannels gives it. It takes no If-Match: the channel's validator does not cover collection_ids. A collection named twice or one that does not exist is refused and nothing changes. Answers the channel. */
+    put: operations["replaceAdminTVChannelCollections"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/delay": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set how far behind live a live channel's viewers start, in place of what the server measured, or leave it to the server again. The last write stands. Viewers who are watching keep theirs until they start the channel again. A scheduled channel answers 404. */
+    put: operations["putAdminTVChannelDelay"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/duplicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a channel that is a copy of another: its callsign, tags, content rating, color, minimum guide duration, schedule rule (including seed and anchor) and the collections that list it. The copy starts turned off with no logo or timeline. Its first build continues the original's schedule if the rules still match. Editing the copy's rule before activation starts its own schedule. The copy gets the next free number unless one is sent. Answers the new channel as createAdminTVChannel does. */
+    post: operations["duplicateAdminTVChannel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/guide": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set a live channel's guide mapping: a guide channel chosen by hand, no guide at all, or back to automatic matching. If-Match takes the channel's validator. The change shows in the guide once the guide source has been read again: the server queues that refresh itself, at most once every five minutes a guide source, so it is usually a matter of minutes and never longer than the guide source's own schedule. A scheduled channel has no guide mapping and answers 422. */
+    put: operations["putAdminTVChannelGuide"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/guide-suggestions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Offer a live channel the guide channels that could be its own, best first: the one its guide id names, then those with its very name, then those whose names resemble its name by the rules automatic matching uses, the closest first. Guide channels whose names only share a generic word with the channel's, carry another number, or are written in another script are not offered, nor any name of a guide channel the guide declared for unrelated channels. The guide channel the channel's guide id names comes last, as shared_guide_id, when automatic matching would not keep the channel on it. Only enabled guide sources that have been read are asked. The server keeps each guide's names in memory within one bound for all of them; a guide that does not fit is answered by its guide channel the guide id names alone, and partial says so. Nothing is mapped until one is picked with putAdminTVChannelGuide. A scheduled channel has no guide and answers 404. */
+    get: operations["listAdminTVGuideSuggestions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/logo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a TV channel's logo with an uploaded image (multipart form, part `image`: JPEG, PNG or WebP by its bytes, whatever type the part declares, at most 10 MiB). The server decodes the image, which refuses a file that is not one, strips its metadata and stores it as WebP with transparency kept, as it stores collection artwork; viewers get it at most 300 pixels wide as the channel's logo_url. The answer is the channel with its new validator. */
+    put: operations["putAdminTVChannelLogo"];
+    post?: never;
+    /** Remove a TV channel's logo. The channel gets a new validator when it had a logo and keeps its own when it had none: read the channel again for it. */
+    delete: operations["deleteAdminTVChannelLogo"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/on-screen-logo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Upload the image a scheduled TV channel shows over its picture in place of its logo, as putAdminTVChannelLogo uploads the logo: the same form, formats, limit and handling. Viewers get it at most 500 pixels wide as the channel's on_screen_logo_url. It shows while on_screen_logo is on; uploading does not turn that on. A live channel answers 422. */
+    put: operations["putAdminTVChannelOnScreenLogo"];
+    post?: never;
+    /** Remove the image a TV channel shows over its picture in place of its logo; the logo shows again. The channel gets a new validator when it had one and keeps its own when it had none: read the channel again for it. */
+    delete: operations["deleteAdminTVChannelOnScreenLogo"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/{channel_id}/schedule-rule": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. shuffle: every file in one fixed order per seed, repeated. shuffle_shows: movies and series shuffled per seed, each series' episodes in order and spread evenly through one pass, so a series comes up one episode at a time; every file plays once a pass. oldest_first: oldest release or air date first. newest_first: newest first. added: newest file first. collection_order: the order of the one manual or synced library collection that is the rule's only source. A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it. */
+    put: operations["putAdminTVScheduleRule"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/bulk": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change up to 200 TV channels at once, each as updateAdminTVChannel would. Every edit is applied or none is: an edit whose etag is no longer current answers 412, one that names no channel 404 and one that does not validate 422, each naming the item, and nothing is changed. It takes no If-Match; each item carries its channel's etag. Channels the edit turns on are rebuilt one after the other before the answer, within about 45 seconds in all; each item's warnings says what its rebuild found, or that it was left to a background run. */
+    patch: operations["bulkUpdateAdminTVChannels"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/bulk-create": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create up to 50 scheduled channels at once, each as createAdminTVChannel would, with its schedule rule and collections. Every draft is created or none is: one that does not validate answers 422 naming the item, and one past the server's 500 channels answers 409; nothing is created. A draft that names no number gets the next free one, the drafts counting on from each other, unless it sends auto_number false, which leaves it without one. Both the dry run and the write reject the first item that would take a manual collection past 10000 channels. With dry_run nothing is written and each item answers the number it would get and how many titles its rule selects now; a dry run past the 500 channels answers 409 as the write would, and one that takes longer than about 45 seconds answers 503. On a write, channels that are on and have a rule are built one after the other before the answer, within about 45 seconds in all; each item's warnings says what its build found, or that it was left to a background run. */
+    post: operations["bulkCreateAdminTVChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delete every channel a filter keeps, with its schedule, its favorites and its places in collections, as deleteAdminTVChannel deletes one: how an administrator clears a whole filtered list. filter, all and the refusals are switchAdminTVChannels's, and the two never run at once; expected_matched is required. It is not one write, and it does not end with the request: a run lasts at most 90 seconds. A live channel its source still lists is added again, as a new channel, by the source's next refresh: turn it off to keep it away. */
+    post: operations["deleteAdminTVChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/numbers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Number many channels of any source at once: put them at a number, or before or after a channel, in one order of scheduled and live channels. Channels in the way that are turned on make room, each going to the next number until one is free, so numbers past that stay. Channels moved within a run of numbers close the gap they leave instead. A channel takes its whole number: 5.1 and 5.2 move together. Without plan the answer says what would change and nothing is written; with it exactly that is written, all or nothing. A live channel numbered here keeps its number through refreshes until place.source gives it back. */
+    post: operations["numberAdminTVChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/channels/switch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Turn every channel a filter keeps on or off: how an administrator acts on a whole filtered list, whatever its length, without reading its channels. filter takes the filters of listAdminTVChannels, at least one; every channel of the lineup is asked for with all, never with an empty filter. expected_matched, the count the caller was shown, makes the switch refuse (409, errors[0].code count_changed) when the filter, or all, keeps a different number now. One switch runs at a time on all the servers; a second answers 409 with errors[0].code switch_running: try again later. It is not one write: scheduled channels are edited as bulkUpdateAdminTVChannels edits them, and each live source's channels are switched as switchAdminTVSourceChannels switches them, the whole source in one write when the filter keeps all of it. The run does not end with the request: canceled or timed out, it goes on to its own limit of 90 seconds. A write that fails does not stop the rest, and the answer is 200 whenever the switch ran: it says how many channels the filter kept (matched), how many it turned on or off (changed), how many it should have and did not (failed), with failures naming which and why. warnings says schedule_not_built when a scheduled channel's schedule was left to the background build. The same is written to the audit log as tv_channel.switched, which is where to find what a run did after its request is gone. A client must read failed before it tells anyone the switch was done. */
+    post: operations["switchAdminTVChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the server's TV collections in lineup order. Use summary=true to read counts without the channel and profile lists. Readable while TV channels are turned off. */
+    get: operations["listAdminTVCollections"];
+    put?: never;
+    /** Create a TV collection: an empty one, which replaceAdminTVCollectionChannels fills; one that follows a live source's group (follows); or one that starts with a group's switched-on channels (from_group). A server holds at most 200 collections; one more answers 409. Works while TV channels are turned off. */
+    post: operations["createAdminTVCollection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections/{collection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one TV collection with its channels, how many profiles it is granted to, and the validator its writes take. The read is not conditional: the validator does not cover granted_profile_count. */
+    get: operations["getAdminTVCollection"];
+    put?: never;
+    post?: never;
+    /** Delete a TV collection. Its channels stay; every profile's grant of it and hidden mark for it go with it, so a child profile that was granted only this collection sees no channel afterwards. */
+    delete: operations["deleteAdminTVCollection"];
+    options?: never;
+    head?: never;
+    /** Change a TV collection; omitted members keep their values. Its channels are changed with replaceAdminTVCollectionChannels. */
+    patch: operations["updateAdminTVCollection"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections/{collection_id}/channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a TV collection's own channels, in the order given. A channel named twice, or one that does not exist, is refused and the list stays as it was. The groups it keeps in sync are not touched: replaceAdminTVCollectionContents changes everything it holds. */
+    put: operations["replaceAdminTVCollectionChannels"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections/{collection_id}/contents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace everything a TV collection holds in one write: channels of its own, source groups it keeps in sync, and channels left out of those groups. A channel, group or source that does not exist, or one named twice, is refused and the collection stays as it was; a group it already keeps may have lost its source. */
+    put: operations["replaceAdminTVCollectionContents"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections/{collection_id}/follows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Stop keeping a TV collection's groups in sync: it keeps the channels it holds now, as its own, and the sources' later changes no longer touch them; read it again for its new validator. A collection that keeps no group in sync answers 422. */
+    delete: operations["unfollowAdminTVCollection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/collections/{collection_id}/profiles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List every profile a TV collection is granted to, each with its account's name, its own name and whether it is a child profile. getAdminTVCollection lists the first 200 of them; this lists all. */
+    get: operations["listAdminTVCollectionProfiles"];
+    /** Replace the whole set of profiles a TV collection is granted to. A grant is the profile's own collection allowance, as replaceAdminTVProfileAccess writes it. A profile left out loses this collection and keeps its other grants; one that already holds it keeps who gave it and when. A grant lifts no library restriction and no rating ceiling. A profile named twice or one that does not exist is refused and nothing changes. It takes no If-Match: the collection's validator does not cover who it is granted to. Works while TV channels are turned off. */
+    put: operations["replaceAdminTVCollectionProfiles"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/guide-sources": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the guide sources: guide documents an operator supplies for live channels. A server holds at most 10. */
+    get: operations["listAdminTVGuideSources"];
+    put?: never;
+    /** Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. An eleventh answers 409. */
+    post: operations["createAdminTVGuideSource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/guide-sources/{guide_source_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one guide source and the validator its writes take. */
+    get: operations["getAdminTVGuideSource"];
+    put?: never;
+    post?: never;
+    /** Delete a guide source and the programs it published. The channels mapped to it stay, and their time shows as having no listing. */
+    delete: operations["deleteAdminTVGuideSource"];
+    options?: never;
+    head?: never;
+    /** Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. */
+    patch: operations["updateAdminTVGuideSource"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/guide-sources/{guide_source_id}/channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the channels a guide document listed at its last refresh, by key, to map a lineup channel by hand. Paged, at most 200 a page; q keeps the channels whose key or a display name holds it, compared without case, spaces or punctuation. */
+    get: operations["listAdminTVGuideChannels"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/guide-sources/{guide_source_id}/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read a guide document again, in the background: match its channels to the lineup's and publish their programs into the guide. It answers the job at once; getAdminTVJob reads its progress. A document with fewer than half the channels or programs of the published one (when that had 20 channels or 1,000 programs) is held: nothing is published, the job succeeds with held, and the source's status is held until a refresh is back within bounds, the source's address is changed, or one is sent with force. A held refresh is never published on its own. Force is refused (403) to a scoped API key. */
+    post: operations["refreshAdminTVGuideSource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/guide-sources/lookup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Say which guide source is read from an address already, as lookupAdminTVSourceAddress does for a source. */
+    post: operations["lookupAdminTVGuideSourceAddress"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/home-rows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the administrator's On Now rows on Home, disabled ones included, in their order. Readable while TV channels are turned off. */
+    get: operations["listAdminTVHomeRows"];
+    /** Replace the administrator's On Now rows on Home, in their order: a row with a known id keeps it; a row left out is deleted, with every profile's choice about it. */
+    put: operations["replaceAdminTVHomeRows"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/jobs/{job_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a source refresh or a guide refresh that runs in the background, whichever started it. Retry-After says when to read it again until terminal is true. The server that runs a job keeps it in memory, for an hour after it ends: a job that is gone, or whose server restarted, answers 404, and the source's own status and last_refresh_at say how its last refresh went. */
+    get: operations["getAdminTVJob"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/live/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List ended live TV sessions, newest first: who watched which channel and programs for how long, how the server played the stream and why, and why a session failed. Rows outlive the channel and the guide rows they name. No row holds a source address or a client address. */
+    get: operations["listAdminTVLiveHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/live/insights": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sum live TV sessions that started in a period: sessions, failures, watch time, accounts, the channels watched most, how the server played them (copy, direct_stream, transcode), why it changed their streams, and why sessions failed. Library playback is in the playback insights; this is live channels only. */
+    get: operations["getAdminTVLiveInsights"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/live/performance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read how live channels have arrived and played in the last 7 days: how unevenly each is sent, how often and how long its viewers' pictures stopped, and how far behind live its viewers start. */
+    get: operations["getAdminTVLivePerformance"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/schedule-rule-preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Show what a schedule rule would play, without storing anything: how many titles and files it matches, how long they run before the order repeats, and the guide row it would give a channel from now for 24 hours: the one channel_id names, or one that has aired nothing yet. The rule is checked as putAdminTVScheduleRule checks it. An omitted seed is 0 and an omitted anchor_at is now: send a rule's own to see that rule's order. With count_only it counts titles in one statement, apart from the full previews: it has a few places and five seconds of its own. The server computes few previews at a time; with no room, or when one takes longer than about 20 seconds, it answers 503 with Retry-After. Works while TV channels are turned off. */
+    post: operations["previewAdminTVScheduleRule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the server's TV settings. Readable while TV channels are turned off. The ETag covers the whole answer, access_mode and restricted_access included, so a conditional read after either changed is answered in full; a change of the settings is guarded by it without regard to restricted_access, which moves without one. */
+    get: operations["getAdminTVSettings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change the server's TV settings under the settings write lock; omitted members keep their values. This is where TV channels are turned on. */
+    patch: operations["updateAdminTVSettings"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20. */
+    get: operations["listAdminTVSources"];
+    put?: never;
+    /** Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409. */
+    post: operations["createAdminTVSource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one live source and the validator its writes take. */
+    get: operations["getAdminTVSource"];
+    put?: never;
+    post?: never;
+    /** Delete a live source with its channels, their guide rows, and every profile's favorites and collection places of them. Its streams end at once; logos uploaded for its channels are deleted from storage two days later. To keep the channels and stop them playing, turn the source off instead. */
+    delete: operations["deleteAdminTVSource"];
+    options?: never;
+    head?: never;
+    /** Change a live source; omitted members keep their values. tuner or playlist replaces the whole address, its headers and allow_private with it. Turning the source off, or replacing its address, ends the streams of its channels at once. Replacing the configuration of an enabled source queues a refresh, even on a manual schedule. Status is never_refreshed until the new configuration has been tried. A source edited while off retrieves stale channel addresses when turned on. A tuner device another source already has answers 409. */
+    patch: operations["updateAdminTVSource"];
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a live source's channels as an administrator maps them: what viewers get, what the source said last, and each channel's guide mapping. Paged, in the order the channels were added, at most 1000 a page: a source has no bound on how many channels it lists, so a client follows page.next_cursor until page.has_more is false. channel_id, group (or ungrouped), enabled, present, matched, match, playable and q narrow the list; a cursor is sent with the filters that made it, and the first page says how many channels they keep (matching). listAdminTVSourceGroups lists the groups with their counts, and switchAdminTVSourceChannels turns a whole source, some groups or some channels on or off at once. A channel's name, number and enabled flag are changed with updateAdminTVChannel and bulkUpdateAdminTVChannels, as a scheduled channel's are. */
+    get: operations["listAdminTVSourceChannels"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/channels/switch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Turn channels of one live source on or off at once: every channel of the source (all), the channels of some groups (groups, up to 500), some channels by id (channel_ids, up to 10,000), or the channels a filter of listAdminTVSourceChannels keeps (filter); exactly one of them. With all, groups or filter, expected_matched, the count the caller was shown, makes the switch refuse (409, errors[0].code count_changed) when it would select a different number now. It is one write, recorded in the audit log as one update of the source (its enabled count), and answers how many channels it selected and changed. Viewers see the change as with any channel edit; a channel turned off leaves every lineup and its sessions end. A channel turned on gets its programs from a guide refresh the server queues itself, at most once every five minutes a guide source. While live channels are turned off the switch is stored at once, and the guide refreshes wait until live channels are turned on. */
+    post: operations["switchAdminTVSourceChannels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the groups of a live source's channels, as the source names them, by name, each with how many channels it has, how many the last refresh listed and how many are turned on. Paged, at most 1000 a page. The channels the source puts in no group are one group with an empty name. */
+    get: operations["listAdminTVSourceGroups"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/groups/lookup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read the counts for up to 500 groups by exact name in one request. Missing groups are omitted. */
+    post: operations["lookupAdminTVSourceGroups"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read a source's lineup again, in the background: new channels are added turned on or off as the source's new_channels says (off, on, or on in a followed group); known ones are updated and keep their ids and whether they are on, also when they come back after being absent; ones no longer listed are marked absent, and those whose remove_unlisted_after_days are up are deleted, by a refresh that follows a successful one while the source is on (remove_unlisted_after_days says which delete). The next start of a channel the server found it cannot play tries it again. It answers the job at once; getAdminTVJob reads its progress. A refresh already queued or running for the current source configuration answers that job. A refresh that would mark most of a source's channels absent (more than half of them, and at least 50) is held, unless the source has changes_heavily and the list still names one of its present channels: nothing is applied, the job succeeds with held, and the source's status is held until a refresh is back within bounds, the source's address is changed, or one is sent with force. A held refresh is never applied on its own. Force is refused (403) to a scoped API key. */
+    post: operations["refreshAdminTVSource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/removal-due": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Count the channels a live source no longer lists that a removal window of remove_unlisted_after_days would make due: those it would remove by its second successful refresh from now. Saving a different window stops the removal count, so the first refresh after the save removes nothing. It changes nothing; the source page asks it before saving a lower window. */
+    get: operations["getAdminTVSourceRemovalDue"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/{source_id}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test a stored source with the address it has, as testAdminTVSourceDraft tests a draft. */
+    post: operations["testAdminTVSource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/lookup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Say which source is read from an address already, before it is added a second time. The stored addresses are compared on the server and never returned. */
+    post: operations["lookupAdminTVSourceAddress"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test a source address before storing it: the server reaches it, reads its lineup and says what it found. It opens no stream and stores nothing. A source that cannot be read answers 200 with ok false and a failure code, never the source's own words. */
+    post: operations["testAdminTVSourceDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/sources/tuner/discover": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Look for network tuners on the server's own network. It stores nothing; create a source with a found device's device_id. No address is returned. */
+    post: operations["discoverAdminTVTuners"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/streams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List what the server is ingesting now and who is watching: one entry per channel being ingested, whatever its viewer count, and one per live session. */
+    get: operations["listAdminTVStreams"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/streams/{ingest_id}/stop": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stop a stream now: the channel's ingest ends, whether it is starting or running, and so does every viewer's session on it. Each viewer's player is told an administrator stopped it (end_reason stopped_by_admin; a start that was still waiting answers 409 tv_stream_stopped) and does not start it again on its own; a viewer may tune again by hand. It answers once the stream's place against the stream limits is free. The channel does not rest: nothing failed. Recorded in the audit log as tv_stream.stopped. A stream not running on this server answers 404. */
+    post: operations["stopAdminTVStream"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/unmatched": {
     parameters: {
       query?: never;
@@ -16208,6 +17146,356 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/tv/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read whether TV channels are turned on and what this server supports. Clients show no TV entry unless state is available and allowed is true. */
+    get: operations["getTVCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/channel-logos/{channel_id}/{digest}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A live channel's logo as its source names it, fetched and kept by the server: a WebP image with transparency kept, fitted without distortion in a square of the size w asks for. Follow a channel's logo_url; never build this URL. 404 for a URL that is not this server's or has expired, a logo the channel no longer names (checked within half a minute), or one the server could not get: draw the channel's monogram and do not ask again. 503 while the server is still fetching it: ask again after Retry-After, or draw the monogram. 429 past the address's budget of logo requests that cost the server something; a stored logo is never counted. */
+    get: operations["getTVChannelLogo"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** The headers getTVChannelLogo would answer, with no body. */
+    head: operations["headTVChannelLogo"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the channels the acting profile sees, in lineup order or the order of the collection asked for, at most 500 a page. A lineup of scheduled channels alone fits one page; one with live channels can be longer, so a client follows page.next_cursor until page.has_more is false. Every page of one read is of one lineup: a cursor cut from a lineup that has since changed answers 400 invalid_cursor, and the client starts again from the first page. A profile that is allowed no channel gets an empty list. A collection the profile is not shown answers 404. group keeps one group's channels (listTVGroups); a name that is no group of the profile's gives an empty list, not 404. mode keeps the scheduled or the live channels. */
+    get: operations["listTVChannels"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/channels/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one channel the acting profile may see, listed or not. A channel outside the profile's projection answers 404, the same as one that does not exist. */
+    get: operations["getTVChannel"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/channels/{channel_id}/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start watching a live channel: the acting profile's session on it, with the HLS master playlist to play. A scheduled channel has no session: tuneTVChannel answers what to play for it. The request is idempotent by attempt_id; an attempt_id already used for another channel or another replace_session_id answers 409 idempotency_conflict. A channel outside the profile's projection answers 404, the same as one that does not exist. It answers within about 3 seconds: with a session that is ready, with one whose state is starting, which the client reads (getTVLiveSession) until it is ready or ended, or with a refusal. A new start from the same player_instance_id ends that player's other sessions and frees their streams at once, except the one it shows, which ends once the player has the new one. With no stream free it answers 409 tv_stream_limit_reached, and errors[0].code says which limit: source, server, account, conversion_off (the channel's video has to be converted, and this account or server may not convert video), conversion_limit (as many channels are being converted as allowed) or conversion_too_slow (the server is too busy to convert the channel as fast as it comes; Retry-After says when to try again). Show a code the client does not know as no stream being free. A start that the server's playback policy denies, or cannot decide, answers 403 permission_denied: a client does not retry it by itself. A problem's detail is for logs, never for the viewer. A stream the server cannot play answers 422 tv_unsupported_source, and a channel whose source the server may not connect to answers 422 tv_source_refused: both are final until an administrator changes something, so a client does not retry either. A server without live channels answers 501. */
+    post: operations["startTVLiveSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/channels/{channel_id}/tune": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask what the acting profile gets on a channel right now. For a scheduled channel it answers the slot on air with the library file to play and the position to start at, or that there is nothing the profile can play and when to ask again. For a live channel the profile may watch it answers session_required with the program on air: the client then calls startTVLiveSession. It starts nothing and changes nothing; for a scheduled channel the client then calls startPlayback. A channel outside the profile's projection answers 404, the same as one that does not exist. */
+    post: operations["tuneTVChannel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the collections the acting profile is shown, in the administrator's order: those it has not hidden that hold at least one channel it sees. With include_hidden the list also holds, in the same order, the collections the profile hid itself. A profile that is allowed no channel gets an empty list. */
+    get: operations["listTVCollections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/favorites/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Mark a channel as a favorite of the acting profile. The channel then reads favorite true, stays in the profile's channel list and guide even when every collection that shows it is hidden, and the profile's lineup_revision changes. Marking a favorite again changes nothing. Only a channel the profile may see can be marked: a channel outside its projection answers 404, the same as one that does not exist. A favorite grants nothing: it never brings a channel into the projection. */
+    put: operations["addTVFavorite"];
+    post?: never;
+    /** Take a channel out of the acting profile's favorites. It answers 204 whatever the id names: a channel that was not a favorite, one the profile no longer sees and an id no channel has are all left as they are, so the answer says nothing about the channel and a favorite can be removed after the profile lost the channel. A profile that may not use TV channels at all answers 404. */
+    delete: operations["removeTVFavorite"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the groups of the acting profile's live channels, as their sources name them, by name without regard to case, each with how many of the profile's listed channels it holds. Only a group with a channel the profile lists is here, counted for this profile: a channel the profile may not see is in no name and no count. A channel in no group is in none of them, and the channel list without a group filter still has it. Paged, at most 1000 a page; every page of one read is of one lineup, and a cursor cut from a lineup that has since changed answers 400 invalid_cursor. A profile with no live channel in a group gets an empty list, and so does every profile while the administrator does not show source groups (show_source_groups of the TV settings). */
+    get: operations["listTVGroups"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/guide": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a window of the acting profile's guide, a page of channels at a time, or of one channel when channel_id names it. A response holds at most 1,500 cells and 2 MiB: a page ends before the channel that would pass either, and page.next_cursor continues with that channel. When one channel alone would pass a limit, the page is that channel cut short in time, and it and the pages after it report the earlier end, so read end from every page. Rows carry text cut to fixed lengths, which is what lets one cell always fit. A profile that is allowed no channel gets no rows. */
+    get: operations["getTVGuide"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/hidden-collections/{collection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Hide a collection from the acting profile's own lists. The collection leaves the profile's collection list; a channel leaves its channel list and guide when no collection the profile still shows holds it and it is not a favorite, reads listed false, and still opens and tunes by id. The profile's lineup_revision changes. Hiding is a choice about lists, not access, and hiding a hidden collection changes nothing. Only a collection the profile is shown, or has hidden itself, can be hidden: any other answers 404, the same as one that does not exist. */
+    put: operations["hideTVCollection"];
+    post?: never;
+    /** Show a collection the acting profile had hidden. It answers 204 whatever the id names: a collection that was not hidden, one the profile is no longer shown and an id no collection has are all left as they are, so the answer says nothing about the collection. A profile that may not use TV channels at all answers 404. */
+    delete: operations["showTVCollection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/home-rows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the acting profile's On Now rows on Home, in display order: the administrator's and its own, without any whose channels it is not shown (live TV off, live TV not allowed it, or a collection or group it is not shown). Each stands right after a Home section (after) or at the top; a client lays them among getHomeLayout's sections by it. They are not sections: no section route answers them. */
+    get: operations["listTVHomeRows"];
+    /** Replace the acting profile's On Now rows over the rows it read (If-Match, listTVHomeRows' ETag): its own rows as written, and its choices about the administrator's rows (hidden, and where each stands). Rows after the same section keep the order they are sent in. A row of its own names channels the profile is shown (a row it kept as it was stays as it is); a profile that may not watch live TV writes nothing (403). */
+    put: operations["replaceTVHomeRows"];
+    post?: never;
+    /** Delete the acting profile's own On Now rows and its choices about the administrator's: it is shown the administrator's rows where the administrator put them. */
+    delete: operations["resetTVHomeRows"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/live/s/{token}/e/{epoch}/{segment}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One segment of a live session, by the name its playlist gives. For a channel passed on as HEVC also its init files, and sound.m3u8, the playlist of its sound, whose address keeps to a hold-back as index.m3u8 does. 410 tv_epoch_retired for a segment of an epoch the server has left. */
+    get: operations["getTVLiveSegment"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** The headers getTVLiveSegment would answer, with no body. Checked and counted as a fetch is. */
+    head: operations["headTVLiveSegment"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The rolling media playlist of one epoch of a live session. 410 tv_epoch_retired for an epoch the server has left: load the master playlist again. */
+    get: operations["getTVLiveMediaPlaylist"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** The headers getTVLiveMediaPlaylist would answer, with no body. Checked and counted as a fetch is. */
+    head: operations["headTVLiveMediaPlaylist"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/live/s/{token}/master.m3u8": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The master playlist of a live session: one variant, the current epoch's media playlist. 503 with Retry-After while the channel is still starting; 410 tv_session_ended once the session has ended. */
+    get: operations["getTVLiveMasterPlaylist"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** The headers getTVLiveMasterPlaylist would answer, with no body. Checked and counted as a fetch is. */
+    head: operations["headTVLiveMasterPlaylist"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/on-now": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read what every channel the acting profile lists has on air now and what follows, a page of channels at a time, in lineup order or the order of the collection asked for. Each item carries the channel, the slot on air and the next one, each with a summary of the catalog item it plays. A channel with nothing to play still has an item, without now. The cost of a page does not depend on how short a channel's programs are. A response holds at most 2 MiB: a page ends before the channel that would pass it. A profile that is allowed no channel gets no items. A collection the profile is not shown answers 404. With channel_id it reads one channel's item, listed or not: where a client learns what is playing and what is next on one channel. It is a read: it starts nothing, writes nothing and is not counted as a tune. */
+    get: operations["getTVOnNow"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/program-images/{program_id}/{digest}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The image a live channel's guide names for a program (a still or a poster), fetched and kept by the server: a WebP image fitted without distortion within the width w asks for. Follow a program's image_url; never build this URL. 404 for a URL that is not this server's or has expired, an image the program no longer names, or one the server could not get: draw the program without it and do not ask again. 503 while the server is still fetching it: ask again after Retry-After, or draw the program without it. 429 past the address's budget of image requests that cost the server something; a stored image is never counted. */
+    get: operations["getTVProgramImage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** The headers getTVProgramImage would answer, with no body. */
+    head: operations["headTVProgramImage"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/programs/{program_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one program in full. A program the acting profile may not play, or on a channel outside its projection, answers 404, the same as one that does not exist. */
+    get: operations["getTVProgram"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/sessions/{session_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a live session of the acting profile: its state, and why it ended once it has. A session of another profile answers 404. */
+    get: operations["getTVLiveSession"];
+    put?: never;
+    post?: never;
+    /** Stop a live session of the acting profile. A client calls it when the player closes and before it switches profile. Stopping a session that is already gone answers 204 too. */
+    delete: operations["stopTVLiveSession"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/sessions/{session_id}/heartbeat": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Say the player is still watching, every heartbeat_interval_seconds, and read the session's current state and window. A session with no heartbeat and no media fetch for 45 seconds expires. A session that ended answers 410 tv_session_ended; getTVLiveSession then says why. */
+    post: operations["heartbeatTVLiveSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/user/libraries": {
     parameters: {
       query?: never;
@@ -17413,6 +18701,11 @@ export interface components {
       allowed_permissions: string[] | null;
       audio_transcode_allowed: boolean;
       /**
+       * Format: int64
+       * @description Live streams of each member, besides the reserved ones set on the account; -1 means unlimited, 0 none
+       */
+      conditional_live_streams: number;
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
@@ -17459,6 +18752,8 @@ export interface components {
     AdminAccessGroupBody: {
       allowed_permissions?: string[] | null;
       audio_transcode_allowed?: boolean;
+      /** Format: int64 */
+      conditional_live_streams?: number;
       description?: string;
       download_allowed?: boolean;
       download_transcode_allowed?: boolean;
@@ -17485,6 +18780,11 @@ export interface components {
     AdminAccessGroupListItem: {
       allowed_permissions: string[] | null;
       audio_transcode_allowed: boolean;
+      /**
+       * Format: int64
+       * @description Live streams of each member, besides the reserved ones set on the account; -1 means unlimited, 0 none
+       */
+      conditional_live_streams: number;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -17620,12 +18920,16 @@ export interface components {
        */
       access_group_id?: string | null;
       audio_transcode_allowed?: boolean | null;
+      /** Format: int64 */
+      conditional_live_streams?: number | null;
       create_default_profile: boolean;
       default_profile_name?: string;
       download_allowed?: boolean | null;
       download_transcode_allowed?: boolean | null;
       email: string;
       library_ids?: string[] | null;
+      /** Format: int64 */
+      live_stream_priority?: number;
       /** Format: int64 */
       max_local_stream_bitrate_kbps?: number | null;
       max_playback_quality?: string | null;
@@ -17645,6 +18949,8 @@ export interface components {
       requests_allowed?: boolean | null;
       /** @description Make password temporary: the account must choose a new one at its first sign-in before it can do anything else */
       require_password_change?: boolean;
+      /** Format: int64 */
+      reserved_live_streams?: number;
       /** @enum {string} */
       role: "admin" | "user";
       transcode_allowed?: boolean | null;
@@ -17750,11 +19056,15 @@ export interface components {
       audio_transcode_allowed?: boolean | null;
       /** @description Make the admin account a break-glass account, which keeps local password sign-in while the server turns it off, or clear it. Clearing it also turns off local password sign-in for an account with a usable OIDC or LDAP link unless the account must replace a temporary password or the same update sets a password. Only admins may hold it, and only the server Owner may set or clear it (403 permission_denied otherwise); clearing the last usable one while local password sign-in is off is 409 break_glass_required; setting it, while local password sign-in is off, on an account whose Silo app keys would then be its only way in (no usable password, no usable sign-in provider account) is 409 last_sign_in_method */
       break_glass?: boolean;
+      /** Format: int64 */
+      conditional_live_streams?: number | null;
       download_allowed?: boolean | null;
       download_transcode_allowed?: boolean | null;
       email?: string;
       enabled?: boolean;
       library_ids?: string[] | null;
+      /** Format: int64 */
+      live_stream_priority?: number;
       /** Format: int64 */
       max_local_stream_bitrate_kbps?: number | null;
       max_playback_quality?: string | null;
@@ -17775,6 +19085,8 @@ export interface components {
       requests_allowed?: boolean | null;
       /** @description Only with password: make it temporary, so the account must choose a new one at its next sign-in before it can do anything else. A password sent without it is not temporary */
       require_password_change?: boolean;
+      /** Format: int64 */
+      reserved_live_streams?: number;
       /** @enum {string} */
       role?: "admin" | "user";
       transcode_allowed?: boolean | null;
@@ -19070,6 +20382,9 @@ export interface components {
         | "library_ids"
         | "max_playback_quality"
         | "max_streams"
+        | "reserved_live_streams"
+        | "conditional_live_streams"
+        | "live_stream_priority"
         | "max_transcodes"
         | "max_remote_stream_bitrate_kbps"
         | "max_local_stream_bitrate_kbps"
@@ -26631,6 +27946,11 @@ export interface components {
       media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
+      /**
+       * @description What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every row recorded before the server kept it. A label the client declares, not something the server checked
+       * @enum {string}
+       */
+      origin: "library" | "tv";
       /** @description Delivered muxer/container (e.g. fmp4, mpegts); null when unreported */
       output_container: string | null;
       /** @description Delivered streaming protocol (e.g. hls, http); null when unreported */
@@ -26871,6 +28191,11 @@ export interface components {
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       node_display_name?: string;
+      /**
+       * @description What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every Jellyfin-protocol and Audiobookshelf session. A label the client declares, not something the server checked.
+       * @enum {string}
+       */
+      origin: "library" | "tv";
       /** @description Container the serving transport produces: fmp4, mpegts, or the source container for direct play. Absent when the node did not report it; clients must not infer it from play_method or the source. */
       output_container?: string;
       /** @description Delivery protocol, hls or http, independent of the container. Absent when the node did not report it. */
@@ -30717,6 +32042,2823 @@ export interface components {
        */
       requeued: number;
     };
+    AdminTVAccessAllowance: {
+      /**
+       * Format: int64
+       * @description Enabled channels the target holds now, before ratings: 0 for a group its source no longer lists
+       */
+      channels: number;
+      /** @description The target's collection's name */
+      collection_name?: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      granted_at: string;
+      /**
+       * @description The account that gave it; absent once that account is gone
+       * @example 1
+       */
+      granted_by_user_id?: string;
+      /** @description The target's source's name */
+      source_name?: string;
+      target: components["schemas"]["AdminTVAccessTarget"];
+    };
+    AdminTVAccessAllowances: {
+      /** @description By kind (every channel, sources, groups, collections), then source, group and collection. Empty, never null */
+      allowances: components["schemas"]["AdminTVAccessAllowance"][];
+      /**
+       * @description The access mode in force: allowances decide only while it is restricted, except that a profile's own collection allowances are its grants in both
+       * @enum {string}
+       */
+      mode: "everyone" | "restricted";
+      subject: components["schemas"]["AdminTVAccessSubject"];
+    };
+    AdminTVAccessAllowancesBody: {
+      /** @description The whole set; each target once. Empty takes every allowance away */
+      allowances: components["schemas"]["AdminTVAccessTarget"][];
+    };
+    AdminTVAccessExplanation: {
+      /** @description Those of the profile's access group, its account and its own: the union that applies. Empty, never null */
+      allowances: components["schemas"]["AdminTVAccessGrantRef"][];
+      /** @description Whether the profile may use Live: the capability's allowed */
+      allowed: boolean;
+      /** @description With channel_id */
+      channel?: components["schemas"]["AdminTVAccessExplanationChannel"];
+      /**
+       * Format: int64
+       * @description How many channels the profile sees now
+       */
+      channels: number;
+      /** @enum {string} */
+      mode: "everyone" | "restricted";
+      profile: components["schemas"]["AdminTVAccessExplanationProfile"];
+      user: components["schemas"]["AdminTVAccessExplanationUser"];
+    };
+    AdminTVAccessExplanationChannel: {
+      /** @description The channel's group as the source stores it */
+      group?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+      number: string;
+      rules: components["schemas"]["AdminTVAccessRule"][];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      source_id: string;
+      /** @description Every rule passed: the profile sees the channel. Its programs are then decided one by one, by their own ratings and advisory age, which this does not cover */
+      visible: boolean;
+    };
+    AdminTVAccessExplanationProfile: {
+      child: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+    };
+    AdminTVAccessExplanationUser: {
+      administrator: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      group_id?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+    };
+    AdminTVAccessGrantRef: {
+      subject: components["schemas"]["AdminTVAccessSubjectRef"];
+      target: components["schemas"]["AdminTVAccessTarget"];
+    };
+    AdminTVAccessReach: {
+      /**
+       * Format: int64
+       * @description The target's enabled channels now
+       */
+      channels: number;
+      /** @description Groups, then accounts, then profiles, each by id. A group is listed once, not under each member */
+      items: components["schemas"]["AdminTVAccessReachItem"][];
+      /**
+       * @description The access mode in force. In everyone, only a child profile needs its own collection grants. Ratings still apply
+       * @enum {string}
+       */
+      mode: "everyone" | "restricted";
+      page: components["schemas"]["PageInfo"];
+      target: components["schemas"]["AdminTVAccessTarget"];
+    };
+    AdminTVAccessReachItem: {
+      subject: components["schemas"]["AdminTVAccessSubject"];
+      /** @description Its allowances that name the target or reach any of its channels */
+      via: components["schemas"]["AdminTVAccessTarget"][];
+      /** @description True when the target has enabled channels and the allowances cover all of them, before profile rules */
+      whole: boolean;
+    };
+    AdminTVAccessRule: {
+      /** @description A code: everyone, administrator, allowance, no_allowance, live_not_allowed (the account may have neither a reserved nor a conditional live stream), not_child, granted, not_granted, unrated, within_ceiling, above_ceiling, nothing_rated (a live channel on which a profile with a rating limit may watch nothing: it has no rating, nor has any program its guide lists that the limit allows), enabled, disabled, not_listed, source_disabled, live_off */
+      reason?: string;
+      /**
+       * @description skipped follows a denial
+       * @enum {string}
+       */
+      result: "pass" | "deny" | "skipped";
+      /**
+       * @description In the order the rules apply
+       * @enum {string}
+       */
+      rule: "profile" | "channel_state" | "access_mode" | "child" | "rating";
+      /** @description The allowances that passed access_mode or child */
+      via?: components["schemas"]["AdminTVAccessGrantRef"][];
+    };
+    AdminTVAccessSubject: {
+      /** @description Whether a profile is a child profile, which sees only the collections allowed to it itself */
+      child?: boolean;
+      /**
+       * @description The access group, for group
+       * @example 1
+       */
+      group_id?: string;
+      /**
+       * @description An access group, an account, or one profile of an account
+       * @enum {string}
+       */
+      kind: "group" | "user" | "profile";
+      /** @description The group's, account's or profile's name */
+      name: string;
+      /**
+       * @description The profile, for profile
+       * @example 1
+       */
+      profile_id?: string;
+      /**
+       * @description The account, for user and profile
+       * @example 1
+       */
+      user_id?: string;
+      /** @description A profile's account's name */
+      user_name?: string;
+    };
+    AdminTVAccessSubjectRef: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      group_id?: string;
+      /** @enum {string} */
+      kind: "group" | "user" | "profile";
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id?: string;
+    };
+    AdminTVAccessTarget: {
+      /**
+       * @description The collection, for collection
+       * @example 1
+       */
+      collection_id?: string;
+      /** @description The group's text as the source stores it, for source_group (at most 1000 bytes) */
+      group?: string;
+      /**
+       * @description all: every channel. source: every channel of one live source. source_group: one group of a live source, its text as the source stores it, compared byte for byte. collection: a collection's channels
+       * @enum {string}
+       */
+      kind: "all" | "source" | "source_group" | "collection";
+      /**
+       * @description The live source, for source and source_group
+       * @example 1
+       */
+      source_id?: string;
+    };
+    AdminTVAddressLookup: {
+      /**
+       * Format: uri
+       * @description An http or https address. It is compared and not stored, logged or fetched
+       */
+      url: string;
+    };
+    AdminTVAddressMatch: {
+      /**
+       * @description The source, or guide source, read from the very address: scheme and host in any case, and the query's members in any order, as one address. Absent when none is
+       * @example 1
+       */
+      id?: string;
+    };
+    AdminTVAirtimeShare: {
+      /**
+       * @description The series; absent for the movies, which are counted together
+       * @example 1
+       */
+      media_item_id?: string;
+      /** Format: double */
+      share: number;
+      /** @description The series' title; absent for the movies */
+      title?: string;
+    };
+    AdminTVChannel: {
+      /** @description Short station name, when the channel has one */
+      callsign?: string;
+      /** @description The TV collections that list the channel, in id order; empty, never null. Changed with replaceAdminTVCollectionChannels and not covered by etag */
+      collection_ids: string[];
+      /**
+       * @description The channel's color, when it has one. A name, not a value: each client draws it from its own theme
+       * @enum {string}
+       */
+      color?:
+        | "red"
+        | "orange"
+        | "amber"
+        | "green"
+        | "teal"
+        | "cyan"
+        | "blue"
+        | "indigo"
+        | "purple"
+        | "pink"
+        | "slate";
+      /** @description The channel's own content rating, when it has one. It hides the channel from a profile whose rating ceiling does not admit it */
+      content_rating?: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @description False keeps the channel out of every profile's lineup and stops its timeline being built */
+      enabled: boolean;
+      /** @description Validator of the channel and its schedule rule. Send it as If-Match, or as an item's etag in a bulk edit */
+      etag: string;
+      /**
+       * Format: int64
+       * @description The shortest program the channel's guide row shows by itself, in seconds. A run of consecutive programs each shorter than this reads as one block in getTVGuide. 0 turns that off; a new channel gets 300
+       * @example 300
+       */
+      guide_min_duration_seconds: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @description Where a live channel comes from; absent for a scheduled one. A live channel plays its source's stream: it has no schedule_rule, and its name, number, callsign, color and logo are what an administrator edits of it */
+      live?: components["schemas"]["AdminTVChannelLive"];
+      /**
+       * Format: uri-reference
+       * @description The channel's logo as viewers get it, when one was uploaded with putAdminTVChannelLogo. Presigned, short-lived
+       */
+      logo_url?: string;
+      /**
+       * @description How the channel plays. Only scheduled channels can be created here
+       * @enum {string}
+       */
+      mode: "scheduled" | "live";
+      /**
+       * @description Display name; data, not translated
+       * @example Movies
+       */
+      name: string;
+      /**
+       * @description Display number such as 5 or 5.1, when the channel has one. Not unique and never a key
+       * @example 5.1
+       */
+      number?: string;
+      /** @description How the logo shows over a scheduled channel's picture, as an administrator last set it, on or off; absent when never set, and on a live channel */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /**
+       * Format: uri-reference
+       * @description The image uploaded to show over the picture in place of the logo; absent when the logo shows. putAdminTVChannelOnScreenLogo sets it
+       */
+      on_screen_logo_url?: string;
+      /**
+       * @description The kind an administrator set for every program on the channel, over what the library, the guide or the server says. none: its programs have no kind. Absent: each program's kind is worked out
+       * @enum {string}
+       */
+      program_kind?:
+        | "movie"
+        | "series"
+        | "sports"
+        | "news"
+        | "kids"
+        | "music"
+        | "documentary"
+        | "shopping"
+        | "none";
+      /** @description The state of the channel's stored timeline. Not covered by etag */
+      schedule: components["schemas"]["AdminTVChannelSchedule"];
+      /** @description What the channel plays. Absent until a rule is put; such a channel has nothing on air */
+      schedule_rule?: components["schemas"]["AdminTVScheduleRule"];
+      /** @description On listAdminTVChannels alone: true when this channel and another that is on, each with its source on, have the same number. Absent otherwise. Not covered by etag */
+      shares_number?: boolean;
+      /** @description The administrator's tags; empty, never null */
+      tags: string[];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+    };
+    AdminTVChannelBulkBody: {
+      /** @description One edit per channel */
+      items: components["schemas"]["AdminTVChannelBulkItem"][];
+    };
+    AdminTVChannelBulkCreateBody: {
+      /** @description True writes nothing: each draft is checked as the write checks it and answers its number and how many titles its rule selects */
+      dry_run?: boolean;
+      /** @description One draft per channel, each as createAdminTVChannel takes it. A draft that names no number gets the next free one unless it sends auto_number false */
+      items: components["schemas"]["AdminTVChannelCreate"][];
+      /**
+       * Format: int64
+       * @description The number the drafts that name none count from: the first gets this number, or the first free one after it, and each following draft the next free one. Omitted, they count from the next free number (getAdminTVChannelNumbers)
+       */
+      start_number?: number;
+    };
+    AdminTVChannelBulkCreateItem: {
+      /** @description The channel created; absent on a dry run */
+      channel?: components["schemas"]["AdminTVChannelWritten"];
+      /** Format: int64 */
+      movie_count?: number;
+      /** @description The number the channel has or would get; absent for none */
+      number?: string;
+      /** @description True when another channel, or an earlier draft of this request, has the draft's number. Not a refusal */
+      number_in_use: boolean;
+      /** @description With number_in_use: the channels that have the number now. On a dry run a clash with another draft of the same request names none. Empty otherwise, never null */
+      number_used_by: components["schemas"]["AdminTVChannelRef"][];
+      /** Format: int64 */
+      series_count?: number;
+      /**
+       * Format: int64
+       * @description On a dry run of a draft with a rule: the movies and series the rule selects now, one with no file to play included. 0 means the channel would have nothing on air
+       */
+      title_count?: number;
+      /** @description As AdminTVChannelWritten.warnings; empty on a dry run, never null */
+      warnings: (
+        | "selector_matches_nothing"
+        | "schedule_not_built"
+        | "selector_truncated"
+        | "schedule_capped"
+      )[];
+    };
+    AdminTVChannelBulkCreateResult: {
+      dry_run: boolean;
+      /** @description One per draft, in the order sent */
+      items: components["schemas"]["AdminTVChannelBulkCreateItem"][];
+    };
+    AdminTVChannelBulkItem: {
+      /** @description null clears it */
+      callsign?: string | null;
+      /** @description One of red, orange, amber, green, teal, cyan, blue, indigo, purple, pink, slate; null clears it. Any other value answers 422 */
+      color?: string | null;
+      /** @description null clears it */
+      content_rating?: string | null;
+      enabled?: boolean;
+      /** @description The channel's etag as last read; the edit applies only while it is current */
+      etag: string;
+      /**
+       * Format: int64
+       * @description The shortest program the guide shows by itself, in seconds; 0 turns merging off
+       */
+      guide_min_duration_seconds?: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name?: string;
+      /** @description null clears it. A number viewers can enter: 5, 5.1 or 5-2. Anything else answers 422; a channel that already has other text keeps it until its number is changed */
+      number?: string | null;
+      /** @description Replaces the whole object; enabled false turns it off and keeps the rest. A live channel answers 422 */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /** @description The kind of every program on the channel: one of movie, series, sports, news, kids, music, documentary, shopping, none. null has each program's kind worked out again. Any other value answers 422 */
+      program_kind?: string | null;
+      /** @description Replaces the whole list */
+      tags?: string[];
+    };
+    AdminTVChannelCollectionsBody: {
+      /** @description The whole set; each collection once. Empty takes the channel out of every collection */
+      collection_ids: string[];
+    };
+    AdminTVChannelCounts: {
+      /**
+       * Format: int64
+       * @description Of those, the channels whose source is on too: what the available filter keeps of the whole lineup
+       */
+      available: number;
+      /**
+       * Format: int64
+       * @description Of the whole lineup, the channels turned on
+       */
+      enabled: number;
+      /**
+       * Format: int64
+       * @description Channels the filters keep in all
+       */
+      matching: number;
+      /**
+       * Format: int64
+       * @description Channels of the whole lineup, whatever the filters
+       */
+      total: number;
+    };
+    AdminTVChannelCreate: {
+      /** @description Give a channel that names no number the next free one. False when createAdminTVChannel omits it, true when a draft of bulkCreateAdminTVChannels does */
+      auto_number?: boolean;
+      callsign?: string;
+      /** @description The TV collections that list the channel; it joins each at its end. Each collection once */
+      collection_ids?: string[];
+      /**
+       * @description The channel's color; none when omitted
+       * @enum {string}
+       */
+      color?:
+        | "red"
+        | "orange"
+        | "amber"
+        | "green"
+        | "teal"
+        | "cyan"
+        | "blue"
+        | "indigo"
+        | "purple"
+        | "pink"
+        | "slate";
+      content_rating?: string;
+      /** @description True when omitted */
+      enabled?: boolean;
+      /**
+       * Format: int64
+       * @description The shortest program the guide shows by itself, in seconds; 0 turns merging off. 300 when omitted
+       */
+      guide_min_duration_seconds?: number;
+      /** @description Display name */
+      name: string;
+      /** @description A number viewers can enter: 5, 5.1 or 5-2. Anything else answers 422 */
+      number?: string;
+      /** @description How the logo shows over the picture; off when omitted */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /**
+       * @description The kind of every program on the channel; worked out for each when omitted
+       * @enum {string}
+       */
+      program_kind?:
+        | "movie"
+        | "series"
+        | "sports"
+        | "news"
+        | "kids"
+        | "music"
+        | "documentary"
+        | "shopping"
+        | "none";
+      /** @description What the channel plays, as putAdminTVScheduleRule takes it. Omitted, the channel has no rule and nothing on air */
+      schedule_rule?: components["schemas"]["AdminTVScheduleRuleBody"];
+      /** @description At most 20 distinct tags of at most 50 characters */
+      tags?: string[];
+    };
+    AdminTVChannelDelay: {
+      /**
+       * Format: int64
+       * @description How far behind live the channel's viewers start, in place of what the server measured. null leaves it to the server again. It counts from the next start of the channel for each viewer; a stream with long segments starts no closer than three of them, and a profile without rewind is kept within about the newest 24 seconds
+       */
+      fixed_delay_seconds: number | null;
+    };
+    AdminTVChannelDuplicateBody: {
+      /** @description The copy's name. Omitted, it is the original's with " (copy)" after it, the original's shortened first when the two would pass 200 characters */
+      name?: string;
+      /** @description The copy's number; the next free one when omitted */
+      number?: string;
+    };
+    AdminTVChannelFilter: {
+      /** @description As the list's available */
+      available?: boolean;
+      /** @description As the list's collection_id */
+      collection_id?: string;
+      /** @description As the list's enabled */
+      enabled?: boolean;
+      /** @description As the list's has_rule */
+      has_rule?: boolean;
+      /**
+       * @description As the list's kind
+       * @enum {string}
+       */
+      kind?: "scheduled" | "live";
+      /** @description As the list's q */
+      q?: string;
+      /** @description As the list's shares_number */
+      shares_number?: boolean;
+      /** @description As the list's source_enabled */
+      source_enabled?: boolean;
+      /** @description As the list's source_group */
+      source_group?: string;
+      /** @description As the list's source_id */
+      source_id?: string;
+      /** @description As the list's uncollected */
+      uncollected?: boolean;
+    };
+    AdminTVChannelGuideBody: {
+      /** @description Required with override */
+      channel_key?: string;
+      /**
+       * @description Required with override
+       * @example 1
+       */
+      guide_source_id?: string;
+      /**
+       * @description override: use guide_source_id and channel_key, whatever a refresh would match. off: the channel has no guide. auto: forget the choice and match at once by guide id, then by name, as every refresh does
+       * @enum {string}
+       */
+      match: "override" | "off" | "auto";
+      /**
+       * Format: int64
+       * @description 0, or 60 to 86400; the channel keeps its value when omitted
+       */
+      placeholder_seconds?: number;
+    };
+    AdminTVChannelIDs: {
+      /** @description The channels the filters keep, in the lineup's order, up to limit of them; empty, never null */
+      ids: string[];
+      /**
+       * Format: int64
+       * @description Channels the filters keep in all; more than ids holds when the limit cut them
+       */
+      matching: number;
+    };
+    AdminTVChannelList: {
+      /** @description The list's counts, of the same moment as the page's channels */
+      counts: components["schemas"]["AdminTVChannelCounts"];
+      /** @description The page's channels; empty, never null */
+      items: components["schemas"]["AdminTVChannel"][];
+      /** @description Cursor state */
+      page?: components["schemas"]["PageInfo"];
+    };
+    AdminTVChannelLive: {
+      /** @description True when an administrator named the channel; a refresh then leaves the name */
+      name_overridden: boolean;
+      /** @description True when an administrator numbered the channel; a refresh then leaves the number */
+      number_overridden: boolean;
+      /** @description False once the source stops listing the channel: it is out of every lineup until a refresh lists it again */
+      present: boolean;
+      source: components["schemas"]["AdminTVChannelLiveSource"];
+      /** @description The group the source puts the channel in, as it names it; absent for none */
+      source_group?: string;
+      /**
+       * Format: uri-reference
+       * @description The logo the source names for the channel, as the server serves it, when it names one. logo_url, when present, is an uploaded logo that stands in for it; deleteAdminTVChannelLogo goes back to this one. A source names no callsign or color: those a live channel has only as an administrator set them, and null clears them
+       */
+      source_logo_url?: string;
+      /** @description What the source last called the channel. Setting name back to it hands the name back to the source */
+      source_name?: string;
+      /** @description The number the source last gave the channel. While the source numbers in source mode, setting number back to it hands the number back; in list_order, clearing number hands it back to list order, and the next refresh numbers it; in ignore, the source gives none */
+      source_number?: string;
+    };
+    AdminTVChannelLiveSource: {
+      /** @description False keeps every channel of the source out of every lineup */
+      enabled: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+      /**
+       * @description How the source numbers its channels, as AdminTVSource.number_mode
+       * @enum {string}
+       */
+      number_mode: "source" | "ignore" | "list_order";
+    };
+    AdminTVChannelLogoForm: {
+      /** Format: binary */
+      image: string;
+    };
+    AdminTVChannelNumbering: {
+      /** @description The channels to place, in the order they are to have, each once. Sent with place */
+      channel_ids?: string[];
+      /** @description Where they go: exactly one of its members */
+      place?: components["schemas"]["AdminTVNumberPlace"];
+      /** @description The plan of an answer that wrote nothing. With it the changes are written, when they are still exactly those (409 with errors[0].code numbers_changed otherwise). Without it nothing is written */
+      plan?: string;
+      /** @description Numbers to write as they are, all or none: how the changes of an earlier answer are undone. Sent alone */
+      restore?: components["schemas"]["AdminTVNumberRestore"][];
+    };
+    AdminTVChannelNumberingResult: {
+      /** @description Every channel whose number changes, by its new number; empty, never null */
+      changes: components["schemas"]["AdminTVNumberChange"][];
+      /** @description Names these changes. Send it back with the same channel_ids and place to have them written */
+      plan?: string;
+      /** @description Whether the changes were written */
+      written: boolean;
+    };
+    AdminTVChannelNumbers: {
+      /**
+       * @description The first free whole number after the scheduled channels' own: one no channel's number starts with, live channels included, so 5.2 takes 5; 1 on a server with no numbered channel. Numbers are compared by value. Absent when no number that fits (up to 9999999999999999) is free: a channel created with auto_number is then left without one
+       * @example 12
+       */
+      next_number?: string;
+      /** @description The number asked about, when one was */
+      number?: string;
+      /** @description The channels that have it, oldest first, at most 20; empty, never null */
+      used_by: components["schemas"]["AdminTVChannelRef"][];
+    };
+    AdminTVChannelOnScreenLogoForm: {
+      /** Format: binary */
+      image: string;
+    };
+    AdminTVChannelPatch: {
+      /** @description null clears it */
+      callsign?: string | null;
+      /** @description One of red, orange, amber, green, teal, cyan, blue, indigo, purple, pink, slate; null clears it. Any other value answers 422 */
+      color?: string | null;
+      /** @description null clears it */
+      content_rating?: string | null;
+      enabled?: boolean;
+      /**
+       * Format: int64
+       * @description The shortest program the guide shows by itself, in seconds; 0 turns merging off
+       */
+      guide_min_duration_seconds?: number;
+      name?: string;
+      /** @description null clears it. A number viewers can enter: 5, 5.1 or 5-2. Anything else answers 422; a channel that already has other text keeps it until its number is changed */
+      number?: string | null;
+      /** @description Replaces the whole object; enabled false turns it off and keeps the rest. A live channel answers 422 */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /** @description The kind of every program on the channel: one of movie, series, sports, news, kids, music, documentary, shopping, none. null has each program's kind worked out again. Any other value answers 422 */
+      program_kind?: string | null;
+      /** @description Replaces the whole list */
+      tags?: string[];
+    };
+    AdminTVChannelPerformance: {
+      /**
+       * Format: int64
+       * @description About how far behind live the server starts viewers by itself, by what it knows of the channel. Some streams need a little more
+       */
+      automatic_delay_seconds: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      channel_name: string;
+      channel_number?: string;
+      /**
+       * Format: int64
+       * @description Of sessions, those whose app counts stalls. stall_count and stalled_ms are theirs alone: with 0 nothing is known of stalls
+       */
+      counted_sessions: number;
+      /**
+       * Format: double
+       * @description What the counted sessions watched
+       */
+      counted_watched_seconds: number;
+      /**
+       * Format: int64
+       * @description What an administrator set in its place. Absent while it is automatic. A viewer's own extra buffer comes on top of either
+       */
+      fixed_delay_seconds?: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      gap_remembered_until?: string;
+      /**
+       * Format: double
+       * @description The longest the server measured between two deliveries of the channel's stream, where that is long enough to matter. Absent for a channel that arrives evenly or was not measured lately
+       */
+      gap_seconds?: number;
+      /**
+       * Format: int64
+       * @description How often the channel was found uneven, at most once an hour. It is remembered for 48 hours after the first and twice as long each time, 30 days at most. Absent for one long gap seen once, which is remembered for an hour
+       */
+      gap_times?: number;
+      /**
+       * Format: int64
+       * @description Times the source was dialed again while somebody watched
+       */
+      redials: number;
+      /**
+       * Format: int64
+       * @description Sessions that played, in the period
+       */
+      sessions: number;
+      source_name: string;
+      /**
+       * Format: int64
+       * @description How often the picture stopped to wait for more video. A viewer's own connection can be the cause as well as the channel
+       */
+      stall_count: number;
+      /** Format: int64 */
+      stalled_ms: number;
+      /** Format: double */
+      watched_seconds: number;
+    };
+    AdminTVChannelRef: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
+    };
+    AdminTVChannelSchedule: {
+      /**
+       * Format: date-time
+       * @description When the timeline was last built from the channel's current schedule rule. Absent for a channel with no rule, and for one whose rule was put and has not been built yet
+       */
+      built_at?: string;
+      /**
+       * Format: int64
+       * @description How many files the rule's selector matched at that build, counted up to the 50,000 a channel schedules from. Absent with built_at
+       */
+      candidate_count?: number;
+      /**
+       * Format: date-time
+       * @description When the last stored slot ends: how far ahead the timeline reaches. Absent when the channel has no slot
+       */
+      horizon_at?: string;
+    };
+    AdminTVChannelsDelete: {
+      /** @description true for every channel of the lineup */
+      all?: boolean;
+      /**
+       * Format: int64
+       * @description How many channels the caller was shown it deletes: the matching count of the list it is looking at. When it would delete a different number now, nothing is deleted (409, errors[0].code count_changed)
+       */
+      expected_matched: number;
+      /** @description Which channels: the filters of listAdminTVChannels, at least one of them. Exactly one of filter and all is sent */
+      filter?: components["schemas"]["AdminTVChannelFilter"];
+    };
+    AdminTVChannelsDeleteResult: {
+      /**
+       * Format: int64
+       * @description Of those, the channels deleted, one another write deleted meanwhile included
+       */
+      deleted: number;
+      /**
+       * Format: int64
+       * @description Of those, the channels still there: the run's time was up, a write failed, or the filter no longer keeps them. Send it again for the rest
+       */
+      failed: number;
+      /**
+       * Format: int64
+       * @description Channels the filter kept
+       */
+      matched: number;
+    };
+    AdminTVChannelSwitch: {
+      /** @description true for every channel of the lineup. A switch of everything is asked for by name, never by a filter left empty */
+      all?: boolean;
+      /** @description true turns the channels on, false off */
+      enabled: boolean;
+      /**
+       * Format: int64
+       * @description With filter or all: how many channels the caller believes the switch selects, the matching count of the list it is looking at. When it would select a different number now, nothing is switched and the answer is 409 with errors[0].code count_changed, so that what is switched is what was shown
+       */
+      expected_matched?: number;
+      /** @description Which channels: the filters of listAdminTVChannels, at least one of them. Exactly one of filter and all is sent */
+      filter?: components["schemas"]["AdminTVChannelFilter"];
+    };
+    AdminTVChannelSwitchFailure: {
+      /**
+       * Format: int64
+       * @description Channels that should have been turned on or off and were not
+       */
+      count: number;
+      /**
+       * @description Scheduled channels, or channels of one live source
+       * @enum {string}
+       */
+      kind: "scheduled" | "live";
+      /**
+       * @description changed_meanwhile: another write changed the channel while the switch ran; send the switch again. out_of_time: the run's time was spent before it reached them; send the switch again for the rest. source_gone: the live source was deleted meanwhile. live_unavailable: the server has no live channels part. error: the write failed; the server's log says why
+       * @enum {string}
+       */
+      reason: "changed_meanwhile" | "source_gone" | "live_unavailable" | "out_of_time" | "error";
+      /**
+       * @description The live source; absent for scheduled channels
+       * @example 1
+       */
+      source_id?: string;
+    };
+    AdminTVChannelSwitchResult: {
+      /**
+       * Format: int64
+       * @description Of those, the channels it turned on or off
+       */
+      changed: number;
+      /**
+       * Format: int64
+       * @description Of those, the channels it should have turned on or off and did not; 0 when the switch did all it was asked. matched less changed less failed already were as asked
+       */
+      failed: number;
+      /** @description Which channels were not changed and why, an entry a source and reason; empty when failed is 0 */
+      failures: components["schemas"]["AdminTVChannelSwitchFailure"][];
+      /**
+       * Format: int64
+       * @description Channels the filter kept
+       */
+      matched: number;
+      /** @description What rebuilding the scheduled channels it turned on found, each once; empty when there is nothing to say */
+      warnings: string[];
+    };
+    AdminTVChannelWritten: {
+      /** @description Short station name, when the channel has one */
+      callsign?: string;
+      /** @description The TV collections that list the channel, in id order; empty, never null. Changed with replaceAdminTVCollectionChannels and not covered by etag */
+      collection_ids: string[];
+      /**
+       * @description The channel's color, when it has one. A name, not a value: each client draws it from its own theme
+       * @enum {string}
+       */
+      color?:
+        | "red"
+        | "orange"
+        | "amber"
+        | "green"
+        | "teal"
+        | "cyan"
+        | "blue"
+        | "indigo"
+        | "purple"
+        | "pink"
+        | "slate";
+      /** @description The channel's own content rating, when it has one. It hides the channel from a profile whose rating ceiling does not admit it */
+      content_rating?: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @description False keeps the channel out of every profile's lineup and stops its timeline being built */
+      enabled: boolean;
+      /** @description Validator of the channel and its schedule rule. Send it as If-Match, or as an item's etag in a bulk edit */
+      etag: string;
+      /**
+       * Format: int64
+       * @description The shortest program the channel's guide row shows by itself, in seconds. A run of consecutive programs each shorter than this reads as one block in getTVGuide. 0 turns that off; a new channel gets 300
+       * @example 300
+       */
+      guide_min_duration_seconds: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @description Where a live channel comes from; absent for a scheduled one. A live channel plays its source's stream: it has no schedule_rule, and its name, number, callsign, color and logo are what an administrator edits of it */
+      live?: components["schemas"]["AdminTVChannelLive"];
+      /**
+       * Format: uri-reference
+       * @description The channel's logo as viewers get it, when one was uploaded with putAdminTVChannelLogo. Presigned, short-lived
+       */
+      logo_url?: string;
+      /**
+       * @description How the channel plays. Only scheduled channels can be created here
+       * @enum {string}
+       */
+      mode: "scheduled" | "live";
+      /**
+       * @description Display name; data, not translated
+       * @example Movies
+       */
+      name: string;
+      /**
+       * @description Display number such as 5 or 5.1, when the channel has one. Not unique and never a key
+       * @example 5.1
+       */
+      number?: string;
+      /** @description True when the write gave the channel a number another channel has. Numbers are labels, so the write is stored; this is something to tell the administrator, not a refusal */
+      number_in_use: boolean;
+      /** @description With number_in_use: the other channels that have this channel's number, oldest first, at most 20. Empty otherwise, never null */
+      number_used_by: components["schemas"]["AdminTVChannelRef"][];
+      /** @description How the logo shows over a scheduled channel's picture, as an administrator last set it, on or off; absent when never set, and on a live channel */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /**
+       * Format: uri-reference
+       * @description The image uploaded to show over the picture in place of the logo; absent when the logo shows. putAdminTVChannelOnScreenLogo sets it
+       */
+      on_screen_logo_url?: string;
+      /**
+       * @description The kind an administrator set for every program on the channel, over what the library, the guide or the server says. none: its programs have no kind. Absent: each program's kind is worked out
+       * @enum {string}
+       */
+      program_kind?:
+        | "movie"
+        | "series"
+        | "sports"
+        | "news"
+        | "kids"
+        | "music"
+        | "documentary"
+        | "shopping"
+        | "none";
+      /** @description The state of the channel's stored timeline. Not covered by etag */
+      schedule: components["schemas"]["AdminTVChannelSchedule"];
+      /** @description What the channel plays. Absent until a rule is put; such a channel has nothing on air */
+      schedule_rule?: components["schemas"]["AdminTVScheduleRule"];
+      /** @description On listAdminTVChannels alone: true when this channel and another that is on, each with its source on, have the same number. Absent otherwise. Not covered by etag */
+      shares_number?: boolean;
+      /** @description The administrator's tags; empty, never null */
+      tags: string[];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on */
+      warnings: (
+        | "selector_matches_nothing"
+        | "schedule_not_built"
+        | "selector_truncated"
+        | "schedule_capped"
+      )[];
+    };
+    AdminTVCollection: {
+      /**
+       * Format: int64
+       * @description How many channels the collection holds: its own, and its groups' switched-on channels as they are now, less those left out
+       */
+      channel_count: number;
+      /** @description The collection's own channels in manual order; empty, never null, and empty on summary pages. The channels of the groups it keeps in sync are the sources', read a page at a time with listAdminTVSourceChannels (group, enabled=true, present=true) */
+      channel_ids: string[];
+      /**
+       * @description How the collection orders its channels: manual follows channel_ids, the others sort by each channel's number or name
+       * @enum {string}
+       */
+      channel_order: "manual" | "number" | "name";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @description Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted */
+      default_visible: boolean;
+      /** @description Validator of the collection and its channel list; send it as If-Match */
+      etag: string;
+      /** @description Deprecated: read groups. Present when the collection keeps one group in sync and holds nothing else */
+      follows?: components["schemas"]["AdminTVCollectionFollows"];
+      /**
+       * Format: int64
+       * @description How many profiles the collection is granted to; listAdminTVCollectionProfiles lists them. Not covered by etag
+       */
+      granted_profile_count: number;
+      /** @description The source groups the collection keeps in sync; empty, never null */
+      groups: components["schemas"]["AdminTVCollectionGroup"][];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @description Channels of those groups the collection does not hold; empty, never null, and empty on summary pages */
+      left_out_channel_ids: string[];
+      /**
+       * @description Display name; data, not translated
+       * @example Kids
+       */
+      name: string;
+      /**
+       * Format: int64
+       * @description Places the collection among the others; lower comes first, ties oldest first
+       */
+      sort_order: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+    };
+    AdminTVCollectionBody: {
+      /**
+       * @description manual when a new collection omits it
+       * @enum {string}
+       */
+      channel_order?: "manual" | "number" | "name";
+      /** @description True when a new collection omits it */
+      default_visible?: boolean;
+      /** @description Required to create */
+      name?: string;
+      /**
+       * Format: int64
+       * @description 0 when a new collection omits it
+       */
+      sort_order?: number;
+    };
+    AdminTVCollectionChannelsBody: {
+      /** @description The whole list, in manual order; each channel once. At most 10000 (tv.MaxCollectionChannels), as many as a collection of its own holds */
+      channel_ids: string[];
+    };
+    AdminTVCollectionContentsBody: {
+      /** @description The collection's own channels, in manual order; each once */
+      channel_ids: string[];
+      /** @description The source groups it keeps in sync; each once */
+      groups: components["schemas"]["AdminTVGroupRef"][];
+      /** @description Channels it does not hold although a group has them. One that is also in channel_ids is held */
+      left_out_channel_ids?: string[];
+    };
+    AdminTVCollectionCreateBody: {
+      /**
+       * @description manual when a new collection omits it
+       * @enum {string}
+       */
+      channel_order?: "manual" | "number" | "name";
+      /** @description True when a new collection omits it */
+      default_visible?: boolean;
+      /** @description Make a collection that follows this source group: its channels are the group's switched-on channels at every read. Its channel_order is number when omitted */
+      follows?: components["schemas"]["AdminTVGroupRef"];
+      /** @description Make an ordinary collection that starts with the switched-on channels this source group holds now, in number order: a one-off copy, which the source's later changes do not touch. Not with follows */
+      from_group?: components["schemas"]["AdminTVGroupRef"];
+      /** @description Required to create */
+      name?: string;
+      /**
+       * Format: int64
+       * @description 0 when a new collection omits it
+       */
+      sort_order?: number;
+    };
+    AdminTVCollectionFollows: {
+      /**
+       * @description The group, as listAdminTVSourceGroups names it; data, not translated
+       * @example News
+       */
+      group: string;
+      /**
+       * @description The live source, as listAdminTVSources lists it
+       * @example 1
+       */
+      source_id: string;
+      /**
+       * @description following: the source lists channels in the group. group_missing: it lists none now (the group was renamed or removed): the collection is empty, is not shown to viewers, and is kept. source_missing: the source is deleted; likewise
+       * @enum {string}
+       */
+      state: "following" | "group_missing" | "source_missing";
+    };
+    AdminTVCollectionGroup: {
+      /**
+       * Format: int64
+       * @description How many channels it gives the collection: switched on, not left out, and not the collection's own already
+       */
+      channel_count: number;
+      /**
+       * @description The group, as listAdminTVSourceGroups names it; data, not translated
+       * @example News
+       */
+      group: string;
+      /**
+       * Format: int64
+       * @description How many of its channels are left out
+       */
+      left_out_count: number;
+      /**
+       * @description The live source, as listAdminTVSources lists it
+       * @example 1
+       */
+      source_id: string;
+      /**
+       * @description following: the source lists channels in the group. group_missing: it lists none now (the group was renamed or removed). source_missing: the source is deleted. Either way it gives the collection nothing and is kept; a group that comes back does again
+       * @enum {string}
+       */
+      state: "following" | "group_missing" | "source_missing";
+    };
+    AdminTVCollectionProfiles: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      collection_id: string;
+      /** @description Every profile the collection is granted to, by account and then profile id; empty, never null */
+      profiles: components["schemas"]["AdminTVGrantedProfile"][];
+    };
+    AdminTVCollectionProfilesBody: {
+      /** @description The whole set; each profile once. Empty takes the collection away from every profile */
+      profiles: components["schemas"]["AdminTVProfileRef"][];
+    };
+    AdminTVDiscoveredTuner: {
+      device_id: string;
+      model?: string;
+      /**
+       * @description The source that already has this device
+       * @example 1
+       */
+      source_id?: string;
+      /** Format: int64 */
+      tuner_count: number;
+    };
+    AdminTVFirstToStop: {
+      /**
+       * @description The stream that ends first with live_tie_break set to fewest_viewers
+       * @example 1
+       */
+      fewest_viewers_ingest_id: string;
+      /**
+       * @description The stream that ends first with live_tie_break set to oldest
+       * @example 1
+       */
+      oldest_ingest_id: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      source_id: string;
+      /**
+       * @description The lowest rank on the source. A channel ranks as its highest viewer does
+       * @enum {string}
+       */
+      stream_kind: "reserved" | "conditional";
+      /** Format: int64 */
+      stream_priority: number;
+      /** @description The streams that have that rank; one when none is tied with it. Never empty */
+      tied_ingest_ids: string[];
+    };
+    AdminTVGrantedProfile: {
+      /** @description Whether it is a child profile, which sees only the channels of collections granted to it */
+      is_child: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      /**
+       * @description The profile's display name; data, not translated
+       * @example Kids
+       */
+      profile_name: string;
+      /**
+       * @description The account that owns the profile
+       * @example 1
+       */
+      user_id: string;
+      /**
+       * @description The account's sign-in name; data, not translated. Empty when the account has none
+       * @example sam
+       */
+      user_name: string;
+    };
+    AdminTVGroupRef: {
+      /**
+       * @description One of its groups, exactly as listAdminTVSourceGroups names it
+       * @example News
+       */
+      group: string;
+      /**
+       * @description A live source, as listAdminTVSources lists it
+       * @example 1
+       */
+      source_id: string;
+    };
+    AdminTVGuideChannel: {
+      /** @description Empty, never null */
+      display_names: string[];
+      key: string;
+    };
+    AdminTVGuideMapping: {
+      /** @description The guide document's id for the channel */
+      channel_key?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      guide_source_id?: string;
+      /**
+       * @description override: an administrator chose the guide channel. guide_id: the channel's guide id is the guide channel's key. name: exactly one guide channel has the channel's name. none: nothing matched. shared_guide_id: unmatched, because its guide id is used for unrelated channels: other channels of the source share it and its name does not resemble the guide channel's, or the guide channel's own names are those of unrelated channels; guide_source_id and channel_key name the guide channel the id named, and an administrator maps it by hand. off: an administrator said the channel has no guide. A client that meets a value it does not know treats it as unmatched
+       * @enum {string}
+       */
+      match: "override" | "guide_id" | "name" | "none" | "shared_guide_id" | "off";
+      /**
+       * Format: int64
+       * @description 0 shows the channel's time without a guide listing as unavailable. Any other value shows it as one entry with listing none, however long; the length has no effect
+       */
+      placeholder_seconds: number;
+    };
+    AdminTVGuideSource: {
+      /**
+       * @description The file the source is read from, by its path inside the server's TV import directory. Absent for a web address, and when no address is stored
+       * @example lists/home.m3u
+       */
+      address_file?: string;
+      /**
+       * @description The scheme, host and port of the stored address, to tell which provider or device it is. The rest of the address, which can hold account details, is never returned. Absent for a file, and when no address is stored
+       * @example https://lists.example
+       */
+      address_origin?: string;
+      /**
+       * Format: int64
+       * @description Channels the document listed at its last refresh
+       */
+      channel_count: number;
+      /**
+       * Format: int64
+       * @description Of the last applied refresh: live channels that got listings from this guide and had none from it before. Absent as channels_lost is
+       */
+      channels_gained?: number;
+      /**
+       * Format: int64
+       * @description Of the last applied refresh: live channels that had listings from this guide before it and are not in what it read. Each keeps the listings it had until they run out, or until several refreshes in a row leave it out. Absent when no refresh was applied since the server began to count
+       */
+      channels_lost?: number;
+      config_present: boolean;
+      /**
+       * Format: int64
+       * @description How many refreshes in a row have failed, those an administrator started included. Absent while status is not failed
+       */
+      consecutive_failures?: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      enabled: boolean;
+      etag: string;
+      /**
+       * Format: date-time
+       * @description When the first of the refreshes that have failed in a row did. Absent while status is not failed
+       */
+      failing_since?: string;
+      /** @description Present while status is held */
+      held?: components["schemas"]["AdminTVGuideSourceHeld"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * Format: date-time
+       * @description When the last refresh finished, whether it was applied, failed or was held
+       */
+      last_refresh_at?: string;
+      /**
+       * Format: date-time
+       * @description When a refresh was last read and applied: how old the listings the server has are. A refresh that failed or was held does not move it. Absent when none was applied since the server began to record it
+       */
+      last_success_at?: string;
+      /**
+       * @description With status_code file_not_found: the file that is not there, by its path inside the server's TV import directory (import_dir in getAdminTVSettings). Never an address
+       * @example lists/channels.txt
+       */
+      missing_file?: string;
+      name: string;
+      /**
+       * Format: date-time
+       * @description While status is failed: when the server tries again by itself, 5, 15, 30 and then 60 minutes after a failure and never later than refresh_interval_seconds after it. A time that has passed means a try is due or running. Absent when nothing is scheduled: the source is off, or refresh_interval_seconds is 0
+       */
+      next_retry_at?: string;
+      /** Format: int64 */
+      program_count: number;
+      /** Format: int64 */
+      refresh_interval_seconds: number;
+      /**
+       * @description A held refresh would remove most channels or programs, or replace future shows with an expired schedule. The held field gives the counts.
+       * @enum {string}
+       */
+      status: "never_refreshed" | "ok" | "failed" | "held";
+      /** @enum {string} */
+      status_code?:
+        | "unreachable"
+        | "denied"
+        | "blocked_address"
+        | "unsupported_format"
+        | "too_large"
+        | "no_channels"
+        | "file_not_found"
+        | "store_failed"
+        | "shrank"
+        | "expired";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+    };
+    AdminTVGuideSourceBody: {
+      allow_private?: boolean;
+      enabled?: boolean;
+      /** @description A file in the server's TV import directory, by its path relative to that directory */
+      file?: string;
+      /** @description Write-only */
+      headers?: {
+        [key: string]: string;
+      };
+      /** @description Required to create */
+      name?: string;
+      /**
+       * Format: int64
+       * @description 0, or 900 to 604800; 43200 when a new source omits it
+       */
+      refresh_interval_seconds?: number;
+      /**
+       * Format: uri
+       * @description An http or https address the server fetches. Write-only: answers return only its scheme, host and port, as address_origin
+       */
+      url?: string;
+    };
+    AdminTVGuideSourceHeld: {
+      /**
+       * Format: int64
+       * @description Channels the held document holds; the guide keeps channel_count
+       */
+      channels: number;
+      /**
+       * Format: int64
+       * @description Programs the held document holds; the guide keeps program_count
+       */
+      programs: number;
+      /**
+       * Format: date-time
+       * @description When the source was first held, of the refreshes held since one was last published
+       */
+      since: string;
+    };
+    AdminTVGuideSuggestion: {
+      channel_key: string;
+      /** @description Empty, never null */
+      display_names: string[];
+      guide_source_id: string;
+      /**
+       * @description guide_id: the channel's guide id names it, exactly or but for case. same_name: one of its names is the channel's name, compared without case, spaces or punctuation. similar: one of its names resembles the channel's by the rules automatic matching uses. shared_guide_id: the channel's guide id names it, but automatic matching would not keep the channel on it (the id is used for unrelated channels too, in the source or in the guide); it comes last and is shown, not offered
+       * @enum {string}
+       */
+      reason: "guide_id" | "same_name" | "similar" | "shared_guide_id";
+    };
+    AdminTVGuideSuggestionList: {
+      /** @description Empty, never null */
+      items: components["schemas"]["AdminTVGuideSuggestion"][];
+      /** @description True when a guide source was too large to compare its names now: from it only the guide channel the channel's guide id names is offered */
+      partial: boolean;
+    };
+    AdminTVHeldOutcome: {
+      /**
+       * Format: int64
+       * @description A source refresh's: present channels it would mark absent
+       */
+      absent?: number;
+      /**
+       * @description The source's status_code. A short document gives shrank, a lineup whose channels all changed identity gives rekeyed and a guide with no current or upcoming shows gives expired.
+       * @enum {string}
+       */
+      code: "shrank" | "rekeyed" | "expired";
+      /**
+       * Format: int64
+       * @description A source's present channels, or a guide's channels
+       */
+      from: number;
+      /**
+       * Format: int64
+       * @description A guide refresh's: the guide's programs
+       */
+      from_programs?: number;
+      /**
+       * Format: int64
+       * @description A source refresh's: channels it lists that are not present
+       */
+      new?: number;
+      /**
+       * Format: date-time
+       * @description When the source was first held
+       */
+      since: string;
+      /**
+       * Format: int64
+       * @description What the refresh read of them
+       */
+      to: number;
+      /**
+       * Format: int64
+       * @description A guide refresh's: the programs it read, 0 included
+       */
+      to_programs?: number;
+    };
+    AdminTVHomeRow: {
+      /** @description The Home section (an admin section id) the row stands right after; null for the top */
+      after: string | null;
+      collection_id?: string;
+      /** @description The row reaches profiles */
+      enabled: boolean;
+      group?: string;
+      /** @description The row; omitted for a new one */
+      id?: string;
+      /** Format: int64 */
+      item_limit: number;
+      /** @enum {string} */
+      source: "favorites" | "collection" | "group";
+      /** @description The row's title; empty for each client's own name for an On Now row */
+      title: string;
+    };
+    AdminTVHomeRowList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVHomeRow"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    AdminTVHomeRowReplace: {
+      items: components["schemas"]["AdminTVHomeRow"][];
+    };
+    AdminTVIngest: {
+      audio_codec?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /** Format: int64 */
+      height?: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      interlaced: boolean;
+      /** @description What the channel is packaged as now, each for its own viewers, from one stream of the source: an HEVC channel can be passed through for players that take it and converted for the others at once. Empty, never null, while the channel starts */
+      outputs: components["schemas"]["AdminTVOutput"][];
+      /** @description The server process that runs it */
+      owner_id: string;
+      /** @description What the server does with the stream and why, and how it runs; absent until the channel has a rendition. Of a channel with two outputs it is the one every client plays; outputs has both */
+      playback?: components["schemas"]["TVLivePlayback"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      source_id: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      started_at: string;
+      /** @enum {string} */
+      state: "starting" | "ready" | "reconnecting" | "grace" | "ended";
+      /** @description True for the channel of its source that ends first if the source is full and a stream that ranks above it needs a connection (AdminTVStreams.first_to_stop) */
+      stops_first: boolean;
+      /** @description True when the server converts the channel's video; false for a pass-through */
+      transcoding: boolean;
+      /** @description The stream's video as the source sends it */
+      video_codec?: string;
+    };
+    AdminTVJob: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @enum {string} */
+      failure?:
+        | "unreachable"
+        | "timed_out"
+        | "download_timed_out"
+        | "denied"
+        | "blocked_address"
+        | "unsupported_format"
+        | "too_large"
+        | "no_channels"
+        | "file_not_found"
+        | "store_failed";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      finished_at?: string;
+      /** @description A refresh sent with force: what it reads is applied past the shrink gate. Failed, it applied nothing, and no later refresh is forced */
+      forced: boolean;
+      /** @description Present for a refresh the shrink gate held: it succeeded, and nothing it read was applied */
+      held?: components["schemas"]["AdminTVHeldOutcome"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @enum {string} */
+      kind: "source_refresh" | "guide_refresh";
+      /** @description Present for a guide refresh that succeeded */
+      publish?: components["schemas"]["AdminTVPublishOutcome"];
+      /** @description Present for a source refresh that succeeded */
+      refresh?: components["schemas"]["AdminTVRefreshOutcome"];
+      /** @enum {string} */
+      state: "queued" | "running" | "succeeded" | "failed";
+      /**
+       * @description The source or guide source
+       * @example 1
+       */
+      target_id: string;
+      /** @description True once the job has ended, in whatever state: stop polling by this, not by a list of states */
+      terminal: boolean;
+    };
+    AdminTVLiveChannelTotal: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /** @description As of the channel's newest session in the period */
+      channel_name: string;
+      channel_number: string;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: double */
+      watched_seconds: number;
+    };
+    AdminTVLiveCount: {
+      code: string;
+      /** Format: int64 */
+      count: number;
+      /** @description For a reason: unknown when the stream did not tell, may_be_he when its audio may be HE-AAC; absent for a reason counted by its code alone */
+      value?: string;
+    };
+    AdminTVLiveHistoryEntry: {
+      /** Format: int64 */
+      bitrate_kbps?: number;
+      /**
+       * @description The channel's id. The channel may since have been removed; channel_name and channel_number are as they were when the session ended
+       * @example 1
+       */
+      channel_id: string;
+      channel_name: string;
+      channel_number: string;
+      client_name?: string;
+      client_version?: string;
+      device_id?: string;
+      device_platform?: string;
+      /** @description As the session's end_reason, or refused */
+      end_reason: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      ended_at: string;
+      /** Format: int64 */
+      epochs: number;
+      /**
+       * @description failed: the start was refused, or the session ended because the channel could not be played (unsupported_source, upstream_lost, ingest_ended, repeating_clip) or the server stopped it (server_stopping)
+       * @enum {string}
+       */
+      outcome: "watched" | "failed";
+      /**
+       * @description Absent when the session never played
+       * @enum {string}
+       */
+      play_method?: "copy" | "direct_stream" | "transcode";
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /** @description Empty, never null */
+      programs: components["schemas"]["AdminTVLiveHistoryProgram"][];
+      /** @description Empty, never null */
+      reasons: components["schemas"]["TVLivePlanReason"][];
+      /** Format: int64 */
+      redials: number;
+      /** @description Why a start was refused: limit_source, limit_server, limit_account, conversion_off, conversion_limit, policy_denied (the server's playback policy denied it), unsupported_source, too_large_to_convert (a 4K HEVC channel on a server too small to convert it), conversion_too_slow (the server could not convert the channel as fast as it comes), upstream_denied, blocked_address, upstream_unavailable and the like */
+      refusal?: string;
+      replanned?: components["schemas"]["TVLiveReplan"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      session_id: string;
+      source: components["schemas"]["TVLiveSourceFacts"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      started_at: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      /**
+       * Format: double
+       * @description Time on air less pauses, from when the channel was ready
+       */
+      watched_seconds: number;
+    };
+    AdminTVLiveHistoryProgram: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /**
+       * @description The guide's id when the session ended; the program may since have left the guide
+       * @example 1
+       */
+      program_id: string;
+      /** Format: double */
+      seconds: number;
+      /** @description The title the guide gave it when the session ended; empty when it had none */
+      title: string;
+    };
+    AdminTVLiveInsights: {
+      /** Format: int64 */
+      failed: number;
+      /** @description Sessions that failed, by refusal or end reason */
+      failures: components["schemas"]["AdminTVLiveCount"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @description Sessions that played, by method: copy, direct_stream, transcode */
+      play_methods: components["schemas"]["AdminTVLiveCount"][];
+      /** Format: int64 */
+      sessions: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      /** @description By watch time, at most ten; empty, never null */
+      top_channels: components["schemas"]["AdminTVLiveChannelTotal"][];
+      /** @description Sessions that played, by each reason their stream was changed */
+      transcode_reasons: components["schemas"]["AdminTVLiveCount"][];
+      /**
+       * Format: int64
+       * @description Accounts with a session in the period
+       */
+      viewers: number;
+      /** Format: double */
+      watched_seconds: number;
+    };
+    AdminTVLiveViewer: {
+      /**
+       * Format: int64
+       * @description Extra buffer this session was started with (the tv.live_buffer_seconds setting); 0 for none
+       */
+      buffer_seconds: number;
+      /**
+       * @description The channel's color, as TVChannel.color; absent when it has none. Treat a name the client does not know as absent
+       * @enum {string}
+       */
+      channel_color?:
+        | "red"
+        | "orange"
+        | "amber"
+        | "green"
+        | "teal"
+        | "cyan"
+        | "blue"
+        | "indigo"
+        | "purple"
+        | "pink"
+        | "slate";
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /**
+       * Format: uri-reference
+       * @description The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead
+       */
+      channel_logo_url?: string;
+      /** @description The channel's name now; absent when the channel is gone */
+      channel_name?: string;
+      channel_number?: string;
+      /** @description What the player said it is when the session started (X-Silo-Client) */
+      client_name?: string;
+      client_version?: string;
+      device_platform?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      ingest_id?: string;
+      paused: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name?: string;
+      /**
+       * @description The program on air for the viewer, when the guide has one the profile may see
+       * @example 1
+       */
+      program_id?: string;
+      program_title?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      session_id: string;
+      /**
+       * Format: int64
+       * @description How often the player said its picture stopped to wait for more video. 0 too for an app that does not count
+       */
+      stall_count: number;
+      /**
+       * Format: int64
+       * @description How long it stood still for that, in all, in milliseconds
+       */
+      stalled_ms: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      started_at: string;
+      /** @enum {string} */
+      state: "starting" | "ready" | "reconnecting" | "ended";
+      /**
+       * @description Whether this is one of the account's reserved or conditional live streams now. It can change as the account's other streams end. Absent when the account's settings could not be read
+       * @enum {string}
+       */
+      stream_kind?: "reserved" | "conditional";
+      /**
+       * Format: int64
+       * @description The account's live stream priority; present with stream_kind
+       */
+      stream_priority?: number;
+      /** Format: int64 */
+      timeshift_window_seconds: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      /**
+       * Format: double
+       * @description Time on air so far, less pauses
+       */
+      watched_seconds: number;
+    };
+    AdminTVNumberChange: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /** @description Whether a refresh of its source wrote its number before */
+      followed_source: boolean;
+      /** @description Whether one will after. A channel given another number than its source's no longer follows it */
+      follows_source: boolean;
+      /** @description The number before; empty for none */
+      from: string;
+      name: string;
+      /** @description True for a channel of channel_ids, false for one that makes room */
+      placed: boolean;
+      /** @description The number after; empty for none */
+      to: string;
+    };
+    AdminTVNumberPlace: {
+      /**
+       * @description The channel they go after
+       * @example 1
+       */
+      after?: string;
+      /**
+       * @description The channel they go before
+       * @example 1
+       */
+      before?: string;
+      /**
+       * Format: int64
+       * @description The number the first channel takes. The rest take the ones after it
+       * @example 105
+       */
+      number?: number;
+      /** @description true gives each live channel back the number its source gives it, and no other makes room. A source in list_order gives one at its next refresh, and one in ignore none. A scheduled channel stays as it is */
+      source?: boolean;
+    };
+    AdminTVNumberRestore: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /** @description true lets a refresh of its source write the number again */
+      follows_source?: boolean;
+      /** @description The number it has now, else nothing is written */
+      from: string;
+      /** @description The number to give it, one an administrator may write or the one its source gives it; empty for none */
+      number: string;
+    };
+    AdminTVOutput: {
+      /**
+       * @description common: H.264, which every client plays. hevc: the source's HEVC as it came. Ignore a value the client does not know
+       * @enum {string}
+       */
+      output: "common" | "hevc";
+      playback: components["schemas"]["TVLivePlayback"];
+    };
+    AdminTVPerformance: {
+      /** @description At most 500: channels watched in the period, known to arrive unevenly or given a fixed delay, those that stalled most for the time they were watched first. Empty, never null */
+      channels: components["schemas"]["AdminTVChannelPerformance"][];
+      /**
+       * Format: date-time
+       * @description The period's start; it lasts until now
+       */
+      since: string;
+    };
+    AdminTVPlaylistConfig: {
+      /** @description Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way */
+      allow_private?: boolean;
+      /** @description A file in the server's TV import directory, by its path relative to that directory */
+      file?: string;
+      /** @description Request headers sent with every request of the source: to the playlist's own host and to the host of every channel it lists, whichever hosts those are, over the scheme of each address, so over plain http they travel unencrypted. A redirect to another host drops them. Write-only */
+      headers?: {
+        [key: string]: string;
+      };
+      /**
+       * Format: uri
+       * @description An http or https address the server fetches. Write-only: answers return only its scheme, host and port, as address_origin
+       */
+      url?: string;
+    };
+    AdminTVProfileRef: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      /**
+       * @description The account that owns the profile
+       * @example 1
+       */
+      user_id: string;
+    };
+    AdminTVPublishOutcome: {
+      /**
+       * Format: int64
+       * @description Programs left out because a channel had more than 500 in 24 hours
+       */
+      capped: number;
+      /** Format: int64 */
+      channels: number;
+      /** Format: int64 */
+      programs: number;
+    };
+    AdminTVReasonCount: {
+      /** Format: int64 */
+      count: number;
+      /**
+       * @description other_host: an entry of a tuner's lineup whose address is not on the tuner itself
+       * @enum {string}
+       */
+      reason:
+        | "no_address"
+        | "unsupported_scheme"
+        | "not_a_transport_stream"
+        | "stored_file"
+        | "duplicate"
+        | "other_host"
+        | "no_name";
+    };
+    AdminTVRefreshOutcome: {
+      /**
+       * Format: int64
+       * @description Channels the source no longer lists, now marked absent
+       */
+      absent: number;
+      /** Format: int64 */
+      added: number;
+      /** @description Empty, never null */
+      rejected: components["schemas"]["AdminTVReasonCount"][];
+      /**
+       * Format: int64
+       * @description Channels deleted: absent for longer than the source keeps them (remove_unlisted_after_days)
+       */
+      removed: number;
+      /** Format: int64 */
+      unchanged: number;
+      /** Format: int64 */
+      updated: number;
+    };
+    AdminTVRestingChannel: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /**
+       * Format: int64
+       * @description Failures in a row; each doubles the rest, up to ten minutes
+       */
+      failures: number;
+      /**
+       * @description Which output of the channel rests (AdminTVOutput.output): players on the other can start it. Absent when nobody can: the channel has one output, or its source sent nothing that can be played
+       * @enum {string}
+       */
+      output?: "common" | "hevc";
+      /**
+       * @description packager_failed: its packager failed, restarted too often, its stream kept changing, or its source sent nothing that can be played. repeating_clip: it failed while its source looked to be sending a short clip in a loop instead of the channel, which usually means the account behind the source has expired or is at its connection limit. too_slow: this server could not convert it as fast as it comes
+       * @enum {string}
+       */
+      reason: "packager_failed" | "repeating_clip" | "too_slow";
+      /**
+       * Format: date-time
+       * @description When it last failed
+       */
+      since: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      source_id: string;
+      /**
+       * Format: date-time
+       * @description When a start is tried again; a refresh, an edit or the removal of its source ends the rest at once
+       */
+      until: string;
+    };
+    AdminTVRestrictedAccess: {
+      /**
+       * Format: int64
+       * @description Enabled accounts that are not administrators and hold an allowance through their access group, themselves or one of their profiles. An allowance may still reach no channel
+       */
+      accounts: number;
+      /**
+       * Format: int64
+       * @description Enabled administrators. Their profiles bypass the allowance check but still follow child and rating rules
+       */
+      administrators: number;
+    };
+    AdminTVScheduleEpisodes: {
+      /** @description Keep the episodes whose title or description has any of these words or phrases, whole and in any case. Movies are not affected */
+      mentions?: string[];
+      /** @description The seasons that play of a series, which must be one of sources.series_ids. A series not named here plays all its seasons */
+      seasons?: components["schemas"]["AdminTVScheduleSeasons"][];
+      /** @description Leave out season 0, except of a series whose seasons name it */
+      skip_specials?: boolean;
+    };
+    AdminTVScheduleFilter: {
+      /** @description At most 30 rules in all. A single group with match=any accepts up to 50 genres when every rule uses field=genre and op=is. A rule judges the movie or the series, never one episode. Its field, op and value are the ones a smart collection's rules take, and an exclusion is the op is_not; getCatalogFilters lists the values the catalog holds for genre, studio, network, country, original_language and content_rating. A field that is different for each viewer (watched, favorited, in_watchlist, in_progress, last_watched and the like) is refused, naming the rule */
+      groups?: components["schemas"]["CatalogQueryGroup"][];
+      /** @description Keep titles of these libraries, and of each only the files stored in them */
+      library_ids?: string[];
+      /**
+       * @description Whether a title must pass every group (all, the default) or any one
+       * @enum {string}
+       */
+      match?: "all" | "any";
+      /**
+       * @description What plays of the titles kept, the sources' included: movie plays movies, series plays the episodes of series, video (the default) plays both
+       * @enum {string}
+       */
+      media_scope?: "movie" | "series" | "video";
+    };
+    AdminTVScheduleFilterRead: {
+      /** @description Empty, never null */
+      groups: components["schemas"]["CatalogQueryGroup"][];
+      /** @description Empty, never null */
+      library_ids: string[];
+      /** @enum {string} */
+      match: "all" | "any";
+      /** @enum {string} */
+      media_scope: "movie" | "series" | "video";
+    };
+    AdminTVSchedulePreview: {
+      /** @description What takes the most of the next 14 days, most first; empty, never null */
+      airtime: components["schemas"]["AdminTVAirtimeShare"][];
+      /**
+       * Format: int64
+       * @description Files the rule plays, one per movie and episode, counted up to the 50,000 a channel schedules from
+       */
+      candidate_count: number;
+      /** @description True when the files are so short that the timeline would stop 20,000 slots ahead, before the end of its 14-day window */
+      capped: boolean;
+      /** @description True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty */
+      count_only: boolean;
+      /**
+       * Format: int64
+       * @description Episodes with a file to play
+       */
+      episode_count: number;
+      /**
+       * Format: int64
+       * @description How long the channel plays before any file airs again. Absent when nothing repeats in the 14 days laid out
+       */
+      first_repeat_seconds?: number;
+      /** @description The movie or series that repeats first */
+      first_repeat_title?: string;
+      /**
+       * Format: date-time
+       * @description Where slots start: now
+       */
+      from: string;
+      /** Format: int64 */
+      movie_count: number;
+      /**
+       * Format: int64
+       * @description How long the channel plays before its order starts over: every order plays each file once a pass, so this is runtime_seconds. A rule with a rotation has no such pass: read first_repeat_seconds
+       */
+      repeats_after_seconds: number;
+      /**
+       * Format: int64
+       * @description The files' total length
+       */
+      runtime_seconds: number;
+      /** Format: int64 */
+      series_count: number;
+      /** @description The channel's guide row from from to to; empty, never null. The first one may have started already */
+      slots: components["schemas"]["AdminTVSchedulePreviewSlot"][];
+      /**
+       * Format: int64
+       * @description Movies and series the rule plays. 0 means the channel would have nothing on air
+       */
+      title_count: number;
+      /**
+       * Format: date-time
+       * @description Where slots end: 24 hours after from, or earlier when 1,500 entries did not reach that far
+       */
+      to: string;
+      /**
+       * Format: int64
+       * @description The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted
+       */
+      total_title_count?: number;
+      /** @description True when the rule matches more than 50,000 files; the rest would be left out, and the other counts are of the 50,000 */
+      truncated: boolean;
+    };
+    AdminTVSchedulePreviewBody: {
+      /**
+       * Format: date-time
+       * @description Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write
+       */
+      anchor_at?: string;
+      /**
+       * @description The channel the rule is for. Its program on air stays and its series go on from their last episode aired, as after putAdminTVScheduleRule. Omitted, the rule is laid out for a channel that has aired nothing
+       * @example 1
+       */
+      channel_id?: string;
+      /** @description Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time */
+      count_only?: boolean;
+      /** @description Which episodes of the series play; omitted, all */
+      episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
+      /** @description Which of them play; omitted, all */
+      filter?: components["schemas"]["AdminTVScheduleFilter"];
+      /**
+       * Format: int64
+       * @description Merge runs of slots shorter than this into blocks, as the guide does for a channel with this minimum. 0, the default, merges nothing
+       */
+      guide_min_duration_seconds?: number;
+      /**
+       * @description aired is the earlier name of oldest_first and is stored as it
+       * @enum {string}
+       */
+      ordering:
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order"
+        | "aired";
+      /** @description Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering */
+      rotation?: components["schemas"]["AdminTVScheduleRotation"];
+      /**
+       * Format: int64
+       * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
+       */
+      seed?: number;
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      selector?: components["schemas"]["AdminTVScheduleSelector"];
+      /** @description Where the titles come from; omitted, the whole catalog */
+      sources?: components["schemas"]["AdminTVScheduleSources"];
+    };
+    AdminTVSchedulePreviewSlot: {
+      /** @description The movie's or the series' content rating, when the catalog has one */
+      content_rating?: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      end_at: string;
+      /** Format: int64 */
+      episode_number?: number;
+      /**
+       * @description program: one slot. block: a run of slots each shorter than guide_min_duration_seconds, merged as the guide merges them; it carries the times and program_count only
+       * @enum {string}
+       */
+      kind: "program" | "block";
+      /**
+       * @description The movie the slot plays, or the series of the episode it plays
+       * @example 1
+       */
+      media_item_id?: string;
+      /** @enum {string} */
+      media_type?: "movie" | "episode";
+      /**
+       * Format: int64
+       * @description How many slots the entry stands for; 1 for a program
+       */
+      program_count: number;
+      /** Format: int64 */
+      season_number?: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      start_at: string;
+      /** @description An episode's own title, when it has one */
+      subtitle?: string;
+      /** @description The movie's or the series' title, in the catalog's stored language */
+      title?: string;
+      /**
+       * Format: int64
+       * @description The movie's or the series' year, when the catalog has one
+       */
+      year?: number;
+    };
+    AdminTVScheduleRotation: {
+      /**
+       * @description For shuffle_shows. equal, the default: every series gets one turn a round, and the movies together one between them. by_length: a series comes up in proportion to its number of episodes
+       * @enum {string}
+       */
+      balance?: "equal" | "by_length";
+      /**
+       * Format: int64
+       * @description For shuffle_shows: how many episodes of a series play in a row. Omitted, 1. The parts of one story play together whatever this says
+       */
+      episodes_per_turn?: number;
+      /**
+       * @description For shuffle_shows: where a series that has not aired on the channel starts, and goes on in order from there. Omitted, first
+       * @enum {string}
+       */
+      start?: "first" | "random";
+    };
+    AdminTVScheduleRule: {
+      /**
+       * Format: date-time
+       * @description When the timeline starts counting from. Read only while the channel has no slot from the last 48 hours
+       */
+      anchor_at: string;
+      /** @description Which episodes play; absent, all */
+      episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
+      filter: components["schemas"]["AdminTVScheduleFilterRead"];
+      /** @enum {string} */
+      ordering:
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order";
+      /** @description How a shuffle takes turns. Absent from a rule that repeats one fixed order, as every rule stored before rotations does, and from one that is not shuffled */
+      rotation?: components["schemas"]["AdminTVScheduleRotation"];
+      /**
+       * Format: int64
+       * @description Fixes the shuffled orders; the same seed over the same files gives the same order
+       */
+      seed: number;
+      /** @description Deprecated: the rule as it was written before sources and filter, for a rule stored that way; empty for any other. sources and filter say the same for every rule */
+      selector: components["schemas"]["AdminTVScheduleSelector"];
+      sources: components["schemas"]["AdminTVScheduleSourcesRead"];
+    };
+    AdminTVScheduleRuleBody: {
+      /**
+       * Format: date-time
+       * @description Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write
+       */
+      anchor_at?: string;
+      /** @description Which episodes of the series play; omitted, all */
+      episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
+      /** @description Which of them play; omitted, all */
+      filter?: components["schemas"]["AdminTVScheduleFilter"];
+      /**
+       * @description aired is the earlier name of oldest_first and is stored as it
+       * @enum {string}
+       */
+      ordering:
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order"
+        | "aired";
+      /** @description Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering */
+      rotation?: components["schemas"]["AdminTVScheduleRotation"];
+      /**
+       * Format: int64
+       * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
+       */
+      seed?: number;
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter */
+      selector?: components["schemas"]["AdminTVScheduleSelector"];
+      /** @description Where the titles come from; omitted, the whole catalog */
+      sources?: components["schemas"]["AdminTVScheduleSources"];
+    };
+    AdminTVScheduleRuleResult: {
+      channel: components["schemas"]["AdminTVChannel"];
+      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on */
+      warnings: (
+        | "selector_matches_nothing"
+        | "schedule_not_built"
+        | "selector_truncated"
+        | "schedule_capped"
+      )[];
+    };
+    AdminTVScheduleSeasons: {
+      /** @description Season numbers; 0 is the specials */
+      seasons: number[];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      series_id: string;
+    };
+    AdminTVScheduleSelector: {
+      /** @description Keep movies and series with any of these genres, spelled as the catalog stores them */
+      genres?: string[];
+      /**
+       * @description Keep the movies and series of one library collection. Not a TV collection, which groups channels
+       * @example 1
+       */
+      library_collection_id?: string;
+      /** @description Keep movies and series of these libraries, and of each only the files stored in them */
+      library_ids?: string[];
+      /**
+       * @description Keep the episodes of one series
+       * @example 1
+       */
+      series_id?: string;
+    };
+    AdminTVScheduleSources: {
+      /** @description Library collections of any kind: manual, smart, or synced from a list. Not TV collections, which group channels. A smart collection of anything but movies and series is refused, as is one that is different for each viewer */
+      library_collection_ids?: string[];
+      /**
+       * @description any, the default: a title of any source plays. all: a title plays only when every source holds it
+       * @enum {string}
+       */
+      match?: "any" | "all";
+      /** @description Series whose episodes play */
+      series_ids?: string[];
+    };
+    AdminTVScheduleSourcesRead: {
+      /** @description Empty, never null */
+      library_collection_ids: string[];
+      /** @enum {string} */
+      match: "any" | "all";
+      /** @description Empty, never null */
+      series_ids: string[];
+    };
+    AdminTVSettings: {
+      /**
+       * @description Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers
+       * @enum {string}
+       */
+      access_mode?: "everyone" | "restricted";
+      /** @description Whether TV channels are turned on. Off by default */
+      enabled: boolean;
+      /**
+       * Format: int64
+       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless it may watch unrated titles or a collection given to it holds them. Absent when the server cannot read the guide's ratings now
+       */
+      guide_rated_live_channel_count?: number;
+      /**
+       * @description The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file
+       * @example /tv-import
+       */
+      import_dir?: string;
+      /**
+       * Format: int64
+       * @description Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change
+       * @example 256
+       */
+      lineup_cache_mib?: number;
+      /** @description Whether live channels, ingested from a tuner or a playlist source, are turned on. Off by default, and without effect while enabled is false. While off, live channels stay out of lineups and sessions cannot start. Administrators may still refresh sources, and the server refreshes missing stream addresses */
+      live_enabled: boolean;
+      /**
+       * @description Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers
+       * @enum {string}
+       */
+      live_tie_break?: "fewest_viewers" | "oldest";
+      /** @description Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers */
+      restricted_access?: components["schemas"]["AdminTVRestrictedAccess"];
+      /**
+       * Format: int64
+       * @description Disk budget for live segments, in bytes
+       */
+      scratch_max_bytes: number;
+      /** @description Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers */
+      show_source_groups?: boolean;
+      /**
+       * Format: int64
+       * @description How far behind live a viewer may seek on a live channel; 0 turns timeshift off
+       */
+      timeshift_window_seconds: number;
+      /**
+       * Format: int64
+       * @description How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs
+       */
+      unrated_live_channel_count?: number;
+    };
+    AdminTVSettingsPatch: {
+      /** @enum {string} */
+      access_mode?: "everyone" | "restricted";
+      enabled?: boolean;
+      /** Format: int64 */
+      lineup_cache_mib?: number;
+      live_enabled?: boolean;
+      /** @enum {string} */
+      live_tie_break?: "fewest_viewers" | "oldest";
+      /** Format: int64 */
+      scratch_max_bytes?: number;
+      show_source_groups?: boolean;
+      /** Format: int64 */
+      timeshift_window_seconds?: number;
+    };
+    AdminTVSource: {
+      /**
+       * @description The file the source is read from, by its path inside the server's TV import directory. Absent for a web address, and when no address is stored
+       * @example lists/home.m3u
+       */
+      address_file?: string;
+      /**
+       * @description The scheme, host and port of the stored address, to tell which provider or device it is. The rest of the address, which can hold account details, is never returned. Absent for a file, and when no address is stored
+       * @example https://lists.example
+       */
+      address_origin?: string;
+      /** @description true: a refresh that marks most of the source's channels absent (status code shrank) is applied instead of held. A list that names none of its present channels is still held, however long (rekeyed, or shrank when it is also far shorter); one with no channels, and one that cannot be read, still fail */
+      changes_heavily: boolean;
+      /**
+       * Format: int64
+       * @description Channels the source has, absent ones included
+       */
+      channel_count: number;
+      /** @description Whether the source has an address stored. Of the address itself only address_origin is returned */
+      config_present: boolean;
+      /**
+       * Format: int64
+       * @description How many refreshes in a row have failed, those an administrator started included. Absent while status is not failed
+       */
+      consecutive_failures?: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      /** @description A tuner's own id */
+      device_id?: string;
+      /** @description False keeps every channel of the source out of every lineup and ends its streams */
+      enabled: boolean;
+      /**
+       * Format: int64
+       * @description Channels turned on, absent ones included
+       */
+      enabled_count: number;
+      /** @description Validator of the source; send it as If-Match */
+      etag: string;
+      /**
+       * Format: date-time
+       * @description When the first of the refreshes that have failed in a row did. Absent while status is not failed
+       */
+      failing_since?: string;
+      /** @description The groups whose new channels are added turned on while new_channels is groups, by name as the groups list gives it; empty for the channels in no group. Kept, and unused, in the other modes */
+      followed_groups: string[];
+      /** @description Present while status is held */
+      held?: components["schemas"]["AdminTVSourceHeld"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @description true, as every source starts: the server works out what a program on the source's channels is where its guide does not say (kind_inferred on a program). false: only a kind that a category of the guide states is answered, or one set on the channel (program_kind); every kind inferred before is gone at once */
+      infer_program_kinds: boolean;
+      /**
+       * @description tuner: a network tuner with a lineup and a tuner count. playlist: a document that lists the address of each channel, a transport stream or an HLS playlist
+       * @enum {string}
+       */
+      kind: "tuner" | "playlist";
+      /**
+       * Format: date-time
+       * @description When the last refresh finished, whether it was applied, failed or was held
+       */
+      last_refresh_at?: string;
+      /**
+       * Format: date-time
+       * @description When a refresh was last read and applied: how old the channels the server has are. A refresh that failed or was held does not move it. Absent when none was applied since the server began to record it
+       */
+      last_success_at?: string;
+      /**
+       * Format: int64
+       * @description Channels a guide maps, by override, guide id or name, absent ones included
+       */
+      mapped_count: number;
+      /**
+       * @description With status_code file_not_found: the file that is not there, by its path inside the server's TV import directory (import_dir in getAdminTVSettings). Never an address
+       * @example lists/channels.txt
+       */
+      missing_file?: string;
+      name: string;
+      /**
+       * @description off: a channel the source lists for the first time is added turned off, for an administrator to turn on. on: it is added turned on. groups: it is added turned on when its group is one of followed_groups, and off otherwise. Channels turned on this way count as any other. A channel no longer listed leaves every lineup at that refresh and comes back, with its switch as it was, when a refresh lists it again within remove_unlisted_after_days
+       * @enum {string}
+       */
+      new_channels: "off" | "on" | "groups";
+      /**
+       * Format: date-time
+       * @description While status is failed: when the server tries again by itself, 5, 15, 30 and then 60 minutes after a failure and never later than refresh_interval_seconds after it. A time that has passed means a try is due or running. Absent when nothing is scheduled: the source is off, or refresh_interval_seconds is 0
+       */
+      next_retry_at?: string;
+      /**
+       * @description source: a refresh gives each channel the source's number unless an administrator set one. ignore: imported channels get no number. list_order: the server numbers the channels by their place in the source's list, from number_start; a number once given stays with its channel through every refresh, a channel listed for the first time gets the next number after the highest the source gave, and numbers set by an administrator stay and are passed over. Turning list_order on, or changing number_start while it is on, numbers again, at once, every channel whose number no administrator set, in the order the channels were added. Two sources may give the same numbers: pick starts that do not overlap
+       * @enum {string}
+       */
+      number_mode: "source" | "ignore" | "list_order";
+      /**
+       * Format: int64
+       * @description The first number list_order gives; 1 unless set. Kept, and unused, in the other modes
+       */
+      number_start: number;
+      /**
+       * Format: int64
+       * @description Channels the last refresh listed
+       */
+      present_count: number;
+      /**
+       * Format: int64
+       * @description Channels turned on that the last refresh listed
+       */
+      present_enabled_count: number;
+      /**
+       * Format: int64
+       * @description Scheduled refresh interval. A value of 0 disables the schedule. An administrator can still refresh, and the server retrieves missing or obsolete channel addresses after a restore or configuration change.
+       */
+      refresh_interval_seconds: number;
+      /**
+       * Format: int64
+       * @description Channels the source no longer lists whose days are up (AdminTVSourceChannel.removal_in_seconds 0) and that a refresh that counts has already not listed, or every one whose days are up at a window of 0: the source deletes them by its second successful refresh from now, unless it lists them
+       */
+      removal_due_count: number;
+      /** @description true while the source is on, has channels it no longer lists, and removes none of them because its refreshes keep failing or being held: at least 3 refreshes since its removal count last moved failed or were held. The next refresh that counts ends it */
+      removal_stalled: boolean;
+      /**
+       * Format: int64
+       * @description How many days a channel the source stopped listing is kept, counted from the first applied refresh that did not list it; once they are up, and two refreshes that count have not listed it, the next refresh that deletes deletes it with its favorites, places in collections, hand-set name and number, guide mapping and uploaded logo. 0 deletes it at the first refresh that counts and does not list it. Within the days, a channel listed again is as it was. Only time the source is on and refreshing successfully counts, on the database's clock, and one gap between two successful refreshes counts at most a day, or twice refresh_interval_seconds when that is less, by the interval in force when the gap began: time the server was down, or had live channels turned off, counts that much and no more. A refresh counts, and may delete, only when it follows a successful one while the source is on and the shrink gate judged it: not the first after the source is turned on, after a refresh that failed or was held, after its address, refresh interval, window or changes_heavily changed, or after a backup was restored, nor a forced one. A restore also starts each absent channel's days again
+       */
+      remove_unlisted_after_days: number;
+      /**
+       * @description held: the last refresh would have marked most of the source's channels absent, and was not applied; held says what it read
+       * @enum {string}
+       */
+      status: "never_refreshed" | "ok" | "failed" | "held";
+      /**
+       * @description Why the last refresh failed; or, when it was held, shrank (it listed far fewer channels) or rekeyed (none of the present channels, and as many or more new ones: the list's channels changed identity)
+       * @enum {string}
+       */
+      status_code?:
+        | "unreachable"
+        | "timed_out"
+        | "download_timed_out"
+        | "denied"
+        | "blocked_address"
+        | "unsupported_format"
+        | "too_large"
+        | "no_channels"
+        | "file_not_found"
+        | "store_failed"
+        | "shrank"
+        | "rekeyed";
+      /**
+       * Format: int64
+       * @description How many channels of the source can be watched at once: every viewer of one channel shares one stream. For a tuner it is the device's tuner count, read at each refresh. For a playlist it is the number of connections the account behind it allows, 1 unless set. It is counted per source: two sources made from one account each count their own, so together they can open more connections than the account allows; the admin interface says so beside the field
+       */
+      stream_limit: number;
+      /**
+       * Format: int64
+       * @description In the answer of updateAdminTVSource only: how many channels the edit turned on by following groups, counted when it was written. Absent elsewhere
+       */
+      turned_on?: number;
+      /**
+       * Format: int64
+       * @description Channels the last refresh listed that no guide maps yet and that are not set to no guide
+       */
+      unmapped_count: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+    };
+    AdminTVSourceChannel: {
+      audio_codec?: string;
+      /**
+       * @description The lineup channel; getAdminTVChannel and updateAdminTVChannel take it
+       * @example 1
+       */
+      channel_id: string;
+      enabled: boolean;
+      /** @description The channel's validator, as on getAdminTVChannel */
+      etag: string;
+      guide: components["schemas"]["AdminTVGuideMapping"];
+      /** @description The id a guide document knows the channel by, as the source gives it */
+      guide_id?: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      last_seen_at?: string;
+      /**
+       * Format: uri-reference
+       * @description The channel's logo: the one an administrator uploaded, else the one its source names. A signed address that expires. Absent on an answer to a write
+       */
+      logo_url?: string;
+      name: string;
+      /** @description True when an administrator named the channel; a refresh then leaves the name */
+      name_overridden: boolean;
+      number?: string;
+      number_overridden: boolean;
+      /** @description False once the source stops listing the channel. It is kept, with its favorites and collection places, until a refresh deletes it after the source's remove_unlisted_after_days (removal_in_seconds) */
+      present: boolean;
+      /**
+       * @description As AdminTVChannel.program_kind; updateAdminTVChannel sets it
+       * @enum {string}
+       */
+      program_kind?:
+        | "movie"
+        | "series"
+        | "sports"
+        | "news"
+        | "kids"
+        | "music"
+        | "documentary"
+        | "shopping"
+        | "none";
+      /**
+       * Format: int64
+       * @description For a channel the source no longer lists: how long the source must still be on and refreshing successfully before a refresh deletes it (remove_unlisted_after_days); 0 when its days are up. It does not run down while the source is off or its refreshes fail or are held. Absent while the channel is listed
+       */
+      removal_in_seconds?: number;
+      source_group?: string;
+      source_name?: string;
+      source_number?: string;
+      /**
+       * @description Present for a channel the server cannot play: its source's lineup says so, or the server found out when it opened the stream. video_codec and audio_codec say what the stream carries. The channel stays in the lineup, and starting it answers 422 tv_unsupported_source without connecting to the source
+       * @enum {string}
+       */
+      unsupported_reason?: "unsupported_source";
+      /**
+       * Format: date-time
+       * @description When the server found the stream unplayable by opening it. Such a finding is forgotten after 24 hours or when a refresh finds the channel's entry changed, and the next start tries again. Absent when the source's own lineup marks the channel
+       */
+      unsupported_since?: string;
+      video_codec?: string;
+    };
+    AdminTVSourceChannelFilter: {
+      /** @description As the list's enabled */
+      enabled?: boolean;
+      /** @description As the list's group */
+      group?: string;
+      /**
+       * @description As the list's match
+       * @enum {string}
+       */
+      match?: "override" | "guide_id" | "name" | "none" | "shared_guide_id" | "off";
+      /** @description As the list's matched */
+      matched?: boolean;
+      /** @description As the list's playable */
+      playable?: boolean;
+      /** @description As the list's present */
+      present?: boolean;
+      /** @description As the list's q */
+      q?: string;
+      /** @description As the list's ungrouped. It cannot be sent with group */
+      ungrouped?: boolean;
+    };
+    AdminTVSourceChannelList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVSourceChannel"][];
+      /**
+       * Format: int64
+       * @description How many channels of the source the filters keep in all, on the first page only (a read without cursor)
+       */
+      matching?: number;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    AdminTVSourceChannelSwitch: {
+      /** @description Every channel of the source, absent ones included */
+      all?: boolean;
+      /** @description These channels; an id that is not a channel of the source is passed over */
+      channel_ids?: string[];
+      /** @description true turns the channels on, false off */
+      enabled: boolean;
+      /**
+       * Format: int64
+       * @description With all, groups or filter: how many channels the caller believes the switch selects, the count it was shown. When it would select a different number now, as after a refresh that added channels, nothing is switched and the answer is 409 with errors[0].code count_changed, so that what is switched is what was shown. Not with channel_ids
+       */
+      expected_matched?: number;
+      /** @description The channels the filters of listAdminTVSourceChannels keep, at least one of them; the whole source is asked for with all */
+      filter?: components["schemas"]["AdminTVSourceChannelFilter"];
+      /** @description The channels of these groups, as listAdminTVSourceGroups names them; an empty name is the channels in no group */
+      groups?: string[];
+    };
+    AdminTVSourceChannelSwitchResult: {
+      /**
+       * Format: int64
+       * @description Of those, the channels it turned on or off; the others already were
+       */
+      changed: number;
+      /**
+       * Format: int64
+       * @description Channels the switch selected
+       */
+      matched: number;
+    };
+    AdminTVSourceCreate: {
+      /** @description false when omitted */
+      changes_heavily?: boolean;
+      /** @description False when omitted */
+      enabled?: boolean;
+      /** @description None when omitted */
+      followed_groups?: string[];
+      /** @description true when omitted */
+      infer_program_kinds?: boolean;
+      /** @enum {string} */
+      kind: "tuner" | "playlist";
+      name: string;
+      /**
+       * @description off when omitted
+       * @enum {string}
+       */
+      new_channels?: "off" | "on" | "groups";
+      /**
+       * @description source when omitted
+       * @enum {string}
+       */
+      number_mode?: "source" | "ignore" | "list_order";
+      /**
+       * Format: int64
+       * @description 1 when omitted
+       */
+      number_start?: number;
+      /** @description Required for a playlist */
+      playlist?: components["schemas"]["AdminTVPlaylistConfig"];
+      /**
+       * Format: int64
+       * @description 0, or 900 to 604800; 21600 when omitted
+       */
+      refresh_interval_seconds?: number;
+      /**
+       * Format: int64
+       * @description 7 when omitted
+       */
+      remove_unlisted_after_days?: number;
+      /**
+       * Format: int64
+       * @description For a playlist; 1 when omitted. A tuner's is read from the device
+       */
+      stream_limit?: number;
+      /** @description Required for a tuner */
+      tuner?: components["schemas"]["AdminTVTunerConfig"];
+    };
+    AdminTVSourceGroup: {
+      /**
+       * Format: int64
+       * @description Channels of the group, absent ones included
+       */
+      channel_count: number;
+      /**
+       * Format: int64
+       * @description Channels of the group turned on
+       */
+      enabled_count: number;
+      /** @description The group as the source names it (source_group of its channels); empty for the channels the source puts in no group */
+      name: string;
+      /**
+       * Format: int64
+       * @description Channels of the group the last refresh listed
+       */
+      present_count: number;
+    };
+    AdminTVSourceGroupLookup: {
+      /** @description Exact source group names. An empty name selects ungrouped channels. */
+      groups: string[];
+    };
+    AdminTVSourceGroupLookupResult: {
+      /** @description Existing groups in name order, each listed once. */
+      groups: components["schemas"]["AdminTVSourceGroup"][];
+    };
+    AdminTVSourceHeld: {
+      /**
+       * Format: int64
+       * @description Present channels the held lineup would mark absent
+       */
+      absent: number;
+      /**
+       * Format: int64
+       * @description Channels the held lineup lists; the source keeps present_count
+       */
+      listed: number;
+      /**
+       * Format: int64
+       * @description Channels the held lineup lists that are not present: applied, a new one is added turned on or off as the source's new_channels says
+       */
+      new: number;
+      /**
+       * Format: date-time
+       * @description When the source was first held, of the refreshes held since one was last applied
+       */
+      since: string;
+    };
+    AdminTVSourcePatch: {
+      changes_heavily?: boolean;
+      enabled?: boolean;
+      /** @description Replaces the list. While new_channels is groups after the edit, a group it now follows that it did not (every group listed, when the edit turns groups on) has its channels turned on at once, absent ones included; a group no longer followed turns nothing off */
+      followed_groups?: string[];
+      infer_program_kinds?: boolean;
+      name?: string;
+      /**
+       * @description Changes what later refreshes do. Changing it turns no channel on or off, but for following groups: see followed_groups
+       * @enum {string}
+       */
+      new_channels?: "off" | "on" | "groups";
+      /** @enum {string} */
+      number_mode?: "source" | "ignore" | "list_order";
+      /**
+       * Format: int64
+       * @description While number_mode is list_order, a new start numbers again every channel whose number no administrator set
+       */
+      number_start?: number;
+      playlist?: components["schemas"]["AdminTVPlaylistConfig"];
+      /** Format: int64 */
+      refresh_interval_seconds?: number;
+      /**
+       * Format: int64
+       * @description Changes what later refreshes do: a channel already absent is deleted by a later refresh that deletes once its count reaches this. Saving a different value stops the count, so the next refresh deletes nothing; getAdminTVSourceRemovalDue says what a lower value would make due
+       */
+      remove_unlisted_after_days?: number;
+      /** Format: int64 */
+      stream_limit?: number;
+      tuner?: components["schemas"]["AdminTVTunerConfig"];
+    };
+    AdminTVSourceRemovalDue: {
+      /**
+       * Format: int64
+       * @description Channels the source no longer lists that it would remove under this window by its second successful refresh from now, counted as removal_due_count of the source is
+       */
+      removal_due_count: number;
+    };
+    AdminTVSourceTest: {
+      /** @enum {string} */
+      kind: "tuner" | "playlist";
+      playlist?: components["schemas"]["AdminTVPlaylistConfig"];
+      tuner?: components["schemas"]["AdminTVTunerConfig"];
+    };
+    AdminTVSourceTestResult: {
+      /**
+       * Format: int64
+       * @description Streams the source says it serves at once; 0 when it does not say
+       */
+      capacity: number;
+      /** Format: int64 */
+      channel_count: number;
+      device_id?: string;
+      /**
+       * @description Present when ok is false
+       * @enum {string}
+       */
+      failure?:
+        | "unreachable"
+        | "timed_out"
+        | "download_timed_out"
+        | "denied"
+        | "blocked_address"
+        | "unsupported_format"
+        | "too_large"
+        | "no_channels"
+        | "file_not_found"
+        | "store_failed";
+      model?: string;
+      ok: boolean;
+      /** @description Entries that are not channels, by reason; empty, never null */
+      rejected: components["schemas"]["AdminTVReasonCount"][];
+    };
+    AdminTVStreams: {
+      /** @description For each source that is being watched, what ends first if it is full and a stream above it needs a connection, under either tie rule. Empty, never null */
+      first_to_stop: components["schemas"]["AdminTVFirstToStop"][];
+      /** @description Empty, never null */
+      ingests: components["schemas"]["AdminTVIngest"][];
+      /** @description Channels resting after they failed, which a start is refused for until their rest ends. A resting channel counts against no stream limit. Empty, never null */
+      resting: components["schemas"]["AdminTVRestingChannel"][];
+      /** Format: int64 */
+      scratch_budget_bytes: number;
+      /**
+       * Format: int64
+       * @description Disk the live segments hold now
+       */
+      scratch_bytes: number;
+      /** @description Empty, never null */
+      viewers: components["schemas"]["AdminTVLiveViewer"][];
+    };
+    AdminTVTunerConfig: {
+      /**
+       * Format: uri
+       * @description The device's origin, for one discovery does not find. Write-only
+       */
+      base_url?: string;
+      /** @description A device discoverAdminTVTuners found; the server looks its address up itself */
+      device_id?: string;
+    };
     AdminUnmatchedFile: {
       container: string;
       file_path: string;
@@ -30749,6 +34891,12 @@ export interface components {
        * @example false
        */
       break_glass: boolean;
+      /**
+       * Format: int64
+       * @description Conditional live streams override; null inherits, -1 means unlimited, 0 none
+       * @example 2
+       */
+      conditional_live_streams: number | null;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -30798,6 +34946,12 @@ export interface components {
        *     ]
        */
       library_ids: string[] | null;
+      /**
+       * Format: int64
+       * @description Decides between two reserved or two conditional live streams when a source is full: the higher goes first. No access group sets it
+       * @example 50
+       */
+      live_stream_priority: number;
       /**
        * @description Whether this server lets the account sign in with a local password now, by password sign-in's server-and-account-state rule: a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. It leaves out the account's own password_login, which a sign-in link's set-password turns on. It answers only whether the account passes that rule: making a sign-in link (createAdminUserSignInLink) needs it to be true and has prerequisites of its own, such as the server's public URL (without one the answer is 409 capability_not_configured)
        * @example true
@@ -30860,6 +35014,12 @@ export interface components {
        * @example false
        */
       requests_allowed: boolean | null;
+      /**
+       * Format: int64
+       * @description Live streams that are given a connection first when a source is full, besides the conditional ones; 0 means none. No access group sets it
+       * @example 1
+       */
+      reserved_live_streams: number;
       /**
        * @example user
        * @enum {string}
@@ -33819,6 +37979,54 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    CollectionAdminTVChannelWritten: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVChannelWritten"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVCollection"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVDiscoveredTuner: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVDiscoveredTuner"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVGuideChannel: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVGuideChannel"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVGuideSource: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVGuideSource"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVLiveHistoryEntry: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVLiveHistoryEntry"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVSource: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVSource"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminTVSourceGroup: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminTVSourceGroup"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
     CollectionAdminUnmatchedFile: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["AdminUnmatchedFile"][];
@@ -36069,6 +40277,12 @@ export interface components {
     EffectivePolicy: {
       /** @example false */
       audio_transcode_allowed: boolean;
+      /**
+       * Format: int64
+       * @description Live streams beyond the reserved ones, stopped first when a source is full; -1 means unlimited, 0 none
+       * @example 2
+       */
+      conditional_live_streams: number;
       /** @example true */
       download_allowed: boolean;
       /** @example false */
@@ -41963,6 +46177,11 @@ export interface components {
        * @description What the plan that kept buffering received, measured as plan_summary throughput_kbps. Only with bandwidth_estimate_source observed_rebuffer; the server plans with, and learns, the lower of it and bandwidth_estimate_kbps.
        */
       observed_throughput_kbps?: number;
+      /**
+       * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.
+       * @enum {string}
+       */
+      origin?: "library" | "tv";
       playback_attempt_id: string;
       /**
        * @description Opaque identifier
@@ -42260,6 +46479,12 @@ export interface components {
     PolicyDefaults: {
       /** @example true */
       audio_transcode_allowed: boolean;
+      /**
+       * Format: int64
+       * @description Live streams besides the account's reserved ones, stopped first when a source is full; -1 means unlimited, 0 none
+       * @example -1
+       */
+      conditional_live_streams: number;
       /** @example true */
       download_allowed: boolean;
       /** @example true */
@@ -46695,6 +50920,1097 @@ export interface components {
        * @example de
        */
       target_language: string;
+    };
+    TVCapabilities: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it */
+      home_rows: boolean;
+      /**
+       * Format: int64
+       * @description The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes
+       */
+      live_buffer_default_seconds?: number;
+      /** @description Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes */
+      live_hevc: boolean;
+      /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
+      live_stall_reports: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description The kinds of channel this server can play. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source. Empty, never null */
+      supported_modes: ("scheduled" | "live")[];
+      /**
+       * Format: int64
+       * @description How far behind live the acting profile may seek on a live channel; 0 means no timeshift, which is what a child profile and a profile with a maturity limit get whatever the server allows. It does not apply to scheduled channels
+       */
+      timeshift_window_seconds: number;
+    };
+    TVChannel: {
+      /** @description Short station name, when the channel has one */
+      callsign?: string;
+      /**
+       * @description The channel's color, when an administrator gave it one: a name, drawn by each client from its own theme, for the channel's tile, its monogram when it has no logo, and accents. Treat a name the client does not know as absent
+       * @enum {string}
+       */
+      color?:
+        | "red"
+        | "orange"
+        | "amber"
+        | "green"
+        | "teal"
+        | "cyan"
+        | "blue"
+        | "indigo"
+        | "purple"
+        | "pink"
+        | "slate";
+      /** @description The channel's own content rating, when it has one */
+      content_rating?: string;
+      /** @description Whether the acting profile marked the channel as a favorite */
+      favorite: boolean;
+      /**
+       * @description The group the channel's source puts it in, as listTVGroups names it; data, not translated. Absent when it is in none, and on every scheduled channel
+       * @example News
+       */
+      group?: string;
+      /**
+       * @description The channel's identity. Key favorites, the last channel and caches by it. favorite and listed are the acting profile's, so a cached channel belongs to the profile it was read for
+       * @example 1
+       */
+      id: string;
+      /** @description False when the profile hid every collection that shows the channel, and on a live channel where the profile's limits allow neither what is on nor any program its guide lists: the channel list and the guide leave it out, and it still reads and tunes by id */
+      listed: boolean;
+      /**
+       * @description What a live source's logo's art is, as this server judged it when it rendered the logo: light art on a clear ground goes on a dark plate, dark art on a light one. Absent when the logo brings its own ground, is neither, is an uploaded logo, or has not been rendered yet; a client may then judge it from the logo's pixels where it can read them
+       * @enum {string}
+       */
+      logo_tone?: "light" | "dark";
+      /**
+       * Format: uri-reference
+       * @description The channel's logo: the one an administrator uploaded, a WebP image at most 300 pixels wide; else, on a live channel, the logo its source names, which this server fetches, keeps and serves itself (getTVChannelLogo: WebP, a w query parameter picks 64, 128 or 256 pixels, 256 by default; the first request may answer 503 with Retry-After while the server fetches it). Either way transparency is kept, so draw it on a ground that suits both dark and light art. Signed, short-lived, like catalog artwork: read it again with the channel rather than storing it. Absent when the channel has none or its logo could not be had; draw the channel's number or the first letters of its name on its color instead
+       */
+      logo_url?: string;
+      /** @description Present exactly on a list read with q: what the search found the channel by */
+      matched?: components["schemas"]["TVSearchMatch"];
+      /**
+       * @description How the channel plays. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source
+       * @enum {string}
+       */
+      mode: "scheduled" | "live";
+      /**
+       * @description Display name; data, not translated
+       * @example Movies
+       */
+      name: string;
+      /**
+       * @description Display number such as 5 or 5.1, when the channel has one. Not unique and never a key
+       * @example 5.1
+       */
+      number?: string;
+      /** @description How the player draws on_screen_logo_url over a scheduled channel's picture. Absent when it draws none: the administrator turned it off, or the channel has no image to draw. The tv.on_screen_logos setting of the profile or its device turns it off for a viewer */
+      on_screen_logo?: components["schemas"]["TVOnScreenLogo"];
+      /**
+       * Format: uri-reference
+       * @description The image to draw as on_screen_logo says, present exactly with it: one an administrator uploaded for that, at most 500 pixels wide, else the channel's logo. Signed and short-lived as logo_url is
+       */
+      on_screen_logo_url?: string;
+      /** @description The administrator's tags; empty, never null */
+      tags: string[];
+      /**
+       * @description Present on a live channel no viewer can play now. unsupported: the server found its stream to be of a kind it cannot play, as startTVLiveSession answers with 422 tv_unsupported_source. The channel stays in every list, and the member goes away when the server forgets or changes that finding: after 24 hours, when a refresh finds the channel's entry changed, or when an administrator refreshes its source. Mark the channel; do not hide it. A client that meets a value it does not know treats the channel as unplayable for a reason it cannot name
+       * @enum {string}
+       */
+      unplayable?: "unsupported";
+    };
+    TVChannelList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVChannel"][];
+      /** @description Opaque revision of the acting profile's lineup. It changes when anything the profile sees of its channels and collections changes, and says nothing about another profile's */
+      lineup_revision: string;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Always present in this server's answers. Where this page sits in the list of channels the query lists, how long that list is, and the cursor of the page before it. A read of one channel (channel_id) is a list of that channel alone */
+      position?: components["schemas"]["TVListPosition"];
+      /** @description True when the program index was not ready and only channel names, call signs and numbers were searched. Refresh the search to include programs. */
+      search_partial?: boolean;
+      /** @description With q or program_kind, identifies the program matches for this query and lineup. A cursor is refused if that order changes. Start again if pages opened with offset disagree. */
+      search_revision?: string;
+    };
+    TVClientCapabilities: {
+      /** @description HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then */
+      dynamic_ranges?: string[];
+      /**
+       * Format: int64
+       * @description Most bits a second the player or its connection takes; 0 or absent for no limit. An HEVC channel measured above it is converted for it
+       */
+      max_bitrate?: number;
+      /** Format: int64 */
+      max_height?: number;
+      /**
+       * Format: int64
+       * @description Widest video the player takes; 0 or absent for no limit. A wider HEVC channel is converted for it
+       */
+      max_width?: number;
+      /** @description Video the player also decodes. Declare hevc only when this player, on this device, plays HEVC Main and Main 10 in HLS with fragmented MP4 segments (hvc1), and only to a server whose TV capability says live_hevc. dynamic_ranges says whether HDR is among it */
+      video_codecs?: "hevc"[];
+    };
+    TVCollection: {
+      /**
+       * Format: int64
+       * @description How many of the collection's channels the profile sees; never 0
+       * @example 24
+       */
+      channel_count: number;
+      /** @description The collection's channels the profile sees, in the collection's order. Empty for a collection that keeps source groups in sync, which can hold tens of thousands: read its channels with collection_id on the channel list, the guide or On Now, and its size in channel_count */
+      channel_ids: string[];
+      /** @description The acting profile hid this collection from its own lists. Only a list asked for with include_hidden holds such a collection; showTVCollection takes the mark back */
+      hidden: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * @description Display name; data, not translated
+       * @example Movies
+       */
+      name: string;
+    };
+    TVCollectionList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVCollection"][];
+      /** @description Opaque revision of the acting profile's lineup, as on the channel list and the guide */
+      lineup_revision: string;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description How many of the channels the profile lists no collection it is shown holds (hidden ones do not count as shown): what getTVOnNow lists with uncollected
+       * @example 120
+       */
+      uncollected_count: number;
+    };
+    TVGroup: {
+      /**
+       * Format: int64
+       * @description How many of the acting profile's listed channels are in the group: what listTVChannels answers for it
+       */
+      channel_count: number;
+      /**
+       * @description The group as the channels' sources name it: data, not translated, at most 200 characters, never empty. The same name from two sources is one group. Send it as group to listTVChannels, getTVGuide and getTVOnNow
+       * @example News
+       */
+      name: string;
+    };
+    TVGroupList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVGroup"][];
+      /** @description Opaque revision of the acting profile's lineup, as on the channel list */
+      lineup_revision: string;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    TVGuide: {
+      /**
+       * Format: date-time
+       * @description End of the window every row of this page covers, in UTC. Read it from every page: a page can report an earlier end than the page before it and than the end asked for. That happens only when one channel alone would pass the cell or size limit; that page and the pages after it stop there, and a new request starting at this end reads the rest
+       */
+      end: string;
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVGuideRow"][];
+      /** @description Opaque revision of the acting profile's lineup. A page whose revision differs from the page before it was cut from a different channel list; the cursor of the older one is refused */
+      lineup_revision: string;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Always present in this server's answers. Where this page sits in the list of channels the query lists, how long that list is, and the cursor of the page before it. A read of one channel (channel_id) is a list of that channel alone */
+      position?: components["schemas"]["TVListPosition"];
+      /** @description True when the program index was not ready and only channel names, call signs and numbers were searched. Refresh the search to include programs. */
+      search_partial?: boolean;
+      /** @description With q or program_kind, identifies the program matches for this query and lineup. A cursor is refused if that order changes. Start again if pages opened with offset disagree. */
+      search_revision?: string;
+      /**
+       * Format: date-time
+       * @description The server's clock when it answered, in UTC. A client places its now-line by this, corrected for its own clock, not by the device's time alone
+       */
+      server_time: string;
+      /**
+       * Format: date-time
+       * @description Start of the window every row of this page covers, in UTC
+       */
+      start: string;
+      /** @description With include=summary: what the catalog shows the acting profile of the items this page's programs play, keyed by program.media_item_id. An item several cells play is here once. Absent without include=summary, and when no program on the page has a summary. A program whose media_item_id has no entry has no summary: draw it from the program alone */
+      summaries?: {
+        [key: string]: components["schemas"]["TVProgramSummary"];
+      };
+      /**
+       * @description The IANA time zone the acting profile reads the guide in: its tv.timezone setting, UTC when it has none. Every instant in the response is UTC; render them in this zone
+       * @example Europe/Berlin
+       */
+      timezone: string;
+      /** @description What timezone's offset from UTC is at every instant of this page, for a client with no time zone database. Never empty, in time order. The first entry's from is start, or the start of the earliest program on the page when that is earlier; an entry follows for each change of the offset up to end, or to the end of the latest program on the page when that is later. An instant takes the last entry whose from is not after it. Most pages have one entry; one whose time crosses a daylight saving change has two */
+      utc_offsets: components["schemas"]["TVUTCOffset"][];
+    };
+    TVGuideBlock: {
+      /**
+       * Format: date-time
+       * @description When the last program of the run ends; this can be after the cell's own end
+       */
+      end_at: string;
+      /**
+       * Format: int64
+       * @description How many programs the run holds, all of them, whatever part of it the window shows
+       * @example 12
+       */
+      program_count: number;
+      /**
+       * Format: date-time
+       * @description When the first program of the run starts; this can be before the cell's own start
+       */
+      start_at: string;
+    };
+    TVGuideCell: {
+      /** @description Present exactly when status is block */
+      block?: components["schemas"]["TVGuideBlock"];
+      /**
+       * Format: date-time
+       * @description Where the cell ends: at most the window's end
+       */
+      end_at: string;
+      /** @description The slot, compact: no description, title and subtitle cut to 500 characters, rating to 64, and at most 20 categories of 100 characters each. Present exactly when status is program */
+      program?: components["schemas"]["TVProgram"];
+      /**
+       * @description Present exactly when status is unavailable. no_program: nothing is scheduled, the scheduled file is gone, or the profile may not play it; the three are not told apart
+       * @enum {string}
+       */
+      reason?: "no_program";
+      /**
+       * Format: date-time
+       * @description Where the cell starts: the window's start, or the end of the cell before it
+       */
+      start_at: string;
+      /**
+       * @description program: the profile may play what is on, and program holds it. block: a run of two or more short programs the profile may play, shown as one entry, and block holds its span and count; treat a status the client does not know as unavailable. A live channel's time with no guide listing is a program with listing none, one cell however long it lasts. unavailable: nothing the profile can play, with no title, id or artwork; reason says which kind
+       * @enum {string}
+       */
+      status: "program" | "block" | "unavailable";
+    };
+    TVGuideRow: {
+      /** @description The row's cells in time order; never empty */
+      cells: components["schemas"]["TVGuideCell"][];
+      /** @description The channel, compact: name cut to 500 characters, number, callsign and content_rating to 64, and at most 20 tags of 100 characters each */
+      channel: components["schemas"]["TVChannel"];
+    };
+    TVHomeRow: {
+      /** @description The Home section (an id as getHomeLayout names it) the row stands right after; null for the top. Without editing, always a section the profile is shown: a row after one it hid stands after the nearest shown section before it, and a row after one that is gone stands at the top. With editing, the section it was put after, hidden or not, while that section is still on the page */
+      after: string | null;
+      /** @description False for a row of the profile's own whose channels it is not shown now (live TV off, or a collection or group it is not shown); only with editing, and Home leaves it out */
+      available: boolean;
+      /** @description The collection, for the collection source */
+      collection_id?: string;
+      /** @description The group as listTVGroups names it, for the group source */
+      group?: string;
+      /** @description The profile hid this row; only with editing */
+      hidden: boolean;
+      /** @example 4f2a7c1e-0d6b-4e8f-9a51-3b2c7d9e1f00 */
+      id: string;
+      /**
+       * Format: int64
+       * @description The most channels the row shows
+       * @example 20
+       */
+      item_limit: number;
+      /** @description The profile added the row; otherwise it is the administrator's */
+      own: boolean;
+      /**
+       * @description Where the row's channels come from: the profile's favorites, one TV collection, or one group
+       * @enum {string}
+       */
+      source: "favorites" | "collection" | "group";
+      /**
+       * @description The row's title; empty for the client's own name for an On Now row
+       * @example News now
+       */
+      title: string;
+    };
+    TVHomeRowList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVHomeRow"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    TVHomeRowReplace: {
+      /** @description Every row, in display order: rows after the same section keep this order. A row of the administrator's the profile is not shown, or that is gone, is passed over */
+      items: components["schemas"]["TVHomeRowWrite"][];
+    };
+    TVHomeRowWrite: {
+      /** @description The Home section the row stands right after; null for the top */
+      after: string | null;
+      collection_id?: string;
+      group?: string;
+      /** @description Hide this row: one of the administrator's, or one of the profile's own */
+      hidden?: boolean;
+      /** @description The row: one of the administrator's (own false), or one of the profile's own; omitted for a new row of its own */
+      id?: string;
+      /**
+       * Format: int64
+       * @description The most channels a row of the profile's own shows; 0 or omitted for 20
+       */
+      item_limit?: number;
+      /** @description A row of the profile's own; otherwise one of the administrator's, which the profile may hide or place */
+      own: boolean;
+      /** @description Where the channels of a row of the profile's own come from: favorites, collection or group */
+      source?: string;
+      /** @description The title of a row of the profile's own */
+      title?: string;
+    };
+    TVListPosition: {
+      /**
+       * Format: int64
+       * @description Where in the list this page starts, counting from 0: the offset asked for, past total for a page opened past the list's end
+       */
+      offset: number;
+      /**
+       * @description Opaque cursor for the page that ends where this one starts (or, for a page opened past the list's end, the list's last page), sent as cursor with the same query; limit may differ, and that page is as long as limit or the list's start allows. Absent when this page starts the list
+       * @example eyJvIjoyNSwiYiI6dHJ1ZX0
+       */
+      previous_cursor?: string;
+      /**
+       * Format: int64
+       * @description How many channels the query lists in all: for a search, how many it keeps
+       */
+      total: number;
+    };
+    TVLiveAudioPlan: {
+      /** @enum {string} */
+      action: "copy" | "transcode" | "none";
+      /** Format: int64 */
+      channels?: number;
+      /** @description What the player receives: aac */
+      codec?: string;
+    };
+    TVLiveHealth: {
+      /**
+       * Format: double
+       * @description Frames a second a transcode makes; absent for a copy
+       */
+      encoder_fps?: number;
+      /**
+       * Format: int64
+       * @description Continuous runs of the packager, the first included. A new one makes the player load the stream again
+       */
+      epochs: number;
+      /**
+       * Format: int64
+       * @description What the player receives, over the newest segments
+       */
+      output_bitrate_kbps?: number;
+      /**
+       * Format: int64
+       * @description Times the source was dialed again after it dropped
+       */
+      redials: number;
+      /** Format: int64 */
+      replans: number;
+      /** Format: int64 */
+      segments: number;
+      /**
+       * Format: double
+       * @description Media made per second of real time over the newest segments: 1 keeps pace, below 1 falls behind. Absent until measured
+       */
+      speed?: number;
+    };
+    TVLiveHeartbeat: {
+      /** @description Whether the player is paused. A paused session still holds its place and its stream, until it has been paused longer than its window reaches back, or for 30 minutes with no window: it then ends as expired */
+      is_paused: boolean;
+      /**
+       * Format: int64
+       * @description How often the picture stopped to wait for more video since the session began, in all: not since the last heartbeat. Starting a channel, a pause and the viewer's own seek are none. Send it, and stalled_ms, only to a server whose TV capability says live_stall_reports: an older one refuses them
+       */
+      stall_count?: number;
+      /**
+       * Format: int64
+       * @description How long it stood still for that since the session began, in all, in milliseconds
+       */
+      stalled_ms?: number;
+    };
+    TVLiveInventory: {
+      /** @description In-band caption services the playlist declares, such as CC1 or SERVICE1; empty, never null */
+      captions: string[];
+    };
+    TVLivePlanReason: {
+      /**
+       * @description Why the server changes the stream rather than pass it through. hevc_not_given: the channel is HEVC, which the server passes through for players that take it, and this session's was not given it; it is only ever a session's (value says why: not_declared, the player did not say it takes HEVC; not_hdr, the channel is HDR of a kind it did not say it shows; too_large, it takes no picture that large; too_fast, it takes no stream that fast). video_codec_not_h264: the video is not H.264. interlaced: the video is interlaced and is deinterlaced. bit_depth, chroma: the video is not 8-bit 4:2:0 (or the stream did not say). too_large: the picture is larger than 1080p. reduced: the picture is 4K HEVC, and is converted to 720p at up to 30 pictures a second, because more takes more than most servers have. too_slow: the server could not convert the picture in full size as fast as it came, and makes it 720p for a while. hdr: the video is HDR and is tone mapped to SDR (value hdr10 or hlg). copy_unsafe: a copy of this stream, or one like it, proved unsafe within the last hour (value says what the server found: open_gop, field_coding, not_8bit_420, parameter_sets, keyframes_too_far). audio_codec: the audio is not AAC. audio_profile: AAC other than LC (value main, ssr, ltp, he and the like), AAC whose LC core runs at a rate HE-AAC uses (may_be_he), or a profile the stream did not say. audio_channels: more than two channels, or a count the stream did not say. audio_gaps: the audio is AAC that every player takes, and is made anew so that a hole the source leaves in it stops no player. Clients ignore codes they do not know
+       * @enum {string}
+       */
+      code:
+        | "hevc_not_given"
+        | "video_codec_not_h264"
+        | "interlaced"
+        | "bit_depth"
+        | "chroma"
+        | "too_large"
+        | "reduced"
+        | "too_slow"
+        | "hdr"
+        | "copy_unsafe"
+        | "audio_codec"
+        | "audio_profile"
+        | "audio_channels"
+        | "audio_gaps";
+      /**
+       * Format: date-time
+       * @description For copy_unsafe, when the server remembered the verdict
+       */
+      since?: string;
+      /** @description The fact behind it: the codec, the bit depth, the chroma format, the size, what a copy found; unknown when the stream did not say */
+      value?: string;
+    };
+    TVLivePlayback: {
+      audio: components["schemas"]["TVLiveAudioPlan"];
+      health: components["schemas"]["TVLiveHealth"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      measured_at: string;
+      /**
+       * @description copy: the stream as it came. direct_stream: its video as it came, its audio converted. transcode: its video made anew
+       * @enum {string}
+       */
+      method: "copy" | "direct_stream" | "transcode";
+      /** @description Why the stream is changed, video first; empty, never null, for a copy */
+      reasons: components["schemas"]["TVLivePlanReason"][];
+      /** @description Present when the channel was planned again while it ran */
+      replanned?: components["schemas"]["TVLiveReplan"];
+      source: components["schemas"]["TVLiveSourceFacts"];
+      video: components["schemas"]["TVLiveVideoPlan"];
+    };
+    TVLiveReplan: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      at: string;
+      /**
+       * @description The method before the change
+       * @enum {string}
+       */
+      from: "copy" | "direct_stream" | "transcode";
+      /**
+       * @description copy_unsafe: the copy met video it cannot pass through (value says what). too_slow: the server could not convert the channel as fast as it came, and makes a smaller picture. stream_changed: the stream came back or changed unlike its plan
+       * @enum {string}
+       */
+      reason: "copy_unsafe" | "too_slow" | "stream_changed";
+      value?: string;
+    };
+    TVLiveSession: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /**
+       * @description Present when state is ended. After ingest_ended, upstream_lost or server_stopping a client may ask for a new session; after the others it shows why. stopped_by_admin: an administrator stopped the channel's stream; the viewer may start it again by hand, but a client does not on its own. outranked: the channel's source was full and its connection went to a stream that ranks above every viewer of this one (reserved before conditional, then the higher live stream priority); the viewer may start the channel again by hand, but a client does not on its own. repeating_clip: the channel's stream failed while its source looked to be sending a short clip in a loop, which usually means the account behind it has expired or is at its connection limit (a stream that keeps playing is never ended for this); the channel rests a while, and a client does not start it again on its own. expired: the player sent no heartbeat and fetched no media for 45 seconds, or stayed paused longer than the session's window reaches back (30 minutes with no window). A client shows a reason it does not know as the stream having ended
+       * @enum {string}
+       */
+      end_reason?:
+        | "stopped"
+        | "expired"
+        | "replaced"
+        | "access_changed"
+        | "profile_changed"
+        | "signed_out"
+        | "source_changed"
+        | "upstream_lost"
+        | "ingest_ended"
+        | "unsupported_source"
+        | "server_stopping"
+        | "stopped_by_admin"
+        | "repeating_clip"
+        | "outranked";
+      /**
+       * Format: date-time
+       * @description When the session expires unless a heartbeat or a media fetch extends it
+       */
+      expires_at: string;
+      /**
+       * Format: int64
+       * @description How often to send heartbeatTVLiveSession
+       * @example 15
+       */
+      heartbeat_interval_seconds: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      inventory: components["schemas"]["TVLiveInventory"];
+      /**
+       * Format: int64
+       * @description How many seconds behind live to start: the number the playlist gives in EXT-X-START, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent for a source that sends evenly and no extra buffer
+       */
+      live_offset_seconds?: number;
+      /**
+       * Format: uri-reference
+       * @description The session's HLS master playlist. The path carries the session's grant, so the player needs no header and every address in the playlists is relative to it. Start where the playlist says (EXT-X-START, or the hold-back it gives) and set no distance from live of your own: the server measures how evenly the source sends. It is a bearer address: never log it. Empty once the session has ended
+       */
+      master_url: string;
+      /** @enum {string} */
+      mode: "live";
+      /** @description What the server does with the channel's stream and why, and how it has run for this session: for the player's playback information. Absent until the channel has a rendition. For display; a client decides nothing from it */
+      playback?: components["schemas"]["TVLiveSessionPlayback"];
+      /** @description Present on an ended session whose start was refused after startTVLiveSession answered it as starting: the problem that call would have answered. Handle it as that problem. Absent on a session that ended in any other way */
+      refusal?: components["schemas"]["TVLiveSessionRefusal"];
+      /**
+       * @description starting: the channel is being opened; read the session every second or so until it is ready or ended. The master playlist answers 503 with Retry-After until then. reconnecting: the source dropped and is being redialed; the playlist stops growing. ended: see end_reason
+       * @enum {string}
+       */
+      state: "starting" | "ready" | "reconnecting" | "ended";
+      /**
+       * Format: int64
+       * @description How far behind live this session may seek: the smallest of the server's window, the profile's, and what was asked for. 0 means the live edge only
+       */
+      timeshift_window_seconds: number;
+      /**
+       * Format: date-time
+       * @description The earliest instant the session can play now. Absent until the first segment exists
+       */
+      window_start?: string;
+    };
+    TVLiveSessionHealth: {
+      /**
+       * Format: double
+       * @description Frames a second a transcode makes now; absent for a copy
+       */
+      encoder_fps?: number;
+      /**
+       * Format: int64
+       * @description What the player receives, over the newest segments
+       */
+      output_bitrate_kbps?: number;
+      /**
+       * Format: int64
+       * @description Times the source was dialed again since this session joined
+       */
+      reconnects: number;
+      /**
+       * Format: int64
+       * @description Times the stream was set up anew since this session joined; each makes the player load it again
+       */
+      restarts: number;
+      /**
+       * Format: double
+       * @description Media made per second of real time now: 1 keeps pace. Absent until measured
+       */
+      speed?: number;
+    };
+    TVLiveSessionPlayback: {
+      audio: components["schemas"]["TVLiveAudioPlan"];
+      health: components["schemas"]["TVLiveSessionHealth"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      measured_at: string;
+      /**
+       * @description copy: the stream as it came. direct_stream: its video as it came, its audio converted. transcode: its video made anew
+       * @enum {string}
+       */
+      method: "copy" | "direct_stream" | "transcode";
+      /** @description Why the stream is changed, video first; empty, never null, for a copy */
+      reasons: components["schemas"]["TVLiveSessionReason"][];
+      /** @description Present when the server changed the plan while this session watched */
+      replanned?: components["schemas"]["TVLiveReplan"];
+      source: components["schemas"]["TVLiveSourceFacts"];
+      video: components["schemas"]["TVLiveVideoPlan"];
+    };
+    TVLiveSessionReason: {
+      /**
+       * @description As TVLivePlanReason's code. Clients ignore codes they do not know
+       * @enum {string}
+       */
+      code:
+        | "hevc_not_given"
+        | "video_codec_not_h264"
+        | "interlaced"
+        | "bit_depth"
+        | "chroma"
+        | "too_large"
+        | "reduced"
+        | "too_slow"
+        | "hdr"
+        | "copy_unsafe"
+        | "audio_codec"
+        | "audio_profile"
+        | "audio_channels"
+        | "audio_gaps";
+      /** @description The fact behind it; unknown when the stream did not say */
+      value?: string;
+    };
+    TVLiveSessionRefusal: {
+      /**
+       * @description The problem's errors[0].code, when it has one: a stream limit's code, or repeating_clip
+       * @example conversion_off
+       */
+      code?: string;
+      /**
+       * Format: int64
+       * @description What is left of the problem's Retry-After. Absent when the refusal is final
+       */
+      retry_after_seconds?: number;
+      /**
+       * @description The slug that ends the problem's type: dependency_unavailable, permission_denied, tv_stream_limit_reached, tv_unsupported_source, tv_source_refused or tv_stream_stopped
+       * @example tv_stream_limit_reached
+       */
+      type: string;
+    };
+    TVLiveSessionStart: {
+      /** @description An id the client makes for this attempt. A repeat with the same attempt answers the session the first one made and takes no second slot, so a lost response is safe to retry. To try again after a refusal or an ended session, send a new one */
+      attempt_id: string;
+      client_capabilities: components["schemas"]["TVClientCapabilities"];
+      /** @description The server installation the client believes it is talking to, as startPlayback takes it. A mismatch answers 409 installation_changed */
+      installation_id: string;
+      /**
+       * Format: int64
+       * @description Ask for a shorter window than the profile is allowed, which keeps the playlist small on a device with little memory. Absent asks for all of it; 0 asks for the live edge only
+       */
+      max_timeshift_window_seconds?: number;
+      /** @description An id the client makes for one player on one device and keeps for the player's life. A player has one session: a new one ends the player's others, named in replace_session_id or not, and never another player's. Two players that show a picture at once, such as two browser tabs, need an id each */
+      player_instance_id: string;
+      /**
+       * @description The session the player shows, on another channel, which this request ends: a channel switch. Until the new one is ready, and when it is refused, that session goes on, unless its channel had to be given up before the new one could be opened, as when both are of one playlist source and nobody else watches it: then it has ended with replaced by the time the new one opens, whether that succeeds or not. After a refusal, read the old session
+       * @example 1
+       */
+      replace_session_id?: string;
+    };
+    TVLiveSourceFacts: {
+      /** Format: int64 */
+      audio_channels?: number;
+      /** @description aac, ac3, eac3, mp2 and the like; absent for a stream without audio */
+      audio_codec?: string;
+      /** @description The AAC profile when the stream says it */
+      audio_profile?: string;
+      /** Format: int64 */
+      audio_sample_rate?: number;
+      /** Format: int64 */
+      bit_depth?: number;
+      /**
+       * Format: int64
+       * @description Measured coming in, over the last seconds; absent until measured
+       */
+      bitrate_kbps?: number;
+      /** @description 4:2:0, 4:2:2 or 4:4:4 */
+      chroma?: string;
+      /**
+       * @description Absent for SDR, and when the stream did not say
+       * @enum {string}
+       */
+      dynamic_range?: "hdr10" | "hlg";
+      /** Format: double */
+      frame_rate?: number;
+      /** Format: int64 */
+      height?: number;
+      /**
+       * @description ts: a transport stream. hls: a playlist channel read from HLS segments. Absent when not known
+       * @enum {string}
+       */
+      input?: "ts" | "hls";
+      interlaced: boolean;
+      /** @description As FFmpeg names it: h264, hevc, mpeg2video */
+      video_codec?: string;
+      /**
+       * Format: int64
+       * @description H.264 or HEVC level times ten: 40 for 4.0
+       */
+      video_level?: number;
+      /** @description high, main, main10, baseline and the like */
+      video_profile?: string;
+      /** Format: int64 */
+      width?: number;
+    };
+    TVLiveVideoPlan: {
+      /** @enum {string} */
+      action: "copy" | "transcode";
+      /** @description What the player receives: h264, or hevc for a copy of an HEVC channel */
+      codec: string;
+      deinterlaced: boolean;
+      /** Format: double */
+      frame_rate?: number;
+      /** Format: int64 */
+      height?: number;
+      /** @description True when the picture was made smaller: to 1080p, or to 720p for 4K HEVC and for what the server was too slow to convert (too_slow) */
+      scaled: boolean;
+      /** Format: int64 */
+      width?: number;
+    };
+    TVOnNow: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["TVOnNowItem"][];
+      /** @description Opaque revision of the acting profile's lineup, as on the channel list and the guide. The cursor of a page with an older one is refused */
+      lineup_revision: string;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Always present in this server's answers. Where this page sits in the list of channels the query lists, how long that list is, and the cursor of the page before it. A read of one channel (channel_id) is a list of that channel alone */
+      position?: components["schemas"]["TVListPosition"];
+      /** @description True when the program index was not ready and only channel names, call signs and numbers were searched. Refresh the search to include programs. */
+      search_partial?: boolean;
+      /** @description With q or program_kind, identifies the program matches for this query and lineup. A cursor is refused if that order changes. Start again if pages opened with offset disagree. */
+      search_revision?: string;
+      /**
+       * Format: date-time
+       * @description The instant every item of this page is for, on the server's clock, in UTC. A cursor carries it, so every page of one read is for the same instant: on a page read with a cursor it is the first page's instant, up to five minutes old, not the clock at the answer
+       */
+      server_time: string;
+      /**
+       * @description The IANA time zone the acting profile reads TV times in, as on the guide
+       * @example Europe/Berlin
+       */
+      timezone: string;
+      /** @description What timezone's offset from UTC is at every instant of this page, as on the guide: from the earliest program start on the page, or server_time when that is earlier, to the latest program end. Never empty */
+      utc_offsets: components["schemas"]["TVUTCOffset"][];
+    };
+    TVOnNowItem: {
+      /** @description The channel, compact, as a guide row carries it */
+      channel: components["schemas"]["TVChannel"];
+      /** @description The next slot the profile may play, never one with program.listing none, among the ten slots that follow the one on air. It need not start where now ends. Absent when none of those is playable or nothing is scheduled; getTVGuide with channel_id reads further ahead */
+      next?: components["schemas"]["TVOnNowProgram"];
+      /** @description What is on air at server_time, when the profile may play it: exactly the slot tuneTVChannel would answer on_air with, or for a live channel (channel.mode live) the program tuneTVChannel answers session_required with, which has no summary. Draw progress from program.start_at, program.end_at and server_time. On a live channel with no guide listing now, program.listing is none. Absent when there is nothing to play; reason says why */
+      now?: components["schemas"]["TVOnNowProgram"];
+      /**
+       * @description Present exactly when now is absent, as tuneTVChannel answers it. no_program: nothing is scheduled now, the scheduled file is gone, or the profile may not play it; the three are not told apart
+       * @enum {string}
+       */
+      reason?: "no_program";
+      /** @description With upcoming=N: the first N programs the profile may play among the ten slots that follow the one on air, in time order, each as next is and the first of them equal to next. A shorter list is the start of a longer one. Single programs with their own start_at and end_at, never blocks, whatever the channel's guide shows. A program the profile may not play is left out, so two neighbors need not follow one another in time, and the list is shorter than N when fewer than N of those ten slots are playable. Absent without the parameter, and when none of the ten is playable */
+      upcoming?: components["schemas"]["TVOnNowProgram"][];
+    };
+    TVOnNowProgram: {
+      /** @description The slot, compact, as a guide cell carries it, with media_item_id. Its start_at and end_at are the slot's own */
+      program: components["schemas"]["TVProgram"];
+      /** @description The catalog item the slot plays. Absent for a slot that plays no catalog item */
+      summary?: components["schemas"]["TVProgramSummary"];
+    };
+    TVOnScreenLogo: {
+      /**
+       * @description What the corner is of. picture: the video as the player fits it, inside any bars the player adds. screen: the whole player
+       * @enum {string}
+       */
+      anchor: "picture" | "screen";
+      /** @description Keep the logo off during the file's intro, recap, credits and preview markers. One due then comes up when they end */
+      avoid_credits: boolean;
+      /**
+       * @description A corner as seen, the same in a right-to-left language
+       * @enum {string}
+       */
+      corner: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+      /** @description Always true in a viewer's channel, which has no on_screen_logo otherwise */
+      enabled: boolean;
+      /**
+       * Format: int64
+       * @description How often the logo comes up, in seconds of the program from its start: by the position of the picture, not the clock. 0 keeps it up; otherwise at least 30
+       * @example 900
+       */
+      every_seconds: number;
+      /**
+       * Format: int64
+       * @description The space to the left or right edge, whichever corner names, in percent of that same width
+       * @example 4
+       */
+      margin_x_percent: number;
+      /**
+       * Format: int64
+       * @description The space to the top or bottom edge, also in percent of the width: equal numbers are equal distances
+       * @example 4
+       */
+      margin_y_percent: number;
+      /**
+       * Format: int64
+       * @example 60
+       */
+      opacity_percent: number;
+      /** @description Also show the logo once, for show_seconds, each time the viewer tunes to the channel, as soon as it can be seen. The next program on the same channel is not a new tune. No effect when every_seconds is 0 */
+      show_on_tune: boolean;
+      /**
+       * Format: int64
+       * @description How long it stays each time; less than every_seconds. No effect when every_seconds is 0
+       * @example 20
+       */
+      show_seconds: number;
+      /**
+       * @description color: the logo as it is. white: every pixel white, its transparency kept
+       * @enum {string}
+       */
+      style: "color" | "white";
+      /**
+       * Format: int64
+       * @description The logo's width, in percent of the width of what anchor names. A client also keeps its height within the same length
+       * @example 9
+       */
+      width_percent: number;
+    };
+    TVProgram: {
+      /** @description Genres; empty, never null */
+      categories: string[];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      channel_id: string;
+      /** @description Only on getTVProgram, for a live channel's slot: the people its guide credits, in the guide's order, at most 10 */
+      credits?: components["schemas"]["TVProgramCredit"][];
+      /** @description Only on getTVProgram, and only when the slot stores one. A scheduled slot stores none: take media_item_id from this response and read that item's description from the catalog */
+      description?: string;
+      /**
+       * Format: date-time
+       * @description When the slot ends; in a guide cell this can be after the cell's own end
+       */
+      end_at: string;
+      /** Format: int64 */
+      episode_number?: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * Format: uri-reference
+       * @description A live channel's slot only: the URL of the image its guide names for the program (a still or a poster), served by getTVProgramImage. Follow it; never build it. Signed for this response; absent when the guide names none. Draw the program without it while it answers 404 or 503
+       */
+      image_url?: string;
+      /** @description Whether guide data marks the slot as a live broadcast */
+      is_live: boolean;
+      /** @description Whether guide data marks the slot as a first airing */
+      is_new: boolean;
+      /** @description Whether guide data marks the slot as a premiere: a film's or a series' first showing, on this channel or anywhere. Absent when not */
+      is_premiere?: boolean;
+      /**
+       * @description What the program is, for coloring a guide and naming a program's type. From the library item a scheduled channel plays, a live channel's guide categories, the kind an administrator set for the channel, or else inferred. Absent when the server cannot tell; more values can be added, and a client treats one it does not know as absent
+       * @enum {string}
+       */
+      kind?: "movie" | "series" | "sports" | "news" | "kids" | "music" | "documentary" | "shopping";
+      /** @description Whether the server worked kind out, from an episode number, the guide's texts and times or the channel's group or name, because nothing states it. Absent when not */
+      kind_inferred?: boolean;
+      /** @description Only on getTVProgram, for a live channel's slot: the language its guide gives for the program, as the guide writes it: usually an ISO 639-1 code or a BCP 47 tag ("en", "pt-BR"), sometimes a language's name; not validated, data, not translated */
+      language?: string;
+      /**
+       * @description Absent for a program. none: a live channel's time that no guide listing covers. The channel plays as always, and the client says there are no listings. The time between two listed programs is one slot, however long it is, so a client merges nothing. Only a guide cell, getTVProgram, tuneTVChannel and getTVOnNow's now carry one; getTVOnNow's next and upcoming never do. Treat a value the client does not know as absent
+       * @enum {string}
+       */
+      listing?: "none";
+      /**
+       * @description For a slot of a scheduled channel: the catalog item it plays, an episode or a movie. On getTVProgram, on getTVOnNow, and in a guide read with include=summary, where it is the key of the slot's entry in summaries; a guide read without it leaves the member out. The catalog's item routes give the item's full description and artwork for the acting profile. tuneTVChannel answers the same value for the slot on air, beside file_id
+       * @example 1
+       */
+      media_item_id?: string;
+      /** @description The slot's content rating, when it has one */
+      rating?: string;
+      /** Format: int64 */
+      season_number?: number;
+      /**
+       * @description A live channel's slot only: the rating its guide gives, as a score out of a scale ("7.5/10", "3.5/5") or a bare number up to 10, written without spaces or trailing zeros; a guide's rating in any other form is left out
+       * @example 7.5/10
+       */
+      star_rating?: string;
+      /**
+       * Format: date-time
+       * @description When the slot starts; in a guide cell this can be before the cell's own start
+       */
+      start_at: string;
+      /** @description An episode's title, when the slot is an episode with one */
+      subtitle?: string;
+      /** @description The movie's or the series' title; data, not translated. With listing none it is the channel's name, for a client that does not read listing */
+      title: string;
+      /**
+       * Format: int64
+       * @description The release year. For a live channel's slot, the year its guide gives, on every read. For a scheduled slot, only on tuneTVChannel: the year of the item on air, the movie's or an episode's series', as the catalog shows it to the acting profile; the guide and getTVOnNow carry a scheduled slot's year in its summary instead. Absent when there is none
+       * @example 1995
+       */
+      year?: number;
+    };
+    TVProgramCredit: {
+      /** @description Data, not translated */
+      name: string;
+      /**
+       * @description What the guide credits them as
+       * @enum {string}
+       */
+      role:
+        | "director"
+        | "actor"
+        | "writer"
+        | "adapter"
+        | "producer"
+        | "composer"
+        | "editor"
+        | "presenter"
+        | "commentator"
+        | "guest";
+    };
+    TVProgramSummary: {
+      /** @description On an episode: whether backdrop_url is the episode's own still. False when it is the series backdrop */
+      backdrop_is_episode_still?: boolean;
+      /** @description ThumbHash of the image backdrop_url names */
+      backdrop_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description A 16:9 image: the movie's backdrop, or the episode's still when it has one and its series' backdrop otherwise. Sized by backdrop_width or image_size. Presigned, short-lived
+       */
+      backdrop_url?: string;
+      /**
+       * @description The movie's content rating, or the series'
+       * @example R
+       */
+      content_rating?: string;
+      /**
+       * Format: int64
+       * @description An episode's number in its season
+       */
+      episode_number?: number;
+      /** @description The first four genres of the movie or the series; empty, never null */
+      genres: string[];
+      /**
+       * Format: uri-reference
+       * @description The title's clear logo: the movie's, or the series'. Sized by logo_width or image_size. Presigned, short-lived
+       */
+      logo_url?: string;
+      /**
+       * @description The catalog item: an episode or a movie. getCatalogItem reads it in full
+       * @example 1
+       */
+      media_item_id: string;
+      /** @description The item's description, cut to 280 characters. getCatalogItem carries it whole */
+      overview?: string;
+      /** @description ThumbHash of the poster */
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description The movie's poster, or the series'. Sized by poster_width or image_size. Presigned, short-lived
+       */
+      poster_url?: string;
+      /**
+       * Format: int64
+       * @description The item's own runtime in minutes, as the catalog has it. The slot's length is its start_at and end_at
+       * @example 170
+       */
+      runtime?: number;
+      /**
+       * Format: int64
+       * @description An episode's season number
+       */
+      season_number?: number;
+      /**
+       * @description An episode's series
+       * @example 1
+       */
+      series_id?: string;
+      /** @description An episode's series title, cut to 500 characters. The heading of an episode's card */
+      series_title?: string;
+      /** @description The item's own title, in the profile's metadata language: the movie's, or the episode's, which can be empty. Cut to 500 characters */
+      title: string;
+      /** @enum {string} */
+      type: "movie" | "episode";
+      /**
+       * Format: int64
+       * @description Release year: the movie's, or the series'
+       * @example 1995
+       */
+      year?: number;
+    };
+    TVSearchMatch: {
+      /**
+       * @description channel: its name, call sign or number. program: the title of what it has on air. upcoming: the title of a program that starts within the next 24 hours. A channel is in the list once, by the first of these that finds it: every channel found by channel comes before every one found by program, and those before every one found by upcoming, which are in order of when their program starts. A client that meets a value it does not know shows the channel without the reason
+       * @enum {string}
+       */
+      by: "channel" | "program" | "upcoming";
+      /**
+       * Format: date-time
+       * @description With by program or upcoming: when that program ends
+       */
+      program_end_at?: string;
+      /**
+       * @description With by program or upcoming: the program the search found, as getTVProgram reads it. With upcoming it is the channel's soonest program that answers the search
+       * @example 1
+       */
+      program_id?: string;
+      /**
+       * Format: date-time
+       * @description With by program or upcoming: when that program starts
+       */
+      program_start_at?: string;
+      /**
+       * @description With by program or upcoming: the title of the program the search found, as the acting profile may see it; data, not translated. Show it under the channel's name: it says why the channel is in the list. Absent with by channel
+       * @example Morning News
+       */
+      program_title?: string;
+    };
+    TVTune: {
+      /**
+       * @description The library file the channel is playing. Start it with startPlayback, sending start_position_seconds as start_position, progress_persistence client, allow_alternate_versions false and origin tv. Playback start checks the profile's access to the file again
+       * @example 1
+       */
+      file_id?: string;
+      /** @description Opaque revision of the acting profile's lineup, as on the channel list and the guide */
+      lineup_revision: string;
+      /**
+       * @description The catalog item file_id is a file of, an episode or a movie: the value getTVProgram answers as media_item_id for program, so a client needs no program read before it starts playback or reads the item from the catalog. Present with file_id, under the same rule: only for a slot the profile may play
+       * @example 1
+       */
+      media_item_id?: string;
+      /**
+       * @description How the channel plays, as on the channel
+       * @enum {string}
+       */
+      mode: "scheduled" | "live";
+      /** @description The slot on air, compact, as a guide cell carries it */
+      program?: components["schemas"]["TVProgram"];
+      /**
+       * @description Present exactly when status is unavailable. no_program: nothing is scheduled, the scheduled file is gone, or the profile may not play what is on; the three are not told apart
+       * @enum {string}
+       */
+      reason?: "no_program";
+      /**
+       * Format: int64
+       * @description Tune again after this many seconds: at the end of the time with nothing to play, or after 300 seconds if that is sooner
+       */
+      retry_after_seconds?: number;
+      /**
+       * Format: date-time
+       * @description The instant the answer is for, on the server's clock. start_position_seconds is the channel's position at this instant: a client that starts playback later adds the time that passed
+       */
+      server_time: string;
+      /**
+       * Format: date-time
+       * @description When the slot ends. The slot after it starts at this instant: tune again then, and after a sleep or a reconnect
+       */
+      slot_end_at?: string;
+      /**
+       * Format: double
+       * @description How far into the file the channel is at server_time, in seconds
+       */
+      start_position_seconds?: number;
+      /**
+       * @description session_required: the channel is a live channel (mode live) the profile may watch now. It plays through startTVLiveSession, not a file; program is the program on air when the guide has one the profile may see, and no other member is present. on_air: the profile may play what is on, and file_id, media_item_id, start_position_seconds, slot_end_at and program are present. unavailable: there is nothing it can play now, on a live channel too when the profile's rating limit allows nothing on it, and reason and retry_after_seconds are present
+       * @enum {string}
+       */
+      status: "on_air" | "unavailable" | "session_required";
+    };
+    TVUTCOffset: {
+      /**
+       * Format: date-time
+       * @description The instant this offset applies from, in UTC, up to the next entry's from
+       */
+      from: string;
+      /**
+       * Format: int64
+       * @description Seconds to add to a UTC instant to get the wall-clock time in timezone; negative west of UTC
+       * @example 3600
+       */
+      utc_offset_seconds: number;
     };
     UnavailableEpisodesCapability: {
       /** @description Whether the current principal may use the capability */
@@ -111182,6 +116498,10244 @@ export interface operations {
       };
     };
   };
+  explainAdminTVAccess: {
+    parameters: {
+      query: {
+        /** @description A channel to explain */
+        channel_id?: string;
+        /** @description A profile of the account */
+        profile_id: string;
+        /** @description The account */
+        user_id: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessExplanation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVGroupAccess: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The access group */
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVGroupAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The access group */
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVAccessReach: {
+    parameters: {
+      query?: {
+        /** @description A collection; exactly one of source_id and collection_id */
+        collection_id?: string;
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description A live source; exactly one of source_id and collection_id */
+        source_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessReach"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVUserAccess: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVUserAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVProfileAccess: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A profile of the account */
+        profile_id: string;
+        /** @description The account */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVProfileAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A profile of the account */
+        profile_id: string;
+        /** @description The account */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAccessAllowances"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVChannelIDs: {
+    parameters: {
+      query?: {
+        /** @description Keep the channels turned on whose source is on too, and the scheduled channels turned on: those no switch keeps out of every lineup */
+        available?: boolean;
+        /** @description Keep the channels this collection lists */
+        collection_id?: string;
+        /** @description Keep the channels turned on (true) or off (false) */
+        enabled?: "true" | "false";
+        /** @description Keep the scheduled channels that have a schedule rule (true), or those that have none and so nothing to play (false). A live channel plays its source and is kept by neither */
+        has_rule?: "true" | "false";
+        /** @description Keep only these channels, one ids parameter per id. How a page that holds a list of ids of its own, such as a collection's draft, reads the rows of the part it shows; an id that names no channel is not in the answer. An ids parameter with no value is refused (422): an empty list of ids is never read as no filter */
+        ids?: string[];
+        /** @description Keep the scheduled channels, or the channels of live sources */
+        kind?: "scheduled" | "live";
+        /** @description How many ids at most; default and maximum 10000, as many channels as a collection holds */
+        limit?: number;
+        /** @description Leave out the live channels their source no longer lists, which are in no lineup until it lists them again */
+        listed?: boolean;
+        /** @description Keep the channels that mostly show this kind of program: those an administrator set to it, and those with no kind set whose guide gives it more than half of its time over the next day */
+        mostly?:
+          | "movie"
+          | "series"
+          | "sports"
+          | "news"
+          | "kids"
+          | "music"
+          | "documentary"
+          | "shopping";
+        /** @description Keep the channels a viewer's search of the same text keeps: every word in the name or the call sign, case and accents aside, or at the start of the number. Words after the eighth are ignored */
+        q?: string;
+        /** @description Keep the channels available keeps whose number another of them has too. Numbers are labels: channels that share one are listed next to each other */
+        shares_number?: boolean;
+        /** @description Keep the live channels whose source is on (true) or off (false), whatever their own switch says. A channel of a source that is off is in no lineup. A scheduled channel is kept by neither */
+        source_enabled?: "true" | "false";
+        /** @description Keep the channels a live source puts in this group, as listAdminTVSourceGroups names it. Without source_id, of every source that names a group so */
+        source_group?: string;
+        /** @description Keep one source's channels: a live source's id, or scheduled for the scheduled channels */
+        source_id?: string;
+        /** @description Keep the channels no collection lists. It cannot be sent with collection_id */
+        uncollected?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelIDs"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVChannelNumbers: {
+    parameters: {
+      query?: {
+        /** @description A number to check for a clash */
+        number?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelNumbers"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVChannels: {
+    parameters: {
+      query?: {
+        /** @description Keep the channels turned on whose source is on too, and the scheduled channels turned on: those no switch keeps out of every lineup */
+        available?: boolean;
+        /** @description Keep the channels this collection lists */
+        collection_id?: string;
+        /** @description Opaque cursor from page.next_cursor, sent with the same filters and sort */
+        cursor?: string;
+        /** @description Keep the channels turned on (true) or off (false) */
+        enabled?: "true" | "false";
+        /** @description Keep the scheduled channels that have a schedule rule (true), or those that have none and so nothing to play (false). A live channel plays its source and is kept by neither */
+        has_rule?: "true" | "false";
+        /** @description Keep only these channels, one ids parameter per id. How a page that holds a list of ids of its own, such as a collection's draft, reads the rows of the part it shows; an id that names no channel is not in the answer. An ids parameter with no value is refused (422): an empty list of ids is never read as no filter */
+        ids?: string[];
+        /** @description Keep the scheduled channels, or the channels of live sources */
+        kind?: "scheduled" | "live";
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Leave out the live channels their source no longer lists, which are in no lineup until it lists them again */
+        listed?: boolean;
+        /** @description Keep the channels that mostly show this kind of program: those an administrator set to it, and those with no kind set whose guide gives it more than half of its time over the next day */
+        mostly?:
+          | "movie"
+          | "series"
+          | "sports"
+          | "news"
+          | "kids"
+          | "music"
+          | "documentary"
+          | "shopping";
+        /** @description Keep the channels a viewer's search of the same text keeps: every word in the name or the call sign, case and accents aside, or at the start of the number. Words after the eighth are ignored */
+        q?: string;
+        /** @description Keep the channels available keeps whose number another of them has too. Numbers are labels: channels that share one are listed next to each other */
+        shares_number?: boolean;
+        /** @description created_at lists oldest first and -created_at newest first; number is the lineup's order, exactly as a viewer's channel list is ordered; name is by name as the lineup compares names */
+        sort?: "created_at" | "-created_at" | "number" | "name";
+        /** @description Keep the live channels whose source is on (true) or off (false), whatever their own switch says. A channel of a source that is off is in no lineup. A scheduled channel is kept by neither */
+        source_enabled?: "true" | "false";
+        /** @description Keep the channels a live source puts in this group, as listAdminTVSourceGroups names it. Without source_id, of every source that names a group so */
+        source_group?: string;
+        /** @description Keep one source's channels: a live source's id, or scheduled for the scheduled channels */
+        source_id?: string;
+        /** @description Keep the channels no collection lists. It cannot be sent with collection_id */
+        uncollected?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminTVChannel: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelCreate"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelWritten"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVChannel: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelPatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelWritten"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVChannelCollections: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelCollectionsBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminTVChannelDelay: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A live channel's id */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelDelay"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelDelay"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  duplicateAdminTVChannel: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The channel to copy */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelDuplicateBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelWritten"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminTVChannelGuide: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelGuideBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVGuideSuggestions: {
+    parameters: {
+      query?: {
+        /** @description How many to offer at most; default 8, maximum 25 */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVGuideSuggestionList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminTVChannelLogo: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["AdminTVChannelLogoForm"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVChannelLogo: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminTVChannelOnScreenLogo: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["AdminTVChannelOnScreenLogoForm"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVChannelOnScreenLogo: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminTVScheduleRule: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVScheduleRuleBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVScheduleRuleResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  bulkUpdateAdminTVChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelBulkBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVChannelWritten"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  bulkCreateAdminTVChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelBulkCreateBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelBulkCreateResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelsDelete"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelsDeleteResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  numberAdminTVChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelNumbering"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelNumberingResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  switchAdminTVChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVChannelSwitch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelSwitchResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVCollections: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Return counts with an empty channel_ids array. Read a collection individually to edit its channels. */
+        summary?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminTVCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVCollectionCreateBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminTVCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVCollectionBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVCollectionChannels: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVCollectionChannelsBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVCollectionContents: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVCollectionContentsBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  unfollowAdminTVCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVCollectionProfiles: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollectionProfiles"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVCollectionProfiles: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the admin collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVCollectionProfilesBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVCollectionProfiles"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVGuideSources: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVGuideSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminTVGuideSource: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVGuideSourceBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVGuideSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVGuideSource: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guide_source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVGuideSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVGuideSource: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guide_source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminTVGuideSource: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guide_source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVGuideSourceBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVGuideSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVGuideChannels: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 100, maximum 200 */
+        limit?: number;
+        /** @description Keep channels whose key or a display name holds this */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guide_source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVGuideChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  refreshAdminTVGuideSource: {
+    parameters: {
+      query?: {
+        /** @description Publish what this refresh reads even when it would drop most of the guide's channels or programs (status held). Recorded in the audit log. This refresh only: it does not join one running without force, and if it fails nothing is published and no later refresh is forced. Refused to a scoped API key */
+        force?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        guide_source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVJob"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  lookupAdminTVGuideSourceAddress: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVAddressLookup"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAddressMatch"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVHomeRows: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVHomeRowList"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminTVHomeRows: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVHomeRowReplace"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVHomeRowList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVJob: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          Location?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVJob"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVLiveHistory: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone the window's days are counted in */
+        tz?: string;
+        /** @description Only this account's sessions */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVLiveHistoryEntry"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVLiveInsights: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone the window's days are counted in */
+        tz?: string;
+        /** @description Only this account's sessions */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVLiveInsights"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVLivePerformance: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVPerformance"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewAdminTVScheduleRule: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSchedulePreviewBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSchedulePreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSettings"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminTVSettings: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSettingsPatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSettings"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVSources: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminTVSource: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSourceCreate"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVSource: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminTVSource: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminTVSource: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSourcePatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSource"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVSourceChannels: {
+    parameters: {
+      query?: {
+        /** @description Only this lineup channel of the source */
+        channel_id?: string;
+        /** @description Opaque cursor from page.next_cursor, sent with the same filters */
+        cursor?: string;
+        /** @description Keep the channels turned on (true) or off (false) */
+        enabled?: "true" | "false";
+        /** @description Keep the channels of this group, as source_group names it */
+        group?: string;
+        /** @description Page size; default 500, maximum 1000 */
+        limit?: number;
+        /** @description Keep the channels whose guide.match is this: how a guide maps the channel, or why none does. Sent with a matched that contradicts it, it keeps none */
+        match?: "override" | "guide_id" | "name" | "none" | "shared_guide_id" | "off";
+        /** @description Keep the channels a guide maps, by override, guide id or name (true), or those none does (false) */
+        matched?: "true" | "false";
+        /** @description Keep the channels that can be played (true), or those with an unsupported_reason (false) */
+        playable?: "true" | "false";
+        /** @description Keep the channels the last refresh listed (true), or those it no longer lists (false) */
+        present?: "true" | "false";
+        /** @description Keep the channels whose name, source name, number, group or guide id holds this, compared without case */
+        q?: string;
+        /** @description Keep the channels the source puts in no group. It cannot be sent with group */
+        ungrouped?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceChannelList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  switchAdminTVSourceChannels: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSourceChannelSwitch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceChannelSwitchResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVSourceGroups: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 500, maximum 1000 */
+        limit?: number;
+        /** @description Only the groups whose name holds this text, whatever the case; a cursor continues only the search that made it. At most 200 bytes of UTF-8, since group names are bounded in bytes: a longer text is refused with 422 */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVSourceGroup"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  lookupAdminTVSourceGroups: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSourceGroupLookup"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceGroupLookupResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  refreshAdminTVSource: {
+    parameters: {
+      query?: {
+        /** @description Apply what this refresh reads even when it would mark most of the source's channels absent (status held). Recorded in the audit log. This refresh only: it does not join one running without force, and if it fails nothing is applied and no later refresh is forced. Refused to a scoped API key */
+        force?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVJob"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVSourceRemovalDue: {
+    parameters: {
+      query: {
+        /** @description The window to count under, in days, as remove_unlisted_after_days takes it */
+        remove_unlisted_after_days: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceRemovalDue"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  testAdminTVSource: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceTestResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  lookupAdminTVSourceAddress: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVAddressLookup"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVAddressMatch"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  testAdminTVSourceDraft: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTVSourceTest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVSourceTestResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  discoverAdminTVTuners: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminTVDiscoveredTuner"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminTVStreams: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVStreams"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  stopAdminTVStream: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The stream's id, as listAdminTVStreams gives it */
+        ingest_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminUnmatchedFiles: {
     parameters: {
       query?: {
@@ -147464,7 +163018,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description Too Many Requests */
+      /** @description The account has reached its download limits; retry after Retry-After seconds. */
       429: {
         headers: {
           [name: string]: unknown;
@@ -147857,7 +163411,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description Too Many Requests */
+      /** @description The account has reached its download limits; retry after Retry-After seconds. */
       429: {
         headers: {
           [name: string]: unknown;
@@ -190309,6 +205863,3392 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVCapabilities: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVCapabilities"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVChannelLogo: {
+    parameters: {
+      query: {
+        exp: number;
+        /** @description admin on a URL signed for an administrator's read (a channel's live.source_logo_url); absent on a viewer's. Part of the signed URL: never add or change it. */
+        scope?: "admin";
+        sig: string;
+        /** @description The size in device pixels the client draws the logo at, on its longest edge. The server answers the smallest of 64, 128 and 256 at least that large, or 256. Default 256. */
+        w?: number;
+      };
+      header?: {
+        "If-None-Match"?: string;
+        Range?: string;
+      };
+      path: {
+        channel_id: string;
+        /** @description Stands for the logo's address; not the address. */
+        digest: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logo */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": string;
+        };
+      };
+      /** @description Part of the logo */
+      206: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": string;
+        };
+      };
+      /** @description The logo has not changed */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No such logo now; draw the channel's monogram */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The range asked for is not in the logo */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many logo requests that cost the server something from this address; ask again after Retry-After */
+      429: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The logo is being fetched; ask again after Retry-After */
+      503: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVChannelLogo: {
+    parameters: {
+      query: {
+        exp: number;
+        /** @description admin on a URL signed for an administrator's read (a channel's live.source_logo_url); absent on a viewer's. Part of the signed URL: never add or change it. */
+        scope?: "admin";
+        sig: string;
+        /** @description The size in device pixels the client draws the logo at, on its longest edge. The server answers the smallest of 64, 128 and 256 at least that large, or 256. Default 256. */
+        w?: number;
+      };
+      header?: {
+        "If-None-Match"?: string;
+        Range?: string;
+      };
+      path: {
+        channel_id: string;
+        /** @description Stands for the logo's address; not the address. */
+        digest: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logo */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Part of the logo */
+      206: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The logo has not changed */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No such logo now; draw the channel's monogram */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The range asked for is not in the logo */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many logo requests that cost the server something from this address; ask again after Retry-After */
+      429: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The logo is being fetched; ask again after Retry-After */
+      503: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listTVChannels: {
+    parameters: {
+      query?: {
+        /** @description Open the first page with this channel near its middle, as the player opens its list on the channel playing. A channel the list does not hold answers 404, whether or not it exists. Not with cursor or from_number */
+        around?: string;
+        /** @description Keep one collection's channels, in that collection's order */
+        collection_id?: string;
+        /** @description Opaque cursor from page.next_cursor or position.previous_cursor; absent for the first page */
+        cursor?: string;
+        /** @description Keep the acting profile's favorites */
+        favorites_only?: boolean;
+        /** @description Open the first page at the first channel whose number is this one or after it, for number entry: a channel with a lower number is before it, one with no number after. Past the last channel the page is the list's last. Needs lineup order: not with collection_id, q, cursor or around */
+        from_number?: string;
+        /** @description Keep the channels of one group, as listTVGroups names it, in lineup order (or the collection's order with collection_id). A name that is no group of the acting profile's keeps none */
+        group?: string;
+        /** @description Page size; default and maximum 500 */
+        limit?: number;
+        /** @description Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both */
+        mode?: "scheduled" | "live";
+        /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
+        offset?: number;
+        /** @description Keep the channels whose program on air now is of this kind, as the program's kind says, whatever part of the guide is read. A channel comes and goes as its programs do, so search_revision is answered as with q: a cursor is refused once the list has changed */
+        program_kind?:
+          | "movie"
+          | "series"
+          | "sports"
+          | "news"
+          | "kids"
+          | "music"
+          | "documentary"
+          | "shopping";
+        /** @description Keep the channels whose name or call sign holds every word of it, or whose number begins with a word, without regard to case, and with the accents of Latin, Greek and Cyrillic letters set aside ('cafe' finds 'Café'; a word of such accents alone is left out). Ranked: the channel whose number is the search (one word), then those whose name begins with it, then the rest; each in the list's own order, those that answer with the accents as typed first. After all of those, the channels whose program on air, as the profile may see it, has a title that holds every word of it; then those with such a program starting within the next 24 hours, soonest first (matched says which, with the title and times). Words after the eighth are ignored. Text with no words narrows nothing. Combines with collection_id, favorites_only and group */
+        q?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVChannelList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the channel list or the guide */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVChannel"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  startTVLiveSession: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description App name; shown to administrators with the session and kept in the live history */
+        "X-Silo-Client"?: string;
+        /** @description Version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+        /** @description The client's platform (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path: {
+        /** @description A live channel's id */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TVLiveSessionStart"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVLiveSession"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description With conversion_too_slow alone: in how many seconds the viewer may try again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  tuneTVChannel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the channel list or the guide */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVTune"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listTVCollections: {
+    parameters: {
+      query?: {
+        /** @description Also list the collections the acting profile hid itself, each with hidden true, so a client can offer to show them again. A hidden collection the profile would no longer be shown anyway is never listed */
+        include_hidden?: boolean;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVCollectionList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  addTVFavorite: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the channel list or the guide */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  removeTVFavorite: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the channel list or the guide */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listTVGroups: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor; absent for the first page */
+        cursor?: string;
+        /** @description Page size; default and maximum 1000 */
+        limit?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVGroupList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVGuide: {
+    parameters: {
+      query?: {
+        /** @description Open the first page with this channel near its middle, as the player opens its list on the channel playing. A channel the list does not hold answers 404, whether or not it exists. Not with cursor or from_number */
+        around?: string;
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Read one channel's guide row instead of the listed channels, without paging the lineup. Any channel getTVChannel reads, one that is not listed included. The row merges blocks of short programs like any other, so its cell at the current instant can be a block that names no program: take what is playing and what is next from getTVOnNow with channel_id, which answers for a channel that is not listed too. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, group, q, around, from_number or offset */
+        channel_id?: string;
+        /** @description Keep one collection's channels, in that collection's order */
+        collection_id?: string;
+        /** @description Opaque cursor from page.next_cursor (the page after) or position.previous_cursor (the page before), sent with the query that returned it. limit is not part of that query: a cursor is a position in the channel list, and the next page may ask for another limit */
+        cursor?: string;
+        /** @description End of the window, after start, at most 6 hours from it and in the years 1970 to 9999; 3 hours after start when absent */
+        end?: string;
+        /** @description Keep the acting profile's favorites */
+        favorites_only?: boolean;
+        /** @description Open the first page at the first channel whose number is this one or after it, for number entry: a channel with a lower number is before it, one with no number after. Past the last channel the page is the list's last. Needs lineup order: not with collection_id, q, cursor or around */
+        from_number?: string;
+        /** @description Keep the channels of one group, as listTVGroups names it, in lineup order (or the collection's order with collection_id). A name that is no group of the acting profile's keeps none */
+        group?: string;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Parts to add to the page. summary: each program carries media_item_id and the page carries summaries, a summary of each catalog item its programs play, with artwork sized by the image parameters. A page with summaries is larger, so it can hold fewer channels than one without */
+        include?: "summary"[];
+        /** @description Channels per page; default 25, maximum 50 */
+        limit?: number;
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both */
+        mode?: "scheduled" | "live";
+        /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
+        offset?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Keep the channels whose program on air now is of this kind, as the program's kind says, whatever part of the guide is read. A channel comes and goes as its programs do, so search_revision is answered as with q: a cursor is refused once the list has changed */
+        program_kind?:
+          | "movie"
+          | "series"
+          | "sports"
+          | "news"
+          | "kids"
+          | "music"
+          | "documentary"
+          | "shopping";
+        /** @description Keep the channels whose name or call sign holds every word of it, or whose number begins with a word, without regard to case, and with the accents of Latin, Greek and Cyrillic letters set aside ('cafe' finds 'Café'; a word of such accents alone is left out). Ranked: the channel whose number is the search (one word), then those whose name begins with it, then the rest; each in the list's own order, those that answer with the accents as typed first. After all of those, the channels whose program on air, as the profile may see it, has a title that holds every word of it; then those with such a program starting within the next 24 hours, soonest first (matched says which, with the title and times). Words after the eighth are ignored. Text with no words narrows nothing. Combines with collection_id, favorites_only and group */
+        q?: string;
+        /** @description Start of the window, in the years 1970 to 9999; the server's current time when absent */
+        start?: string;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVGuide"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  hideTVCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  showTVCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A collection id from the collection list */
+        collection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listTVHomeRows: {
+    parameters: {
+      query?: {
+        /** @description Answer the rows for the profile's Home editor: the administrator's rows it hid (hidden true), its own rows whose channels it is not shown now (available false), and each row's own section */
+        editing?: boolean;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVHomeRowList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceTVHomeRows: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TVHomeRowReplace"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  resetTVHomeRows: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveSegment: {
+    parameters: {
+      query?: {
+        /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
+        behind?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The packaging epoch, from the master playlist. */
+        epoch: string;
+        /** @description A segment name from the media playlist. */
+        segment: string;
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "video/mp2t": string;
+        };
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVLiveSegment: {
+    parameters: {
+      query?: {
+        /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
+        behind?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The packaging epoch, from the master playlist. */
+        epoch: string;
+        /** @description A segment name from the media playlist. */
+        segment: string;
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveMediaPlaylist: {
+    parameters: {
+      query?: {
+        /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
+        behind?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The packaging epoch, from the master playlist. */
+        epoch: string;
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.apple.mpegurl": string;
+        };
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVLiveMediaPlaylist: {
+    parameters: {
+      query?: {
+        /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
+        behind?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The packaging epoch, from the master playlist. */
+        epoch: string;
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveMasterPlaylist: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.apple.mpegurl": string;
+        };
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVLiveMasterPlaylist: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVOnNow: {
+    parameters: {
+      query?: {
+        /** @description Open the first page with this channel near its middle, as the player opens its list on the channel playing. A channel the list does not hold answers 404, whether or not it exists. Not with cursor or from_number */
+        around?: string;
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Read one channel's item instead of the listed channels: what is playing on a channel and what follows, without reading the lineup. Any channel getTVChannel reads, one that is not listed included. The page holds that one item and has no further page. A channel outside the acting profile's projection answers 404, as getTVChannel does. It cannot be sent with collection_id, favorites_only, mode, uncollected, group, q, around, from_number or offset */
+        channel_id?: string;
+        /** @description Keep one collection's channels, in that collection's order */
+        collection_id?: string;
+        /** @description Opaque cursor from page.next_cursor (the page after) or position.previous_cursor (the page before), sent with the query that returned it; limit is not part of that query and may differ from page to page. It is good for five minutes after its read's first page; after that it answers 400 invalid_cursor, and the client starts again from the first page */
+        cursor?: string;
+        /** @description Keep the acting profile's favorites */
+        favorites_only?: boolean;
+        /** @description Open the first page at the first channel whose number is this one or after it, for number entry: a channel with a lower number is before it, one with no number after. Past the last channel the page is the list's last. Needs lineup order: not with collection_id, q, cursor or around */
+        from_number?: string;
+        /** @description Keep the channels of one group, as listTVGroups names it, in lineup order (or the collection's order with collection_id). A name that is no group of the acting profile's keeps none */
+        group?: string;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Channels per page; default 50, maximum 100 */
+        limit?: number;
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Keep the channels of this mode, as a channel's mode says it. The list is then of those channels alone: position.offset, position.total and offset count no other, and a cursor continues only the mode it was made with. Absent, it holds both */
+        mode?: "scheduled" | "live";
+        /** @description Open the first page at this place in the list the query names (collection_id, favorites_only, group and q applied; for a search, in its ranked order), counting from 0, as position.offset counts: for a client that knows position.total and jumps to a place in a long list. An offset at or past the list's end answers no channel, with position.offset as sent, position.total, and position.previous_cursor to the list's last page. Not with cursor, around or from_number, nor with channel_id on getTVGuide and getTVOnNow */
+        offset?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Keep the channels whose program on air now is of this kind, as the program's kind says, whatever part of the guide is read. A channel comes and goes as its programs do, so search_revision is answered as with q: a cursor is refused once the list has changed */
+        program_kind?:
+          | "movie"
+          | "series"
+          | "sports"
+          | "news"
+          | "kids"
+          | "music"
+          | "documentary"
+          | "shopping";
+        /** @description Keep the channels whose name or call sign holds every word of it, or whose number begins with a word, without regard to case, and with the accents of Latin, Greek and Cyrillic letters set aside ('cafe' finds 'Café'; a word of such accents alone is left out). Ranked: the channel whose number is the search (one word), then those whose name begins with it, then the rest; each in the list's own order, those that answer with the accents as typed first. After all of those, the channels whose program on air, as the profile may see it, has a title that holds every word of it; then those with such a program starting within the next 24 hours, soonest first (matched says which, with the title and times). Words after the eighth are ignored. Text with no words narrows nothing. Combines with collection_id, favorites_only and group */
+        q?: string;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+        /** @description Keep the listed channels that no collection the acting profile is shown holds, in lineup order: On Now's shelf of the channels in no collection, which listTVCollections counts in uncollected_count. Not with collection_id */
+        uncollected?: boolean;
+        /** @description How many programs after the one on air each item lists in upcoming; 0, the default, lists none */
+        upcoming?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVOnNow"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVProgramImage: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+        /** @description The size in device pixels the client draws the image at, on its longest edge. The server answers the smallest of 320, 640 and 1280 at least that large, or 1280. Default 640. */
+        w?: number;
+      };
+      header?: {
+        "If-None-Match"?: string;
+        Range?: string;
+      };
+      path: {
+        /** @description Stands for the image's address; not the address. */
+        digest: string;
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": string;
+        };
+      };
+      /** @description Part of the image */
+      206: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": string;
+        };
+      };
+      /** @description The image has not changed */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No such image now; draw the program without it */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The range asked for is not in the image */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many image requests that cost the server something from this address; ask again after Retry-After */
+      429: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The image is being fetched; ask again after Retry-After */
+      503: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVProgramImage: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+        /** @description The size in device pixels the client draws the image at, on its longest edge. The server answers the smallest of 320, 640 and 1280 at least that large, or 1280. Default 640. */
+        w?: number;
+      };
+      header?: {
+        "If-None-Match"?: string;
+        Range?: string;
+      };
+      path: {
+        /** @description Stands for the image's address; not the address. */
+        digest: string;
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Part of the image */
+      206: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The image has not changed */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No such image now; draw the program without it */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The range asked for is not in the image */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many image requests that cost the server something from this address; ask again after Retry-After */
+      429: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The image is being fetched; ask again after Retry-After */
+      503: {
+        headers: {
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVProgram: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A program id from the guide */
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVProgram"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveSession: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A live session's id */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVLiveSession"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  stopTVLiveSession: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A live session's id */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  heartbeatTVLiveSession: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A live session's id */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TVLiveHeartbeat"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TVLiveSession"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
         headers: {
           [name: string]: unknown;
         };

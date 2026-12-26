@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // settingRegistry is every server setting the server's registries name: the
@@ -26,6 +27,7 @@ func settingRegistry() []string {
 	keys = append(keys, slices.Collect(maps.Keys(serversettings.SensitiveSettingKeys))...)
 	keys = append(keys, branding.AssetSettingKeys()...)
 	keys = append(keys, slices.Collect(maps.Keys(ratelimit.DefaultSettings()))...)
+	keys = append(keys, slices.Collect(maps.Keys(tv.DefaultSettings().Stored()))...)
 	keys = append(keys, AccessSettingKeys()...)
 	for _, r := range settingRoutes {
 		keys = append(keys, r.keys()...)

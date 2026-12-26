@@ -1389,6 +1389,10 @@ type rowQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
+// RowQuerier is the connection a read that takes one runs on: the pool or a
+// transaction.
+type RowQuerier = rowQuerier
+
 // collectOrphanIDs returns content IDs from the given set that have no
 // remaining library memberships. Must be called within a transaction.
 func collectOrphanIDs(ctx context.Context, tx pgx.Tx, contentIDs []string) ([]string, error) {

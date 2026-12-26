@@ -43,3 +43,7 @@ func (wireCore) ReportArtifactMissing(context.Context, string) error { return er
 func (wireCore) LeaseDownloadBudget(context.Context, nodecontrol.DownloadBudgetRequest) (*nodecontrol.DownloadBudgetResponse, error) {
 	return nil, errors.New("not served")
 }
+
+func (wireCore) HoldDownloadTransfer(context.Context, nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
+	return nil, errors.New("not served")
+}

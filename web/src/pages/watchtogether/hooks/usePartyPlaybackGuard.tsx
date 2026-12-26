@@ -1,10 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { LeavePartyDialog } from "../LeavePartyDialog";
 import { useOptionalAuth } from "@/hooks/useAuth";
-import { useT } from "@/i18n";
 import type { WatchPlaybackControllerValue } from "@/playback/watchPlaybackContext";
-import { activeRecentRoom, leaveRecentRoom, type RecentRoom } from "./useRecentRooms";
+import { activeRecentRoom, type RecentRoom } from "./useRecentRooms";
 
 type Starts = Pick<WatchPlaybackControllerValue, "startPlayback" | "syncRouteRequest">;
 interface Decision {
@@ -20,9 +19,7 @@ export function usePartyPlaybackGuard(starts: Starts) {
   const userId = auth?.user?.id;
   const profileId = auth?.profile?.id;
   const navigate = useNavigate();
-  const t = useT();
   const [pending, setPending] = useState<Decision | null>(null);
-  const confirmed = useRef(false);
   const ask = useCallback(
     (roomId: string | undefined, routed: boolean, play: () => void) => {
       const room =
@@ -31,7 +28,6 @@ export function usePartyPlaybackGuard(starts: Starts) {
         play();
         return;
       }
-      confirmed.current = false;
       setPending({ room, routed, play });
     },
     [userId, profileId],
@@ -56,28 +52,13 @@ export function usePartyPlaybackGuard(starts: Starts) {
   const current = pending?.room;
   const dialog =
     current && pending && current.user_id === userId && current.profile_id === profileId ? (
-      <ConfirmDialog
-        open
-        title={t("web.player.room.leave")}
-        description={
-          current.phase === "playing"
-            ? t("web.watchTogether.playing.guestNote")
-            : [t("web.watchTogether.hub.codeLabel"), current.code, current.title]
-                .filter(Boolean)
-                .join(" · ")
-        }
-        confirmLabel={t("web.detail.actions.play")}
-        onOpenChange={(open) => {
-          if (open) return;
+      <LeavePartyDialog
+        room={current}
+        onCancel={() => {
           setPending(null);
-          if (pending.routed && !confirmed.current) navigate(-1);
+          if (pending.routed) navigate(-1);
         }}
-        onConfirm={() => {
-          const active = activeRecentRoom(current.user_id, current.profile_id, current);
-          if (!active || active.token !== current.token || active.room_id !== current.room_id)
-            return;
-          confirmed.current = true;
-          leaveRecentRoom(current);
+        onPlay={() => {
           setPending(null);
           pending.play();
         }}

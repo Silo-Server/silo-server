@@ -60,9 +60,14 @@ type profileSetRun struct {
 	audits    []*auditmutation.Entry
 	deleted   []profileSetDeleted
 	changed   []profileSetSettingChange
-	signals   []string
+	signals   []profileSetSignal
 	pinResets []string
 	avatars   []string
+}
+
+type profileSetSignal struct {
+	profileID    string
+	childChanged bool
 }
 
 type profileDevicesRead struct {
@@ -529,7 +534,7 @@ func (r *profileSetRun) updateProfile(ctx context.Context, w userstore.ProfileSe
 		}
 	}
 	if access {
-		r.signals = append(r.signals, row.ID)
+		r.signals = append(r.signals, profileSetSignal{profileID: row.ID, childChanged: input.IsChild != nil})
 	}
 	if r.only != nil {
 		// A clear writes the field's settings and nothing of the set's own
@@ -736,8 +741,11 @@ func (r *profileSetRun) afterCommit(ctx context.Context) {
 	for _, change := range r.changed {
 		publishUserSettingsEvent(ctx, h.EventsHub, userID, change.profileID, change.key, string(settingscontract.ScopeProfile))
 	}
-	for _, id := range r.signals {
-		notifySignalsChanged(ctx, h.RecWorker, userID, id)
+	for _, signal := range r.signals {
+		notifySignalsChanged(ctx, h.RecWorker, userID, signal.profileID)
+		if signal.childChanged {
+			h.tvEvents.ProfileAccessChanged(ctx, userID, signal.profileID)
+		}
 	}
 	for _, id := range r.pinResets {
 		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

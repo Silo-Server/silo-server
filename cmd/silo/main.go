@@ -93,6 +93,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/logstream"
@@ -158,6 +159,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/tuning"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -784,12 +786,16 @@ func runCompatWebCommand(ctx context.Context, args []string) error {
 	}
 }
 
-// normalizeLoadedConfig repairs derived config values after every load: the
-// DB-seeded default is Jellyfin's Linux-only ffmpeg path, so resolve it
-// through the same discovery the playback pipeline uses. Registered as an
+// normalizeLoadedConfig repairs derived config values after every load: a
+// stored FFmpeg path may name an install default that is absent (the first
+// schema seeded one), so resolve it through the same discovery the playback
+// pipeline uses. Registered as an
 // OnLoad hook on both config watchers so hot reloads cannot restore the
 // seeded value, and applied to the startup snapshot before the watchers run.
 func normalizeLoadedConfig(cfg *config.Config) {
+	// Every FFmpeg this process starts inherits its environment; settle the
+	// hardware runtimes' variables before anything runs one.
+	playback.PrepareFFmpegEnvironment(slog.Default())
 	cfg.Playback.FFmpegPath = playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath)
 }
 
@@ -3679,10 +3685,14 @@ func main() {
 			if kept := keptSubtitleStore(deps.Blobs, deps.S3Public); kept != nil {
 				keptFiles.Store, keptStreams.Store = kept, kept
 			}
-			mediaImages := []blobgc.Namespace{chapterthumbs.BlobNamespace(), trickplay.BlobNamespace(), keptFiles}
+			// TV images in object storage (channellogo.Shared) go when nothing names them.
+			mediaImages := []blobgc.Namespace{chapterthumbs.BlobNamespace(), trickplay.BlobNamespace(), keptFiles, channellogo.BlobNamespace()}
 			// Replaced chapter images and kept subtitle tracks are queued by key;
 			// the sweep lists by file.
-			collected := append([]blobgc.Namespace{chapterthumbs.ImageBlobNamespace(), keptStreams}, mediaImages...)
+			// Uploaded logos of channels a live source's refresh removed are
+			// queued by directory.
+			collected := append([]blobgc.Namespace{chapterthumbs.ImageBlobNamespace(), keptStreams, handlers.TVChannelImageBlobNamespace()},
+				mediaImages...)
 			if collector := blobgc.NewCollector(deps.DB, deps.Blobs.Assets, collected...); collector != nil {
 				taskMgr.Register(tasks.NewCleanupRemovedMediaImagesTask(collector))
 			}
@@ -3715,6 +3725,19 @@ func main() {
 		}
 		taskMgr.Register(tasks.NewSyncCatalogSearchIndexTask(catalogSearchIndexer))
 		taskMgr.Register(tasks.NewRebuildCatalogSearchIndexTask(catalogSearchIndexer))
+		// Scheduled TV channels: every API server schedules the task and one
+		// runs each firing. It does nothing while tv.enabled is off.
+		tvSettingsReader := tv.NewSettingsReader(settingsRepo)
+		var tvEvents *tv.Events
+		if deps.EventsHub != nil {
+			tvEvents = tv.NewEvents(deps.EventsHub, tvSettingsReader)
+		}
+		taskMgr.Register(tv.NewScheduleTask(
+			tvSettingsReader,
+			tv.NewMaterializer(tv.NewRepository(deps.DB),
+				tv.NewCatalogCandidates(catalog.NewBrowseRepository(deps.DB), deps.DB), slog.Default()),
+			tvEvents,
+		))
 		maintenanceSteps = append(maintenanceSteps, tasks.NewCatalogSearchEventRetentionTask(catalog.NewSearchIndexEventRepository(deps.DB)))
 		if deps.IntroAnalyzer != nil {
 			taskMgr.Register(tasks.NewDetectIntroMarkersTask(deps.DB, deps.IntroAnalyzer, settingsRepo))
@@ -4271,7 +4294,7 @@ func main() {
 			slog.WarnContext(ctx, "publish session revocation failed", "user_id", userID, "error", err)
 		}
 	}
-	deps.OnUserSessionsRevoked = accountSessionsRevoked(dropCompatSessions, directCoordination, announceSessionsRevoked)
+	deps.OnUserSessionsRevoked = api.WithLiveSessionsEnded(accountSessionsRevoked(dropCompatSessions, directCoordination, announceSessionsRevoked))
 	// One session ending leaves the account signed in elsewhere, so it has an
 	// announcement of its own, which only the open responses act on.
 	deps.OnLoginSessionEnded = loginSessionEnded(eventBus, recheckOpenStreams)

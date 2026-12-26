@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import type { AdminSession } from "@/api/types";
 import type { AdminUserPlay } from "@/api/v2/adminUserActivity";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,6 +61,7 @@ interface HistoryRow {
   method: string;
   watched: number;
   endedAt: string;
+  origin?: "library" | "tv";
 }
 
 function playRow(t: Translate, play: AdminUserPlay): HistoryRow {
@@ -78,6 +80,7 @@ function playRow(t: Translate, play: AdminUserPlay): HistoryRow {
     method: play.play_method,
     watched: watchedFraction(play.end_position_seconds, play.duration_seconds, play.completed),
     endedAt: play.ended_at,
+    origin: play.origin,
   };
 }
 
@@ -95,6 +98,7 @@ function liveRow(t: Translate, session: AdminSession): HistoryRow {
     method: session.effective_play_method || session.play_method,
     watched: watchedFraction(session.position_seconds, session.file_duration, false),
     endedAt: "",
+    origin: session.origin,
   };
 }
 
@@ -274,6 +278,7 @@ export function WatchHistoryCard({
                     {row.code ? (
                       <span className="text-muted-foreground ms-1.5 text-xs">{row.code}</span>
                     ) : null}
+                    <TvOriginPill origin={row.origin} className="ms-1.5 align-middle" />
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">{row.profile}</TableCell>
                   <TableCell>

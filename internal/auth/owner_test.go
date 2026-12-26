@@ -72,6 +72,8 @@ func TestOwnerChecks(t *testing.T) {
 		{"admin deletes user", CheckOwnerDelete(asAdmin, user), nil},
 		{"admin grants admin", CheckGrantAdmin(asAdmin, models.RoleAdmin), ErrAdminProtected},
 		{"admin grants user", CheckGrantAdmin(asAdmin, models.RoleUser), nil},
+		{"admin changes own reserved live streams", CheckOwnerUpdate(OwnerActor{ID: limited.ID}, limited, models.UpdateUserInput{ReservedLiveStreams: new(1)}), ErrAdminPolicyProtected},
+		{"admin changes own live stream priority", CheckOwnerUpdate(OwnerActor{ID: limited.ID}, limited, models.UpdateUserInput{LiveStreamPriority: new(100)}), ErrAdminPolicyProtected},
 		{"admin lifts own stream limit", CheckOwnerUpdate(OwnerActor{ID: limited.ID}, limited, models.UpdateUserInput{MaxStreams: models.ClearValue[int]()}), ErrAdminPolicyProtected},
 		{"admin changes own stream limit", CheckOwnerUpdate(OwnerActor{ID: limited.ID}, limited, models.UpdateUserInput{MaxStreams: models.SetValue(4)}), ErrAdminPolicyProtected},
 		{"admin sets own override", CheckOwnerUpdate(OwnerActor{ID: admin.ID}, admin, models.UpdateUserInput{DownloadTranscodeAllowed: models.SetValue(false)}), ErrAdminPolicyProtected},

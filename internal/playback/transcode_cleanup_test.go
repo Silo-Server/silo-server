@@ -8,7 +8,7 @@ import (
 
 func TestCleanupOrphanedTranscodeDirsRequiresSeparatorBoundary(t *testing.T) {
 	root := t.TempDir()
-	keep := []string{"session-1", "session-1-plan-abc-generation"}
+	keep := []string{".livetv", "session-1", "session-1-plan-abc-generation"}
 	reap := []string{"session-10", "session-10-plan-def", "session-2-plan-def-generation", "session-1extra"}
 	for _, name := range append(append([]string{}, keep...), reap...) {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {

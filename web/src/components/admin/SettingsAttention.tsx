@@ -45,7 +45,7 @@ export function SettingsAttention({
           return (
             <li key={item.id} className="relative">
               <Link
-                to={adminSettingsHref(item.action.page)}
+                to={"page" in item.action ? adminSettingsHref(item.action.page) : item.action.href}
                 className={cn(
                   "hover:bg-warning/10 focus-visible:ring-ring/60 border-warning/20 flex h-full items-start gap-3 rounded-xl border px-3 py-2.5 transition-colors focus-visible:ring-[3px] focus-visible:outline-none",
                   dismissible && "pe-10",

@@ -267,7 +267,7 @@ everything keeps the sessions served most recently and is marked truncated.
 
 ### Proxy-only routes
 
-Five `POST` routes under `/api/internal/nodes/self/proxy/` are what a proxy
+Six `POST` routes under `/api/internal/nodes/self/proxy/` are what a proxy
 asks the core. The wire types are in `internal/nodecontrol/proxy_protocol.go`
 and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`).
 
@@ -278,6 +278,7 @@ and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`).
 | `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. |
 | `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
 | `download-budget` | download budget | `user_id` and `bytes`; the answer gives the `bytes` reserved and `retry_after_ms`. |
+| `download-transfers` | download budget | Take (`download_token`), renew (`transfer_id`) or release (`transfer_id` with `end`: `sent`, `whole`) a download limit slot for a `download_held_v1` transfer. The answer gives `transfer_id` and `hold_ms` (empty `transfer_id` when unlimited); over a limit, `409 concurrent_limit` or `period_limit` with `Retry-After`. |
 
 Each budget is per proxy and per API server; past it the answer is `429`
 (`internal/nodecontrol/limit.go`):
@@ -287,15 +288,15 @@ Each budget is per proxy and per API server; past it the answer is `429`
 | authorize | 200 a second, burst 600 | A `/stream/v3` request needs no credential to cost one call. Spending this budget refuses other header-authenticated requests on that proxy and nothing else. |
 | sync | 100 a second, burst 200 | The sync is how a proxy learns that authority has ended. Nothing a viewer sends may refuse it. |
 | viewer path | 200 a second, burst 600 | `relay-permits`, shared with a transcode node's `resolve` and `sources/open`. |
-| download budget | 400 a second, burst 1200 | A capped transfer leases about four times a second, so 100 capped downloads on one proxy never refuse its relays. On a `429` the proxy waits for the `Retry-After` and asks again. |
+| download budget | 400 a second, burst 1200 | `download-budget` and `download-transfers`. A capped transfer leases about four times a second and a limited transfer takes, renews every 30 seconds and releases its slot, so 100 downloads on one proxy never refuse its relays. On a `429`, `download-budget` waits for `Retry-After` and asks again; `download-transfers` answers a starting client `503` or retries at the next 30-second renewal. |
 | background | 20 a second, burst 60 | The artifact-miss report, with reports and logs. |
 
 A route whose authority this server cannot build (no Postgres, Redis or key
 registry) answers `501`. Two rules hold for every route: a `401` is only ever
 about the proxy's own key (a refused viewer is a `200` with `allow: false`),
 and a refused request carries a JSON reason (`403 invalid_token` or
-`wrong_proxy`, `404 not_found`, `409 node_unavailable`, `410 denied`). Any
-other failure is `503`.
+`wrong_proxy`; `404 not_found`; `409 node_unavailable`, `concurrent_limit`, or
+`period_limit`; `410 denied`). Any other failure is `503`.
 
 ## Grant authorization
 

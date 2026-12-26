@@ -1,21 +1,25 @@
 import { CircleAlert } from "lucide-react";
 import "@/styles/player-hud.css";
 import { isSourceFallbackReason } from "@/api/v2/watchTogetherSourceFallback";
-import { readWatchTogetherCapabilities } from "@/api/v2/watchTogetherCapabilities";
 import { playbackCapabilitiesV2 } from "../start-v2";
 import { playerV2Origin } from "../player-v2";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { PlayerFileVersion, PlayerPlaybackStateChange, WatchPageProps } from "../types";
+import type { PlayerPlaybackStateChange, WatchPageProps } from "../types";
 import type { PlaybackRealtimeEventEnvelope } from "../realtime-protocol";
 import { usePlaybackSession } from "../hooks/usePlaybackSession";
 import { useMarkerChangeGuard } from "../hooks/useMarkerChangeGuard";
 import { usePlayerConfig } from "../context/PlayerConfigContext";
 import { resumeVersionForPlan } from "../utils/mediaTimeline";
 import { resolvePlayableSubtitles } from "../utils/playableSubtitles";
-import { patchVersionMarkers, resolveActiveVersionMarkers } from "../utils/watchPageMarkers";
+import {
+  patchChapterThumbnail,
+  patchVersionMarkers,
+  resolveActiveVersionMarkers,
+} from "../utils/watchPageMarkers";
 import { VideoPlayer } from "./VideoPlayer";
 import { PlayerLoadingCover } from "./PlayerLoadingCover";
+import { WatchPartyPlaybackGate } from "./WatchPartyPlaybackGate";
 import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
 import { RoomPlayer, type BoundPageProps } from "./RoomPlayer";
 import { fetchWatchDetail } from "@/hooks/queries/items";
@@ -26,41 +30,6 @@ import { useTrackChoicePersistence } from "../hooks/useTrackChoicePersistence";
 import { toast } from "sonner";
 import { useT } from "@/i18n";
 
-function patchChapterThumbnail(
-  versions: PlayerFileVersion[],
-  fileId: number,
-  chapterIndex: number,
-  thumbnailUrl: string,
-  thumbnailThumbhash?: string,
-): PlayerFileVersion[] {
-  let changed = false;
-  const nextVersions = versions.map((version) => {
-    if (version.file_id !== fileId || !version.chapters?.length) return version;
-
-    let versionChanged = false;
-    const nextChapters = version.chapters.map((chapter) => {
-      if (chapter.index !== chapterIndex) return chapter;
-      if (
-        chapter.thumbnail_url === thumbnailUrl &&
-        chapter.thumbnail_thumbhash === thumbnailThumbhash
-      ) {
-        return chapter;
-      }
-      changed = true;
-      versionChanged = true;
-      return {
-        ...chapter,
-        thumbnail_url: thumbnailUrl,
-        thumbnail_thumbhash: thumbnailThumbhash,
-      };
-    });
-
-    return versionChanged ? { ...version, chapters: nextChapters } : version;
-  });
-
-  return changed ? nextVersions : versions;
-}
-
 /**
  * WatchPage is the top-level player component.
  * Starts a playback session, then renders the VideoPlayer once the stream is ready.
@@ -70,8 +39,11 @@ export function WatchPage(props: WatchPageProps) {
   return props.watchTogetherRoomId ? (
     <WatchPartyPlaybackGate
       key={`${playerV2Origin(config)}:${props.watchTogetherRoomId}`}
-      {...props}
-    />
+      onExit={props.onExit}
+      roomToken={props.watchTogetherRoomToken}
+    >
+      <ConnectedPlayer {...props} />
+    </WatchPartyPlaybackGate>
   ) : (
     <ConnectedPlayer {...props} />
   );
@@ -92,94 +64,6 @@ function ConnectedPlayer(props: WatchPageProps) {
     />
   ) : (
     <WatchPagePlayer {...props} watchTogetherConnection={watchTogetherConnection} />
-  );
-}
-
-// A server that serves rooms but advertises no room socket is current but has
-// no Redis, which the room socket's one-time handshake credentials need. An
-// older server, or a failed read, keeps the generic "needs an update" text.
-async function watchPartyNeedsRedis(): Promise<boolean> {
-  try {
-    const caps = await readWatchTogetherCapabilities();
-    return caps.state === "available" && caps.socket_protocol === "";
-  } catch {
-    return false;
-  }
-}
-
-function WatchPartyPlaybackGate(props: WatchPageProps) {
-  const t = useT();
-  const config = usePlayerConfig();
-  const [status, setStatus] = useState<
-    "checking" | "supported" | "unsupported" | "redisRequired" | "failed"
-  >("checking");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    void playbackCapabilitiesV2(config)
-      .then(async ({ features }) => {
-        if (
-          features.includes("watch_party_coordinator_v1") &&
-          features.includes("fixed_media_file_v1")
-        ) {
-          return "supported" as const;
-        }
-        return (await watchPartyNeedsRedis())
-          ? ("redisRequired" as const)
-          : ("unsupported" as const);
-      })
-      .then((next) => {
-        if (!cancelled) setStatus(next);
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("failed");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [config, attempt]);
-
-  if (status === "supported" && props.watchTogetherRoomToken) return <ConnectedPlayer {...props} />;
-  return (
-    <div className="hud fixed inset-0 z-50 flex items-center justify-center bg-black px-6">
-      <div className="hud-card flex w-full max-w-md flex-col items-center gap-4 px-8 py-8 text-center">
-        <p className="text-lg font-semibold">
-          {status === "checking"
-            ? t("web.player.watchTogether.checkingSupport")
-            : t("web.player.watchTogether.unavailable")}
-        </p>
-        {status !== "checking" && (
-          <p className="text-sm leading-relaxed text-[var(--hud-ash)]">
-            {status === "unsupported"
-              ? t("web.player.watchTogether.unsupported")
-              : status === "redisRequired"
-                ? t("web.player.watchTogether.redisRequired")
-                : t("web.player.watchTogether.checkFailed")}
-          </p>
-        )}
-        {status === "failed" && (
-          <button
-            type="button"
-            className="hud-primary-btn"
-            onClick={() => {
-              setStatus("checking");
-              setAttempt((value) => value + 1);
-            }}
-          >
-            {t("web.player.watch.tryAgain")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="hud-secondary-btn"
-          onClick={() => {
-            void props.onExit();
-          }}
-        >
-          {t("player.goBack")}
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -233,6 +117,7 @@ function WatchPagePlayer({
   onReturnFromPostRoll,
   watchTogetherRoomId,
   watchTogetherRoomToken,
+  live,
   watchTogetherConnection,
 }: BoundPageProps) {
   const t = useT();
@@ -269,14 +154,15 @@ function WatchPagePlayer({
     forceInitialPosition,
     qualityPreference,
     maxBitrateKbps,
-    resumeHints,
+    live ? undefined : resumeHints,
     explicitAudioTrackIndex,
     initialSubtitleTrackIndexByFileId,
     initialBitmapSubtitleTrackIndexByFileId,
-    !watchTogetherRoomId,
+    !watchTogetherRoomId && !live,
     bufferingMode,
     versionPicked,
     networkTier,
+    live,
     preparation,
   );
 
@@ -449,6 +335,8 @@ function WatchPagePlayer({
     seriesId: seriesContext?.seriesId ?? contentId,
     audioTracks,
     subtitleTracks: playableSubtitles,
+    // Watching a channel changes nothing the library remembers about a title.
+    enabled: !live,
   });
   // A viewer's audio pick from the player menu: switch now, save for the series.
   const handleSwitchAudio = useCallback(
@@ -513,6 +401,19 @@ function WatchPagePlayer({
     session.sessionId,
     playbackVersions,
   ]);
+
+  // Channel mode hands a failed start to its host, once per failure.
+  const startFailed = !session.plan && !session.loading && !fallingBack && session.error !== null;
+  const onStartFailed = live?.onStartFailed;
+  const failureTransient = session.errorTransient === true;
+  const failureRetryAfter = session.errorRetryAfterSeconds;
+  useEffect(() => {
+    if (!startFailed) return;
+    onStartFailed?.({
+      transient: failureTransient,
+      ...(failureRetryAfter === undefined ? {} : { retryAfterSeconds: failureRetryAfter }),
+    });
+  }, [failureRetryAfter, failureTransient, onStartFailed, startFailed]);
 
   const applyMarkerChange = useMarkerChangeGuard({
     contentId,
@@ -626,6 +527,17 @@ function WatchPagePlayer({
       );
     }
 
+    // The channel's page shows this failure in its own words.
+    if (onStartFailed) {
+      return (
+        <PlayerLoadingCover
+          backdrop={backdrop}
+          label={t("web.player.watch.loadingPlayer")}
+          className="fixed inset-0 z-50"
+        />
+      );
+    }
+
     return (
       <div className="hud fixed inset-0 z-50 flex items-center justify-center bg-black bg-[radial-gradient(ellipse_at_center,rgb(255_255_255/0.06),transparent_60%)] px-6">
         <div
@@ -671,7 +583,11 @@ function WatchPagePlayer({
   const activeChapters =
     (playbackVersions.find((v) => v.file_id === session.mediaFileId) ?? selectedVersion)
       ?.chapters ?? [];
-  const activeMarkers = resolveActiveVersionMarkers(selectedVersion);
+  // A channel plays what the schedule says from where the schedule is: none
+  // of a library title's skippable parts, episode order or versions apply.
+  const activeMarkers = live
+    ? { intro: null, credits: null, recap: null, preview: null }
+    : resolveActiveVersionMarkers(selectedVersion);
 
   return (
     <VideoPlayer
@@ -688,16 +604,17 @@ function WatchPagePlayer({
       replacing={session.replacing}
       replanError={fallingBack ? null : session.error}
       replanErrorTitle={session.errorTitle}
+      replanErrorTransient={session.errorTransient === true}
       sessionId={session.sessionId}
       selectedVersion={selectedVersion}
       resumeVersion={resumeVersion}
-      versions={playbackVersions}
+      versions={live && selectedVersion ? [selectedVersion] : playbackVersions}
       activeFileId={session.mediaFileId}
       chapters={activeChapters}
       trickplay={trickplay}
       trickplayUpdatedAt={trickplayQuery.dataUpdatedAt}
       onTrickplayError={handleTrickplayError}
-      onSwitchVersion={watchTogetherRoomId ? undefined : handleSwitchVersion}
+      onSwitchVersion={watchTogetherRoomId || live ? undefined : handleSwitchVersion}
       subtitleUrls={playableSubtitles}
       initialPosition={session.initialPosition}
       onQualitySelect={session.changeQuality}
@@ -718,7 +635,7 @@ function WatchPagePlayer({
       subtitleMode={session.initialSubtitleError ? "off" : subtitleMode}
       showForcedSubtitles={session.initialSubtitleError ? false : showForcedSubtitles}
       intro={activeMarkers.intro}
-      introSkipMode={introSkipMode}
+      introSkipMode={live ? "never" : introSkipMode}
       showMarkerConfidence={showMarkerConfidence}
       showMarkerSource={showMarkerSource}
       bufferingMode={bufferingMode}
@@ -738,14 +655,14 @@ function WatchPagePlayer({
       planSummaryFlushRef={session.planSummaryFlushRef}
       credits={activeMarkers.credits}
       recap={activeMarkers.recap}
-      autoSkipRecap={autoSkipRecap}
+      autoSkipRecap={live ? false : autoSkipRecap}
       lineSeconds={lineSeconds}
       returnTarget={returnTarget}
       onDropReturnTarget={onDropReturnTarget}
       onStartPlayback={onStartPlayback}
       preview={activeMarkers.preview}
-      markerSegments={selectedVersion?.marker_segments}
-      canEditMarkers={canEditMarkers}
+      markerSegments={live ? undefined : selectedVersion?.marker_segments}
+      canEditMarkers={live ? false : canEditMarkers}
       onMarkersEdited={(editedFileId, markers) =>
         applyMarkerChange((current) =>
           patchVersionMarkers(
@@ -762,8 +679,8 @@ function WatchPagePlayer({
       // The session's preference, not the caller's: the server normalizes what
       // was requested and the menu has to light up whatever it settled on.
       qualityPreference={session.qualityPreference}
-      seriesContext={seriesContext}
-      onNavigateEpisode={onNavigateEpisode}
+      seriesContext={live ? undefined : seriesContext}
+      onNavigateEpisode={live ? undefined : onNavigateEpisode}
       displayMode={displayMode}
       onPictureInPictureChange={onPictureInPictureChange}
       autoEnterPictureInPicture={autoEnterPictureInPicture}
@@ -774,7 +691,7 @@ function WatchPagePlayer({
       onRealtimeEvent={handleRealtimeEvent}
       onRealtimeConnectionStateChange={setRealtimeConnectionState}
       onExit={onExit}
-      onMinimize={watchTogetherRoomId ? undefined : onMinimize}
+      onMinimize={watchTogetherRoomId || live ? undefined : onMinimize}
       onEnded={watchTogetherRoomId ? undefined : handleEnded}
       onRefreshSubtitles={session.refreshSubtitles}
       audioTracks={audioTracks}
@@ -785,6 +702,7 @@ function WatchPagePlayer({
       partyPrepared={partyPrepared}
       watchTogetherRoomId={watchTogetherRoomId}
       watchTogetherConnection={watchTogetherConnection}
+      live={live}
     />
   );
 }

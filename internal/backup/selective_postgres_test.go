@@ -26,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // testFence stands in for the admin job's fenced transaction: it commits fn
@@ -242,6 +243,12 @@ func newSelectiveFixtureOn(t *testing.T, pool *pgxpool.Pool, dsn string) *select
 		ApplySettings: func(ctx context.Context, tx pgx.Tx, values map[string]string, check func(map[string]string) error) ([]string, func(context.Context), error) {
 			if f.beforeSettings != nil {
 				f.beforeSettings()
+			}
+			for key := range values {
+				// As the admin settings batch: the Live TV settings have their own editor.
+				if strings.HasPrefix(key, tv.SettingPrefix) {
+					return nil, nil, fmt.Errorf("bad_request: %s is managed by /admin/tv/settings", key)
+				}
 			}
 			err := f.settings.UpdateAtomicWithTx(ctx, tx, func(stored map[string]string, _ pgx.Tx) (map[string]string, error) {
 				if check != nil {
@@ -648,6 +655,57 @@ func (f *selectiveFixture) unverify(t *testing.T, backupID string) {
 	}
 	if err := f.store.Put(ctx, manifestKey, data); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestSelectiveRestoreLeavesTheLiveTVAccessModeDB: a selective restore of
+// Other settings restores the page and leaves the Live TV access mode as
+// this server has it, whichever way the backup's differs: the mode travels
+// with the allowances, which only a full restore carries.
+func TestSelectiveRestoreLeavesTheLiveTVAccessModeDB(t *testing.T) {
+	f := newSelectiveFixture(t)
+	ctx := t.Context()
+	const other = "autoscan.events_retention_days"
+	for _, c := range []struct{ backup, live string }{
+		{string(tv.AccessRestricted), string(tv.AccessEveryone)},
+		{string(tv.AccessEveryone), string(tv.AccessRestricted)},
+	} {
+		if err := f.settings.SetMany(ctx, map[string]string{tv.SettingAccessMode: c.backup, tv.SettingEnabled: "false", tv.SettingLiveEnabled: "false", tv.SettingTimeshiftWindowSeconds: "600"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.settings.Set(ctx, other, "45"); err != nil {
+			t.Fatal(err)
+		}
+		source, err := backupUnderLock(t, f.svc, KindManual)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := map[string]string{tv.SettingAccessMode: c.live, tv.SettingEnabled: "true", tv.SettingLiveEnabled: "true", tv.SettingTimeshiftWindowSeconds: "300"}
+		if err := f.settings.SetMany(ctx, live); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.settings.Set(ctx, other, "60"); err != nil {
+			t.Fatal(err)
+		}
+		preview, err := f.svc.Preview(ctx, source.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		report, err := f.restore(t, source.ID, preview.Digest, map[string][]string{SectionSettings: {pageOther}}, &testFence{pool: f.pool})
+		if err != nil {
+			t.Fatalf("backup %s over %s: selective restore of Other settings: %v", c.backup, c.live, err)
+		}
+		if got := reportOutcomes(report)[SectionSettings+":"+pageOther]; got != OutcomeRestored {
+			t.Fatalf("backup %s over %s: Other settings = %q, want restored", c.backup, c.live, got)
+		}
+		if got, err := f.settings.Get(ctx, other); err != nil || got != "45" {
+			t.Errorf("backup %s over %s: %s = %q (%v), want the backup's 45", c.backup, c.live, other, got, err)
+		}
+		for key, want := range live {
+			if got, err := f.settings.Get(ctx, key); err != nil || got != want {
+				t.Errorf("backup %s over %s: %s = %q (%v), want %q", c.backup, c.live, key, got, err, want)
+			}
+		}
 	}
 }
 

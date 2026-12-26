@@ -50,6 +50,55 @@ vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 
 stubRadixDom();
 
+describe("AdminAccessGroups Live TV", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["open to everyone", "everyone", [], "Live: all channels"],
+    ["given every channel", "restricted", ["collection", "all"], "Live: all channels"],
+    [
+      "given some",
+      "restricted",
+      ["source", "source", "source_group", "collection"],
+      "Live: 4 permissions",
+    ],
+    ["given none", "restricted", [], "No Live"],
+  ])("says on its card what a group gets of Live TV when %s", async (_, mode, held, said) => {
+    installPolicyStorageMocks();
+    setAccessToken("account");
+    setProfileId("owner");
+    setProfileToken(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        if (url === "/api/v2/admin/tv/settings")
+          return jsonResponse({ enabled: true, access_mode: mode }, 200, '"tv"');
+        if (url === "/api/v2/admin/tv/access/groups/1")
+          return jsonResponse(
+            {
+              subject: { kind: "group", group_id: "1", name: GROUP.name },
+              mode,
+              allowances: held.map((kind) => ({ target: { kind }, channels: 1 })),
+            },
+            200,
+            '"held"',
+          );
+        if (url === "/api/v2/admin/users/capabilities")
+          return jsonResponse({ access_groups: true });
+        if (url === "/api/v2/admin/access-groups?limit=200")
+          return jsonResponse({ items: [GROUP], page: { has_more: false } });
+        throw new Error(url);
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText(said)).toBeVisible();
+  });
+});
+
 /** The 412 a stale write gets; `headers` adds to the problem content type. */
 function reloadCurrentState(headers: Record<string, string> = {}) {
   return new Response(
@@ -88,6 +137,14 @@ describe("AdminAccessGroups revisions and capability", () => {
           return jsonResponse({ access_groups: true });
         if (url.includes("/admin/access-groups?"))
           return jsonResponse({ items: [GROUP], page: { has_more: false } });
+        // The group's Live allowances, a card of their own on the page.
+        if (url.startsWith("/api/v2/admin/tv/sources")) return jsonResponse({ items: [] });
+        if (url.startsWith("/api/v2/admin/tv/access/groups/"))
+          return jsonResponse({
+            subject: { kind: "group", group_id: "1", name: GROUP.name },
+            mode: "everyone",
+            allowances: [],
+          });
         if (url === "/api/v2/admin/access-groups/1" && method === "GET") {
           reads++;
           return new Response(
@@ -142,6 +199,14 @@ describe("AdminAccessGroups revisions and capability", () => {
           return jsonResponse({ access_groups: true });
         if (url.includes("/admin/access-groups?"))
           return jsonResponse({ items: [GROUP], page: { has_more: false } });
+        // The group's Live allowances, a card of their own on the page.
+        if (url.startsWith("/api/v2/admin/tv/sources")) return jsonResponse({ items: [] });
+        if (url.startsWith("/api/v2/admin/tv/access/groups/"))
+          return jsonResponse({
+            subject: { kind: "group", group_id: "1", name: GROUP.name },
+            mode: "everyone",
+            allowances: [],
+          });
         if (url === "/api/v2/admin/access-groups/1" && method === "GET") {
           reads++;
           return new Response(JSON.stringify({ ...GROUP, is_default: false }), {

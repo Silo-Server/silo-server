@@ -11,7 +11,13 @@ import type {
   PlaybackRealtimeCommandEnvelope,
   PlaybackRealtimeEventEnvelope,
 } from "../realtime-protocol";
-import type { PlayerSubtitleInfo, VideoFitMode } from "../types";
+import type {
+  PlayerLiveOverlayState,
+  PlayerPlaybackTransport,
+  PlayerSubtitleInfo,
+  VideoFitMode,
+} from "../types";
+import { ChannelBar } from "@/components/tv/ChannelBar";
 import { VideoPlayer } from "./VideoPlayer";
 
 const realtimeOptions = vi.hoisted(() => ({
@@ -42,6 +48,12 @@ const controls = vi.hoisted(() => ({
     onVolumeChange?: (volume: number) => void;
     playbackSpeed?: number;
     onPlaybackSpeedChange?: (rate: number) => void;
+    onTogglePiP?: () => void;
+    liveEdge?: number;
+    versionLocked?: boolean;
+    onSwitchVersion?: (fileId: number) => void;
+    playerConfig?: unknown;
+    subtitleSync?: unknown;
   },
 }));
 const playerV2Mock = vi.hoisted(() => vi.fn());
@@ -376,6 +388,13 @@ function fireFrameTimeUpdate(video: HTMLVideoElement) {
   fireEvent.timeUpdate(video);
   if (own) Object.defineProperty(video, "readyState", own);
   else Reflect.deleteProperty(video, "readyState");
+}
+
+function setMediaError(video: HTMLVideoElement, message: string) {
+  Object.defineProperty(video, "error", {
+    configurable: true,
+    value: { code: 3, message },
+  });
 }
 
 function roomConnection(
@@ -1855,5 +1874,292 @@ describe("VideoPlayer Watch Companion", () => {
         ],
       ]);
     });
+  });
+});
+
+describe("VideoPlayer on a tuned channel", () => {
+  // The channel is ten minutes into a one-hour file.
+  const LIVE = 600;
+  const plan = fixturePlanV3({
+    delivery: "server_transcode_hls",
+    stream: {
+      url: "/playback/transcode/session-1/master.m3u8",
+      protocol: "hls",
+      headers: {},
+      header_refresh: "none",
+    },
+    timeline: {
+      source_start_seconds: 0,
+      player_start_seconds: 0,
+      stream_origin_seconds: 0,
+      timeline_offset_seconds: 0,
+      can_seek_anywhere: true,
+      seek_restoration: "player_position",
+    },
+  });
+  const mediaKeys = new Map<string, () => void>();
+
+  beforeEach(() => {
+    realtimeOptions.current = null;
+    controls.current = null;
+    hlsJS.supported = false;
+    mediaKeys.clear();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((mime) =>
+      mime === "application/vnd.apple.mpegurl" ? "probably" : "",
+    );
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaSession: {
+        setActionHandler: (action: string, handler: (() => void) | null) => {
+          if (handler) mediaKeys.set(action, handler);
+          else mediaKeys.delete(action);
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** A playing channel, and each way a seek can be asked for. */
+  async function playingChannel(overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
+    let transport: PlayerPlaybackTransport | null = null;
+    const rendered = renderPlayer({
+      plan,
+      duration: 3600,
+      live: { livePosition: () => LIVE },
+      onPlaybackTransportReady: (next) => {
+        transport = next;
+      },
+      ...overrides,
+    });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).not.toBe(""));
+    fireEvent.loadedMetadata(video);
+    fireFrameTimeUpdate(video);
+    fireEvent.playing(video);
+    /** Puts the viewer at `seconds`, as a finished seek leaves them. */
+    const settleAt = (seconds: number) => {
+      act(() => controls.current!.onSeek(seconds));
+      fireEvent.seeked(video);
+      fireFrameTimeUpdate(video);
+    };
+    return { ...rendered, video, settleAt, transport: () => transport! };
+  }
+
+  const remoteSeek = (position: number) =>
+    act(async () => {
+      await realtimeOptions.current!.onCommand({
+        type: "command",
+        command_id: "remote-seek",
+        session_id: "session-1",
+        name: "seek",
+        payload: { position },
+      });
+    });
+
+  it("stops the scrub bar and a chapter jump at the channel's position", async () => {
+    const { video } = await playingChannel();
+
+    // Both reach the player through the controls' seek.
+    act(() => controls.current!.onSeek(900));
+
+    expect(video.currentTime).toBe(LIVE);
+  });
+
+  it("stops a skip forward at the channel's position, from the controls, the keyboard and the media keys", async () => {
+    const { video, settleAt } = await playingChannel();
+    const keyboard = vi.mocked(useKeyboardShortcuts).mock.lastCall![3];
+
+    for (const skipForward of [
+      () => controls.current!.onSkip!.forward(),
+      () => keyboard.forward(),
+      () => mediaKeys.get("seekforward")!(),
+    ]) {
+      // Ten seconds behind the channel; a skip is thirty.
+      settleAt(LIVE - 10);
+      expect(video.currentTime).toBe(LIVE - 10);
+      act(skipForward);
+      expect(video.currentTime).toBe(LIVE);
+    }
+  });
+
+  it("stops a seek the host page asks for at the channel's position", async () => {
+    const { video, settleAt, transport } = await playingChannel();
+
+    act(() => transport().seekTo(2000));
+    expect(video.currentTime).toBe(LIVE);
+
+    settleAt(LIVE - 10);
+    act(() => transport().seekBy(500));
+    expect(video.currentTime).toBe(LIVE);
+  });
+
+  it("stops a remote session's seek command at the channel's position", async () => {
+    const { video } = await playingChannel();
+
+    await remoteSeek(1800);
+
+    expect(video.currentTime).toBe(LIVE);
+  });
+
+  it("lets every one of them rewind", async () => {
+    const { video, transport } = await playingChannel();
+    const keyboard = vi.mocked(useKeyboardShortcuts).mock.lastCall![3];
+
+    act(() => controls.current!.onSeek(400));
+    expect(video.currentTime).toBe(400);
+    fireEvent.seeked(video);
+    fireFrameTimeUpdate(video);
+    act(() => keyboard.back());
+    expect(video.currentTime).toBe(390);
+    act(() => transport().seekTo(200));
+    expect(video.currentTime).toBe(200);
+    await remoteSeek(120);
+    expect(video.currentTime).toBe(120);
+  });
+
+  it("does not limit a library title's seeks", async () => {
+    const { video } = await playingChannel({ live: undefined });
+
+    await remoteSeek(1800);
+    expect(video.currentTime).toBe(1800);
+    act(() => controls.current!.onSeek(900));
+    expect(video.currentTime).toBe(900);
+  });
+
+  it("offers no way to add, generate or re-time a subtitle of the library file", async () => {
+    await playingChannel();
+    // The subtitle menu offers those only with these two.
+    expect(controls.current!.playerConfig).toBeUndefined();
+    expect(controls.current!.subtitleSync).toBeUndefined();
+
+    cleanup();
+    await playingChannel({ live: undefined });
+    expect(controls.current!.playerConfig).toBeDefined();
+    expect(controls.current!.subtitleSync).toBeDefined();
+  });
+
+  it("hands a lost connection to the channel instead of offering to go back", async () => {
+    const onPlaybackFailed = vi.fn();
+    const { rerenderPlayer, queryByRole } = await playingChannel({
+      live: { livePosition: () => LIVE, onPlaybackFailed },
+    });
+
+    rerenderPlayer({
+      plan,
+      duration: 3600,
+      live: { livePosition: () => LIVE, onPlaybackFailed },
+      connectionStatus: "lost",
+    });
+
+    await waitFor(() =>
+      expect(onPlaybackFailed).toHaveBeenCalledExactlyOnceWith({ transient: true }),
+    );
+    expect(queryByRole("button", { name: "Go Back" })).toBeNull();
+    expect(queryByRole("button", { name: "Try Again" })).toBeNull();
+  });
+
+  it("hands a refused replan to the channel with the server's word on trying again", async () => {
+    const onPlaybackFailed = vi.fn();
+    const onPlanFailure = vi.fn();
+    const live = { livePosition: () => LIVE, onPlaybackFailed };
+    const { video, queryByText, rerenderPlayer } = await playingChannel({ live, onPlanFailure });
+
+    // The stream breaks, and the plan that would replace it is refused: the
+    // library player would show the refusal with "Go Back".
+    setMediaError(video, "decode failed");
+    fireEvent.error(video);
+    expect(onPlanFailure).toHaveBeenCalled();
+    rerenderPlayer({
+      plan,
+      duration: 3600,
+      live,
+      onPlanFailure,
+      replanError: "The library's storage is not reachable.",
+      replanErrorTransient: true,
+    });
+
+    await waitFor(() =>
+      expect(onPlaybackFailed).toHaveBeenCalledExactlyOnceWith({ transient: true }),
+    );
+    expect(queryByText("The library's storage is not reachable.")).toBeNull();
+  });
+
+  it("tells the channel when the browser will not start the picture without a press", async () => {
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(
+      new DOMException("play() failed because the user didn't interact", "NotAllowedError"),
+    );
+    const renderOverlay = vi.fn((_state: PlayerLiveOverlayState) => null);
+    const rendered = renderPlayer({
+      plan,
+      duration: 3600,
+      live: { livePosition: () => LIVE, renderOverlay },
+    });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).not.toBe(""));
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      value: HTMLMediaElement.HAVE_ENOUGH_DATA,
+    });
+    fireEvent.loadedMetadata(video);
+    fireEvent.canPlay(video);
+
+    // The player gives the start a few tries before it settles paused.
+    await waitFor(
+      () => expect(renderOverlay.mock.lastCall?.[0]).toMatchObject({ playBlocked: true }),
+      { timeout: 4000 },
+    );
+
+    // The viewer's press starts it, and the prompt goes.
+    fireEvent.playing(video);
+    await waitFor(() =>
+      expect(renderOverlay.mock.lastCall?.[0]).toMatchObject({ playBlocked: false }),
+    );
+  });
+
+  it("hides its controls after a click in the last channel's bar and a key to change channel", async () => {
+    const bar = { onUp: () => {}, onExit: () => {} };
+    const last = render(createElement(ChannelBar, bar));
+    const next = last.getByRole("button", { name: "Next channel" });
+    fireEvent.pointerDown(next);
+    act(() => next.focus());
+    // From here on the browser shows the clicked button's focus ring.
+    fireEvent.keyDown(next, { key: "PageUp" });
+    last.unmount();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { video } = await playingChannel({
+      live: { livePosition: () => LIVE, renderOverlay: () => createElement(ChannelBar, bar) },
+    });
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.play(video);
+    await act(() => vi.advanceTimersByTimeAsync(3_500));
+    expect(controls.current!.visible).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("marks the channel's position on the seek bar and offers nothing a channel lacks", async () => {
+    const onMinimize = vi.fn();
+    const { getByRole, queryByRole } = await playingChannel({
+      onMinimize,
+      onSwitchVersion: vi.fn(),
+    });
+
+    expect(controls.current!.liveEdge).toBe(LIVE);
+    // A channel owns its source file without putting the viewer in a party.
+    expect(controls.current!.versionLocked).toBe(false);
+    expect(controls.current!.onSwitchVersion).toBeUndefined();
+    expect(controls.current!.onPlaybackSpeedChange).toBeUndefined();
+    expect(controls.current!.onTogglePiP).toBeUndefined();
+    // Minimize would leave the channel and stop it; only Exit is offered.
+    expect(queryByRole("button", { name: "Minimize player" })).toBeNull();
+    expect(getByRole("button", { name: "Exit" })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import AdminSidebar from "@/components/AdminSidebar";
 import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialog";
 import ServerActivity from "@/components/ServerActivity";
@@ -22,7 +22,11 @@ import { useAdminMessages, useT } from "@/i18n";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminServerStatus } from "@/hooks/queries/admin/settings";
-import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
+import {
+  TV_ADMIN_TOPIC,
+  buildAdminCommandNavSections,
+  isAdminNavItemActive,
+} from "@/lib/adminNavigation";
 import { resolveAdminDocumentTitle, resolveAdminHeaderTitle } from "@/lib/documentTitle";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { Menu, Search, X } from "lucide-react";
@@ -67,7 +71,9 @@ function AdminLayoutContent() {
     [adminInstallations, policyCapability.data?.editor_available],
   );
   const documentTitle = resolveAdminDocumentTitle(location.pathname);
-  const mobileTitle = resolveAdminHeaderTitle(location.pathname);
+  const isTv =
+    location.pathname.startsWith("/admin/tv/") || location.pathname === "/admin/settings/live-tv";
+  const mobileTitle = isTv ? t("web.tv.title") : resolveAdminHeaderTitle(location.pathname);
 
   useDocumentTitle(documentTitle);
 
@@ -226,6 +232,28 @@ function AdminLayoutContent() {
             restartRequired={serverStatus?.restart_required}
             restartSignal={serverStatus?.restart_mark_count}
           />
+          {isTv && (
+            <nav
+              aria-label={t("web.tv.title")}
+              className="border-border mb-4 flex overflow-x-auto border-b lg:hidden"
+            >
+              {TV_ADMIN_TOPIC.items.map((item) => {
+                const { href, icon: Icon, label } = item;
+                const active = isAdminNavItemActive(item, location.pathname);
+                return (
+                  <Link
+                    key={href}
+                    to={href}
+                    aria-current={active ? "page" : undefined}
+                    className="text-muted-foreground aria-[current=page]:text-foreground flex min-h-12 flex-1 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-1 py-2 text-[0.6875rem] font-medium whitespace-nowrap aria-[current=page]:border-current sm:flex-row sm:gap-2 sm:text-sm"
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
           <Outlet />
         </PageFrame>
       </main>
