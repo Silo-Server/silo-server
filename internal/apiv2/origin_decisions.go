@@ -401,7 +401,7 @@ func stripsDeclaredDevice(kind auth.SessionKind) bool {
 }
 
 // Matches the download grant checks in the grant_app_attribution migration.
-const grantedDownloadPrefix = "silo-app-"
+const grantedDownloadPrefix = handlers.GrantedDownloadDevicePrefix
 
 // downloadDeviceName resolves the approved label after binding so a long
 // signed app name cannot exceed a client device header's validation bound.
@@ -690,6 +690,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
+	"getTVCapabilities allowed":                    {governs: []string{"listTVChannels", "getTVGuide"}},
+	"getTVCapabilities supported_modes":            {governs: []string{"startTVLiveSession"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
 	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
 	"getWatchCompanionCapability allowed":          {governs: []string{"getWatchDialogueLines"}},

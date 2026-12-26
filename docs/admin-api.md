@@ -35,6 +35,8 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Diagnostic reports](admin-diagnostics-api.md)
 - [Recommendations](admin-recommendations-api.md)
 - [Backups](backups-api.md)
+- [TV channels](tv-api.md#administration): the switch, scheduled channels and
+  their rules, collections, and the collections granted to a profile
 
 ## Wire conventions
 
@@ -2515,6 +2517,12 @@ recorded. Rows written by earlier server versions hold the address of the reques
 ended the attempt instead: the administrator's when an administrator stopped or
 terminated it, and none when it expired.
 
+`origin` is what the client said the play came from when it started: `tv` for a play
+started from a TV channel, `library` otherwise. It is `library` for a start that named
+none, for every Jellyfin-protocol and Audiobookshelf play, and for every row recorded
+before the server kept it. The live session rows carry the same member. The server
+records the label and checks nothing by it.
+
 `device_id` and `device_platform` are the device the client declared when playback
 started, as on the live session rows above; `client_name`, `client_version` and
 `client_build` are the app the client reported, its version and that version's build
@@ -2620,8 +2628,9 @@ window. The implementation and its edge cases are documented in
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
-  the AI usage read (`ai_usage`), the Problems read (`problems`) and the paginated Problems
-  read (`problems_page`).
+  the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
+  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2831,6 +2840,11 @@ demo restriction; reads do not.
 `GET /api/v2/admin/history-imports/capabilities` reports availability, guarded
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
+
+When personal and admin history imports, watch provider sync, and webhook sync
+match provider IDs, the movie or series must belong to a library. For episodes,
+the parent series must belong to a library. If two titles share an ID and one is
+removed, the remaining title can match.
 
 Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
 list items also include the same tag in `etag`, so clients can edit the displayed
@@ -3220,6 +3234,83 @@ effort: a play shorter than two observations, and the part after the last
 observation, are not counted. Only playback sessions are counted. Offline
 download transfers remain in the `download_egress_kbps` series of
 `GET /api/v2/admin/stats/timeseries`.
+
+## Administrator media transfers
+
+`GET /api/v2/admin/media-transfers` returns `{items, page}` for acting
+administrators, newest first. Discover it from `media_transfers: true` in
+`GET /api/v2/admin/sessions/capabilities`, or from `downloads: true` in
+`GET /api/v2/admin/insights/capabilities` when this read, its time window and
+`at_playback_speed` are served (the web Insights Downloads tab uses
+`downloads`). When stream telemetry is off, both capability fields are absent
+and the endpoint answers 503. It lists files sent outside a playback session,
+chiefly downloads. Playback sessions stay in `GET /api/v2/admin/sessions` and
+[playback history](#playback-history). It enforces nothing: a row does not mean
+a limit was applied.
+
+`user_id` filters to one account, `active=true` keeps only transfers that have
+not ended, and `at_playback_speed=true` keeps only rows with
+`at_playback_speed` set. `range` (`7d`, `30d`, `90d`, `1y`, `all`, `custom`;
+default `all`), `from_date` and `to_date` (inclusive local `YYYY-MM-DD` dates,
+required when `range=custom`), and `tz` (IANA timezone identifier, default
+`UTC`) filter to transfers that started in the window, using the same window
+rules and `422 validation_failed` errors as [Insights](#insights) (presets
+start at midnight in `tz`). `limit` (default 50, maximum 200) and `cursor` page
+the list. A cursor binds caller authority, filters, window parameters and page
+size, and keeps the first page's window start so a preset does not shift at
+midnight while paging; changing a bound parameter needs a fresh first page.
+
+Each row is one account and profile getting one file over one kind of request
+from one server, however many HTTP requests that took. Two devices on one
+profile downloading the same file together from the same server share a row.
+`kind` is `direct_download`, `managed_download`, `jellyfin_download`,
+`proxy_download` or `other`. A download a proxy node serves is always
+`proxy_download`, whichever way it was requested. `other` covers remaining
+non-playback requests carrying a library file, such as Audiobookshelf file
+requests and download subtitles. Clients ignore unknown `kind` values.
+
+Servers measure `bytes_sent` and `request_count` themselves; clients do not
+report them. The body of an error response is not counted; `bytes_sent` can
+exceed `file_size` when a client requests parts again. `file_size` is the
+library file's size in bytes when the transfer started, or `null` when the size
+is unknown or the transfer may have been a converted copy (the account had a
+converted download of that file and the route can serve one; direct downloads
+and Jellyfin downloads always send the library file). Rows carry `node_id` (the
+server or proxy that sent the bytes) and, when known, `client_ip`,
+`client_name`, `client_version`, `user_agent` and `device_id`. Client headers
+supply the name, version, user agent and device ID and can be false; byte
+counts and `client_ip` are the server's own.
+
+`playback_pace` compares how fast the file was sent with how fast it plays:
+bytes sent as a share of `file_size`, times the file's length, divided by the
+time from `started_at` to `last_byte_at`. About `1` is the speed of watching
+the file; the field is `null` when `file_size` or the file's length is unknown
+or the transfer ran for under one second. `at_playback_speed` is `true` when
+the transfer ran for at least five minutes with a `playback_pace` from `0.5` to
+`2`. It is a hint for administrators, not enforcement: a player that streams
+through a download link looks like this, and so does a download over a
+connection about as fast as the file's bitrate.
+
+Servers save the list about every 30 seconds, so new transfers and active
+counts lag by as much; rows are ordered by `started_at` (when the first request
+arrived), newest first. A transfer whose `file_size` is known counts as ended
+(`active: false`, `ended_at` set to `last_byte_at`) at the next save once at
+least `file_size` bytes have been sent and `open_requests` is `0`. Any other
+transfer closes about two minutes after its last request ends, with `ended_at`
+set to its last byte; `open_requests` of `0` means no request was being
+answered at the last save. Telemetry remembers the transfer for five minutes:
+if the client requests more of the same file within those five minutes, its row
+reopens and continues. Requesting the same file after telemetry forgets it
+starts a new row. Finished rows are kept 90 days, deleted with their account
+and omitted from backups. Each account keeps at most 20,000 finished rows:
+every 10 minutes servers delete rows beyond that, fewest bytes sent first, so
+repeated small reads cannot push out full-file transfers. Active transfers are
+not deleted or counted against the cap. Missing from this list: native ebook reads,
+downloads through a proxy when stream telemetry is kept local to each server or
+the proxy runs an older version, and transfers beyond the 2,000 most recent a
+proxy reports or the 50,000 telemetry merges from all servers. A database
+outage longer than about five minutes can lose transfers that finished during
+it.
 
 ## Sequenced administrator playback commands
 
@@ -4444,6 +4535,19 @@ identifies the acting administrator. Actor filters use
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
 | `profile.updated` | `allowTitle`, `disallowTitle`, `patchAllowedTitles`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy; `allowed_titles_added` / `allowed_titles_removed` counts for a batch patch |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
+| `tv_channel.created`, `tv_channel.updated`, `tv_channel.deleted` | `createAdminTVChannel`, `updateAdminTVChannel`, `bulkUpdateAdminTVChannels` (one row per channel that changed), `deleteAdminTVChannel` (a collection that listed the channel gets a new validator and no row of its own) | `number`, `name`, `callsign`, `enabled`, `tags`, `content_rating`, `color`, `guide_min_duration_seconds`, `on_screen_logo` |
+| `tv_channel.updated` | `putAdminTVChannelLogo`, `deleteAdminTVChannelLogo`; target is the channel | `logo` (the content revision of the stored image, empty for none; it names no storage key) |
+| `tv_channel.updated` | `putAdminTVChannelOnScreenLogo`, `deleteAdminTVChannelOnScreenLogo`; target is the channel | `on_screen_logo_image` (as `logo`, for the image shown over the picture) |
+| `tv_channel.updated` | `putAdminTVScheduleRule`; target is the channel | `schedule_rule` (the selector, ordering, seed and anchor; no before side for a channel's first rule) |
+| `tv_channel.switched` | `switchAdminTVChannels`; one row a run, with target `filter` | `enabled`, `filter` (the filters sent, as JSON text), `matched`, `changed`, `already`, `failed` and `unbuilt` (counts of channels), `failures` (each `source:count:reason`) |
+| `tv_collection.created`, `tv_collection.updated`, `tv_collection.deleted` | `createAdminTVCollection`, `updateAdminTVCollection`, `replaceAdminTVCollectionChannels`, `deleteAdminTVCollection` | `name`, `sort_order`, `channel_order`, `default_visible`, `channel_ids` (the channel list in order) |
+| `tv_source.created`, `tv_source.updated`, `tv_source.deleted` | `createAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource`; recorded once the server has live sources | `kind`, `name`, `enabled`, `stream_limit`, `number_mode`, `number_start`, `refresh_interval_seconds`, `device_id`, `enabled_channels`, `address_revision` (a count that moves when the address is replaced; never the address or a header). A refresh is not recorded |
+| `tv_guide_source.created`, `tv_guide_source.updated`, `tv_guide_source.deleted` | `createAdminTVGuideSource`, `updateAdminTVGuideSource`, `deleteAdminTVGuideSource`; recorded once the server has guide sources | `name`, `enabled`, `refresh_interval_seconds`, `address_revision` |
+| `tv_source.refresh_forced`, `tv_guide_source.refresh_forced` | `refreshAdminTVSource` and `refreshAdminTVGuideSource` with `force`: that refresh is applied even when it would shrink the source (a held refresh). One row a request | `force`, and the source's `status` when it was asked |
+| `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
+| `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
+| `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account
@@ -4452,7 +4556,8 @@ show the exact prior and resulting membership. A password change or reset
 includes only `{ "field": "password" }`. A profile's `pin` is `true` or
 `false` for whether the profile has a PIN; `true` on both sides is a PIN
 replaced by another. A profile row's `user_id` is the account that owns the
-profile. Login session IDs identify sessions and are not credentials.
+profile, except on a TV collection grant, which an administrator makes for
+another account's profile: there it is the administrator. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
 refresh token, API key or its prefix, reset link, its token or digest, or an

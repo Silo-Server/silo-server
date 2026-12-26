@@ -88,6 +88,8 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "player.subtitle_sync_ms": "subtitles",
   "player.sleep_timer_default_minutes": "episodes",
   "ui.title_art": "appearance",
+  "tv.live_buffer_seconds": "picture",
+  "tv.on_screen_logos": "picture",
 };
 
 /**

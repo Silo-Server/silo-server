@@ -9,6 +9,7 @@ import { queryClient } from "@/lib/query-client";
 import { wasSignedOut } from "@/lib/externalSignIn";
 import { keepOwnResult, keptReadingCurrent } from "@/player/bandwidth-readings";
 import { AuthProvider, useAuth } from "./useAuth";
+import { applyTVFrame, currentLineupRevision } from "./queries/tv";
 
 const apiMock = vi.hoisted(() => vi.fn());
 const bootstrapAccessTokenMock = vi.hoisted(() => vi.fn());
@@ -204,6 +205,12 @@ describe("AuthProvider", () => {
     });
     expect(screen.getByTestId("active-profile")).toHaveTextContent("Alex");
 
+    // Live heard a lineup, and a change of it, for the profile.
+    applyTVFrame(queryClient, "profile-one", "snapshot", { data: { lineup_revision: "rev-1" } });
+    applyTVFrame(queryClient, "profile-one", "event", {
+      event: "tv.collections_changed",
+      data: { lineup_revision: "rev-2" },
+    });
     queryClientClearMock.mockClear();
     await act(async () => {
       screen.getByRole("button", { name: "Select profile two" }).click();
@@ -211,6 +218,8 @@ describe("AuthProvider", () => {
 
     expect(queryClientClearMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("active-profile")).toHaveTextContent("Sam");
+    // Cleared with the cache: back on that profile, its lineup is heard afresh.
+    expect(currentLineupRevision(queryClient, "profile-one")).toBeUndefined();
   });
 
   it("keeps a temporary-password session signed out until the password is changed", async () => {
