@@ -598,12 +598,17 @@ func (s *interestTrackingStore) ClearResumePosition(ctx context.Context, profile
 	return cleared, err
 }
 
+// queueItems queues each item after a change to all of them.
+func (s *interestTrackingStore) queueItems(profileID string, mediaItemIDs []string) {
+	for _, mediaItemID := range mediaItemIDs {
+		s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+	}
+}
+
 func (s *interestTrackingStore) ClearProgressBatch(ctx context.Context, profileID string, mediaItemIDs []string, updatedAt time.Time) error {
 	err := s.UserStore.ClearProgressBatch(ctx, profileID, mediaItemIDs, updatedAt)
 	if err == nil {
-		for _, mediaItemID := range mediaItemIDs {
-			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
-		}
+		s.queueItems(profileID, mediaItemIDs)
 	}
 	return err
 }
@@ -629,9 +634,7 @@ func (s *interestTrackingStore) RemoveHistoryItems(ctx context.Context, profileI
 func (s *interestTrackingStore) RemoveHistoryWithBookmarks(ctx context.Context, profileID string, mediaItemIDs, partyIDs []string, removedAt time.Time) error {
 	err := s.UserStore.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, removedAt)
 	if err == nil {
-		for _, mediaItemID := range mediaItemIDs {
-			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
-		}
+		s.queueItems(profileID, mediaItemIDs)
 	}
 	return err
 }
@@ -639,11 +642,17 @@ func (s *interestTrackingStore) RemoveHistoryWithBookmarks(ctx context.Context, 
 func (s *interestTrackingStore) ClearWatchedState(ctx context.Context, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
 	err := s.UserStore.ClearWatchedState(ctx, profileID, mediaItemIDs, clearedAt)
 	if err == nil {
-		for _, mediaItemID := range mediaItemIDs {
-			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
-		}
+		s.queueItems(profileID, mediaItemIDs)
 	}
 	return err
+}
+
+func (s *interestTrackingStore) ClearWatchedStateUnless(ctx context.Context, profileID, mediaItemID string, clearedAt time.Time, keep func(*userstore.WatchProgress) (bool, error)) (bool, error) {
+	cleared, err := s.UserStore.ClearWatchedStateUnless(ctx, profileID, mediaItemID, clearedAt, keep)
+	if err == nil && cleared {
+		s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+	}
+	return cleared, err
 }
 
 // --- Optional store capabilities.
@@ -782,9 +791,7 @@ func (s *interestTrackingStore) ListAudioPreferences(ctx context.Context, profil
 func (s *interestTrackingStore) DeleteHistoryBySource(ctx context.Context, profileID string, mediaItemIDs []string, source userstore.WatchHistorySource) error {
 	err := s.UserStore.DeleteHistoryBySource(ctx, profileID, mediaItemIDs, source)
 	if err == nil {
-		for _, mediaItemID := range mediaItemIDs {
-			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
-		}
+		s.queueItems(profileID, mediaItemIDs)
 	}
 	return err
 }

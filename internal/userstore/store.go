@@ -203,6 +203,13 @@ type UserStore interface {
 	// newest play when that is later, from counting as watched or being
 	// imported again. The plays stay in history.
 	ClearWatchedState(ctx context.Context, profileID string, mediaItemIDs []string, clearedAt time.Time) error
+	// ClearWatchedStateUnless is ClearWatchedState for one item, which keep
+	// can refuse. keep sees the progress the clear would remove, nil when the
+	// item has none. Live playback saves are serialized with the check and the
+	// clear: each commits before keep's read or after the clear. keep runs
+	// while they wait, so it must not call the store. It reports whether the
+	// item was cleared.
+	ClearWatchedStateUnless(ctx context.Context, profileID, mediaItemID string, clearedAt time.Time, keep func(*WatchProgress) (bool, error)) (bool, error)
 	DeleteHistoryBySource(ctx context.Context, profileID string, mediaItemIDs []string, source WatchHistorySource) error
 	ListHomeDismissals(ctx context.Context, profileID, surface string) ([]HomeItemDismissal, error)
 	UpsertHomeDismissal(ctx context.Context, dismissal HomeItemDismissal) error

@@ -650,7 +650,7 @@ func UpdateProgressHints(ctx context.Context, db *sql.DB, profileID, mediaItemID
 }
 
 // GetProgress returns progress for a specific item, or nil if not found.
-func GetProgress(db *sql.DB, profileID, mediaItemID string) (*WatchProgress, error) {
+func GetProgress(db preferenceSettingsExecutor, profileID, mediaItemID string) (*WatchProgress, error) {
 	query := `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
 		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds

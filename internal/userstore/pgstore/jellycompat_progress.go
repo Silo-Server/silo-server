@@ -52,10 +52,14 @@ func (s *PostgresUserStore) ApplyJellycompatProgress(ctx context.Context, profil
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// The profile's history lock comes first. A clear takes it exclusively; an
+	// edit that only saves takes it shared.
 	if edit.ClearWatched {
 		if err := s.clearWatchedState(ctx, tx, profileID, []string{edit.MediaItemID}, time.Now().UTC()); err != nil {
 			return err
 		}
+	} else if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, profileID); err != nil {
+		return err
 	}
 	if edit.History != nil {
 		// The played mark is idempotent, as on the mark-played path: a leaf

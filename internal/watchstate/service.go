@@ -355,20 +355,23 @@ func (s *Service) RecordImportedHistoryWithSource(
 	return s.addImportedHistoryIfMissingWithSource(ctx, store, profileID, targetID, duration, completed, watchedAt, source)
 }
 
+// RecordImportedMarkUnplayed marks the item unwatched unless keep, shown the
+// progress that would be removed, refuses. It reports whether it did.
 func (s *Service) RecordImportedMarkUnplayed(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	updatedAt time.Time,
-) error {
+	keep func(*userstore.WatchProgress) (bool, error),
+) (bool, error) {
 	store, err := s.storeForUser(ctx, userID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
 	}
-	return store.ClearWatchedState(ctx, profileID, []string{targetID}, updatedAt)
+	return store.ClearWatchedStateUnless(ctx, profileID, targetID, updatedAt, keep)
 }
 
 // Progress returns the profile's watch progress for targetID, or nil when it

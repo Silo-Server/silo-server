@@ -1,0 +1,3 @@
+# A "mark unplayed" webhook from another server erases a resume point or a
+# play that Silo playback saved while the delivery was being applied.
+./internal/webhooksync TestPlaybackDuringMarkUnplayedSurvivesDB

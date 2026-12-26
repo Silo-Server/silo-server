@@ -13,7 +13,12 @@ func (s *PostgresUserStore) ApplyJellycompatParent(ctx context.Context, profileI
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// A mark only saves, so it takes the profile's history lock shared, first.
+	// The other branch clears, and takes it exclusively.
 	if edit.Played {
+		if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, profileID); err != nil {
+			return err
+		}
 		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History, nil, false); err != nil {
 			return err
 		}

@@ -408,6 +408,32 @@ func (s *SQLiteUserStore) ClearWatchedState(_ context.Context, profileID string,
 	return ClearWatchedState(s.db, profileID, mediaItemIDs, clearedAt)
 }
 
+// ClearWatchedStateUnless reads and clears on one BEGIN IMMEDIATE transaction,
+// so no other write lands between the two.
+func (s *SQLiteUserStore) ClearWatchedStateUnless(
+	ctx context.Context,
+	profileID, mediaItemID string,
+	clearedAt time.Time,
+	keep func(*userstore.WatchProgress) (bool, error),
+) (bool, error) {
+	cleared := false
+	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		progress, err := GetProgress(exec, profileID, mediaItemID)
+		if err != nil {
+			return err
+		}
+		if kept, err := keep(progress); err != nil || kept {
+			return err
+		}
+		cleared = true
+		return clearWatchedState(ctx, exec, profileID, []string{mediaItemID}, clearedAt)
+	})
+	if err != nil {
+		return false, err
+	}
+	return cleared, nil
+}
+
 func (s *SQLiteUserStore) DeleteHistoryBySource(_ context.Context, profileID string, mediaItemIDs []string, source userstore.WatchHistorySource) error {
 	return DeleteHistoryBySource(s.db, profileID, mediaItemIDs, source)
 }
