@@ -278,6 +278,58 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 	}
 }
 
+func TestLoadOrReconstructTranscode_ConcurrentReplacementKeepsItsEncoder(t *testing.T) {
+	for name, duringLookup := range map[string]bool{
+		"during session lookup":     true,
+		"during client restoration": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := NewSessionManager(0, 0)
+			m := NewTranscodeManager()
+			m.Sessions = sessions
+			m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{HWAccel: HWAccelNone} }
+			m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				return &TranscodeSession{opts: opts}, nil
+			}
+			card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{SessionID: "s", TargetCodecVideo: "h264"})
+			// Another request registers the session and changes the plan while
+			// this request still holds the original token.
+			replace := sync.OnceFunc(func() {
+				sessions.RegisterReconstructed(&Session{ID: "s", UserID: 5, PlayMethod: PlayTranscode})
+				_, err := sessions.ApplyReplacement("s", SessionReplacement{
+					EffectiveMediaFileID: 77,
+					StreamState: SessionStreamState{
+						PlayMethod: PlayTranscode, PlanID: "new", TranscodeRouteSet: true,
+						TranscodeHWAccel: transcodeHWQSV, ToneMapMode: tonemap.ModeHardware,
+					},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			})
+			getSession := sessions.GetSession
+			if duringLookup {
+				getSession = func(id string) (*Session, error) {
+					replace()
+					return sessions.GetSession(id)
+				}
+			} else {
+				m.RestoreReconstructedClient = func(context.Context, *RecipeCard) { replace() }
+			}
+
+			for _, request := range []string{"rebuild", "queued request reusing the runtime"} {
+				got, runtime, status, err := m.LoadOrReconstructTranscodeWithError(t.Context(), getSession, "s", 5, -1, &card)
+				if err != nil || status != SessionLoaded || got == nil || runtime == nil || runtime.Opts().EffectiveEncoderHWAccel() != HWAccelNone {
+					t.Fatalf("%s: expected software, got status %v, runtime %v, err %v", request, status, runtime, err)
+				}
+				if got.PlanID != "new" || got.TranscodeHWAccel != transcodeHWQSV || got.ToneMapMode != tonemap.ModeHardware {
+					t.Errorf("%s: plan %q has encoder %q and tone mapping %q, want new, qsv and hardware", request, got.PlanID, got.TranscodeHWAccel, got.ToneMapMode)
+				}
+			}
+		})
+	}
+}
+
 // The session a request loaded can end while its transcode is rebuilt, also when
 // nothing was registered as the rebuild began. Nothing would then stop the
 // transcode, and a control-only copy restored meanwhile does not run one.

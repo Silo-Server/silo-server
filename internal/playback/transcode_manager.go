@@ -708,8 +708,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	expected, revision := atomicSessions.CaptureReconstructedExecution(sessionID)
 	session, err := getSession(sessionID)
 	if err == nil && expected == nil {
-		// Another request registered it between the two reads.
-		expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
+		// Another request registered it between the reads. Keep revision
+		// zero so a replan since registration keeps its own execution facts.
+		expected, _ = atomicSessions.CaptureReconstructedExecution(sessionID)
 		session, err = getSession(sessionID)
 	}
 	var inserted *Session
@@ -724,18 +725,18 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		if session == nil {
 			return transcodeLoadResult{status: SessionMissing}
 		}
-		if inserted != nil {
-			expected, revision = inserted, 0
-		} else {
-			// Another request, such as one for a subtitle, registered it first.
-			expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
-		}
+		// Even if a subtitle request registered this session first, the
+		// card can confirm only the original execution.
+		expected, revision = session, 0
 	}
 	if requestUserID != 0 && session.UserID != requestUserID {
 		return transcodeLoadResult{status: SessionForbidden}
 	}
 	if runtime := m.GetTranscodeSession(sessionID); runtime != nil {
-		return m.completeTranscodeLoad(atomicSessions, getSession, session, expected, revision, runtime)
+		// A queued request can find the old runtime after a replan has
+		// published its session state. Only a fresh registration still
+		// needs the cached runtime to confirm its encoder and tone mapping.
+		return m.completeTranscodeLoad(atomicSessions, getSession, session, expected, 0, runtime)
 	}
 	// Remote transcodes keep running on their owning node; only the playback
 	// Session needs reconstructing on this API process. A reconstructed session
