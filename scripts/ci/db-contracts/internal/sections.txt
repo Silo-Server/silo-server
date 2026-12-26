@@ -1,4 +1,6 @@
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres
+# A long Favorites or collection row shows or counts a title the viewer cannot open, or loses list order.
+./internal/sections TestRowsOverLongListsKeepOrderAndAccessPostgres
 # Returning Shows leaves out a season that just arrived, or shows one that didn't.
 ./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres
