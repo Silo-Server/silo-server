@@ -1298,6 +1298,28 @@ audio tracks when a subtitle track alone stretches the container. A container
 can still outlast its streams in ways the scanner cannot see, such as a bad
 duration tag, so the playlist can list segments FFmpeg never writes.
 
+The other way round, audio that ends before the video would leave the last
+segments without sound. hls.js loads segments up to where both audio and video
+are buffered, so it stops there and the stream never ends. An encoded transcode
+therefore looks for short audio when it starts and, when the selected audio track
+ends a second or more before the video, follows it with silence. The silence stops
+where the video does, so the learned end below does not move, and a track as long
+as the video, or longer, is encoded as before.
+
+What the container states about a track's length only rules files out: Matroska
+or MP4 headers that give the audio the video's length end the search. The rest,
+MPEG-TS among them, is settled by the packets in the last five seconds of the
+file. A track with none in the video's last second is short. All reads together
+get two seconds. When they fail, or the video does not reach the stored duration,
+the audio ends where it ends. A remux that copies the video is not filled either.
+
+No sound is cut. FFmpeg notices that a track is over only at the end of its input,
+and its muxer waits for missing sound no longer than ten seconds, so the encode of
+a short track opens the file a second time for that track alone. That input runs
+out right after the last sound, FFmpeg holds the video back until it has, and a
+silent input takes over. The price is that the file is read twice, and that the
+part after the last sound is read through before the encode goes on.
+
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not
 log `Error during demuxing` (FFmpeg exits 0 after a read fails mid-file, such

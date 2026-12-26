@@ -206,6 +206,10 @@ type TranscodeOpts struct {
 	// unneeded); see resolveHardwareDeinterlace. Derived on every start.
 	hwDeinterlaceFilter   string
 	hwDeinterlaceResolved bool
+	// shortAudio says whether the selected audio track ends before the video;
+	// see resolveShortAudio. Derived on every start and audio switch, never
+	// frozen into a recipe.
+	shortAudio *shortAudio
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -736,6 +740,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, err
 	}
+	opts.shortAudio = nil
+	opts = resolveShortAudio(ctx, opts)
 
 	// A fresh Vulkan launch has no subtitles, audio list or copy plan
 	// to stage. Delay its directory until after the last startup check.
@@ -1429,6 +1435,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		args = append(args, "-hwaccel", "cuda", "-hwaccel_device", nvencFilterDeviceAlias, "-hwaccel_output_format", "cuda",
 			high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture)
 	}
+	args = appendShortAudioInputs(args, opts)
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
 	args = appendStreamSelectionArgs(args, opts)
@@ -1480,6 +1487,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 
 	// Audio codec.
 	args = appendAudioArgs(args, opts)
+	args = appendShortAudioArgs(args, opts)
 	if HLSCopiesAACIntoFMP4(opts) {
 		args = appendCopiedAACToMP4Args(args, opts.CopyAudioCodec)
 	}
@@ -1636,7 +1644,9 @@ func appendStreamSelectionArgs(args []string, opts TranscodeOpts) []string {
 	} else {
 		args = appendPreparedVideoMap(args, opts)
 	}
-	if audioTrackIndex >= 0 {
+	if fillsShortAudio(opts) {
+		args = append(args, "-map", "[aout]")
+	} else if audioTrackIndex >= 0 {
 		audioMap := fmt.Sprintf("0:a:%d", audioTrackIndex)
 		if !opts.RequireAudioTrack {
 			audioMap += "?"
@@ -6474,6 +6484,7 @@ func (s *TranscodeSession) restart(
 		close(flight.done)
 		return flight.err
 	}
+	opts = resolveShortAudio(context.WithoutCancel(ctx), opts)
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.
