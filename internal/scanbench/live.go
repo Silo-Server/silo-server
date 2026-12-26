@@ -334,7 +334,7 @@ func runLiveScanPhase(
 		return nil, fmt.Errorf("read table statistics: %w", err)
 	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	priorDone, startMicros, err := readScanBaseline(ctx, db)
+	startMicros, err := readScanBaseline(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("scan completion baseline: %w", err)
 	}
@@ -344,7 +344,14 @@ func runLiveScanPhase(
 		return nil, err
 	}
 	scheduleProfile(phaseCtx, "scan", 4*time.Second)
-	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval, priorDone+len(libIDs)); err != nil {
+	ids, err := liveLibraryIDs(libIDs)
+	if err != nil {
+		return nil, err
+	}
+	if err := waitNewScanRunsComplete(ctx, db, cfg.PollInterval, ids, startMicros, false); err != nil {
+		return nil, fmt.Errorf("wait library scans: %w", err)
+	}
+	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval); err != nil {
 		return nil, fmt.Errorf("wait scan+match: %w", err)
 	}
 	cancelPhase()
@@ -498,7 +505,7 @@ func runLiveNoopPhase(
 	if err != nil {
 		return err
 	}
-	baseline, err := readNoopScanCounts(ctx, db, ids)
+	startMicros, err := readScanBaseline(ctx, db)
 	if err != nil {
 		return fmt.Errorf("rescan completion baseline: %w", err)
 	}
@@ -508,7 +515,7 @@ func runLiveNoopPhase(
 			return fmt.Errorf("trigger noop rescan library %s: %w", id, err)
 		}
 	}
-	if err := waitNewScanRunsComplete(ctx, db, min(cfg.PollInterval, 250*time.Millisecond), ids, baseline); err != nil {
+	if err := waitNewScanRunsComplete(ctx, db, min(cfg.PollInterval, 250*time.Millisecond), ids, startMicros, true); err != nil {
 		return fmt.Errorf("wait noop rescan: %w", err)
 	}
 	endSample := sampler.endPhase()
@@ -614,28 +621,18 @@ func waitLivePlugins(ctx context.Context, client *liveAPIClient) ([]string, erro
 	}
 }
 
-func waitScanAndMatchDrained(ctx context.Context, db liveSQL, poll time.Duration, wantCompleted int) error {
-	const statusSQL = `SELECT
-		(SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')),
-		(SELECT count(*) FROM scan_runs WHERE status IN ('accepted','running')),
-		(SELECT count(*) FROM movie_match_queue WHERE state = 'pending' AND (COALESCE(lease_token, '') <> '' OR attempt_count = 0)),
-		(SELECT count(*) FROM series_root_match_queue WHERE state = 'pending' AND (COALESCE(lease_token, '') <> '' OR attempt_count = 0))`
+func waitScanAndMatchDrained(ctx context.Context, db liveSQL, poll time.Duration) error {
+	const statusSQL = `SELECT 1
+		WHERE NOT EXISTS (SELECT 1 FROM scan_runs WHERE status IN ('accepted','running'))
+		  AND NOT EXISTS (SELECT 1 FROM movie_match_queue WHERE state = 'pending' AND (COALESCE(lease_token, '') <> '' OR attempt_count = 0))
+		  AND NOT EXISTS (SELECT 1 FROM series_root_match_queue WHERE state = 'pending' AND (COALESCE(lease_token, '') <> '' OR attempt_count = 0))`
 	for {
 		lines, err := db.queryLines(ctx, statusSQL)
 		if err != nil {
 			return err
 		}
 		if len(lines) > 0 {
-			parts := strings.Split(lines[0], "\t")
-			if len(parts) == 4 {
-				done, _ := strconv.Atoi(strings.TrimSpace(parts[0]))
-				active, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
-				moviePending, _ := strconv.Atoi(strings.TrimSpace(parts[2]))
-				seriesPending, _ := strconv.Atoi(strings.TrimSpace(parts[3]))
-				if done >= wantCompleted && active == 0 && moviePending == 0 && seriesPending == 0 {
-					return nil
-				}
-			}
+			return nil
 		}
 		select {
 		case <-ctx.Done():
@@ -855,22 +852,24 @@ func inspectPeopleRetryBatch(
 	return nil
 }
 
-func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration, ids []string, baseline map[string]noopScanCounts) error {
+func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration, ids []string, startMicros int64, noop bool) error {
 	for {
-		current, err := readNoopScanCounts(ctx, db, ids)
+		current, err := readLiveScanCounts(ctx, db, ids, startMicros)
 		if err != nil {
 			return err
 		}
 		complete := true
 		for _, id := range ids {
-			before, after := baseline[id], current[id]
-			if after.failed > before.failed {
+			// The initial scan reports failures in the summary. A no-op
+			// rescan must succeed to measure its cost.
+			c := current[id]
+			if noop && c.failed > 0 {
 				return fmt.Errorf("library %s rescan failed", id)
 			}
-			if after.canceled > before.canceled {
+			if noop && c.canceled > 0 {
 				return fmt.Errorf("library %s rescan canceled", id)
 			}
-			if after.completed <= before.completed || after.active != 0 {
+			if c.completed+c.failed+c.canceled == 0 || c.active != 0 {
 				complete = false
 			}
 		}

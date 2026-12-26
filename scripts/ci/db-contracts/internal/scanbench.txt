@@ -1,0 +1,2 @@
+# Pruning old scan history can hide a completed scan and stall a live benchmark.
+./internal/scanbench TestLiveScanCompletionSurvivesPruningDB
