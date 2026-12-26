@@ -599,6 +599,12 @@ favorites and watchlist, personal collections, dismissals, preferences, and
 notification preferences, leaving out titles the profile may not see now.
 It holds no account fields, password or PIN hashes, or access fields.
 
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles, and export
+stays unchanged.
+
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,
 ratings, favorites, and dismissals are added where missing, collections gain

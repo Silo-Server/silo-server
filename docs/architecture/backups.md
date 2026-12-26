@@ -1730,6 +1730,12 @@ profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
 
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles, and export
+stays unchanged.
+
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
 that carries an account or access field (at the top level or among the

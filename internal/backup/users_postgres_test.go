@@ -1057,11 +1057,61 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 
 	source := "episode-elsewhere-" + suffix
 	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
-		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil)
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, includeRetainedItems)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
 		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
+	}
+}
+
+// A saved profile export may outlive a library. Neither a direct ID nor
+// a provider match may bring the removed title into another profile.
+func TestProfileImportRequiresLibraryDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	lib := testLibrary(t, pool, "transfer-"+sfx)
+	user := testAccount(t, pool, "transfer-"+sfx, "h", nil, nil)
+	src, dst := "src-"+sfx, "dst-"+sfx
+	testProfile(t, pool, user, src, "Source", true, "")
+	testProfile(t, pool, user, dst, "Destination", false, "")
+	direct, original, retained := "direct-"+sfx, "original-"+sfx, "retained-"+sfx
+	provider := "provider-" + sfx
+	testMovie(t, pool, direct, "Direct", "", lib)
+	testMovie(t, pool, original, "Original", provider, lib)
+	for _, id := range []string{direct, original} {
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,watched_at,completed,source)
+			VALUES(gen_random_uuid()::text,$1,$2,$3,now(),true,'playback')`, user, src, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "transfer-" + sfx, nil })
+	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dbExec(t, pool, `DELETE FROM media_item_libraries WHERE content_id=$1`, direct)
+	dbExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, original)
+	testMovie(t, pool, retained, "Retained", provider, 0)
+	dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, src, retained)
+	scope := ProfileImportScope{UserID: user, ProfileID: dst}
+	result, err := transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2`, user, dst); n != 0 || len(result.Unmatched) != 2 || len(result.Hidden) != 0 {
+		t.Errorf("removed titles: imported %d plays, unmatched %v, hidden %v", n, result.Unmatched, result.Hidden)
+	}
+
+	// Only the in-library match should count when two movies share a provider ID.
+	listed := "listed-" + sfx
+	testMovie(t, pool, listed, "Listed", provider, lib)
+	result, err = transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, user, dst, listed); n != 1 || len(result.Unmatched) != 1 {
+		t.Fatalf("listed match: imported %d plays, unmatched %v", n, result.Unmatched)
 	}
 }
