@@ -9,8 +9,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -259,9 +261,33 @@ func rejectsTimedOutput(err error) bool {
 }
 
 func wordsFromJSON(words []transcriptionWordJSON) []TranscriptionWord {
+	// whisper.cpp marks word boundaries with leading whitespace. Without
+	// that signal, each entry is already a whole word.
+	tokenized := slices.ContainsFunc(words, func(w transcriptionWordJSON) bool {
+		return strings.TrimLeftFunc(w.Word, unicode.IsSpace) != w.Word
+	})
+
 	out := make([]TranscriptionWord, 0, len(words))
+	var word strings.Builder
 	for _, w := range words {
-		out = append(out, TranscriptionWord{Start: w.Start, End: w.End, Text: w.Word})
+		if !tokenized {
+			out = append(out, TranscriptionWord{Start: w.Start, End: w.End, Text: w.Word})
+			continue
+		}
+		text := strings.TrimLeftFunc(w.Word, unicode.IsSpace)
+		if text != w.Word {
+			word.Reset()
+		}
+		if text == "" {
+			continue
+		}
+		if word.Len() == 0 {
+			out = append(out, TranscriptionWord{Start: w.Start})
+		}
+		word.WriteString(text)
+		last := &out[len(out)-1]
+		last.Text = word.String()
+		last.End = w.End
 	}
 	return out
 }
