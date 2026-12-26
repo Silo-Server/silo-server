@@ -165,6 +165,17 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.hls?.video_codecs).toEqual(["h264", "av1"]);
   });
 
+  it.each([
+    ["Chrome/114.0.0.0 Safari/537.36", false],
+    ["Chrome/115.0.0.0 Safari/537.36 Edg/115.0.0.0", true],
+    ["Web0S; Linux/SmartTV Chrome/120.0.0.0 Safari/537.36", false],
+  ])("claims MP4 default audio only where the browser honors it: %s", (userAgent, claims) => {
+    for (const engineCapabilities of [engine, null]) {
+      const original = buildDeliveriesV3(probe, userAgent, engineCapabilities).original_http;
+      expect(original?.validated_claims.includes("native_mp4_default_audio_v1")).toBe(claims);
+    }
+  });
+
   it("restricts managed HDR on a high-range display to a verified graphics output and tested codecs", () => {
     const high = { ...probe, hdr: true, graphicsHDR: true };
     const gpu = { ...engine, hdrOutput: true, hdrVideoCodecs: ["av1"] };

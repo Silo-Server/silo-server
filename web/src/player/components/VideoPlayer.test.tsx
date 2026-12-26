@@ -922,6 +922,38 @@ describe("VideoPlayer source timeline", () => {
       },
       timeline: { ...plan.timeline },
     });
+
+    it("plays the planned track of an original when the browser picks another", async () => {
+      // WebKit lists an MP4's tracks late, with the one in the user's language on.
+      const tracks = Object.assign(new EventTarget(), {
+        length: 0,
+        0: { enabled: false },
+        1: { enabled: true },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, "audioTracks", {
+        configurable: true,
+        value: tracks,
+      });
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLMediaElement.prototype, "audioTracks");
+      });
+      const selected = { audio: { id: "file:1:audio:0", index: 0 } };
+      const { container } = renderPlayer({ plan: { ...originalPlan, selected_tracks: selected } });
+      const video = container.querySelector("video")!;
+      await waitFor(() => expect(video.src).toContain("/stream/session-1"));
+
+      tracks.length = 2;
+      tracks.dispatchEvent(new Event("addtrack"));
+
+      expect([tracks[0].enabled, tracks[1].enabled]).toEqual([true, false]);
+
+      // A choice in the browser's own controls during playback stands.
+      fireEvent.playing(video);
+      Object.assign(tracks, { 0: { enabled: false }, 1: { enabled: true } });
+      tracks.dispatchEvent(new Event("change"));
+      expect([tracks[0].enabled, tracks[1].enabled]).toEqual([false, true]);
+    });
+
     async function seekBeforeMetadata(overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
       const rendered = renderPlayer({ plan: originalPlan, ...overrides });
       const video = rendered.container.querySelector("video")!;
