@@ -811,7 +811,8 @@ numbering still permits a follow when the season resolves to the same series. A 
 active request. Stopping removes every follow the profile has on the title, including one on an
 earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in
-the library, the season is not complete there and no active request covers it, and the profile
+the library, the season is not complete there in versions within the viewer's playback quality
+limit and no active request covers it, and the profile
 may request it now, as the series request page decides it. One exception: the read does not know
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
 `requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
@@ -831,6 +832,12 @@ the first remote episode provider in the series' default chain. A TVDB chain sup
 the offer even when the episode rows have no recorded provider. A chain led by TMDB keeps it.
 If that chain also includes TVDB and a row has no recorded numbering, the two providers can
 still disagree about which episodes belong to the requested TMDB season.
+
+For requests from a series detail page, check `requires_season_selection` on
+`GET /api/v2/requests/detail/series/{tmdb_id}`. When true, the server has no aired
+season to select by default and already holds the series above the viewer’s
+quality limit. Name at least one season in the request. Catalog season cards
+already supply this selection.
 
 Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
 checks the visible season again and locks the series and season mapping while inserting the

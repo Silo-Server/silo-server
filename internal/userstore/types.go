@@ -367,6 +367,10 @@ type WatchlistEntry struct {
 	ProfileID   string
 	MediaItemID string
 	AddedAt     string
+	// ReorderableAt is the full-precision added time, in microseconds, of a
+	// row whose Version also changes when it is reordered. It is zero when
+	// only a replacement changes Version. Only GetWatchlistEntry fills it.
+	ReorderableAt int64 `json:"-"`
 }
 
 // NotInterestedEntry is a movie or series a profile marked Not interested.

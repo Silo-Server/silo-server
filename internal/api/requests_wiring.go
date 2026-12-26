@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/policy"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
 
@@ -51,4 +55,14 @@ func AttachRequestRouter(svc *mediarequests.Service, pluginService *plugins.Serv
 		return
 	}
 	svc.SetRouterProvider(mediarequests.NewPluginRouterProvider(PluginRequestRouterAdapter{pluginService}))
+}
+
+// AttachRequestEntitlements gives the API and the scheduled jobs the same
+// account and profile limits. Shared reads are available only for a provider
+// that keeps all accounts in this pool.
+func AttachRequestEntitlements(svc *mediarequests.Service, resolver apimw.ViewerResolver, pool *pgxpool.Pool) {
+	if r, ok := resolver.(*policy.ViewerResolver); ok {
+		r.WithSharedTables(pool)
+	}
+	svc.SetEntitlementResolver(scopeEntitlementResolver{resolver: resolver})
 }

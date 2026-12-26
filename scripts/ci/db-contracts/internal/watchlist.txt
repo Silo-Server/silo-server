@@ -1,0 +1,4 @@
+# A request card for a title held only above the viewer's playback quality
+# limit carries no library item; its title still reads as on the watchlist
+# through that item's library watchlist entry.
+./internal/watchlist TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB

@@ -27,12 +27,23 @@ type ProviderAlias struct {
 // its providers rejected (stale_media_ids), so a library item that carries or
 // once carried a since-deleted duplicate ID still matches. Each source is its
 // own branch so every lookup uses its index. Only items of the alias's media
-// type with a row in an enabled folder count. Each row reports whether a TMDB
+// type with a row in an enabled folder count, except when checking one known
+// item for withdrawal. Each row reports whether a TMDB
 // alias matched and the item's own provider IDs (columns and durable rows, as
 // "provider:id"), which ResolveProviderAliases checks an IMDb or TVDB match
 // against. Values a provider rejected are not the item's IDs, so they are left
 // out of that list.
-func resolveProviderAliasesSQL() string {
+func resolveProviderAliasesSQL(forItem bool) string {
+	filter := `EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			JOIN media_folders mf ON mf.id = mil.media_folder_id
+			WHERE mil.content_id = mi.content_id
+			  AND mf.enabled = true
+		)`
+	if forItem {
+		filter = "mi.content_id = $5"
+	}
 	return `
 		WITH requested(key, media_type, provider, provider_id) AS (
 			SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[])
@@ -77,13 +88,7 @@ func resolveProviderAliasesSQL() string {
 		       )
 		FROM matches m
 		JOIN media_items mi ON mi.content_id = m.content_id AND mi.type = m.media_type
-		WHERE EXISTS (
-			SELECT 1
-			FROM media_item_libraries mil
-			JOIN media_folders mf ON mf.id = mil.media_folder_id
-			WHERE mil.content_id = mi.content_id
-			  AND mf.enabled = true
-		)
+		WHERE ` + filter + `
 		GROUP BY m.key, mi.content_id
 		ORDER BY m.key, mi.content_id`
 }
@@ -107,6 +112,19 @@ func (r *ItemRepository) ResolveProviderAliases(ctx context.Context, aliases []P
 // ResolveProviderAliasesOn is ResolveProviderAliases on q, so a caller can
 // resolve inside its own transaction.
 func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias) (map[int64][]string, error) {
+	return resolveProviderAliases(ctx, q, aliases, "")
+}
+
+// MatchItemProviderAliasesOn applies the same identity rules to one known
+// watchlist item, even if its library has since been disabled.
+func MatchItemProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias, itemID string) (map[int64][]string, error) {
+	if itemID == "" {
+		return nil, nil
+	}
+	return resolveProviderAliases(ctx, q, aliases, itemID)
+}
+
+func resolveProviderAliases(ctx context.Context, q rowQuerier, aliases []ProviderAlias, itemID string) (map[int64][]string, error) {
 	keys := make([]int64, 0, len(aliases))
 	mediaTypes := make([]string, 0, len(aliases))
 	providers := make([]string, 0, len(aliases))
@@ -131,7 +149,11 @@ func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []Provi
 	if len(keys) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, resolveProviderAliasesSQL(), keys, mediaTypes, providers, providerIDs)
+	args := []any{keys, mediaTypes, providers, providerIDs}
+	if itemID != "" {
+		args = append(args, itemID)
+	}
+	rows, err := q.Query(ctx, resolveProviderAliasesSQL(itemID != ""), args...)
 	if err != nil {
 		return nil, fmt.Errorf("resolving provider aliases: %w", err)
 	}
@@ -178,6 +200,37 @@ func ItemProviderAliasesOn(ctx context.Context, q rowQuerier, contentID string) 
 		return "", nil, err
 	}
 	return aliases[0].MediaType, aliases, nil
+}
+
+// NeedsExternalIDs reports whether a TMDB lookup could reveal a match by
+// IMDb or TVDB. A different TMDB ID rules out a movie but cannot rule out
+// a series with a TVDB ID, since TVDB takes precedence for series.
+func (r *ItemRepository) NeedsExternalIDs(ctx context.Context, mediaType string, contentIDs []string) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM media_items mi
+			CROSS JOIN LATERAL (
+				SELECT bool_or(own.provider = 'tmdb') AS tmdb, bool_or(own.provider = 'tvdb') AS tvdb
+				FROM (
+					SELECT 'tmdb', mi.tmdb_id
+					UNION ALL SELECT 'imdb', mi.imdb_id
+					UNION ALL SELECT 'tvdb', mi.tvdb_id
+					UNION ALL
+					SELECT mip.provider, mip.provider_id
+					FROM media_item_provider_ids mip
+					WHERE mip.content_id = mi.content_id AND mip.provider IN ('tmdb', 'imdb', 'tvdb')
+				) own(provider, provider_id)
+				WHERE own.provider_id <> ''
+			) ids
+			WHERE mi.content_id = ANY($1) AND mi.type = $2
+			  AND (NOT ids.tmdb OR (mi.type = 'series' AND ids.tvdb))
+		)`, contentIDs, mediaType).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking watchlist items for a possible external ID match: %w", err)
+	}
+	return found, nil
 }
 
 func itemProviderAliases(ctx context.Context, q rowQuerier, contentIDs []string) ([]ProviderAlias, error) {

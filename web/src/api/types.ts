@@ -1879,6 +1879,7 @@ export interface RequestMediaDetail {
   recommendations?: RequestMediaResult[];
   /** Series: the regular seasons with library availability and request coverage. */
   seasons?: RequestMediaSeason[];
+  requires_season_selection?: boolean;
   availability: RequestAvailability;
   library_content_id?: string;
   request: RequestState;

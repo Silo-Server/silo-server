@@ -69,13 +69,16 @@ export function RequestSeasonsDialog({
   const selected = (picked ?? defaults).filter((number) =>
     choices.some((season) => season.season_number === number),
   );
+  const requiresSelection = detail?.requires_season_selection === true;
   const inLibrary = detail?.availability === "available";
   // Untouched, the request names no seasons and the server decides. That
   // needs something for it to pick: an aired season still missing, or a
   // series outside the library (requested whole). A series in the library
   // with only upcoming seasons left needs them picked.
   const serverChooses =
-    picked === null && (seasons.length === 0 || defaults.length > 0 || !inLibrary);
+    picked === null &&
+    !requiresSelection &&
+    (seasons.length === 0 || defaults.length > 0 || !inLibrary);
   const allPicked = choices.length > 0 && choices.every((s) => selected.includes(s.season_number));
   const latest = requestable ? latestRequestSeason(seasons) : null;
   const upcoming = upcomingRequestSeasons(choices);
@@ -129,7 +132,7 @@ export function RequestSeasonsDialog({
           <>
             {picked === null && defaults.length === 0 && choices.length > 0 ? (
               <p className="text-muted-foreground text-sm">
-                {inLibrary
+                {inLibrary || requiresSelection
                   ? t("web.requests.seasons.pickUpcoming")
                   : t("web.requests.seasons.noneAired")}
               </p>

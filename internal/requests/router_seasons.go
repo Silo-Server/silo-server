@@ -175,6 +175,16 @@ func errMissingSeasonsUnsupported(server string) error {
 	return fmt.Errorf("%s cannot fetch only the missing seasons of a series already in the library: its plugin would add the whole series", server)
 }
 
+// requireSeasonRouter returns errMissingSeasonsUnsupported when the server's
+// router capability cannot take a request for particular seasons.
+func (s *Service) requireSeasonRouter(ctx context.Context, fc *fulfillContext, installationID int, capabilityID, server string) error {
+	ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
+	if err == nil && !ok {
+		err = errMissingSeasonsUnsupported(server)
+	}
+	return err
+}
+
 // integrationName is a connection's display name, or its id when it is gone.
 func integrationName(fc *fulfillContext, id string) string {
 	for _, in := range fc.integrations {

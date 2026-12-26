@@ -57,7 +57,7 @@ type AdminRequestSettings struct {
 	ForceDualQuality          bool `json:"force_dual_quality"`
 	// WatchlistRequests is optional on update so a client that predates it
 	// keeps the stored value; responses always carry it.
-	WatchlistRequests *bool `json:"watchlist_requests,omitempty" doc:"Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value" example:"true"`
+	WatchlistRequests *bool `json:"watchlist_requests,omitempty" doc:"Request titles added by TMDB ID when the library has no version within the viewer's playback quality limit. Omitting this field on update keeps the stored value." example:"true"`
 }
 type AdminRequestSettingsOutput struct {
 	ETag string `header:"ETag"`
