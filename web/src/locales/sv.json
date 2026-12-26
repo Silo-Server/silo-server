@@ -53853,6 +53853,168 @@
       "value": "Profiler med flest uppspelningar och deras visningstid"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Mest aktiva veckodag och timme efter visningstid"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " visningstid från sessioner som började under det här tidsintervallet."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnittsuppspelning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " avsnittsuppspelningar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Uppspelningar av filmer och avsnitt"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Omfattar upprepade uppspelningar, där återupptagningar räknas som en uppspelning."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmuppspelning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmuppspelningar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Högsta antal samtidiga streams"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dag med servermätningar. Mätningarna kan missa korta toppar."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dagar med servermätningar. Mätningarna kan missa korta toppar."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samtidig stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samtidiga streams"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -53913,6 +54075,18 @@
     {
       "type": 0,
       "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Toppfilmer i katalogen efter visningstid"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Toppserier i katalogen efter visningstid"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -189560,6 +189734,76 @@
       "value": "den som är värd"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Återkommande skådespelare"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unik titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unika titlar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag i rad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagar i rad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -189598,10 +189842,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "-talet"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Ingen registrerad visning för det här året."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Flest olika avsnitt av en serie på en dag"
     }
   ],
   "web.wrapped.episodes": [
@@ -189660,6 +189920,12 @@
       "value": "Första registrerade streamen på Silo"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Årets första titel"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -189668,6 +189934,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Årets senaste titel"
     }
   ],
   "web.wrapped.mix": [
@@ -189680,6 +189952,36 @@
     {
       "type": 0,
       "value": "Varje titel räknas en gång när den har setts klart eller streamats i minst 30 sekunder i år."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " totalt i "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " på den här titeln"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Mest sedda varje månad"
     }
   ],
   "web.wrapped.movies": [
@@ -189782,6 +190084,12 @@
       "value": "Spela igen"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Mest omsedda film"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -189806,6 +190114,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Längsta tittarsvit"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Din smak efter visningstid"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -189816,6 +190136,64 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Toppfilmer efter visningstid"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Toppserier efter visningstid"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Din vanligaste starttid var "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separat visning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separata visningar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

@@ -53645,6 +53645,168 @@
       "value": "Topprofielen naar weergaven, met kijktijd"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Drukste weekdag en uur naar kijktijd"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " gekeken in sessies die in dit tijdvak zijn begonnen."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringsweergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringsweergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Weergaven van films en afleveringen"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Inclusief herhaalde weergaven; hervatten telt als één weergave."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmweergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmweergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Piek gelijktijdige streams"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dag met servermetingen. Metingen kunnen korte pieken missen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dagen met servermetingen. Metingen kunnen korte pieken missen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gelijktijdige stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gelijktijdige streams"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -53705,6 +53867,18 @@
     {
       "type": 0,
       "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Topfilms uit de catalogus naar kijktijd"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Topseries uit de catalogus naar kijktijd"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -188688,6 +188862,76 @@
       "value": "de host"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Terugkerende acteur"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " verschillende titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " verschillende titels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag op rij"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagen op rij"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -188726,10 +188970,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Jaren "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Geen vastgelegde kijkactiviteit voor dit jaar."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Meeste verschillende afleveringen van één serie op één dag"
     }
   ],
   "web.wrapped.episodes": [
@@ -188788,6 +189048,12 @@
       "value": "Eerste vastgelegde stream op Silo"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Eerste titel van het jaar"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -188796,6 +189062,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Laatste titel van het jaar"
     }
   ],
   "web.wrapped.mix": [
@@ -188808,6 +189080,36 @@
     {
       "type": 0,
       "value": "Elk item telt één keer mee als het dit jaar is voltooid of minstens 30 seconden is gestreamd."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " in totaal in "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " aan deze titel besteed"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Meest bekeken per maand"
     }
   ],
   "web.wrapped.movies": [
@@ -188910,6 +189212,12 @@
       "value": "Opnieuw afspelen"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Vaakst opnieuw bekeken film"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -188934,6 +189242,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Langste kijkreeks"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Je smaak naar kijktijd"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -188944,6 +189264,64 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Topfilms naar kijktijd"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Topseries naar kijktijd"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Je begon meestal om "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": " met kijken."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afzonderlijke weergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afzonderlijke weergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

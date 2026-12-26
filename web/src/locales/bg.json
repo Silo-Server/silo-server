@@ -54001,6 +54001,172 @@
       "value": "Най-активни профили по възпроизвеждания с времето им за гледане"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Най-натоварени ден от седмицата и час според времето за гледане"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Време за гледане: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " в сесии, започнали в този часови интервал."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " възпроизвеждане на епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " възпроизвеждания на епизоди"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждания на филми и епизоди"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Включва повторните възпроизвеждания, като продължаванията се броят за едно възпроизвеждане."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " възпроизвеждане на филм"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " възпроизвеждания на филми"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Пик на едновременните потоци"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ден по UTC с измервания от сървъра. Измерванията може да пропуснат кратки пикове."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дни по UTC с измервания от сървъра. Измерванията може да пропуснат кратки пикове."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " едновременен поток"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " едновременни потока"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -54061,6 +54227,18 @@
     {
       "type": 0,
       "value": "Wrapped за сървъра"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Водещи филми от каталога по време за гледане"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Водещи сериали от каталога по време за гледане"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -190480,6 +190658,76 @@
       "value": "домакинът"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Повтарящ се актьор"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отделно заглавие"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отделни заглавия"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пореден ден"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " поредни дни"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -190518,10 +190766,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Десетилетието от "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Няма записано гледане за тази година."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Най-много отделни епизода на един сериал за един ден"
     }
   ],
   "web.wrapped.episodes": [
@@ -190580,6 +190844,12 @@
       "value": "Първи записан поток в Silo"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Първо заглавие за годината"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -190588,6 +190858,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Последно заглавие за годината"
     }
   ],
   "web.wrapped.mix": [
@@ -190600,6 +190876,40 @@
     {
       "type": 0,
       "value": "Всеки елемент се брои веднъж, ако е завършен или е гледан поне 30 секунди тази година."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Общо за "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Време за това заглавие: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Най-гледано за всеки месец"
     }
   ],
   "web.wrapped.movies": [
@@ -190702,6 +191012,12 @@
       "value": "Повторно пускане"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Най-често гледан повторно филм"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -190726,6 +191042,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Най-дълга поредица от дни с гледане"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Вашият вкус според времето за гледане"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -190736,6 +191064,64 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Водещи филми по време за гледане"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Водещи сериали по време за гледане"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Най-често започвахте да гледате в "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отделно гледане"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отделни гледания"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

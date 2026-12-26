@@ -48896,6 +48896,144 @@
       "value": "โปรไฟล์ที่มีการเล่นมากที่สุดพร้อมเวลาที่รับชม"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "วันในสัปดาห์และชั่วโมงที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "รับชม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ในเซสชันที่เริ่มในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเล่นตอน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "การเล่นภาพยนตร์และตอน"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "รวมการเล่นซ้ำ โดยนับการเล่นต่อเป็นการเล่นครั้งเดียว"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเล่นภาพยนตร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "สตรีมพร้อมกันสูงสุด"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มีข้อมูลตัวอย่างจากเซิร์ฟเวอร์ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วันตามเวลา UTC การสุ่มตัวอย่างอาจพลาดช่วงสูงสุดที่สั้น ๆ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "สตรีมพร้อมกัน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -48949,6 +49087,18 @@
     {
       "type": 0,
       "value": "Wrapped ของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ในคลังที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ในคลังที่มีเวลารับชมมากที่สุด"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -176124,6 +176274,54 @@
       "value": "โฮสต์"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "นักแสดงที่พบบ่อยที่สุด"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่องที่ไม่ซ้ำกัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วันติดต่อกัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -176155,10 +176353,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "ยุค "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "ไม่มีการรับชมที่บันทึกไว้สำหรับปีนี้"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "จำนวนตอนที่ไม่ซ้ำกันของซีรีส์เรื่องเดียวที่ดูมากที่สุดในหนึ่งวัน"
     }
   ],
   "web.wrapped.episodes": [
@@ -176206,6 +176420,12 @@
       "value": "สตรีมแรกที่บันทึกไว้บน Silo"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "เรื่องแรกของปี"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -176214,6 +176434,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "เรื่องล่าสุดของปี"
     }
   ],
   "web.wrapped.mix": [
@@ -176226,6 +176452,44 @@
     {
       "type": 0,
       "value": "แต่ละรายการนับครั้งเดียวเมื่อดูจบหรือสตรีมอย่างน้อย 30 วินาทีในปีนี้"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "รวม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ในเดือน "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "ใช้เวลา "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " กับเรื่องนี้"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "เรื่องที่รับชมมากที่สุดในแต่ละเดือน"
     }
   ],
   "web.wrapped.movies": [
@@ -176313,6 +176577,12 @@
       "value": "เล่นซ้ำ"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ดูซ้ำมากที่สุด"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -176337,6 +176607,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "การรับชมต่อเนื่องที่ยาวที่สุด"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "รสนิยมของคุณตามเวลาที่รับชม"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -176347,6 +176629,53 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ที่มีเวลารับชมมากที่สุด"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "ชั่วโมงที่คุณเริ่มรับชมบ่อยที่สุดคือ "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รับชมแยกกัน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ครั้ง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

@@ -60157,6 +60157,212 @@
       "value": "Perfis com mais reproduções e o respetivo tempo de visualização"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Dia da semana e hora com mais tempo de visualização"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " de visualização nas sessões que começaram neste intervalo horário."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reprodução de episódio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de reproduções de episódios"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproduções de episódios"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Reproduções de filmes e episódios"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Inclui reproduções repetidas, com as retomas agrupadas numa só reprodução."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reprodução de filme"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de reproduções de filmes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproduções de filmes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Pico de transmissões simultâneas"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia UTC com amostras do servidor. A amostragem pode não captar picos breves."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dias UTC com amostras do servidor. A amostragem pode não captar picos breves."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dias UTC com amostras do servidor. A amostragem pode não captar picos breves."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " transmissão simultânea"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de transmissões simultâneas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " transmissões simultâneas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -60228,6 +60434,18 @@
     {
       "type": 0,
       "value": "Wrapped do servidor"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Principais filmes do catálogo por tempo de visualização"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Principais séries do catálogo por tempo de visualização"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -205726,6 +205944,98 @@
       "value": "o anfitrião"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Presença recorrente no elenco"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " título distinto"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de títulos distintos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títulos distintos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia consecutivo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dias consecutivos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dias consecutivos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -205775,10 +206085,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Década de "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Nenhuma visualização registada neste ano."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Mais episódios distintos de uma série num só dia"
     }
   ],
   "web.wrapped.episodes": [
@@ -205848,6 +206174,12 @@
       "value": "Primeira transmissão registada no Silo"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Primeiro título do ano"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -205856,6 +206188,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Último título do ano"
     }
   ],
   "web.wrapped.mix": [
@@ -205868,6 +206206,36 @@
     {
       "type": 0,
       "value": "Cada item conta uma vez quando é concluído ou reproduzido durante pelo menos 30 segundos este ano."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " no total em "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " a ver este título"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Título mais visto de cada mês"
     }
   ],
   "web.wrapped.movies": [
@@ -205981,6 +206349,12 @@
       "value": "Repetir"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Filme mais revisto"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -206005,6 +206379,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Sequência de visualização mais longa"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Os seus gostos por tempo de visualização"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -206015,6 +206401,75 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Principais filmes por tempo de visualização"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Principais séries por tempo de visualização"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "A sua hora de início mais habitual foi "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " visualização distinta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de visualizações distintas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " visualizações distintas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

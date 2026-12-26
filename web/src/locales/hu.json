@@ -53733,6 +53733,172 @@
       "value": "A legtöbbet lejátszó profilok megtekintési ideje"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "A hét legforgalmasabb napja és órája megtekintési idő szerint"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Az ebben az idősávban kezdődött munkamenetek megtekintési ideje: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódlejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódlejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Film- és epizódlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Az ismételt lejátszásokat is tartalmazza; a folytatások egy lejátszásnak számítanak."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmlejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmlejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Egyidejű streamek csúcsértéke"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC szerinti nap szerveroldali mintákkal. A mintavételezés elszalaszthatja a rövid csúcsokat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC szerinti nap szerveroldali mintákkal. A mintavételezés elszalaszthatja a rövid csúcsokat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egyidejű stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egyidejű stream"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -53793,6 +53959,18 @@
     {
       "type": 0,
       "value": "Szerver Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "A katalógusban szereplő legnézettebb filmek megtekintési idő szerint"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "A katalógusban szereplő legnézettebb sorozatok megtekintési idő szerint"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -189138,6 +189316,76 @@
       "value": "a házigazda"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Visszatérő színész"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " különböző cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " különböző cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -189176,10 +189424,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Évtized: "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Erre az évre nincs rögzített megtekintés."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Egy sorozat legtöbb különböző epizódja egy nap alatt"
     }
   ],
   "web.wrapped.episodes": [
@@ -189238,6 +189502,12 @@
       "value": "Az első rögzített stream a Silón"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Az év első megtekintett címe"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -189246,6 +189516,12 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Az év legutóbbi megtekintett címe"
     }
   ],
   "web.wrapped.mix": [
@@ -189258,6 +189534,40 @@
     {
       "type": 0,
       "value": "Minden elem egyszer számít, ha idén befejezték, vagy legalább 30 másodpercig streamelték."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Összes megtekintési idő "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " hónapban: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Ezzel a címmel töltött idő: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Legnézettebb cím havonta"
     }
   ],
   "web.wrapped.movies": [
@@ -189360,6 +189670,12 @@
       "value": "Újrajátszás"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Legtöbbször újranézett film"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -189384,6 +189700,18 @@
       "value": ")"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Leghosszabb megtekintési széria"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Az Ön ízlése megtekintési idő szerint"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -189394,6 +189722,64 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Legnézettebb filmek megtekintési idő szerint"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Legnézettebb sorozatok megtekintési idő szerint"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "A leggyakoribb kezdési óra: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " külön megtekintés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " külön megtekintés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

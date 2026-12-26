@@ -58905,6 +58905,204 @@
       "value": "⟦Ţöþ þŕöƒîļéš ƀý þļåýš, šĥöŵîñĝ ŵåţçĥ ţîɱé~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "⟦Ɓûšîéšţ ŵééķđåý åñđ ĥöûŕ ƀý ŵåţçĥ ţîɱé~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ŵåţçĥéđ îñ šéššîöñš ţĥåţ šţåŕţéđ îñ ţĥîš ţîɱé šļöţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđé þļåý~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđé þļåýš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîé åñđ éþîšöđé þļåýš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéš ŕéþéåţéđ þļåýš, ŵîţĥ ŕéšûɱéš ĝŕöûþéđ îñţö öñé þļåý.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱöṽîé þļåý~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱöṽîé þļåýš~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "⟦Þéåķ šîɱûļţåñéöûš šţŕéåɱš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ÛŢÇ đåý ŵîţĥ šéŕṽéŕ šåɱþļéš. Šåɱþļîñĝ çåñ ɱîšš ƀŕîéƒ þéåķš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ÛŢÇ đåýš ŵîţĥ šéŕṽéŕ šåɱþļéš. Šåɱþļîñĝ çåñ ɱîšš ƀŕîéƒ þéåķš.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šîɱûļţåñéöûš šţŕéåɱ~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šîɱûļţåñéöûš šţŕéåɱš~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -58973,6 +59171,18 @@
     {
       "type": 0,
       "value": "⟦Šéŕṽéŕ Ŵŕåþþéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "⟦Ţöþ çåţåļöĝ ɱöṽîéš ƀý ŵåţçĥ ţîɱé~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "⟦Ţöþ çåţåļöĝ šéŕîéš ƀý ŵåţçĥ ţîɱé~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -205658,6 +205868,92 @@
       "value": "⟦ţĥé ĥöšţ~~~~⟧"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçûŕŕîñĝ åçţöŕ~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " đîšţîñçţ ţîţļé~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " đîšţîñçţ ţîţļéš~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çöñšéçûţîṽé đåý~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çöñšéçûţîṽé đåýš~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -205704,10 +206000,30 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "š~⟧"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "⟦Ñö ŕéçöŕđéđ ṽîéŵîñĝ ƒöŕ ţĥîš ýéåŕ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöšţ đîšţîñçţ éþîšöđéš öƒ öñé šéŕîéš îñ å đåý~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.wrapped.episodes": [
@@ -205774,6 +206090,12 @@
       "value": "⟦Ƒîŕšţ ŕéçöŕđéđ šţŕéåɱ öñ Šîļö~~~~~~~~~~~~⟧"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîŕšţ ţîţļé öƒ ţĥé ýéåŕ~~~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 0,
@@ -205788,6 +206110,12 @@
       "value": "~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ļåţéšţ ţîţļé öƒ ţĥé ýéåŕ~~~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.mix": [
     {
       "type": 0,
@@ -205798,6 +206126,48 @@
     {
       "type": 0,
       "value": "⟦Éåçĥ îţéɱ çöûñţš öñçé ŵĥéñ çöɱþļéţéđ öŕ šţŕéåɱéđ ƒöŕ åţ ļéåšţ 30 šéçöñđš ţĥîš ýéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ţöţåļ îñ "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " šþéñţ öñ ţĥîš ţîţļé~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöšţ ŵåţçĥéđ éåçĥ ɱöñţĥ~~~~~~~~~~⟧"
     }
   ],
   "web.wrapped.movies": [
@@ -205908,6 +206278,12 @@
       "value": "⟦Ŕéþļåý~~~⟧"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöšţ ŕéŵåţçĥéđ ɱöṽîé~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -205936,6 +206312,18 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "⟦Ļöñĝéšţ ṽîéŵîñĝ šţŕéåķ~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ţåšţé ƀý ŵåţçĥ ţîɱé~~~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -205946,6 +206334,72 @@
     {
       "type": 0,
       "value": "⟦Šîļö Ŵŕåþþéđ~~~~~⟧"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "⟦Ţöþ ɱöṽîéš ƀý ŵåţçĥ ţîɱé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "⟦Ţöþ šéŕîéš ƀý ŵåţçĥ ţîɱé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ɱöšţ çöɱɱöñ šţåŕţ ĥöûŕ ŵåš "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šéþåŕåţé ŵåţçĥ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šéþåŕåţé ŵåţçĥéš~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

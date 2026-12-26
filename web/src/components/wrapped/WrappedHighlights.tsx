@@ -1,0 +1,267 @@
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { Clapperboard } from "lucide-react";
+
+import type { V2Result } from "@/api/v2/request";
+import { numberText, useT } from "@/i18n";
+import { formatLocale, joinList } from "@/lib/appLocale";
+import { formatDate, formatTime, parseCalendarDate } from "@/lib/datetime";
+import { duration } from "./wrappedFormat";
+
+type Personal = V2Result<"GET /api/v2/history/wrapped">;
+type Title = NonNullable<Personal["first_title"]>;
+type RankedTitle = Pick<Title, "title" | "year" | "watch_seconds" | "episodes" | "poster_url">;
+
+function Poster({ item }: { item: RankedTitle }) {
+  const [failed, setFailed] = useState<string>();
+  return (
+    <div className="wr-poster" aria-hidden="true">
+      {item.poster_url && failed !== item.poster_url ? (
+        <img
+          src={item.poster_url}
+          alt=""
+          decoding="async"
+          onError={() => setFailed(item.poster_url)}
+        />
+      ) : (
+        <Clapperboard />
+      )}
+    </div>
+  );
+}
+
+function Name({ item }: { item: RankedTitle }) {
+  return (
+    <>
+      <bdi>{item.title}</bdi>
+      {!!item.year && <span className="wr-release">{numberText(item.year)}</span>}
+    </>
+  );
+}
+
+export function TitleFeature({
+  heading,
+  item,
+  children,
+}: {
+  heading: string;
+  item: RankedTitle;
+  children: ReactNode;
+}) {
+  return (
+    <div className="wr-feature">
+      <div>
+        <h2>{heading}</h2>
+        <strong className="wr-stat">
+          <Name item={item} />
+        </strong>
+        {children}
+      </div>
+      <Poster item={item} />
+    </div>
+  );
+}
+
+export function TitleList({ heading, items }: { heading: string; items: RankedTitle[] }) {
+  const t = useT();
+  const [first, ...rest] = items;
+  if (!first) return null;
+  return (
+    <TitleFeature item={first} heading={heading}>
+      <p>
+        {joinList([
+          duration(first.watch_seconds ?? 0),
+          ...(first.episodes ? [t("web.wrapped.episodes", { count: first.episodes })] : []),
+        ])}
+      </p>
+      {!!rest.length && (
+        <ol className="wr-credits">
+          {rest.map((item, i) => (
+            <li key={i}>
+              <span>
+                <Name item={item} />
+              </span>
+              <strong>{duration(item.watch_seconds ?? 0)}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+    </TitleFeature>
+  );
+}
+
+export function HighlightPair({
+  heading,
+  first,
+  second,
+  note,
+}: {
+  heading: string;
+  first: string;
+  second: string;
+  note?: string;
+}) {
+  return (
+    <>
+      <h2>{heading}</h2>
+      <div className="wr-pair">
+        {first && <strong>{first}</strong>}
+        {second && <strong>{second}</strong>}
+      </div>
+      {note && <small>{note}</small>}
+    </>
+  );
+}
+
+export function Streak({ report }: { report: Personal }) {
+  const t = useT();
+  const days = report.longest_streak ?? 0;
+  const start = parseCalendarDate(report.streak_start);
+  const end = start && new Date(start);
+  if (end) end.setDate(end.getDate() + days - 1);
+  return (
+    <>
+      <h2>{t("web.wrapped.streak")}</h2>
+      <strong className="wr-stat">{t("web.wrapped.consecutive", { count: days })}</strong>
+      {start && end && (
+        <p>{[formatDate(start, "medium"), formatDate(end, "medium")].join(" – ")}</p>
+      )}
+      <div className="wr-strip" aria-hidden="true">
+        {Array.from({ length: Math.min(14, days) }, (_, i) => (
+          <i key={i} />
+        ))}
+      </div>
+      {report.usual_hour !== undefined && (
+        <p>
+          {t("web.wrapped.usualHour", {
+            hour: formatTime(Date.UTC(2000, 0, 1, report.usual_hour), { timeZone: "UTC" }),
+          })}
+        </p>
+      )}
+    </>
+  );
+}
+
+function monthName(index: number, month: "long" | "narrow" = "long") {
+  return new Intl.DateTimeFormat(formatLocale(), { month, calendar: "gregory" }).format(
+    new Date(2000, index, 1),
+  );
+}
+
+export function Rhythm({
+  months,
+  winners,
+  heading,
+  busiestDay,
+  busiestSeconds,
+}: {
+  months: number[];
+  winners?: Title[];
+  heading: string;
+  busiestDay?: string;
+  busiestSeconds?: number;
+}) {
+  const t = useT();
+  const max = Math.max(...months);
+  const peak = months.indexOf(max);
+  const [selected, setSelected] = useState(peak);
+  const interactive = !!winners?.length;
+  const winner = winners?.find((item) => item.month === selected + 1);
+  function move(e: KeyboardEvent<HTMLOListElement>) {
+    if (
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    e.stopPropagation();
+    const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
+    const current = buttons.findIndex((button) => button === e.target);
+    const forward = (e.key === "ArrowRight") !== e.currentTarget.matches(":dir(rtl)");
+    const next =
+      e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : current + (forward ? 1 : -1);
+    const target = buttons[next];
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.click();
+    }
+  }
+  return (
+    <>
+      <h2>{interactive ? t("web.wrapped.months") : heading}</h2>
+      {interactive && (
+        <div className="wr-month">
+          {winner && <Poster item={winner} />}
+          <div>
+            <p>
+              {t("web.wrapped.monthTotal", {
+                month: monthName(selected),
+                duration: duration(months[selected]!),
+              })}
+            </p>
+            {winner && (
+              <>
+                <strong className="wr-stat">
+                  <Name item={winner} />
+                </strong>
+                {!!winner.watch_seconds && (
+                  <p>
+                    {t("web.wrapped.monthWinner", { duration: duration(winner.watch_seconds) })}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <ol
+        className="wr-chart"
+        data-interactive={interactive}
+        onKeyDown={interactive ? move : undefined}
+      >
+        {months.map((seconds, i) => {
+          const label = joinList([monthName(i), duration(seconds)]);
+          const bar = (
+            <>
+              <span className="wr-column">
+                <i style={{ height: max ? (seconds / max) * 100 + "%" : "0%" }} />
+              </span>
+              <span aria-hidden="true">{monthName(i, "narrow")}</span>
+            </>
+          );
+          return (
+            <li key={i} data-peak={i === selected} title={label}>
+              {interactive && seconds > 0 ? (
+                <button
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={i === selected}
+                  onClick={() => setSelected(i)}
+                >
+                  {bar}
+                </button>
+              ) : (
+                <>
+                  <span className="sr-only">{label}</span>
+                  {bar}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {!interactive && max > 0 && (
+        <p>{t("web.wrapped.peakMonth", { month: monthName(peak), duration: duration(max) })}</p>
+      )}
+      {busiestDay && !!busiestSeconds && (
+        <p>
+          {t("web.wrapped.peakDay", {
+            date: formatDate(busiestDay, "medium"),
+            duration: duration(busiestSeconds),
+          })}
+        </p>
+      )}
+    </>
+  );
+}

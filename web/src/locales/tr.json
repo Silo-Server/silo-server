@@ -53377,6 +53377,180 @@
       "value": "Oynatma sayısına göre en çok izleyen profiller ve izleme süreleri"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre en yoğun gün ve saat"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Bu zaman diliminde başlayan oturumlarda "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " izlendi."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm oynatması"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm oynatması"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Film ve bölüm oynatmaları"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Tekrarlanan oynatmalar dahildir; devam ettirmeler tek oynatma sayılır."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film oynatması"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film oynatması"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "En yüksek eşzamanlı akış"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu örneği içeren "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC günü. Örnekleme kısa süreli zirveleri kaçırabilir."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu örneği içeren "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC günü. Örnekleme kısa süreli zirveleri kaçırabilir."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eşzamanlı akış"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eşzamanlı akış"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -53437,6 +53611,18 @@
     {
       "type": 0,
       "value": "Sunucu Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre katalogda öne çıkan filmler"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre katalogda öne çıkan diziler"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -187612,6 +187798,84 @@
       "value": "ev sahibi"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Sık karşılaşılan oyuncu"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " farklı yapım"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " farklı yapım"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Art arda "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Art arda "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -187650,10 +187914,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " yılları"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "Bu yıl için kaydedilmiş izleme yok."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Bir günde tek bir diziden izlenen en fazla farklı bölüm"
     }
   ],
   "web.wrapped.episodes": [
@@ -187712,6 +187992,12 @@
       "value": "Silo’daki ilk kayıtlı akış"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Yılın ilk izlenen yapımı"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -187720,6 +188006,12 @@
     {
       "type": 0,
       "value": " hizmetinden içe aktarılan ilk kayıtlı geçmiş"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Yılın en son izlenen yapımı"
     }
   ],
   "web.wrapped.mix": [
@@ -187732,6 +188024,36 @@
     {
       "type": 0,
       "value": "Her öğe, bu yıl tamamlandığında veya en az 30 saniye akış yapıldığında bir kez sayılır."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": toplam "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Bu yapıma harcanan süre: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Her ay en çok izlenenler"
     }
   ],
   "web.wrapped.movies": [
@@ -187834,6 +188156,12 @@
       "value": "Yeniden oynat"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "En çok yeniden izlenen film"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -187858,6 +188186,18 @@
       "value": "total"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "En uzun izleme serisi"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre zevkiniz"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -187868,6 +188208,64 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre öne çıkan filmler"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "İzleme süresine göre öne çıkan diziler"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "En sık başlangıç saatiniz: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ayrı izleme"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ayrı izleme"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

@@ -48520,6 +48520,144 @@
       "value": "재생 수 상위 프로필의 시청 시간"
     }
   ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "시청 시간이 가장 많은 요일 및 시간대"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "이 시간대에 시작한 세션에서 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청했어요."
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 재생"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "영화 및 에피소드 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "반복 재생을 포함하며, 이어서 재생한 경우는 1회로 집계해요."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "영화 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 재생"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "최대 동시 스트림"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 샘플이 있는 날: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일(UTC). 짧은 순간의 최대치는 샘플링에서 누락될 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "동시 스트림 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.insights.wrapped.people": [
     {
       "type": 0,
@@ -48573,6 +48711,18 @@
     {
       "type": 0,
       "value": "서버 Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 카탈로그 인기 영화"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 카탈로그 인기 시리즈"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -175004,6 +175154,58 @@
       "value": "호스트"
     }
   ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "자주 등장한 배우"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서로 다른 작품 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 연속"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.wrapped.coverage": [
     {
       "type": 0,
@@ -175035,10 +175237,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "년대"
+    }
+  ],
   "web.wrapped.empty": [
     {
       "type": 0,
       "value": "이 연도에 기록된 시청 내역이 없어요."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "하루에 본 한 시리즈의 최다 에피소드 수"
     }
   ],
   "web.wrapped.episodes": [
@@ -175090,6 +175308,12 @@
       "value": "Silo에서 처음 기록된 스트림"
     }
   ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "한 해의 첫 작품"
+    }
+  ],
   "web.wrapped.imported": [
     {
       "type": 1,
@@ -175098,6 +175322,12 @@
     {
       "type": 0,
       "value": "에서 처음 가져온 기록"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "한 해의 마지막 작품"
     }
   ],
   "web.wrapped.mix": [
@@ -175110,6 +175340,36 @@
     {
       "type": 0,
       "value": "올해 완료했거나 30초 이상 스트리밍한 항목을 각각 1회로 집계해요."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "이 작품 시청 시간: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "월별 최다 시청 작품"
     }
   ],
   "web.wrapped.movies": [
@@ -175197,6 +175457,12 @@
       "value": "다시 보기"
     }
   ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "가장 많이 다시 본 영화"
+    }
+  ],
   "web.wrapped.rhythm": [
     {
       "type": 0,
@@ -175225,6 +175491,18 @@
       "value": "번째"
     }
   ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "최장 연속 시청 기록"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "시청 시간으로 본 취향"
+    }
+  ],
   "web.wrapped.time": [
     {
       "type": 0,
@@ -175235,6 +175513,53 @@
     {
       "type": 0,
       "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 인기 영화"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 인기 시리즈"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "주로 "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "에 시청을 시작했어요."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 시청"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.wrapped.year": [

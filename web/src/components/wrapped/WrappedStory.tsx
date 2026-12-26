@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, type KeyboardEvent } from "react";
+import { useRef, useEffect, useState, type ReactNode, type KeyboardEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,10 +10,11 @@ import {
 } from "lucide-react";
 
 import type { V2Result } from "@/api/v2/request";
-import { numberText, useT } from "@/i18n";
-import { formatLocale, joinList } from "@/lib/appLocale";
+import { numberText, useT, type Translate } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 import { formatDate } from "@/lib/datetime";
-import { formatRuntimeMinutes } from "@/lib/mediaFormat";
+import { duration } from "./wrappedFormat";
+import { TitleList, HighlightPair, TitleFeature, Streak, Rhythm } from "./WrappedHighlights";
 import "./wrapped.css";
 
 type Personal = V2Result<"GET /api/v2/history/wrapped"> & { kind: "personal" };
@@ -34,6 +35,7 @@ interface StoryProps {
     profiles: string;
     audience: string;
     people: string;
+    scenes?: Partial<Record<"mix" | "topMovies" | "topShows" | "peak" | "busiest", ReactNode>>;
   };
   year: number;
   currentYear: number;
@@ -43,33 +45,6 @@ interface StoryProps {
   report?: WrappedReport;
   error: boolean;
   onRetry: () => void;
-}
-
-type Scene = "time" | "origins" | "rhythm" | "mix" | "audience" | "finale";
-
-function scenesFor(report?: WrappedReport) {
-  const scenes: Scene[] = ["time"];
-  if (!report) return scenes;
-  if (report.kind === "personal" && (report.first_watched_at || report.imports.length))
-    scenes.push("origins");
-  if (report.watch_seconds > 0) {
-    scenes.push("rhythm");
-    if (report.kind === "personal" && (report.movies || report.episodes)) scenes.push("mix");
-    if (report.kind === "server" && report.profiles.length) scenes.push("audience");
-    scenes.push("finale");
-  }
-  return scenes;
-}
-
-function duration(seconds: number) {
-  if (seconds < 60) {
-    return new Intl.NumberFormat(formatLocale(), {
-      style: "unit",
-      unit: "second",
-      unitDisplay: "narrow",
-    }).format(Math.ceil(seconds));
-  }
-  return formatRuntimeMinutes(Math.round(seconds / 60));
 }
 
 // A film reel with a leader that runs off the edge of the screen.
@@ -138,140 +113,191 @@ function Origins({ report }: { report: Personal }) {
   );
 }
 
-function Rhythm({ report, heading }: { report: WrappedReport; heading: string }) {
+function Time({ report, server }: { report: WrappedReport; server: StoryProps["server"] }) {
   const t = useT();
-  const max = Math.max(...report.months);
-  const peak = report.months.indexOf(max);
-  const month = (index: number, style: "long" | "narrow" = "long") =>
-    new Intl.DateTimeFormat(formatLocale(), { month: style, calendar: "gregory" }).format(
-      new Date(2000, index, 1),
-    );
   return (
     <>
-      <h2>{heading}</h2>
-      <ol className="wr-chart">
-        {report.months.map((seconds, i) => (
-          <li key={i} data-peak={i === peak} title={joinList([month(i), duration(seconds)])}>
-            <span className="sr-only">
-              {month(i)} {duration(seconds)}
-            </span>
-            <i style={{ height: max ? (seconds / max) * 100 + "%" : "0%" }} />
-            <span aria-hidden="true">{month(i, "narrow")}</span>
-          </li>
-        ))}
-      </ol>
-      {max > 0 && (
-        <p>{t("web.wrapped.peakMonth", { month: month(peak), duration: duration(max) })}</p>
-      )}
-      {report.kind === "personal" && report.busiest_day && (
-        <p>
-          {t("web.wrapped.peakDay", {
-            date: formatDate(report.busiest_day, "medium"),
-            duration: duration(report.busiest_day_seconds),
-          })}
-        </p>
-      )}
+      <Reel />
+      <div className="wr-lead">
+        {report.watch_seconds > 0 ? (
+          <>
+            <h2>{server?.time ?? t("web.wrapped.time")}</h2>
+            <strong className="wr-runtime">{duration(report.watch_seconds)}</strong>
+            <p>
+              {report.kind === "personal"
+                ? t("web.wrapped.days", { count: report.active_days })
+                : server?.profiles}
+            </p>
+            <small>{server?.coverage ?? t("web.wrapped.coverage")}</small>
+            {report.estimated && <small>{t("web.wrapped.estimated")}</small>}
+          </>
+        ) : (
+          <h2>{t("web.wrapped.empty")}</h2>
+        )}
+      </div>
     </>
   );
 }
 
-function SceneBody({
-  scene,
+function Audience({
   report,
   server,
-  year,
   onClose,
-}: Pick<StoryProps, "year" | "server" | "onClose"> & { scene: Scene; report: WrappedReport }) {
-  const t = useT();
-  const total = duration(report.watch_seconds);
-  const participation =
-    report.kind === "personal"
-      ? t("web.wrapped.days", { count: report.active_days })
-      : server?.profiles;
-  const estimate = report.estimated && <small>{t("web.wrapped.estimated")}</small>;
-  switch (scene) {
-    case "time":
-      return (
-        <>
-          <Reel />
-          <div className="wr-lead">
-            {report.watch_seconds > 0 ? (
-              <>
-                <h2>{server?.time ?? t("web.wrapped.time")}</h2>
-                <strong className="wr-runtime">{total}</strong>
-                <p>{participation}</p>
-                <small>{server?.coverage ?? t("web.wrapped.coverage")}</small>
-                {estimate}
-              </>
-            ) : (
-              <h2>{t("web.wrapped.empty")}</h2>
-            )}
-          </div>
-        </>
-      );
-    case "origins":
-      return report.kind === "personal" && <Origins report={report} />;
-    case "rhythm":
-      return <Rhythm report={report} heading={server?.rhythm ?? t("web.wrapped.rhythm")} />;
-    case "mix":
-      return (
-        report.kind === "personal" && (
-          <>
-            <h2>{t("web.wrapped.mix")}</h2>
-            <div className="wr-pair">
-              <strong>{t("web.wrapped.movies", { count: report.movies })}</strong>
-              <strong>{t("web.wrapped.episodes", { count: report.episodes })}</strong>
-            </div>
-            <small>{t("web.wrapped.mixNote")}</small>
-          </>
-        )
-      );
-    case "audience":
-      return (
-        report.kind === "server" &&
-        server && (
-          <>
-            <h2>{server.audience}</h2>
-            <ol className="wr-people">
-              {report.profiles.map((profile, i) => (
-                <li key={i}>
-                  <bdi>{profile.profile_name}</bdi>
-                  <bdi>{profile.username}</bdi>
-                  <strong>{duration(profile.watch_seconds)}</strong>
-                </li>
-              ))}
-            </ol>
-            <a href={report.peopleHref} onClick={onClose}>
-              {server.people} <ArrowUpRight aria-hidden="true" />
-            </a>
-          </>
-        )
-      );
-    case "finale":
-      return (
-        <div className="wr-ticket">
-          <div>
-            <h2>{t("web.wrapped.finale")}</h2>
-            <strong className="wr-runtime">{total}</strong>
-            <p>{participation}</p>
-            {report.kind === "personal" && (report.movies > 0 || report.episodes > 0) && (
-              <p>
-                {joinList([
-                  t("web.wrapped.movies", { count: report.movies }),
-                  t("web.wrapped.episodes", { count: report.episodes }),
-                ])}
-              </p>
-            )}
-            {estimate}
-          </div>
-          <div className="wr-stub">
-            <Clapperboard aria-hidden="true" />
-            {numberText(year)}
-            <i />
-          </div>
-        </div>
-      );
+}: {
+  report: Server;
+  server: NonNullable<StoryProps["server"]>;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <h2>{server.audience}</h2>
+      <ol className="wr-people">
+        {report.profiles.map((profile, i) => (
+          <li key={i}>
+            <bdi>{profile.profile_name}</bdi>
+            <bdi>{profile.username}</bdi>
+            <strong>{duration(profile.watch_seconds)}</strong>
+          </li>
+        ))}
+      </ol>
+      <a href={report.peopleHref} onClick={onClose}>
+        {server.people} <ArrowUpRight aria-hidden="true" />
+      </a>
+    </>
+  );
+}
+
+function scenesFor(
+  { report, server, year, onClose }: Pick<StoryProps, "report" | "server" | "year" | "onClose">,
+  t: Translate,
+) {
+  const scenes: { id: string; body: ReactNode }[] = [];
+  if (!report) return scenes;
+  function add(id: string, body: ReactNode) {
+    if (body) scenes.push({ id, body });
   }
+  add("time", <Time report={report} server={server} />);
+  if (report.kind === "personal" && (report.first_watched_at || report.imports.length))
+    add("origins", <Origins report={report} />);
+  if (report.watch_seconds <= 0) return scenes;
+
+  let participation = server?.profiles;
+  let counts: string[] = [];
+  if (report.kind === "personal") {
+    participation = t("web.wrapped.days", { count: report.active_days });
+    const movies = report.movies ? t("web.wrapped.movies", { count: report.movies }) : "";
+    const episodes = report.episodes ? t("web.wrapped.episodes", { count: report.episodes }) : "";
+    counts = [movies, episodes].filter(Boolean);
+    const { first_title: first, latest_title: latest, episode_run: run, rewatch } = report;
+    if (first)
+      add(
+        "firstTitle",
+        <TitleFeature heading={t("web.wrapped.firstTitle")} item={first}>
+          {first.day && <p>{formatDate(first.day, "medium")}</p>}
+        </TitleFeature>,
+      );
+    if (counts.length)
+      add(
+        "mix",
+        <HighlightPair
+          heading={t("web.wrapped.mix")}
+          first={movies}
+          second={episodes}
+          note={t("web.wrapped.mixNote")}
+        />,
+      );
+    if (report.top_series?.length)
+      add("topShows", <TitleList heading={t("web.wrapped.topShows")} items={report.top_series} />);
+    if (report.top_movies?.length)
+      add(
+        "topMovies",
+        <TitleList heading={t("web.wrapped.topMovies")} items={report.top_movies} />,
+      );
+    if (run?.episodes)
+      add(
+        "episodeRun",
+        <TitleFeature heading={t("web.wrapped.episodeRun")} item={run}>
+          <p>{t("web.wrapped.episodes", { count: run.episodes })}</p>
+          {run.day && <p>{formatDate(run.day, "medium")}</p>}
+        </TitleFeature>,
+      );
+    if (rewatch?.watches)
+      add(
+        "rewatch",
+        <TitleFeature heading={t("web.wrapped.rewatch")} item={rewatch}>
+          <p>{t("web.wrapped.watches", { count: rewatch.watches })}</p>
+        </TitleFeature>,
+      );
+    if (report.actor && report.actor_titles)
+      add(
+        "actor",
+        <>
+          <div className="wr-spotlight" aria-hidden="true" />
+          <h2>{t("web.wrapped.actor")}</h2>
+          <strong className="wr-stat">
+            <bdi>{report.actor}</bdi>
+          </strong>
+          <p>{t("web.wrapped.actorTitles", { count: report.actor_titles })}</p>
+        </>,
+      );
+    if (report.genre || report.decade)
+      add(
+        "taste",
+        <HighlightPair
+          heading={t("web.wrapped.taste")}
+          first={report.genre ?? ""}
+          second={report.decade ? t("web.wrapped.decade", { year: numberText(report.decade) }) : ""}
+        />,
+      );
+    if ((report.longest_streak ?? 0) > 1) add("streak", <Streak report={report} />);
+    add(
+      "rhythm",
+      <Rhythm
+        months={report.months}
+        winners={report.monthly_winners}
+        heading={t("web.wrapped.rhythm")}
+        busiestDay={report.busiest_day}
+        busiestSeconds={report.busiest_day_seconds}
+      />,
+    );
+    if (
+      latest &&
+      (!first ||
+        latest.day !== first.day ||
+        latest.title !== first.title ||
+        latest.year !== first.year ||
+        latest.kind !== first.kind)
+    )
+      add(
+        "latestTitle",
+        <TitleFeature heading={t("web.wrapped.latestTitle")} item={latest}>
+          {latest.day && <p>{formatDate(latest.day, "medium")}</p>}
+        </TitleFeature>,
+      );
+  } else if (server) {
+    if (report.profiles.length) add("audience", <Audience {...{ report, server, onClose }} />);
+    for (const id of ["mix", "topMovies", "topShows", "peak", "busiest"] as const)
+      add(id, server.scenes?.[id]);
+    add("rhythm", <Rhythm months={report.months} heading={server.rhythm} />);
+  }
+  add(
+    "finale",
+    <div className="wr-ticket">
+      <div>
+        <h2>{t("web.wrapped.finale")}</h2>
+        <strong className="wr-runtime">{duration(report.watch_seconds)}</strong>
+        <p>{participation}</p>
+        {!!counts.length && <p>{joinList(counts)}</p>}
+        {report.estimated && <small>{t("web.wrapped.estimated")}</small>}
+      </div>
+      <div className="wr-stub">
+        <Clapperboard aria-hidden="true" />
+        {numberText(year)}
+        <i />
+      </div>
+    </div>,
+  );
+  return scenes;
 }
 
 export default function WrappedStory({
@@ -292,20 +318,33 @@ export default function WrappedStory({
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
-  const scenes = scenesFor(report);
-  const current = Math.min(index, scenes.length - 1);
+  const scenes = scenesFor({ report, server, year, onClose }, t);
+  const current = Math.min(index, Math.max(0, scenes.length - 1));
   const last = current === scenes.length - 1;
-  const scene = scenes[current]!;
+  const scene = scenes[current];
+  function navigate(to: number) {
+    // Moving off a focused link or disabling Previous can send focus outside the dialog.
+    if (to === 0 || root.current?.querySelector(".wr-stage :focus")) {
+      root.current?.focus({ preventScroll: true });
+    }
+    setIndex(to);
+  }
   function keys(e: KeyboardEvent<HTMLDivElement>) {
     if (e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     e.stopPropagation();
     const next = (e.key === "ArrowRight") !== e.currentTarget.matches(":dir(rtl)");
-    setIndex(Math.max(0, Math.min(scenes.length - 1, current + (next ? 1 : -1))));
+    navigate(Math.max(0, Math.min(scenes.length - 1, current + (next ? 1 : -1))));
   }
   return (
-    <div className="wr-story" ref={root} tabIndex={-1} data-scene={scene} onKeyDown={keys}>
+    <div
+      className="wr-story"
+      ref={root}
+      tabIndex={-1}
+      data-scene={scene?.id ?? "time"}
+      onKeyDown={keys}
+    >
       <header>
         <strong>
           <Clapperboard aria-hidden="true" />
@@ -333,23 +372,36 @@ export default function WrappedStory({
         </button>
       </header>
       <div className="wr-stage" aria-live="polite" aria-atomic="true">
-        <div className="wr-frame" key={scene}>
+        <div className="wr-frame" key={scene?.id}>
           {error ? (
             <>
               <h2>{t("web.wrapped.error")}</h2>
-              <button type="button" onClick={onRetry}>
+              <button
+                type="button"
+                onClick={() => {
+                  root.current?.focus({ preventScroll: true });
+                  onRetry();
+                }}
+              >
                 {t("common.retry")}
               </button>
             </>
           ) : report ? (
-            <SceneBody {...{ scene, report, server, year, onClose }} />
+            scene?.body
           ) : (
             <p>{t("web.ui.loading")}</p>
           )}
         </div>
       </div>
       <footer>
-        <bdi>{tz}</bdi>
+        <bdi dir="ltr">
+          {tz.split(/(\/)/).map((part, i) => (
+            <span key={i}>
+              {part}
+              {part === "/" && <wbr />}
+            </span>
+          ))}
+        </bdi>
         {scenes.length > 1 && (
           <>
             <div className="wr-progress">
@@ -357,13 +409,13 @@ export default function WrappedStory({
                 {t("web.wrapped.step", { current: current + 1, total: scenes.length })}
               </span>
               {scenes.map((s, i) => (
-                <i key={s} data-active={i <= current} />
+                <i key={s.id} data-active={i <= current} />
               ))}
             </div>
             <button
               type="button"
               disabled={current === 0}
-              onClick={() => setIndex(current - 1)}
+              onClick={() => navigate(current - 1)}
               aria-label={t("web.wrapped.previous")}
             >
               <ArrowLeft />
@@ -371,7 +423,7 @@ export default function WrappedStory({
             <button
               type="button"
               className="wr-next"
-              onClick={() => setIndex(last ? 0 : current + 1)}
+              onClick={() => navigate(last ? 0 : current + 1)}
               aria-label={last ? t("web.wrapped.replay") : t("web.wrapped.next")}
             >
               {last ? <RotateCcw /> : <ArrowRight />}
