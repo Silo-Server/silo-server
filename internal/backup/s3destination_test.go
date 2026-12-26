@@ -197,7 +197,8 @@ func waitForRestore(ctx context.Context, path string) error {
 // otherwise what killed it: the server stopping, a lost lock, or a destination
 // that refused the write.
 func TestFailedDumpIsNotStored(t *testing.T) {
-	local, err := blobstore.NewFilesystem(t.TempDir())
+	dir := t.TempDir()
+	local, err := blobstore.NewFilesystem(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +213,11 @@ func TestFailedDumpIsNotStored(t *testing.T) {
 			_, _, err := svc.dump(ctx, tgt, tools, "snapshot", nil, prefix+tgt.name(DumpName))
 			if stored, listErr := hasObjects(t.Context(), tgt, prefix); listErr != nil || stored {
 				t.Fatalf("the cut-off dump was stored: %v, %v", stored, listErr)
+			}
+			if name == "local" {
+				if _, statErr := os.Stat(filepath.Join(dir, prefix)); !os.IsNotExist(statErr) {
+					t.Fatalf("failed dump left a directory behind: %v", statErr)
+				}
 			}
 			return err
 		}
@@ -233,8 +239,12 @@ func TestFailedDumpIsNotStored(t *testing.T) {
 		}
 		t.Run(name+" upload refused", func(t *testing.T) {
 			tools, reading := waiting(t)
+			// A checker that opens the FIFO after the read deadline can
+			// block waiting for a reader. Bound the subprocesses too.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
 			refused := target{Destination: refusedUpload{tgt.Destination, reading}, key: tgt.key}
-			_, _, err := New(Options{DatabaseURL: "postgres://silo@db/silo"}).dump(t.Context(), refused, tools, "snapshot", nil, prefix+tgt.name(DumpName))
+			_, _, err := New(Options{DatabaseURL: "postgres://silo@db/silo"}).dump(ctx, refused, tools, "snapshot", nil, prefix+tgt.name(DumpName))
 			if !errors.Is(err, errUploadRefused) {
 				t.Fatalf("dump = %v, want %v", err, errUploadRefused)
 			}
@@ -265,6 +275,28 @@ func TestFailedDumpIsNotStored(t *testing.T) {
 				t.Fatalf("dump = %v, want %v", err, errLockLost)
 			}
 		})
+	}
+}
+
+// An S3 listing can omit LastModified on one object in an otherwise old folder.
+type missingObjectTime struct{ Destination }
+
+func (missingObjectTime) ListPage(_ context.Context, prefix, _ string, _ int) ([]blobstore.ObjectInfo, string, error) {
+	old := time.Date(2026, 10, 1, 4, 0, 0, 0, time.UTC)
+	folder := prefix + FolderName(old, KindNightly) + "/"
+	return []blobstore.ObjectInfo{
+		{Key: folder + BlobsName},
+		{Key: folder + DumpName, ModTime: old},
+	}, "", nil
+}
+
+func TestSweepKeepsFolderWithUnknownObjectAge(t *testing.T) {
+	folders, err := New(Options{}).folders(t.Context(), target{Destination: missingObjectTime{}}, "server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if swept := planSweep(folders, time.Date(2026, 10, 3, 4, 0, 0, 0, time.UTC)); len(swept) != 0 {
+		t.Fatalf("sweeping folders with no modification time on one object: %v", swept)
 	}
 }
 

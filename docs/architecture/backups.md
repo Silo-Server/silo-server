@@ -71,12 +71,14 @@ the private bucket ([Destinations](#destinations), [Encryption](#encryption)).
   listed but could not be read (a timeout, a destination error), or that
   holds more objects than a listing reads of it (below), is `unreadable`:
   listed with that status and the `backup_unreadable` warning, never
-  rotated, not counted toward `backup.keep`, and never swept. A failed or
-  capped listing skips rotation and the sweep for that run. Every backup
-  sweeps before its free-space check and again after its manifest. The first
-  sweep keeps what failed more than a day ago from taking the space a later
-  backup, the one before an upgrade included, needs. Backups that failed
-  within the last day stay and can still do so.
+  rotated, not counted toward `backup.keep`, and never swept. The sweep
+  also leaves a folder alone if any object lacks a modification time.
+  Silo lists the backups and sweeps before checking free space, including
+  before an upgrade. If that listing fails or reaches its cap, the backup
+  stops before deleting anything. After writing the manifest, Silo lists
+  the backups again. A failed or capped second listing skips rotation and
+  the second sweep. Incomplete backups from the last day can still leave
+  too little space for the next backup.
 - **Listings are bounded.** Anyone who can write a bucket, or answer for its
   endpoint, could otherwise hold enough keys, or page without end, to
   exhaust the server's memory on every scheduled backup. Every listing pages

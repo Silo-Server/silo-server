@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
@@ -123,7 +125,22 @@ func (d StoreDestination) Put(ctx context.Context, key string, r io.Reader) erro
 	if err := chmodInRoot(root, top, privateDirMode); err != nil {
 		return fmt.Errorf("restricting the backups folder: %w", err)
 	}
+	// The dump is the first write. If it fails, an empty directory would
+	// never show up in the object listing the sweep uses.
+	folder := path.Dir(key)
+	newDumpFolder := false
+	if path.Base(key) == DumpName {
+		_, statErr := root.Lstat(folder)
+		newDumpFolder = errors.Is(statErr, fs.ErrNotExist)
+	}
 	if err := d.Store.PutStream(ctx, key, r, "application/octet-stream"); err != nil {
+		if newDumpFolder {
+			// Remove only an empty directory, never a file or a symlink.
+			if parent, openErr := root.Open(path.Dir(folder)); openErr == nil {
+				_ = unix.Unlinkat(int(parent.Fd()), path.Base(folder), unix.AT_REMOVEDIR)
+				_ = parent.Close()
+			}
+		}
 		return err
 	}
 	if err := chmodInRoot(root, key, privateFileMode); err != nil {

@@ -46,8 +46,9 @@ type folder struct {
 	// SECRET_KEY, or the service checks none (tests).
 	verified bool
 	size     int64
-	// newest is the latest modification time of any object in the folder.
-	newest time.Time
+	// newest is only conclusive if every object had a modification time.
+	newest         time.Time
+	unknownModTime bool
 }
 
 // cleanCopy reports whether f is a copy rotation protects: complete, with
@@ -138,7 +139,7 @@ func planRotation(folders []folder, keep int, now time.Time, pinned map[string]b
 func planSweep(folders []folder, now time.Time) []string {
 	var deletes []string
 	for _, f := range folders {
-		if !f.noManifest {
+		if !f.noManifest || f.unknownModTime {
 			continue
 		}
 		if now.Sub(f.at) > incompleteSweepAge && now.Sub(f.newest) > incompleteSweepAge {
@@ -216,7 +217,9 @@ func (s *Service) readFolders(ctx context.Context, t target, serverID string, ca
 		var manifestObject blobstore.ObjectInfo
 		for _, obj := range l.objects {
 			f.size += obj.Size
-			if obj.ModTime.After(f.newest) {
+			if obj.ModTime.IsZero() {
+				f.unknownModTime = true
+			} else if obj.ModTime.After(f.newest) {
 				f.newest = obj.ModTime
 			}
 			name := strings.TrimPrefix(obj.Key, folderPrefix(serverID, l.id))
