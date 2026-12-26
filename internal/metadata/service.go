@@ -4210,6 +4210,12 @@ type itemWriteSteps struct {
 	// another row and before it is retried there, so the artwork the retry
 	// stores is chosen for that row (see artworkFence).
 	rebound func(ctx context.Context, reboundID string) error
+	// The first attempt records the source before writing. The retry checks
+	// that snapshot unless a merge supplied the surviving row's identity.
+	captureSource *providerIdentitySnapshot
+	survivor      *providerIdentitySnapshot
+	// holders give up or keep the requested IDs in the retry's transaction.
+	holders providerIDHolders
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
@@ -4287,7 +4293,10 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	steps itemWriteSteps,
 ) (string, error) {
 	contentID := item.ContentID
-	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps)
+	var source, survivor providerIdentitySnapshot
+	first := steps
+	first.captureSource = &source
+	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, first)
 	if err == nil {
 		return contentID, nil
 	}
@@ -4299,24 +4308,28 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	// copies its localization rows, the previous title's, into languages that
 	// row lacks, so that merge clears them first in its own transaction. A
 	// retry on this row clears them with the identity write.
-	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
-		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
+	reboundTo, holders, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
+		conflictMerge{source: &source, survivor: &survivor, markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
 	if recoverErr != nil {
-		return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
+		return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
 	}
 	if reboundTo == "" {
 		return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
 	}
 	item.ContentID = reboundTo
-	clearDroppedIdentityColumns(item, dropped)
 	if steps.rebound != nil && reboundTo != contentID {
 		if err := steps.rebound(ctx, reboundTo); err != nil {
 			// Recovery committed its merge, so the item is reboundTo now.
 			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
 	}
-	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
-		// Recovery committed its merge, so the item is reboundTo now.
+	steps.survivor = &source
+	if survivor.row.contentID != "" {
+		steps.survivor = &survivor
+	}
+	steps.holders = holders
+	if retryErr := s.retryItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
+		// A merge, if any, committed before this retry.
 		return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
 	}
 	return reboundTo, nil
@@ -4343,6 +4356,26 @@ func clearDroppedIdentityColumns(item *models.MediaItem, dropped map[string]stri
 	}
 }
 
+// retryItemAndProviderIDsTx is the write after conflict recovery. It locks the
+// item and then the holders of its IDs. Two items that want each other's IDs do
+// that in opposite orders, and a merge locks its pair by content ID, so a
+// deadlock runs the whole transaction again.
+func (s *MetadataService) retryItemAndProviderIDsTx(
+	ctx context.Context,
+	itemRepo *catalog.ItemRepository,
+	providerRepo *catalog.ProviderIDRepository,
+	item *models.MediaItem,
+	providerIDs map[string]string,
+	steps itemWriteSteps,
+) error {
+	return retryOnDeadlock(ctx, func() error {
+		return s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps)
+	})
+}
+
+// persistItemAndProviderIDsOnceTx writes the item, its provider IDs and steps
+// in one transaction. IDs that stay with another holder are removed from item
+// and providerIDs once it commits.
 func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	ctx context.Context,
 	itemRepo *catalog.ItemRepository,
@@ -4374,15 +4407,54 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 			return catalog.ErrItemNotFound
 		}
 	}
+	if steps.captureSource != nil {
+		// writeItemWithMatchRecord locks the item FOR UPDATE.
+		source, err := lockProviderIdentityForWrite(ctx, tx, item.ContentID, steps.sidecar != nil)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		*steps.captureSource = source
+	}
+	// An absent source has no row to lock. Let the unique index decide
+	// whether the retry can insert it, before changing any dependent rows.
+	insertOnly := steps.survivor != nil && steps.survivor.row.contentID == ""
+	if steps.survivor != nil && !insertOnly {
+		if err := steps.survivor.checkUnchanged(ctx, tx, item.ContentID); err != nil {
+			return err
+		}
+	}
+	// An unconfirmed holder gives its IDs up. A matched one keeps those it
+	// shares with this item, which is stored without them.
+	left, err := steps.holders.release(ctx, tx, providerIDs)
+	if err != nil {
+		return err
+	}
+	written, writtenIDs := item, providerIDs
+	if len(left) > 0 {
+		reduced := *item
+		clearDroppedIdentityColumns(&reduced, left)
+		item, providerIDs = &reduced, maps.Clone(providerIDs)
+		dropProviderIDs(providerIDs, left)
+	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
-	if steps.resetLocks {
+	if steps.resetLocks && !insertOnly {
 		if err := itemRepo.UpdateMetadataTx(ctx, tx, item.ContentID, &catalog.MetadataUpdate{LockedFields: &[]int{}}); err != nil {
 			return fmt.Errorf("clearing the locks of %s: %w", item.ContentID, err)
 		}
 	}
 
 	upsertItem := func() error {
+		if insertOnly {
+			inserted, err := itemRepo.InsertIfAbsentTx(ctx, tx, item)
+			if err != nil {
+				return err
+			}
+			if !inserted {
+				return fmt.Errorf("item %s was created during conflict recovery", item.ContentID)
+			}
+			return nil
+		}
 		if steps.preserveArtwork {
 			return itemRepo.UpsertPreservingArtworkTx(ctx, tx, item)
 		}
@@ -4438,7 +4510,22 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	if steps.sidecar != nil {
 		steps.sidecar.itemRecorded = recorded
 	}
+	clearDroppedIdentityColumns(written, left)
+	dropProviderIDs(writtenIDs, left)
+	for key, value := range left {
+		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
+			"content_id", written.ContentID,
+			"provider", key,
+			"provider_id", value,
+		)
+	}
 	return nil
+}
+
+func dropProviderIDs(providerIDs, dropped map[string]string) {
+	for key := range dropped {
+		delete(providerIDs, key)
+	}
 }
 
 func (s *MetadataService) persistItemAndProviderIDsLegacy(
@@ -4462,15 +4549,29 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 	}
 	if err := s.providerIDRepo.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
 		if isProviderIDUniqueConflict(err) {
-			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{})
+			var survivor providerIdentitySnapshot
+			reboundTo, holders, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{survivor: &survivor})
 			if reboundErr != nil {
-				return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
+				return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
 			}
 			if reboundTo == "" {
 				return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
 			}
 			item.ContentID = reboundTo
-			clearDroppedIdentityColumns(item, dropped)
+			// A database merge or release requires a transactional retry even
+			// here. In-memory repositories have no database rows to check.
+			if survivor.row.contentID != "" || len(holders.contentIDs) > 0 {
+				items, okItems := s.itemRepo.(*catalog.ItemRepository)
+				providers, okProviders := s.providerIDRepo.(*catalog.ProviderIDRepository)
+				if !okItems || !okProviders {
+					return reboundTo, errors.New("provider conflict retry requires transactional repositories")
+				}
+				steps := itemWriteSteps{holders: holders}
+				if survivor.row.contentID != "" {
+					steps.survivor = &survivor
+				}
+				return reboundTo, s.retryItemAndProviderIDsTx(ctx, items, providers, item, providerIDs, steps)
+			}
 			if err := s.itemRepo.Upsert(ctx, item); err != nil {
 				return reboundTo, fmt.Errorf("updating rebound item after provider conflict: %w", err)
 			}
@@ -9481,86 +9582,173 @@ func (s *MetadataService) findExistingByProviderIDs(
 	itemType string,
 	excludeContentID string,
 ) (*models.MediaItem, error) {
-	item, _, err := s.findProviderIDOwner(ctx, ids, itemType, excludeContentID)
-	return item, err
+	return s.findProviderIDOwner(ctx, ids, itemType, excludeContentID, nil)
 }
 
-// findProviderIDOwner is findExistingByProviderIDs that also reports the keys
-// of ids whose owner it refused as a different title, with that owner.
+type providerIDConflicts struct {
+	otherOwners    map[string]*models.MediaItem
+	columnFallback bool
+	// selected is the returned owner's identity, nil without a database.
+	selected *providerIdentitySnapshot
+}
+
+// findProviderIDOwner is findExistingByProviderIDs with an optional recovery
+// mode: given conflicts, it accepts only a matched owner from the
+// provider-ID repository and records every requested key held by another item
+// in otherOwners (findDurableProviderIDOwner). With no such owner it falls
+// back to the item whose TMDB, IMDb or TVDB column holds one of ids. Recovery
+// accepts only a matched item here too and checks its stored provider IDs,
+// since a column can lag a corrected row.
 func (s *MetadataService) findProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
 	itemType string,
 	excludeContentID string,
-) (*models.MediaItem, map[string]*models.MediaItem, error) {
+	conflicts *providerIDConflicts,
+) (*models.MediaItem, error) {
 	if s == nil || s.itemRepo == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
-	contested := make(map[string]*models.MediaItem)
-	owner, err := s.findDurableProviderIDOwner(ctx, ids, itemType, excludeContentID, contested)
+	if conflicts != nil {
+		conflicts.otherOwners = make(map[string]*models.MediaItem)
+	}
+	owner, err := s.findDurableProviderIDOwner(ctx, ids, itemType, excludeContentID, conflicts)
 	if err != nil || owner != nil {
-		return owner, contested, err
+		return owner, err
 	}
 
-	tmdbID := ids["tmdb"]
-	imdbID := ids["imdb"]
-	tvdbID := ids["tvdb"]
-	if tmdbID != "" || imdbID != "" || tvdbID != "" {
-		if item, err := s.itemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType); err == nil {
-			if excludeContentID != "" && item.ContentID == excludeContentID {
-				return nil, contested, nil
-			}
-			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
-				return nil, contested, nil
-			}
-			return item, contested, nil
+	if conflicts == nil {
+		item := s.lookupProviderIDColumns(ctx, ids, itemType)
+		if item == nil || (excludeContentID != "" && item.ContentID == excludeContentID) {
+			return nil, nil
 		}
+		if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
+			return nil, nil
+		}
+		return item, nil
 	}
-	return nil, contested, nil
+
+	// GetByExternalID tries TMDB first even for series. Check each column
+	// in anchor order until we find an eligible recovery target.
+	request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
+	for _, key := range contentid.AnchorPrecedence(itemType) {
+		if ids[key] == "" {
+			continue
+		}
+		column := map[string]string{key: ids[key]}
+		item, err := s.itemRepo.GetByExternalID(ctx, column["tmdb"], column["imdb"], column["tvdb"], itemType)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			break // Column lookup is best effort.
+		}
+		if err != nil || item == nil || item.ContentID == excludeContentID || !isConfirmedOwnershipStatus(item.Status) {
+			continue
+		}
+		if s.dbPool == nil {
+			stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
+			if err != nil {
+				return nil, err
+			}
+			if !request.eligible(item, stored) {
+				continue
+			}
+		} else {
+			identity, err := loadProviderIdentity(ctx, s.dbPool, item.ContentID, "")
+			if err != nil {
+				return nil, err
+			}
+			if !request.eligible(identity.item(), identity.stored) {
+				continue
+			}
+			conflicts.selected = &identity
+		}
+		conflicts.columnFallback = true
+		return item, nil
+	}
+	return nil, nil
+}
+
+// Ordinary column lookup is best effort and uses repository order.
+func (s *MetadataService) lookupProviderIDColumns(ctx context.Context, ids map[string]string, itemType string) *models.MediaItem {
+	if ids["tmdb"] == "" && ids["imdb"] == "" && ids["tvdb"] == "" {
+		return nil
+	}
+	if item, err := s.itemRepo.GetByExternalID(ctx, ids["tmdb"], ids["imdb"], ids["tvdb"], itemType); err == nil {
+		return item
+	}
+	return nil
 }
 
 // findDurableProviderIDOwner returns the first owner of one of ids in the
-// provider-ID repository that is the same title, looking up one owner per ID
-// in the repository's priority order so a refused owner of one ID does not
-// hide the right owner of another. It records each refused key in contested.
+// provider-ID repository that is the same title. Ordinary lookup follows
+// repository order. Recovery (conflicts set) chooses a matched owner in
+// content ID anchor order and keeps looking to record every other holder.
 func (s *MetadataService) findDurableProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
 	itemType string,
 	excludeContentID string,
-	contested map[string]*models.MediaItem,
+	conflicts *providerIDConflicts,
 ) (*models.MediaItem, error) {
 	if s.providerIDRepo == nil {
 		return nil, nil
 	}
-	refused := make(map[string]*models.MediaItem)
-	for _, key := range providerIDLookupKeys(ids) {
+	order := trustedSearchIDKeys
+	var request providerOwnerRequest
+	if conflicts != nil {
+		order = contentid.AnchorPrecedence(itemType)
+		request = providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids}
+	}
+	var chosen *models.MediaItem
+	skipped := make(map[string]*models.MediaItem)
+	for _, key := range orderedProviderIDKeys(ids, order) {
 		contentID, err := s.providerIDRepo.FindContentIDByProviderIDs(ctx, map[string]string{key: ids[key]}, itemType, excludeContentID)
 		if err != nil {
 			return nil, err
 		}
-		if contentID == "" {
+		if contentID == "" || (chosen != nil && contentID == chosen.ContentID) {
 			continue
 		}
-		if owner := refused[contentID]; owner != nil {
-			contested[key] = owner
+		if owner := skipped[contentID]; owner != nil {
+			if conflicts != nil {
+				conflicts.otherOwners[key] = owner
+			}
 			continue
+		}
+		// Read the identity first, so an edit during the rest of the lookup
+		// makes the merge refuse it.
+		var identity *providerIdentitySnapshot
+		if conflicts != nil && chosen == nil && s.dbPool != nil {
+			loaded, err := loadProviderIdentity(ctx, s.dbPool, contentID, "")
+			if err != nil {
+				return nil, err
+			}
+			identity = &loaded
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if err != nil {
 			return nil, err
 		}
-		same, err := s.sameTitleAs(ctx, item, ids, itemType)
-		if err != nil {
-			return nil, err
+		if chosen == nil && (conflicts == nil || isConfirmedOwnershipStatus(item.Status)) {
+			var same bool
+			if identity != nil {
+				same = request.eligible(identity.item(), identity.stored)
+			} else if same, err = s.sameTitleAs(ctx, item, ids, itemType); err != nil {
+				return nil, err
+			}
+			if same && conflicts == nil {
+				return item, nil
+			}
+			if same {
+				chosen, conflicts.selected = item, identity
+				continue
+			}
 		}
-		if same {
-			return item, nil
+		skipped[contentID] = item
+		if conflicts != nil {
+			conflicts.otherOwners[key] = item
 		}
-		refused[contentID] = item
-		contested[key] = item
 	}
-	return nil, nil
+	return chosen, nil
 }
 
 // sameTitleAs reports whether item, with its stored provider IDs, agrees with
@@ -9576,6 +9764,10 @@ func (s *MetadataService) sameTitleAs(ctx context.Context, item *models.MediaIte
 // providerIDLookupKeys returns the durable keys of ids with a value, TMDB,
 // TVDB and IMDb first, as the provider-ID repository ranks them.
 func providerIDLookupKeys(ids map[string]string) []string {
+	return orderedProviderIDKeys(ids, trustedSearchIDKeys)
+}
+
+func orderedProviderIDKeys(ids map[string]string, order []string) []string {
 	keys := make([]string, 0, len(ids))
 	for key, value := range ids {
 		if strings.TrimSpace(value) == "" || isEphemeralProviderIDKey(key) {
@@ -9584,7 +9776,7 @@ func providerIDLookupKeys(ids map[string]string) []string {
 		keys = append(keys, key)
 	}
 	slices.SortFunc(keys, func(a, b string) int {
-		rankA, rankB := slices.Index(trustedSearchIDKeys, a), slices.Index(trustedSearchIDKeys, b)
+		rankA, rankB := slices.Index(order, a), slices.Index(order, b)
 		switch {
 		case rankA >= 0 && rankB >= 0:
 			return rankA - rankB
@@ -10684,9 +10876,10 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 
 // recoverProviderIDConflict resolves a provider-ID unique conflict when
 // persisting sourceContentID: it merges the source onto the item that owns
-// its IDs and is the same title, or makes room for the source. It returns the
-// content ID to persist under, "" when the conflict stands, and the IDs it
-// removed from providerIDs.
+// its IDs and is the same title. It returns the content ID to persist under,
+// "" when the conflict stands, and the other items that held a requested ID.
+// The caller's write retry settles those in its own transaction, even one
+// already matched at lookup: a retry that is refused must leave them their IDs.
 func (s *MetadataService) recoverProviderIDConflict(
 	ctx context.Context,
 	sourceContentID string,
@@ -10694,34 +10887,42 @@ func (s *MetadataService) recoverProviderIDConflict(
 	itemType string,
 	allowMatchedSource bool,
 	merge conflictMerge,
-) (string, map[string]string, error) {
-	existing, contested, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID)
+) (string, providerIDHolders, error) {
+	var conflicts providerIDConflicts
+	existing, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID, &conflicts)
 	if err != nil {
-		return "", nil, fmt.Errorf("finding existing item for provider conflict recovery: %w", err)
+		return "", providerIDHolders{}, fmt.Errorf("finding existing item for provider conflict recovery: %w", err)
 	}
-	// A matched title keeps an ID that the source shares with it while
-	// contradicting it on identity; the source is persisted without that ID.
-	// An unconfirmed owner gives its IDs up below, as it always has.
-	dropped := make(map[string]string)
-	for key, owner := range contested {
-		if isConfirmedOwnershipStatus(owner.Status) {
-			dropped[key] = providerIDs[key]
-			delete(providerIDs, key)
-			slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
-				"content_id", sourceContentID,
-				"provider", key,
-				"provider_id", dropped[key],
-				"owner_content_id", owner.ContentID,
-			)
-		} else if existing == nil {
-			existing = owner
+	merge.owner = providerOwnerRequest{
+		itemType: strings.TrimSpace(itemType), ids: providerIDs,
+		columnFallback: conflicts.columnFallback, selected: conflicts.selected,
+	}
+	// The merge can deadlock with another item's retry; see
+	// retryItemAndProviderIDsTx.
+	var reboundTo string
+	err = retryOnDeadlock(ctx, func() error {
+		reboundTo, err = s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, merge)
+		return err
+	})
+	if err != nil {
+		return "", providerIDHolders{}, err
+	}
+	holders := providerIDHolders{itemType: strings.TrimSpace(itemType)}
+	for _, key := range providerIDLookupKeys(providerIDs) {
+		owner := conflicts.otherOwners[key]
+		if owner == nil || slices.Contains(holders.contentIDs, owner.ContentID) || (existing != nil && owner.ContentID == existing.ContentID) {
+			continue
 		}
+		if s.dbPool == nil {
+			return reboundTo, providerIDHolders{}, errors.New("provider ID owner recheck requires database pool")
+		}
+		holders.contentIDs = append(holders.contentIDs, owner.ContentID)
 	}
-	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, merge)
-	if reboundTo == "" && err == nil && len(dropped) > 0 {
+	slices.Sort(holders.contentIDs)
+	if reboundTo == "" && len(holders.contentIDs) > 0 {
 		reboundTo = sourceContentID
 	}
-	return reboundTo, dropped, err
+	return reboundTo, holders, nil
 }
 
 func (s *MetadataService) recoverProviderIDConflictWith(
@@ -10736,25 +10937,48 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 	if existing == nil || existing.ContentID == "" || existing.ContentID == sourceContentID {
 		return "", nil
 	}
-	if !isConfirmedOwnershipStatus(existing.Status) {
-		if s.dbPool == nil {
-			return "", nil
-		}
-		if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, existing.ContentID); err != nil {
-			return "", err
-		}
-		return sourceContentID, nil
-	}
 	if s.dbPool != nil {
 		var sourceStatus string
-		statusErr := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
-		if errors.Is(statusErr, pgx.ErrNoRows) {
+		var missing bool
+		if merge.source != nil {
+			// An existing source must go through the two-row lock even if
+			// it has since disappeared. Only a rolled-back insert redirects.
+			sourceStatus = merge.source.row.status
+			missing = merge.source.row.contentID == ""
+		} else {
+			err := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
+			missing = errors.Is(err, pgx.ErrNoRows)
+			if err != nil && !missing {
+				return "", fmt.Errorf("loading source status for provider conflict recovery: %w", err)
+			}
+		}
+		if missing {
+			// A rolled-back insert has no source to merge. Still verify the
+			// destination before redirecting the retry to it.
+			tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			identity, err := merge.owner.checkLocked(ctx, tx, existing.ContentID)
+			if err != nil {
+				return "", err
+			}
+			if merge.source != nil {
+				var appeared bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items WHERE content_id = $1)`, sourceContentID).Scan(&appeared); err != nil {
+					return "", fmt.Errorf("checking rolled-back source %s: %w", sourceContentID, err)
+				}
+				if appeared {
+					return "", fmt.Errorf("item %s was created during conflict recovery", sourceContentID)
+				}
+			}
+			if merge.survivor != nil {
+				*merge.survivor = identity
+			}
 			return existing.ContentID, nil
 		}
-		if statusErr != nil {
-			return "", fmt.Errorf("loading source status for provider conflict recovery: %w", statusErr)
-		}
-		if isProvisionalOwnershipStatus(sourceStatus) && isConfirmedOwnershipStatus(existing.Status) {
+		if isProvisionalOwnershipStatus(sourceStatus) {
 			canonicalID, err := canonicalizeProviderIDDuplicateInto(ctx, s.dbPool, s.recsStaler, sourceContentID, existing.ContentID, false, merge)
 			if err != nil {
 				return "", err
