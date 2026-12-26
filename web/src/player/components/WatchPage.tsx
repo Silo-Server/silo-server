@@ -640,6 +640,7 @@ function WatchPagePlayer({
       showMarkerSource={showMarkerSource}
       bufferingMode={bufferingMode}
       bandwidthCapKbps={maxBitrateKbps}
+      bandwidthCapIgnored={session.savedCapIgnored}
       networkTierRevision={session.networkTierRevision}
       bufferingTitleId={contentId}
       companionContentId={contentId}

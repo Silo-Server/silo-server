@@ -406,6 +406,147 @@ describe("usePlaybackSession quality changes", () => {
     unmount();
   });
 
+  describe("under a saved 2 Mbps cap", () => {
+    type Tier = "unmetered" | "metered" | "low_data";
+    const menu = [
+      { label: "original", preserves_source: true, bitrate_kbps: 25_000 },
+      { label: "2160p-low", preserves_source: false, height: 2160, bitrate_kbps: 10_000 },
+      { label: "1080p-medium", preserves_source: false, height: 1080, bitrate_kbps: 6_000 },
+      { label: "720p-low", preserves_source: false, height: 720, bitrate_kbps: 1_500 },
+    ];
+    const refusal = () => jsonResponse({ message: "temporary failure" }, { status: 500 });
+
+    /** Plays Auto and returns the quality and cap of every start and replan sent. */
+    async function playCapped(replies: Array<() => Response> = []) {
+      let planCount = 0;
+      const plan = () => {
+        planCount += 1;
+        return fixturePlanV3({
+          plan_id: `plan:pick-${planCount}`,
+          plan_attempt_key: `v3:pick-${planCount}`,
+          available_qualities: menu,
+        });
+      };
+      const fetchMock = sessionFetch(
+        () => replies.shift()?.() ?? jsonResponse(playable("session-1", plan())),
+        plan(),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const rendered = renderHook(
+        ({ request, cap, tier }: { request: string; cap: number; tier: Tier }) =>
+          usePlaybackSession(
+            request,
+            [],
+            [],
+            7,
+            0,
+            false,
+            "auto",
+            cap,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            true,
+            "always",
+            false,
+            tier,
+          ),
+        {
+          wrapper,
+          initialProps: { request: "request-1", cap: 2_000, tier: "metered" as Tier },
+        },
+      );
+      const sent = () =>
+        fetchMock.mock.calls
+          .filter(([url]) => /\/playback\/(start|session-1\/replan)$/.test(String(url)))
+          .map(([, init]) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            return [body.quality_preference, body.bandwidth_cap_kbps ?? null];
+          });
+      /** Runs a change and returns the quality and cap of the one request it sent. */
+      const requestFrom = async (change: () => void) => {
+        const before = sent().length;
+        act(change);
+        await waitFor(() => {
+          expect(sent()).toHaveLength(before + 1);
+          expect(rendered.result.current.replanning).toBe(false);
+          expect(rendered.result.current.replacing).toBe(false);
+        });
+        return sent()[before];
+      };
+      await waitFor(() => expect(rendered.result.current.plan).not.toBeNull());
+      expect(sent()).toEqual([["auto", 2_000]]);
+      return { ...rendered, sent, requestFrom };
+    }
+
+    it("sends no cap with a picked rung until the viewer goes back to Auto", async () => {
+      const { result, rerender, sent, requestFrom, unmount } = await playCapped();
+
+      const picked = ["2160p-low", null];
+      expect(await requestFrom(() => result.current.changeQuality("2160p-low", 30))).toEqual(
+        picked,
+      );
+      // Nor do later replans and a restart of the title.
+      expect(await requestFrom(() => result.current.switchAudioTrack(1, 40))).toEqual(picked);
+      expect(await requestFrom(() => result.current.switchVersion(8, 50))).toEqual(picked);
+
+      // The pick stands when the network's own cap changes, so nothing reloads.
+      const settled = sent().length;
+      rerender({ request: "request-1", cap: 1_000, tier: "low_data" });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(sent()).toHaveLength(settled);
+      expect(result.current.savedCapIgnored).toBe(true);
+
+      expect(await requestFrom(() => result.current.changeQuality("auto", 60))).toEqual([
+        "auto",
+        1_000,
+      ]);
+      expect(result.current.savedCapIgnored).toBe(false);
+
+      // Another title starts from the saved settings.
+      await requestFrom(() => result.current.changeQuality("2160p-low", 70));
+      expect(
+        await requestFrom(() => rerender({ request: "request-2", cap: 1_000, tier: "low_data" })),
+      ).toEqual(["auto", 1_000]);
+
+      unmount();
+    });
+
+    it("keeps the session's cap for offered and buffering step-downs and after a refused pick", async () => {
+      const { result, requestFrom, unmount } = await playCapped([refusal]);
+
+      await requestFrom(() => result.current.changeQuality("2160p-low", 30));
+      expect(result.current.qualityPreference).toBe("auto");
+      expect(await requestFrom(() => result.current.switchAudioTrack(1, 40))).toEqual([
+        "auto",
+        2_000,
+      ]);
+
+      // A Watch Party's lower-quality offer does not lift the saved cap.
+      expect(
+        await requestFrom(() =>
+          result.current.changeQuality("1080p-medium", 50, undefined, undefined, true),
+        ),
+      ).toEqual(["1080p-medium", 2_000]);
+
+      // Neither does a buffering step-down put it back on a pick.
+      await requestFrom(() => result.current.changeQuality("2160p-low", 60));
+      expect(
+        await requestFrom(() =>
+          result.current.changeQuality("1080p-medium", 70, {
+            operation: "quality_change",
+            quality_preference: "1080p-medium",
+          }),
+        ),
+      ).toEqual(["1080p-medium", null]);
+
+      unmount();
+    });
+  });
+
   it("preserves a queued track pick when the network tier changes during an in-flight replan", async () => {
     let resolveFirstReplan!: (response: Response) => void;
     let replanCount = 0;

@@ -2646,9 +2646,17 @@ upscaled to 2160 lines. An 8K source sits above every rung, so its 4K rungs
 scale it down to 2160 lines.
 
 Compound rungs are strict resolution/bitrate selections. A bandwidth cap can
-clamp their bitrate but does not silently demote their resolution. Plain labels
-remain accepted for stored/default preferences and size their output like
-`auto` below, except under a cap: a plain label keeps its resolution while
+clamp their bitrate but does not silently demote their resolution. So that a
+saved maximum does not hold an entry the viewer picks in the player below the
+rate its row lists, a client leaves that maximum out of the pick's
+`bandwidth_cap_kbps`. It omits the field, or sends at least the entry's
+`bitrate_kbps`. Omitting it is better when the administrator sets a limit:
+under one, the whole stream, audio and container included, must fit the lower of
+the two caps, while `bitrate_kbps` is the video rate alone. Selecting `auto`
+goes back to the saved maximum.
+
+Plain labels remain accepted for stored/default preferences and size their
+output like `auto` below, except under a cap: a plain label keeps its resolution while
 `bandwidth_cap_kbps` reaches the lowest rung of that resolution and lowers only
 the bitrate to the cap, so `1080p` under a 3000 kbps cap encodes a 1920x1080
 source the same way as `1080p-low`. The plain label still fits a cropped source

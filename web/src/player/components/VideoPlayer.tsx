@@ -318,6 +318,8 @@ interface VideoPlayerProps {
     currentPosition: number,
     buffering?: BufferingReplan,
     onAdopt?: (planRevision?: number, sent?: boolean) => void,
+    /** A lower rung the player offered, not a pick from the Quality menu. */
+    offered?: boolean,
   ) => void;
   /** `track_change` replan for a subtitle the server has to render. */
   onSubtitleTrackChange?: (
@@ -379,11 +381,13 @@ interface VideoPlayerProps {
   /** Effective profile mode, seeded by the host before its settings read resolves. */
   bufferingMode?: BufferingMode;
   /**
-   * The bitrate cap the session's replans send. It changes when the link
+   * The saved bitrate cap the session's replans send. It changes when the link
    * turns metered or unmetered and the other quality pair applies: a quality
    * change, so the controller starts over and drops its kept estimate.
    */
   bandwidthCapKbps?: number | null;
+  /** A quality picked in the player ignores that cap, so a new cap changes nothing. */
+  bandwidthCapIgnored?: boolean;
   /** Bumped when a network-tier quality replan is adopted, even at an equal cap. */
   networkTierRevision?: number;
   onBufferingSummary?: (
@@ -643,6 +647,7 @@ export function VideoPlayer({
   showMarkerSource = false,
   bufferingMode = "always",
   bandwidthCapKbps,
+  bandwidthCapIgnored = false,
   networkTierRevision = 0,
   bufferingTitleId,
   onBufferingSummary,
@@ -5453,13 +5458,13 @@ export function VideoPlayer({
 
   // The id is the plan's own quality label, handed back to the server verbatim.
   const handleQualitySelect = useCallback(
-    (id: string, onAdopt?: (planRevision?: number) => void) => {
+    (id: string, onAdopt?: (planRevision?: number) => void, offered = false) => {
       // A new quality replaces the stream; reload pacing from the old one
       // does not apply to it.
       roomReloadBudgetRef.current = createRoomReloadBudget();
       roomIssuedSeekRef.current = null;
       roomSeekCorrectorRef.current = createRoomSeekCorrector();
-      if (onQualitySelect) onQualitySelect(id, replanPosition(), undefined, onAdopt);
+      if (onQualitySelect) onQualitySelect(id, replanPosition(), undefined, onAdopt, offered);
       else onAdopt?.(undefined);
     },
     [onQualitySelect, replanPosition],
@@ -5655,8 +5660,9 @@ export function VideoPlayer({
       cap: capForBuffering,
       tierRevision: networkTierRevision,
     };
+    if (bandwidthCapIgnored && prev.tierRevision === networkTierRevision) return;
     answerBufferingPill("quality_changed");
-  }, [answerBufferingPill, capForBuffering, networkTierRevision]);
+  }, [answerBufferingPill, bandwidthCapIgnored, capForBuffering, networkTierRevision]);
   // An answer removes the pill; focus that was on it moves to the transport.
   const answerBuffering = useCallback(
     (answer: BufferingAnswer) => {
@@ -5740,7 +5746,7 @@ export function VideoPlayer({
           // A replan can change the ladder while the offer shows; choose the
           // step down from what is available when the viewer accepts.
           const lower = lowerQualityChoiceRef.current();
-          if (lower) handleQualitySelectRef.current(lower.id);
+          if (lower) handleQualitySelectRef.current(lower.id, undefined, true);
         },
         translate("web.player.room.lowerQuality"),
       ),
