@@ -151,6 +151,11 @@ server of a kind, so a single-server setup needs no routing. Deleting the last s
 it when no rule routes the media type; otherwise the delete is refused.
 Rules must narrow (at least one condition) and must do something (a destination,
 or skip 4K), and cannot override the config keys routing sets itself.
+Routing facts hold networks for series and studios for movies, so a network
+condition on a movie rule or a studio condition on a series rule is refused, as
+a status condition on a movie rule is. A saved rule that already has such a
+network or studio condition keeps it, and can still be switched, reordered and
+edited as long as that condition is unchanged or removed.
 A Radarr or Sonarr takes one version only: 4K versions go only to a server
 marked 4K (the plugin's `is_4k` switch, or its older `is_default_4k`), HD
 versions only to one that is not. Saving a route that breaks this is refused,

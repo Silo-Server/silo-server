@@ -159,7 +159,7 @@ func (s *Service) CreateRoute(ctx context.Context, viewer Viewer, route Route) (
 	}
 	route.ID = id
 	route.IsFallback = false
-	if err := s.validateRoute(ctx, &route); err != nil {
+	if err := s.validateRoute(ctx, &route, RouteConditions{}); err != nil {
 		return nil, err
 	}
 	routes, err := s.store.ListRoutes(ctx)
@@ -204,6 +204,7 @@ func (s *Service) UpdateRouteConditional(ctx context.Context, viewer Viewer, rou
 		return nil, err
 	}
 	route.IsFallback = route.ID == FallbackRouteID(MediaTypeMovie) || route.ID == FallbackRouteID(MediaTypeSeries)
+	var saved RouteConditions
 	current, err := store.GetRoute(ctx, route.ID)
 	switch {
 	case errors.Is(err, ErrNotFound) && route.IsFallback:
@@ -214,8 +215,9 @@ func (s *Service) UpdateRouteConditional(ctx context.Context, viewer Viewer, rou
 	default:
 		route.MediaType = current.MediaType
 		route.Position = current.Position
+		saved = current.Conditions
 	}
-	if err := s.validateRoute(ctx, &route); err != nil {
+	if err := s.validateRoute(ctx, &route, saved); err != nil {
 		return nil, err
 	}
 	return store.SaveRouteConditional(ctx, route, expected)
@@ -489,8 +491,9 @@ func tierConflict(in Integration, routes []Route) string {
 }
 
 // validateRoute normalizes a route and checks it against the configured
-// servers, answering a ValidationError keyed by field.
-func (s *Service) validateRoute(ctx context.Context, route *Route) error {
+// servers, answering a ValidationError keyed by field. saved holds the
+// conditions of the stored rule it replaces, empty for a new one.
+func (s *Service) validateRoute(ctx context.Context, route *Route, saved RouteConditions) error {
 	fields := map[string]string{}
 	route.Name = strings.TrimSpace(route.Name)
 	if route.IsFallback && route.Name == "" {
@@ -509,6 +512,7 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	route.MediaType = mediaType
 	route.Conditions = normalizeConditions(route.Conditions)
 	validateConditions(route.Conditions, mediaType, fields)
+	validateBrandConditions(route.Conditions, saved, mediaType, fields)
 
 	integrations, err := s.store.ListIntegrations(ctx)
 	if err != nil {
@@ -711,6 +715,29 @@ func validateConditions(c RouteConditions, mediaType MediaType, fields map[strin
 	}
 	if c.YearFrom != 0 && c.YearTo != 0 && c.YearFrom > c.YearTo {
 		fields["conditions.year_to"] = "The end year comes before the start year."
+	}
+}
+
+// validateBrandConditions refuses networks on movie rules and studios on series
+// rules: routing facts hold networks for series and studios for movies, so such
+// a condition never matches, and its exclude twin always passes. One the saved
+// rule already has, unchanged, is let through: a client switching a rule off or
+// changing its server sends the whole rule back, and must still be able to.
+func validateBrandConditions(c, saved RouteConditions, mediaType MediaType, fields map[string]string) {
+	refuse := func(field string, values, savedValues []int, msg string) {
+		if len(values) > 0 && !slices.Equal(values, savedValues) {
+			fields["conditions."+field] = msg
+		}
+	}
+	switch mediaType {
+	case MediaTypeMovie:
+		const msg = "Only series rules can match on network."
+		refuse(condNetworkIDs, c.NetworkIDs, saved.NetworkIDs, msg)
+		refuse(condExcludeNetworkIDs, c.ExcludeNetworkIDs, saved.ExcludeNetworkIDs, msg)
+	case MediaTypeSeries:
+		const msg = "Only movie rules can match on studio."
+		refuse(condCompanyIDs, c.CompanyIDs, saved.CompanyIDs, msg)
+		refuse(condExcludeCompanyIDs, c.ExcludeCompanyIDs, saved.ExcludeCompanyIDs, msg)
 	}
 }
 
