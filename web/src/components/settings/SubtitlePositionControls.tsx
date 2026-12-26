@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { numberText, useT } from "@/i18n";
 import {
@@ -21,6 +22,35 @@ interface PlaceControlProps {
 
 const ICONS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
 
+/**
+ * A button that can switch itself off. It stays focusable then: a disabled one
+ * drops focus, and with it the next key press, out of the editor.
+ */
+function PlaceButton({
+  off,
+  onPress,
+  className,
+  ...props
+}: {
+  off: boolean;
+  onPress: () => void;
+  className: string;
+  "aria-label"?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`${className} aria-disabled:cursor-default aria-disabled:opacity-40`}
+      aria-disabled={off}
+      onClick={() => {
+        if (!off) onPress();
+      }}
+    />
+  );
+}
+
 /** One step in a direction, off when the text can go no further that way. */
 export function SubtitleNudgeButton({
   direction,
@@ -39,15 +69,14 @@ export function SubtitleNudgeButton({
   const t = useT();
   const Icon = ICONS[direction];
   return (
-    <button
-      type="button"
+    <PlaceButton
       className={className}
       aria-label={t(SUBTITLE_MOVE_LABELS[direction])}
-      disabled={!canNudgeSubtitlePlace(place, direction, measured)}
-      onClick={() => onNudge(direction)}
+      off={!canNudgeSubtitlePlace(place, direction, measured)}
+      onPress={() => onNudge(direction)}
     >
       <Icon className="size-4" />
-    </button>
+    </PlaceButton>
   );
 }
 
@@ -95,13 +124,12 @@ export function SubtitlePlaceReset({
 }: Pick<PlaceControlProps, "place" | "onChange"> & { className: string }) {
   const t = useT();
   return (
-    <button
-      type="button"
+    <PlaceButton
       className={className}
-      disabled={isDefaultSubtitlePlace(place)}
-      onClick={() => onChange(DEFAULT_SUBTITLE_PLACE)}
+      off={isDefaultSubtitlePlace(place)}
+      onPress={() => onChange(DEFAULT_SUBTITLE_PLACE)}
     >
       {t("web.subtitles.move.reset")}
-    </button>
+    </PlaceButton>
   );
 }

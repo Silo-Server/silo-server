@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SUBTITLE_APPEARANCE, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import type { SubtitlePlace } from "@/lib/subtitlePosition";
@@ -59,7 +59,10 @@ function Harness({
 }
 
 describe("SubtitleOverlay", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    // Closing the player sends a place still waiting, which the next test must not see.
+    cleanup();
+    await Promise.resolve();
     vi.clearAllMocks();
   });
 
@@ -98,6 +101,22 @@ describe("SubtitleOverlay", () => {
     fireEvent.keyDown(opener, { key: "ArrowLeft" });
     expect(playerKeys).toHaveBeenCalledTimes(1);
     document.removeEventListener("keydown", playerKeys);
+  });
+
+  it("keeps focus on a button that has nothing left to do", () => {
+    render(<Harness appearance={{ positionY: 99 }} cues={["hello"]} />);
+    for (const [name, place] of [
+      ["Move up", "Height 100"],
+      ["Reset position", "Normal place"],
+    ] as const) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(screen.getByRole("status")).toHaveTextContent(place);
+      expect(button).toHaveFocus();
+      expect(button).toBeEnabled();
+    }
   });
 
   it("stores nothing when nothing was moved, and shows a sample without a cue", () => {

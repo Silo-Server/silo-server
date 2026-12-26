@@ -73,7 +73,7 @@ export function SubtitleMoveBar(props: SubtitleMoveBarProps) {
         event.preventDefault();
       } else if (event.key === "Tab") {
         // Everything behind the bar is hidden, so Tab stays among its buttons.
-        const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
         const at = buttons.findIndex((button) => button === document.activeElement);
         const step = event.shiftKey ? -1 : 1;
         const next = at < 0 ? (event.shiftKey ? -1 : 0) : at + step;
