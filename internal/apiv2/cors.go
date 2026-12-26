@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
@@ -21,7 +22,7 @@ const (
 	corsAllowMethods = "GET, HEAD, POST, PUT, PATCH, DELETE"
 	// The wildcard covers every response header on current engines; the
 	// names keep the ones clients read visible on engines that predate it.
-	corsExposeHeaders = "*, Accept-Ranges, Content-Disposition, Content-Encoding, Content-Length, Content-Range, ETag, Last-Modified, Location, Retry-After, " + RequestIDHeader
+	corsExposeHeaders = "*, Accept-Ranges, Content-Disposition, Content-Encoding, Content-Length, Content-Range, ETag, Last-Modified, Location, Retry-After, " + RequestIDHeader + ", " + playback.StreamEndHeader
 	// Chromium caps a preflight cache entry at two hours.
 	corsMaxAge = "7200"
 )

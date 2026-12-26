@@ -188194,6 +188194,8 @@ export interface operations {
           "Content-Length"?: number;
           ETag?: string;
           "Last-Modified"?: string;
+          /** @description 1 on a video segment past the media's last one, which holds no media: the title ends before it, whatever the playlist lists. Absent on every other segment, and an empty segment without it can be a gap with more media after it. */
+          "X-Silo-Stream-End"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -188633,6 +188635,8 @@ export interface operations {
           "Content-Length"?: number;
           ETag?: string;
           "Last-Modified"?: string;
+          /** @description 1 on a video segment past the media's last one, which holds no media: the title ends before it, whatever the playlist lists. Absent on every other segment, and an empty segment without it can be a gap with more media after it. */
+          "X-Silo-Stream-End"?: string;
           [name: string]: unknown;
         };
         content: {

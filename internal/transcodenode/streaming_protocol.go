@@ -79,6 +79,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 					for _, status := range []string{"200", "206"} {
 						op.Responses[status] = &huma.Response{Description: "Leased segment bytes with standard conditions/ranges", Content: map[string]*huma.MediaType{anyMedia: binary}, Headers: map[string]*huma.Param{transcodeproxy.GenerationHeader: {Schema: &huma.Schema{Type: huma.TypeString}, Description: "Private generation only for marked proxy hops; never client-facing."}}}
 					}
+					op.Responses["200"].Headers[playback.StreamEndHeader] = &huma.Param{Schema: &huma.Schema{Type: huma.TypeString}, Description: "1 on an empty segment past the media's last one. Relays forward it to the client."}
 					op.Responses["304"] = &huma.Response{Description: "Not Modified"}
 					op.Responses["412"] = &huma.Response{Description: "Precondition Failed"}
 					statuses = append(statuses, 416, 500)
