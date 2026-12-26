@@ -96,8 +96,9 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 			}
 			p.openIcons(stored)
 			edits := planPublication(stored, schedule.rows, now)
-			out = append(out, writtenChannel{id: c.ID, changed: !edits.empty()})
-			if edits.empty() {
+			out = append(out, writtenChannel{id: c.ID, changed: edits.changesSchedule()})
+			programs.renewIcons = append(programs.renewIcons, edits.renewIcons...)
+			if !edits.changesSchedule() {
 				return nil
 			}
 			if err := p.sealIcons(&edits); err != nil {
@@ -109,7 +110,7 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 		if err != nil {
 			return err
 		}
-		return programs.apply(ctx, tx)
+		return programs.apply(ctx, tx, guide.generation)
 	})
 	return out, err
 }

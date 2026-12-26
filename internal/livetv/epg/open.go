@@ -61,7 +61,7 @@ func (o *Opener) fetch(ctx context.Context, cfg livetv.GuideSourceConfig) (io.Re
 	}
 	// GuardedClient keeps the source's headers on the host they were
 	// entered for: a redirect elsewhere carries none of them.
-	client := livetv.GuardedClient(livetv.AddressPolicy{AllowPrivate: cfg.AllowPrivate}, livetv.MaxGuideParseTime)
+	client := livetv.GuardedClient(livetv.AddressPolicy{AllowPrivate: cfg.AllowPrivate}.ForSource(address), livetv.MaxGuideParseTime)
 	ctx, cancel := context.WithCancelCause(ctx)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 	if err != nil {

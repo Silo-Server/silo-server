@@ -391,3 +391,67 @@ func TestLoadRemovesWhatIsNotARegularFile(t *testing.T) {
 		t.Error("the link is still there")
 	}
 }
+
+// The new guide can name the same URL with different permissions. A
+// background job from the old guide must not decide the new request.
+func TestReplacementGuideFetchesSameIconWhileOldJobIsPending(t *testing.T) {
+	host := tinyLogoHost(t)
+	old := Candidate{Origin: OriginGuide, SourceID: "guide", Stamp: "1/0", Address: playlistLogo(host.URL + "/logo.png").Address}
+	current := old
+	current.Stamp = "2/0"
+	f := newFetcher()
+	release := make(chan struct{})
+	f.requests = func(ctx context.Context, c Candidate) (Request, error) {
+		if c.Stamp == old.Stamp {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return Request{}, errSourceOff
+		}
+		return Request{}, nil
+	}
+	f.render = func(context.Context, []byte) (map[int][]byte, error) { return nil, nil }
+	f.store = func(*job, map[int][]byte) error { return nil }
+	stale, err := f.enqueueWarm("logo", old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.dispatch(t.Context())
+	next, err := f.enqueue("logo", current, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == stale {
+		t.Fatal("current guide joined a stale fetch")
+	}
+	again, err := f.enqueueWarm("logo", current)
+	if err != nil || again != next {
+		t.Fatal("the current guide should still share its own fetch")
+	}
+
+	// Let the host admit a second request while the first is still active.
+	// The same cache entry must have only one writer.
+	f.mu.Lock()
+	f.perHost[stale.host].next = time.Time{}
+	f.mu.Unlock()
+	f.dispatch(t.Context())
+	if next.started {
+		t.Error("two generations were allowed to write the same cache entry concurrently")
+	}
+	close(release)
+	select {
+	case <-stale.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stale fetch did not finish")
+	}
+	f.dispatch(t.Context())
+	select {
+	case <-next.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("replacement fetch did not finish")
+	}
+	if !errors.Is(stale.err, errSourceOff) || next.err != nil {
+		t.Fatalf("old job %v, current job %v", stale.err, next.err)
+	}
+}

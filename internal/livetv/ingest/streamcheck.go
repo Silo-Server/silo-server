@@ -26,7 +26,13 @@ const streamCheckHosts = 4
 // ctx's: the test was canceled or ran out of time before the check could
 // answer, and the caller fails the test rather than pass it.
 func refusedStreamAddress(ctx context.Context, policy livetv.AddressPolicy, channels []livetv.LineupChannel) (bool, error) {
-	seen := map[string]bool{}
+	// The configured port and every other port on that host can have
+	// different verdicts. Sample them separately within the same DNS budget.
+	type sample struct {
+		host           string
+		localException bool
+	}
+	seen := map[sample]bool{}
 	for _, channel := range channels {
 		if len(seen) >= streamCheckHosts {
 			break
@@ -35,11 +41,11 @@ func refusedStreamAddress(ctx context.Context, policy livetv.AddressPolicy, chan
 		if err != nil {
 			continue
 		}
-		if key := hostKey(u.Hostname()); !seen[key] {
-			seen[key] = true
-		} else {
+		key := sample{hostKey(u.Hostname()), policy.PermitsLocal(u.Hostname(), livetv.HTTPPort(u))}
+		if seen[key] {
 			continue
 		}
+		seen[key] = true
 		switch err := livetv.CheckAddress(ctx, policy, u); {
 		case err == nil, errors.Is(err, livetv.ErrUpstreamUnavailable):
 		case errors.Is(err, livetv.ErrBlockedAddress):

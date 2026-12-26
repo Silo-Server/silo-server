@@ -33,7 +33,9 @@ func NewProgramStore(db *pgxpool.Pool, cipher *secret.Cipher) *ProgramStore {
 // that named it. Only the programs a viewer's guide shows are answered: a
 // guide's program on a live channel that is turned on, still listed, of a
 // source that is turned on, from a guide source that is turned on. An
-// address that does not decrypt is left out without a word.
+// address that does not decrypt is left out without a word. A retained
+// program belongs to the generation that supplied it, even after the
+// guide publishes another generation.
 func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map[string][]Candidate, error) {
 	out := map[string][]Candidate{}
 	if len(programIDs) == 0 {
@@ -41,7 +43,7 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id, p.icon_ciphertext, g.id,
-			g.config_generation || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0)
+			COALESCE(p.epg_generation, 0) || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0)
 		FROM tv_epg_programs p
 		JOIN tv_channels c ON c.id = p.channel_id
 		JOIN tv_sources src ON src.id = c.source_id
