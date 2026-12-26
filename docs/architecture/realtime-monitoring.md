@@ -333,13 +333,16 @@ Every 2 seconds the monitor flushes reported changes:
    partial-scan warning, until the next full library scan. After a rename, the
    scan of the new folder moves the ebooks it recognizes to their new paths, but
    no manga. A deleted podcast show also stays until the next full scan, without
-   the warning. A deleted podcast episode starts no scan, so it stays until the
-   next full scan, or until a scan of its show while another episode remains
-   (any folder change inside the show scans the whole show). Other deleted media
-   files whose folder still exists are reconciled at once.
-   These scans never mark files missing under a library root that is
-   unreachable or now empty: that looks like a lost mount, so they stay listed
-   ([Missing files](missing-files.md)).
+   the warning. Deleting a podcast episode starts no scan. A scan of its show
+   can mark it missing before the next full scan if another episode remains.
+   A scan of a subfolder covers the whole show unless the scanner ignores
+   that subfolder. Other deleted media files whose folder still exists are
+   reconciled at once.
+   A targeted scan leaves files listed under an unreachable or empty library
+   root because it may have lost its mount ([Missing files](missing-files.md)).
+   If a full scan of an audiobook, ebook, manga or podcast library finds no
+   media, the operator must confirm cleanup before Silo marks the files
+   missing, even if the folders are still there.
 2. A `scantrigger.RequestError` (a non-media file, a path that vanished again,
    an offline root) is an expected skip. Other resolve errors are retried once
    on the next flush, then dropped with a warning. A local metadata sidecar
