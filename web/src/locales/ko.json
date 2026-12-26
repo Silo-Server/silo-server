@@ -155073,6 +155073,18 @@
       "value": "요청 가능한 작품을 둘러보고 미디어 요청을 생성, 추적, 취소해요."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "프로필의 개인 TV 채널, 편성 규칙, 사용 가능한 채널 옵션을 확인해요."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "프로필의 개인 TV 채널을 미리 보고 생성, 편집, 삭제해요. tv:channels:read 권한이 필요해요."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -171161,6 +171173,252 @@
     {
       "type": 0,
       "value": "다음 재생"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "채널로 만들 장르를 선택하세요. 이미 있는 채널은 선택되지 않은 상태로 시작해요."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "한 번에 최대 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "개 채널을 생성할 수 있어요."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "이 채널이 다른 곳에서 변경됐어요. 편집한 내용은 그대로 있어요. 새로고침하면 편집한 내용이 사라져요."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "이 채널이 다른 곳에서 변경됐어요. 삭제하기 전에 업데이트된 버전을 확인하세요."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "편성표와 즐겨찾기에서 이 채널이 제거돼요. 영화, 시리즈, 컬렉션은 그대로 유지돼요."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널을 삭제할까요?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "채널 편집"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "편성표에 채널이 없어요"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "채널 관리에서 숨겨진 서버 채널과 컬렉션을 확인하세요."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "방송 중인 개인 채널이 없어요"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "채널을 생성하거나 채널 관리에서 편성 일정을 확인하세요."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "개인 채널 허용"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "모든 채널에 액세스할 수 있는 프로필은 시청 가능한 영화와 시리즈로 비공개 채널을 생성할 수 있어요. 어린이 프로필은 생성할 수 없어요. 이 옵션을 끄면 개인 채널을 삭제하지 않고 사용할 수 없게 돼요."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "채널이 방송을 시작하기 전까지 시작 시간은 예상 시간이에요."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "편성 일정을 만들 수 없어요. 이 채널을 편집해 다시 시도해 주세요."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "채널 관리에서 다시 표시할 수 있어요."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "채널 숨기기"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "채널을 불러올 수 없어요."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "채널 만들기"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "채널 관리"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "편성표 변경 사항은 모든 기기에서 이 프로필에 적용돼요."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "내 채널"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "결과 더 보기"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "재생할 수 있는 작품이 없어요. 이 채널을 편집해 재생할 작품을 선택하세요."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "새 채널"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "숨긴 채널이 없어요."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "표시할 서버 채널이 없어요."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "옵션을 불러올 수 없어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "편성 일정 만드는 중…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "채널을 업데이트할 수 없어요."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "채널을 저장했어요. 채널 관리에서 편성 일정을 확인하세요."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "이 프로필만 채널을 볼 수 있어요. 자리를 비운 동안에도 채널은 계속 재생돼요."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "서버 채널 검색"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "서버 채널"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "일부 앱에서는 편성표가 비어 보일 수 있어요. 다시 보려면 여기에서 서버 채널을 다시 켜세요."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "이 옵션을 끄면 즐겨찾기와 새로 추가된 채널을 포함해 모든 서버 채널이 숨겨져요. 채널별 선택 사항은 저장돼요."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "서버 채널 표시"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "채널이 여전히 보이지 않으면 숨긴 컬렉션을 확인하세요."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "사용할 수 없는 소스"
     }
   ],
   "web.tv.picker.all": [

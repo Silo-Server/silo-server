@@ -374,7 +374,7 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),
 		Status: w.reads, Sources: lister, Transcripts: transcripts,
 		Chat:    llm.NewClient(llm.Config{BaseURL: provider.url, ChatModel: "fake-model"}),
-		Consent: companion.Consent{Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
+		Consent: companion.Consent{Enabled: func() bool { return true }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
 		Slots:   w.slots,
 		Poll:    20 * time.Millisecond, SettleTimeout: time.Minute,
 	})
@@ -386,7 +386,7 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = watch
 	deps.WatchRecaps = watch
-	deps.DialogueEnabled = true
+	deps.WatchCompanionEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	w.h = newTestHandler(t, deps)
 	return w

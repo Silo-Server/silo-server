@@ -16,13 +16,14 @@ the operations in `internal/apiv2/watch_recaps.go` and `watch_ask.go`. The opera
 
 Three conditions switch on the AI parts, and there is no other switch:
 
-- `SILO_DIALOGUE_ENABLED` turns on everything dialogue, including the
-  [dialogue transcripts](dialogue-transcripts.md) recaps read.
+- The `watch_companion.enabled` server setting (default off) turns on everything dialogue, including
+  the [dialogue transcripts](dialogue-transcripts.md) recaps read. It is the Watch Companion switch
+  under Admin > AI Services, applies to every node, and takes effect without a restart.
 - A library's `dialogue_processing_enabled` field (default off) lets that library's subtitle text go
   to the AI provider. It is the admin's consent.
 - A configured AI text provider (`llm.Config.TextConfigured`).
 
-With the variable on and the library off, or no provider set, a viewer gets "Just said" and a section
+With the setting on and the library off, or no provider set, a viewer gets "Just said" and a section
 state of `off`. A paid request answers `409 capability_disabled` or `409 capability_not_configured`.
 A selected ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible answers like no
 provider set, and stored rows are kept.
@@ -41,7 +42,7 @@ read and are `true` only while a provider is set and working, so they can be `fa
 
 Consent is checked at every send, not only when the request arrives. After the recap takes its AI
 slot, the worker pins the call to the live text provider and checks before every HTTP attempt,
-retries included, that the playing file's library is still enabled and opted in, a provider is set,
+retries included, that the server setting is still on, the playing file's library is still enabled and opted in, a provider is set,
 its live destination still matches the pinned one, every source file still exists, is not rejected
 and is still in that library, and the recap's claim is still held. The gate reads the live config
 from the outer context, not the pinned one, and compares five `llm.Config` destination fields:
@@ -49,14 +50,13 @@ provider (`ProviderID`), auth mode, base URL (endpoint), chat model and service 
 API key or reasoning effort does not stop the recap. Switching the signed-in ChatGPT subscription
 account is not seen as a destination change. The check runs once the attempt's request is built and
 right before it is sent, because building a ChatGPT-subscription request can wait up to a minute for
-a token refresh. `SILO_DIALOGUE_ENABLED` is read once at startup and gates the wiring and admission;
-the check does not read it. If any check fails, the recap stops and nothing more is sent. A provider
+a token refresh. If any check fails, the recap stops and nothing more is sent. A provider
 switch (`ErrProviderChanged`) is handled as a consent stop: the worker releases the recap's claim,
 leaving no row, no `failed` status and no 15-minute cooldown, so the next request starts over. If
 releasing the claim fails, the row stays claimed until its 2-minute lease ends; it still gets no
 `failed` status and no cooldown, and the next request can claim it then. A call already in flight
-finishes. A recap accepted while the library was on therefore sends nothing once an admin turns the
-library off, wherever the run is.
+finishes. A recap accepted while the setting and the library were on therefore sends nothing once an
+admin turns either off, wherever the run is.
 
 Each AI call of an Ask passes the same gate before every HTTP attempt. The gate checks the playing file
 and every earlier file of the Ask's plan, whether or not the call reads them. An Ask holds no claim, so

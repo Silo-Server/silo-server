@@ -154119,6 +154119,18 @@
       "value": "Jelajahi judul yang dapat diminta serta buat, ikuti, dan batalkan permintaan media."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Lihat saluran TV pribadi profil, aturan penjadwalan, dan opsi saluran yang tersedia."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Pratinjau, buat, edit, dan hapus saluran TV pribadi profil. Memerlukan tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -170323,6 +170335,256 @@
     {
       "type": 0,
       "value": "Selanjutnya"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Pilih genre yang akan dijadikan saluran. Saluran yang sudah ada awalnya tidak dicentang."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Anda dapat membuat hingga "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " saluran sekaligus."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Saluran ini diubah di tempat lain. Perubahan Anda masih ada di sini. Memuat ulang akan membuang perubahan tersebut."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Saluran ini diubah di tempat lain. Periksa versi terbaru sebelum menghapusnya."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Tindakan ini menghapus saluran dari panduan dan favorit Anda. Film, serial, dan koleksi Anda tetap seperti semula."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Hapus saluran "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Edit saluran"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada saluran di panduan Anda"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Periksa Kelola saluran untuk melihat saluran server dan koleksi yang disembunyikan."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Tidak ada saluran pribadi yang sedang tayang"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Buat saluran, atau periksa jadwal di Kelola saluran."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Izinkan saluran pribadi"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profil dengan akses ke semua saluran dapat membuat saluran privat dari film dan serial yang dapat ditonton profil tersebut. Profil anak tidak dapat membuatnya. Menonaktifkan opsi ini membuat saluran pribadi tidak tersedia tanpa menghapusnya."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Waktu mulai merupakan perkiraan hingga saluran mulai tayang."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyusun jadwal. Edit saluran ini untuk mencoba lagi."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Tampilkan lagi di Kelola saluran."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan saluran"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat saluran Anda."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Buat saluran"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Kelola saluran"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Perubahan pada panduan Anda berlaku untuk profil ini di semua perangkat."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Saluran saya"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Tampilkan hasil lainnya"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Tidak ada judul yang dapat diputar. Edit saluran ini untuk memilih apa yang akan diputar."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Saluran baru"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Anda belum menyembunyikan saluran apa pun."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Tidak ada saluran server untuk ditampilkan."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat opsi. Coba lagi."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Menyusun jadwal…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memperbarui saluran Anda."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Saluran disimpan. Periksa jadwalnya di Kelola saluran."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Hanya profil ini yang dapat melihat saluran ini. Saluran terus diputar saat Anda tidak ada."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Cari saluran server"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Saluran server"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Beberapa aplikasi mungkin menampilkan panduan kosong. Aktifkan kembali saluran server di sini untuk melihatnya lagi."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Menonaktifkan opsi ini menyembunyikan semua saluran server, termasuk favorit dan tambahan baru. Pilihan individual Anda tetap disimpan."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Tampilkan saluran server"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Jika saluran masih tidak ada, periksa koleksi tersembunyi Anda."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Sumber tidak tersedia"
     }
   ],
   "web.tv.picker.all": [

@@ -31,7 +31,7 @@ func askOverHTTP(t *testing.T, reply func(int, providerRequest) (int, string)) (
 // askService is an Ask service over cfg, in an opted-in library of files.
 func askService(t *testing.T, cfg Config, files []*models.MediaFile) *Service {
 	t.Helper()
-	cfg.Consent = Consent{Libraries: &libraryFake{open: true}, Files: filesFake{files}}
+	cfg.Consent = Consent{Enabled: func() bool { return true }, Libraries: &libraryFake{open: true}, Files: filesFake{files}}
 	cfg.Slots = NewSlots(t.Context(), make(chan struct{}, 4))
 	return NewService(cfg)
 }

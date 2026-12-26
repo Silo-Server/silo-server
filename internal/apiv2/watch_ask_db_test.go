@@ -154,7 +154,7 @@ func newAskWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess) *ask
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),
 		Status: base.reads, Sources: lister, Transcripts: transcripts,
 		Payloads: base.reads, Freshness: lister, Chat: ai,
-		Consent: companion.Consent{Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
+		Consent: companion.Consent{Enabled: func() bool { return true }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
 		Slots:   base.slots,
 		Poll:    20 * time.Millisecond, SettleTimeout: time.Minute,
 	})
@@ -165,7 +165,7 @@ func newAskWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess) *ask
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = watch
 	deps.WatchRecaps = watch
-	deps.DialogueEnabled = true
+	deps.WatchCompanionEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	base.h = newTestHandler(t, deps)
 	return &askWorld{recapWorld: base, model: model, ai: ai, service: service, watch: watch, transcripts: store}

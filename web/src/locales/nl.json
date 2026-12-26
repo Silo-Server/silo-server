@@ -167610,6 +167610,18 @@
       "value": "Bladeren door titels die je kunt aanvragen en media-aanvragen maken, volgen en annuleren."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "De persoonlijke tv-kanalen, planningsregels en beschikbare kanaalopties van het profiel bekijken."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Een voorbeeld bekijken van de persoonlijke tv-kanalen van het profiel en ze maken, bewerken en verwijderen. Vereist tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -184464,6 +184476,252 @@
     {
       "type": 0,
       "value": "Hierna"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Kies van welke genres je kanalen wilt maken. Bestaande kanalen zijn niet aangevinkt."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Je kunt maximaal "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " kanalen tegelijk maken."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Dit kanaal is elders gewijzigd. Je wijzigingen staan er nog. Als je opnieuw laadt, gaan ze verloren."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Dit kanaal is elders gewijzigd. Bekijk de bijgewerkte versie voordat je het verwijdert."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Hiermee verdwijnt het kanaal uit je gids en favorieten. Je films, series en collecties blijven zoals ze zijn."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Kanaal bewerken"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Geen kanalen in je gids"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Kijk bij Kanalen beheren welke serverkanalen en collecties verborgen zijn."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Geen persoonlijke kanalen in de lucht"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Maak een kanaal of controleer de planningen bij Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Persoonlijke kanalen toestaan"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profielen met toegang tot alle kanalen kunnen privékanalen maken van films en series die ze mogen bekijken. Kinderprofielen kunnen ze niet maken. Als je dit uitzet, zijn persoonlijke kanalen niet meer beschikbaar, maar worden ze niet verwijderd."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Begintijden zijn schattingen totdat het kanaal in de lucht gaat."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Kan de planning niet opbouwen. Bewerk dit kanaal om het opnieuw te proberen."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Toon het weer via Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Kanaal verbergen"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan je kanalen niet laden."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Kanaal maken"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Kanalen beheren"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Wijzigingen in je gids gelden voor dit profiel op alle apparaten."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mijn kanalen"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Meer resultaten tonen"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Geen afspeelbare titels. Bewerk dit kanaal om te kiezen wat er wordt afgespeeld."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nieuw kanaal"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Je hebt geen kanalen verborgen."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Geen serverkanalen om te tonen."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Kan de opties niet laden. Probeer het opnieuw."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Planning opbouwen…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan je kanalen niet bijwerken."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanaal opgeslagen. Bekijk de planning bij Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Alleen dit profiel kan het kanaal zien. Het blijft spelen terwijl je weg bent."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Serverkanalen zoeken"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Serverkanalen"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Sommige apps tonen mogelijk een lege gids. Zet serverkanalen hier weer aan om ze weer te zien."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Als je dit uitzet, worden alle serverkanalen verborgen, ook favorieten en nieuwe toevoegingen. Je afzonderlijke keuzes blijven bewaard."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Serverkanalen tonen"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ontbreekt het kanaal nog steeds? Controleer dan je verborgen collecties."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Bron niet beschikbaar"
     }
   ],
   "web.tv.picker.all": [

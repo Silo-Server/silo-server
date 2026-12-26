@@ -611,14 +611,14 @@ type Dependencies struct {
 	// (*handlers.CatalogResourceHandler).
 	CatalogItems CatalogItemService
 	// WatchCompanion answers the Watch Companion's reads
-	// (*handlers.CatalogResourceHandler); nil while dialogue is off.
+	// (*handlers.CatalogResourceHandler); nil when the server cannot serve it.
 	WatchCompanion WatchCompanionService
 	// WatchRecaps answers the Watch Companion's recaps
 	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
 	WatchRecaps WatchRecapService
-	// DialogueEnabled is SILO_DIALOGUE_ENABLED. With WatchCompanion nil it
-	// tells a capability turned off from one the server cannot serve.
-	DialogueEnabled bool
+	// WatchCompanionEnabled reads the live watch_companion.enabled setting;
+	// nil reads as off.
+	WatchCompanionEnabled func() bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService

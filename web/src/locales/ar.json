@@ -221715,6 +221715,18 @@
       "value": "تصفح العناوين القابلة للطلب وإنشاء طلبات الوسائط ومتابعتها وإلغاؤها."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "عرض قنوات التلفزيون الشخصية للملف الشخصي وقواعد الجدولة وخيارات القنوات المتاحة."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "معاينة قنوات التلفزيون الشخصية للملف الشخصي وإنشاؤها وتعديلها وحذفها. يتطلب tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -241397,6 +241409,256 @@
     {
       "type": 0,
       "value": "التالي"
+    }
+  ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "اختر الأنواع التي تريد تحويلها إلى قنوات. القنوات الموجودة تبدأ غير محددة."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "يمكنك إنشاء ما يصل إلى "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " من القنوات في المرة الواحدة."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "تغيّرت هذه القناة في مكان آخر. لا تزال تعديلاتك هنا. ستؤدي إعادة التحميل إلى تجاهلها."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "تغيّرت هذه القناة في مكان آخر. راجع النسخة المحدّثة قبل حذفها."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "يؤدي هذا إلى إزالة القناة من دليلك ومن المفضلة. تبقى أفلامك ومسلسلاتك ومجموعاتك كما هي."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "حذف "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "؟"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "تعديل القناة"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "لا توجد قنوات في دليلك"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "راجع «إدارة القنوات» لمعرفة قنوات الخادم والمجموعات المخفية."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "لا توجد قنوات شخصية قيد البث"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "أنشئ قناة، أو راجع الجداول في «إدارة القنوات»."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "السماح بالقنوات الشخصية"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "يمكن للملفات الشخصية التي لديها وصول إلى جميع القنوات إنشاء قنوات خاصة من الأفلام والمسلسلات التي يمكنها مشاهدتها. لا يمكن لملفات الأطفال الشخصية إنشاؤها. يؤدي تعطيل هذا الخيار إلى جعل القنوات الشخصية غير متاحة دون حذفها."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "أوقات البدء تقديرية حتى تبدأ القناة البث."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "تعذّر إنشاء الجدول. عدّل هذه القناة لتحاول مرة أخرى."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "اعرضها مجددًا في «إدارة القنوات»."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "إخفاء القناة"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل قنواتك."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "إنشاء قناة"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "إدارة القنوات"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "تُطبَّق التغييرات على دليلك على هذا الملف الشخصي في جميع الأجهزة."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "قنواتي"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "عرض المزيد من النتائج"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "لا توجد عناوين قابلة للتشغيل. عدّل هذه القناة لاختيار ما يُشغَّل."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "قناة جديدة"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "لم تُخفِ أي قنوات."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "لا توجد قنوات خادم لعرضها."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل الخيارات. حاول مرة أخرى."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "جارٍ إنشاء الجدول…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحديث قنواتك."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "تم حفظ القناة. راجع جدولها في «إدارة القنوات»."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "لا يرى القناة سوى هذا الملف الشخصي. ويستمر تشغيلها أثناء غيابك."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "البحث في قنوات الخادم"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "قنوات الخادم"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "قد تعرض بعض التطبيقات دليلًا فارغًا. فعّل قنوات الخادم هنا مجددًا لرؤيتها."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "يؤدي تعطيل هذا الخيار إلى إخفاء جميع قنوات الخادم، بما فيها المفضلة والإضافات الجديدة. تُحفظ اختياراتك الفردية."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "عرض قنوات الخادم"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "إذا كانت القناة لا تزال مفقودة، فراجع مجموعاتك المخفية."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "مصدر غير متاح"
     }
   ],
   "web.tv.picker.all": [

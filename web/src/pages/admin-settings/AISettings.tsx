@@ -65,6 +65,7 @@ const AI_FEATURE_KEYS = [
   "subtitle_ai.transcribe_enabled",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
+  "watch_companion.enabled",
 ];
 
 const AI_ADVANCED_KEYS = [
@@ -1095,6 +1096,15 @@ export default function AISettings() {
               : t("web.admin.settings.ai.features.viewerTranslationInactive")
           }
           restartRequired={restartKeys.has("metadata_ai.on_view")}
+        />
+        {/* Not tied to the text model: Just said works without one. */}
+        <SettingField
+          label={t("web.player.companion.title")}
+          type="toggle"
+          value={value("watch_companion.enabled", "false")}
+          onChange={(next) => setValue("watch_companion.enabled", next)}
+          description={t("web.admin.settings.ai.features.watchCompanionDescription")}
+          restartRequired={restartKeys.has("watch_companion.enabled")}
         />
         <AdvancedSection
           id="ai.tuning"

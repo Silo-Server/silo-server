@@ -129,7 +129,7 @@ library read; a server that predates it omits it, which a client reads as `false
 on `createLibrary` (omitted means `false`), and is an optional, non-nullable member
 of the `updateLibrary` body (omitted leaves it unchanged). Existing libraries have it
 off. Turning it off needs no AI provider. It takes effect only while the server's
-`SILO_DIALOGUE_ENABLED` variable is on and an AI provider is set.
+`watch_companion.enabled` setting is on and an AI provider is set.
 
 A restore keeps the setting off on a library where it is off here, and a restore
 with no live server turns it off on every restored library.

@@ -14,9 +14,9 @@ import (
 // or a source going away; the claim loss is another run having taken the
 // recap over. None of them is a provider failure, so none starts a cooldown.
 var (
-	// ErrLibraryOff means the playing file's library is disabled or no longer
-	// opted into Watch Companion.
-	ErrLibraryOff = errors.New("the library is off or not opted in to the Watch Companion")
+	// ErrLibraryOff means the server's Watch Companion setting is off, or the
+	// playing file's library is disabled or no longer opted in.
+	ErrLibraryOff = errors.New("the Watch Companion is off for the server or the library")
 	// ErrNoProvider means no AI text provider is configured.
 	ErrNoProvider = errors.New("no AI text provider is configured")
 	// ErrProviderChanged means the admin changed where text goes (the provider,
@@ -60,12 +60,14 @@ type FileLookup interface {
 
 // Consent reads, live, what must still hold at every send.
 type Consent struct {
+	// Enabled reads the server's Watch Companion setting. Required.
+	Enabled   func() bool
 	Libraries Libraries
 	Files     FileLookup
 }
 
 // Check reports why the recap of plan may not send subtitle text now, nil when
-// it may: the playing file's library is enabled and opted in, and every file
+// it may: the server's setting is on, the playing file's library is enabled and opted in, and every file
 // the plan reads still exists, is not rejected and is still in that library.
 // Whether a provider is configured is the caller's to ask, since the provider
 // lives in the AI client.
@@ -79,6 +81,9 @@ func (c Consent) Check(ctx context.Context, plan RecapPlan) error {
 
 // checkFiles is Check for a run that reads the files of ids from library.
 func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
+	if !c.Enabled() {
+		return ErrLibraryOff
+	}
 	lib, err := c.Libraries.GetByID(ctx, library)
 	if err != nil {
 		return fmt.Errorf("read library %d: %w", library, err)
@@ -102,8 +107,12 @@ func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
 	return nil
 }
 
-// LibraryOpen reports whether the library is enabled and opted in.
+// LibraryOpen reports whether the server's setting is on and the library is
+// enabled and opted in.
 func (c Consent) LibraryOpen(ctx context.Context, library int) (bool, error) {
+	if !c.Enabled() {
+		return false, nil
+	}
 	lib, err := c.Libraries.GetByID(ctx, library)
 	if err != nil {
 		return false, fmt.Errorf("read library %d: %w", library, err)

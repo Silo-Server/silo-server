@@ -418,14 +418,14 @@ validation_failed` at `header.x-profile-id`.
 
 ## Watch Companion
 
-The Watch Companion shows what a viewer needs while watching. It follows the operator's
-`SILO_DIALOGUE_ENABLED` server variable. The `/api/v2/watch/` reads and the recap request below
+The Watch Companion shows what a viewer needs while watching. It follows the
+`watch_companion.enabled` server setting, off by default and applied without a restart. The `/api/v2/watch/` reads and the recap request below
 answer `503 dependency_unavailable` with `Retry-After` when the database cannot answer for a
 passing reason, such as a lost connection or a timeout.
 
 `GET /api/v2/capabilities/watch-companion` (`getWatchCompanionCapability`) is the
-capability document of the profile's session: `state` is `available`, `disabled` when the
-operator left the variable off, or `not_configured` when the server cannot serve it.
+capability document of the profile's session: `state` is `available`, `disabled` while the
+setting is off, or `not_configured` when the server cannot serve it.
 `just_said` is `true` when `state` is `available`. `recaps` is `true` when `state` is
 `available`, an AI text provider is set and working, and the session may ask for a recap (a
 granted app may not). `ask` is `true` under the same conditions for a question; see "Ask" below.

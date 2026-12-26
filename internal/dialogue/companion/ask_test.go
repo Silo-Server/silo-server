@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -252,6 +253,7 @@ type askHarness struct {
 	shelf    *askShelf
 	provider *askProvider
 	library  *libraryFake
+	off      atomic.Bool // the server's setting is off
 	client   *llm.Client
 	svc      *Service
 }
@@ -269,7 +271,7 @@ func newAskHarness(t *testing.T, shelf *askShelf, reply func(int, providerReques
 	h.client = llm.NewClient(llm.Config{BaseURL: "http://provider.test/v1", ChatModel: "fake-model"})
 	h.svc = NewService(Config{
 		Status: shelf, Transcripts: shelf, Payloads: shelf, Freshness: shelf, Chat: h.client,
-		Consent: Consent{Libraries: h.library, Files: filesFake{shelf.files}},
+		Consent: Consent{Enabled: func() bool { return !h.off.Load() }, Libraries: h.library, Files: filesFake{shelf.files}},
 		Slots:   NewSlots(t.Context(), make(chan struct{}, 4)),
 	})
 	h.svc.digestReads = shelf
@@ -500,6 +502,11 @@ func TestAskConsentAcrossRetries(t *testing.T) {
 		want    error
 		message string
 	}{
+		{
+			"the server's setting is turned off",
+			func(h *askHarness) { h.off.Store(true) },
+			ErrLibraryOff, "turning the server's setting off did not stop the retry",
+		},
 		{
 			"the library is turned off",
 			func(h *askHarness) {
