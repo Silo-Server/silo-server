@@ -2,20 +2,26 @@ package catalog
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// TestSupersededCutoffIgnoresInProgressMoviesPostgres pins that only episodes
-// set the completed-walk cutoff: a movie left unfinished long ago can be
-// superseded by nothing, and letting it pull the cutoff back made every
-// Continue Watching load read the profile's whole recent completed history.
-func TestSupersededCutoffIgnoresInProgressMoviesPostgres(t *testing.T) {
+// TestSupersededEpisodesBothStoresDB runs one watch history through both
+// progress backends. Only a later episode of the same kind that the same
+// profile finished afterwards hides an episode in progress, however much the
+// profile finished since (#5090).
+func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -27,49 +33,125 @@ func TestSupersededCutoffIgnoresInProgressMoviesPostgres(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	cleanup := func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE content_id LIKE 'cwcut-%'`)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE 'cwcut-%'`)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE username = 'superseded-test'`)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE 'series-superseded-%'`)
 	}
 	cleanup()
 	t.Cleanup(cleanup)
-	if _, err := pool.Exec(ctx, `
- INSERT INTO media_items(content_id,type,title) VALUES
- ('cwcut-movie','movie','Movie'),
- ('cwcut-series','series','Series');
- INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES
- ('cwcut-e1','cwcut-series',1,1,'One'),
- ('cwcut-e2','cwcut-series',1,2,'Two');`); err != nil {
+
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES('superseded-test','user') RETURNING id`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-
-	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-	episodeAt := now.Add(-24 * time.Hour)
-	entries := []userstore.WatchProgress{
-		{MediaItemID: "cwcut-e1", UpdatedAt: episodeAt.Format(time.RFC3339)},
-		{MediaItemID: "cwcut-movie", UpdatedAt: now.Add(-100 * 24 * time.Hour).Format(time.RFC3339)},
+	// Every series has two specials and three regular episodes. The local
+	// series' episode IDs do not carry its ID, as for unmatched series.
+	series := []string{"later", "earlier", "special", "restarted", "both-started", "hidden", "other-profile", "local"}
+	episode := func(name string, season, number int) string {
+		if name == "local" {
+			return fmt.Sprintf("superseded-local-%d-%d", season, number)
+		}
+		return fmt.Sprintf("episode-superseded-%s-%d-%d", name, season, number)
 	}
-	store := &stubSinceLister{stubProgressLister: stubProgressLister{entries: []userstore.WatchProgress{
-		{MediaItemID: "cwcut-e2", UpdatedAt: now.Format(time.RFC3339)},
-	}}}
+	for _, name := range series {
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title) VALUES($1,'series',$1)`, "series-superseded-"+name); err != nil {
+			t.Fatal(err)
+		}
+		for _, place := range [][2]int{{0, 1}, {0, 2}, {1, 1}, {1, 2}, {1, 3}} {
+			if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,$3,$4,$1)`,
+				episode(name, place[0], place[1]), "series-superseded-"+name, place[0], place[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 
-	superseded, err := NewContinueWatchingProgressFilter(pool).SupersededEpisodeProgressIDs(ctx, store, "p1", entries)
+	pgStore, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(store.sinceAt) != 1 || !store.sinceAt[0].Equal(episodeAt) {
-		t.Fatalf("completed walk cutoffs = %v, want the episode's %v", store.sinceAt, episodeAt)
-	}
-	if _, ok := superseded["cwcut-e1"]; !ok || len(superseded) != 1 {
-		t.Fatalf("superseded = %v, want only cwcut-e1", superseded)
-	}
-
-	// With only a movie in progress there is nothing to supersede and no walk.
-	store.sinceAt = nil
-	superseded, err = NewContinueWatchingProgressFilter(pool).SupersededEpisodeProgressIDs(ctx, store, "p1", entries[1:])
+	sqlite, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(superseded) != 0 || len(store.sinceAt) != 0 {
-		t.Fatalf("movie-only: superseded = %v, walks = %v; want none", superseded, store.sinceAt)
+	t.Cleanup(func() { _ = sqlite.DB.Close() })
+
+	for _, backend := range []struct {
+		name  string
+		store userstore.UserStore
+		hide  func(profileID, id string, before time.Time) error
+	}{
+		{"postgres", pgStore, func(profileID, id string, before time.Time) error {
+			_, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items(user_id,profile_id,media_item_id,hidden_before) VALUES($1,$2,$3,$4)`, userID, profileID, id, before)
+			return err
+		}},
+		{"sqlite", userdb.NewSQLiteUserStore(sqlite.DB), func(profileID, id string, before time.Time) error {
+			_, err := sqlite.DB.Exec(`INSERT INTO hidden_history_items(profile_id,media_item_id,hidden_before,updated_at) VALUES(?,?,?,?)`,
+				profileID, id, before.Format(time.RFC3339), before.Format(time.RFC3339))
+			return err
+		}},
+	} {
+		t.Run(backend.name, func(t *testing.T) {
+			store := backend.store
+			const profile, other = "superseded-a", "superseded-b"
+			for _, id := range []string{profile, other} {
+				if err := store.CreateProfile(ctx, userstore.Profile{ID: id, Name: id}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start := time.Date(2023, 9, 20, 12, 0, 0, 0, time.UTC)
+			for _, row := range []struct {
+				profile, id string
+				completed   bool
+				after       time.Duration
+			}{
+				{profile, episode("later", 1, 1), false, 0},
+				{profile, episode("later", 1, 2), true, time.Hour},
+				{profile, episode("later", 1, 3), false, 2 * time.Hour},
+				{profile, episode("earlier", 1, 2), false, 0},
+				{profile, episode("earlier", 1, 1), true, time.Hour},
+				{profile, episode("special", 0, 1), false, 0},
+				{profile, episode("special", 0, 2), true, time.Hour},
+				{profile, episode("hidden", 1, 1), false, 0},
+				{profile, episode("hidden", 1, 2), true, time.Hour},
+				{profile, episode("restarted", 0, 1), false, 0},
+				{profile, episode("restarted", 1, 1), false, 2 * time.Hour},
+				{profile, episode("restarted", 1, 2), true, time.Hour},
+				{profile, episode("both-started", 1, 1), false, 0},
+				{profile, episode("both-started", 1, 2), false, time.Hour},
+				{profile, episode("other-profile", 1, 1), false, 0},
+				{other, episode("other-profile", 1, 2), true, time.Hour},
+				{profile, episode("local", 1, 1), false, 0},
+				{profile, episode("local", 1, 2), true, time.Hour},
+			} {
+				if err := store.SetProgressAt(ctx, row.profile, row.id, 600, 2400, row.completed, start.Add(row.after)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := backend.hide(profile, episode("hidden", 1, 2), start.Add(2*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			// More newer completions than the 2,500 the filter once read.
+			newer := make([]string, 2600)
+			for i := range newer {
+				newer[i] = fmt.Sprintf("superseded-newer-%d", i)
+			}
+			if err := store.MarkProgressBatch(ctx, profile, newer, start.Add(24*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+
+			entries, err := store.ListProgress(ctx, profile, "in_progress", 100, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			superseded, err := NewContinueWatchingProgressFilter(pool).SupersededEpisodeProgressIDs(ctx, store, profile, entries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := slices.Sorted(maps.Keys(superseded))
+			want := []string{episode("later", 1, 1), episode("special", 0, 1), episode("local", 1, 1)}
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Fatalf("superseded = %v, want %v", got, want)
+			}
+		})
 	}
 }

@@ -3,32 +3,28 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
-
-// ProgressLister pages watch-progress rows for one profile.
-// userstore.UserStore satisfies it.
-type ProgressLister interface {
-	ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]userstore.WatchProgress, error)
-}
-
-// CompletedProgressSinceLister reads a profile's completed rows newer than a
-// cutoff in one bounded query. userstore.UserStore satisfies it; a lister
-// without it falls back to paging ListProgress.
-type CompletedProgressSinceLister interface {
-	ListCompletedProgressSince(ctx context.Context, profileID string, since, until time.Time, limit int) ([]userstore.WatchProgress, error)
-}
 
 // ProgressSnapshot pairs a media item with the time its progress row last changed.
 type ProgressSnapshot struct {
 	ContentID string
 	UpdatedAt time.Time
+}
+
+// ContinueWatchingProgressStore is what the superseded-episode check reads.
+// userstore.UserStore satisfies it.
+type ContinueWatchingProgressStore interface {
+	PlayableTargetProgressStore
+	ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error)
 }
 
 // ContinueWatchingProgressFilter identifies in-progress entries that Continue
@@ -46,290 +42,217 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 	return &ContinueWatchingProgressFilter{pool: pool}
 }
 
-const supersededProgressPageSize = 500
-
-// supersededProgressMaxPages hard-caps how many completed-history pages the
-// superseded-episode walk reads in one request (supersededProgressMaxRows in
-// the one-query form). The cutoff is the oldest in-progress *episode*, so a
-// single episode left unfinished months ago puts every completion since then
-// in range; on a heavy watcher that reaches the cap on every load. Hitting it
-// means the tail of the completed set went unscanned, so an episode superseded
-// only by an older completion can survive on the Continue Watching row. We log
-// when that happens rather than silently mis-filter.
-const (
-	supersededProgressMaxPages = 5
-	supersededProgressMaxRows  = supersededProgressMaxPages * supersededProgressPageSize
-)
-
 // SupersededEpisodeProgressIDs returns the content IDs of in-progress entries
 // whose series has a later episode completed more recently than the entry's
-// own progress. Those entries are stale — the viewer already moved past them.
-// Non-episode entries never match.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ProgressLister, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
-	return f.SupersededEpisodeProgressIDsCached(ctx, store, profileID, entries, nil)
-}
-
-// SupersededEpisodeProgressIDsCached is SupersededEpisodeProgressIDs with a
-// caller-supplied completed-history cache. Callers that ask more than once
-// within a single request — Continue Watching walks its in-progress rows a page
-// at a time — pass one cache across all the calls so the completed side is read
-// once instead of once per page. A nil cache reads it fresh, which is what a
-// one-shot caller wants.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx context.Context, store ProgressLister, profileID string, entries []userstore.WatchProgress, cache *CompletedProgressCache) (map[string]struct{}, error) {
+// own progress. Those entries are stale: the viewer already moved past them.
+// Non-episode entries never match. The length of the profile's history does
+// not limit the answer.
+func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ContinueWatchingProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
+	superseded := make(map[string]struct{})
 	if f == nil || f.pool == nil {
-		return map[string]struct{}{}, nil
+		return superseded, nil
 	}
-	inProgress, err := f.episodeSnapshots(ctx, ProgressSnapshots(entries))
-	if err != nil {
-		return nil, err
-	}
+	inProgress := ProgressSnapshots(entries)
 	if len(inProgress) == 0 {
-		return map[string]struct{}{}, nil
+		return superseded, nil
+	}
+	ids, updatedAts := splitProgressSnapshots(inProgress)
+	collect := func(rows pgx.Rows) error {
+		var mediaItemID string
+		if err := rows.Scan(&mediaItemID); err != nil {
+			return fmt.Errorf("scanning superseded episode progress: %w", err)
+		}
+		superseded[mediaItemID] = struct{}{}
+		return nil
 	}
 
-	// A completed episode can only supersede an in-progress one it was finished
-	// more recently than (the query gates on
-	// done_progress.updated_at > ip_progress.updated_at). So the only completed
-	// rows that can matter are those updated after the oldest in-progress entry;
-	// anything older can supersede nothing. Bounding the completed walk at that
-	// timestamp keeps import-heavy profiles — whose entire back-catalogue is
-	// completed=TRUE with old timestamps — from re-paging hundreds of thousands
-	// of irrelevant rows on every Resume/Continue Watching load (the 60–116s
-	// tail in the 2026-07-06 slow-query comparison). Only episodes can be
-	// superseded, so an old in-progress movie must not pull the cutoff back.
-	oldestInProgress := inProgress[0].UpdatedAt
-	for _, snapshot := range inProgress[1:] {
-		if snapshot.UpdatedAt.Before(oldestInProgress) {
-			oldestInProgress = snapshot.UpdatedAt
+	// PostgreSQL progress lives beside the catalog, so one statement answers.
+	if source, ok := store.(userstore.ProgressSnapshotSource); ok {
+		if pool, userID := source.ProgressSnapshotDatabase(); pool == f.pool {
+			args := []any{ids, updatedAts, userID, profileID}
+			if err := readtx.Query(ctx, f.pool, supersededEpisodesPostgresQuery, args, eachRow(collect),
+				readtx.NoJIT, readtx.GenericPlan, readtx.NoSeqScan, readtx.NoSort); err != nil {
+				return nil, fmt.Errorf("querying superseded episode progress: %w", err)
+			}
+			return superseded, nil
 		}
 	}
 
-	completed, err := cache.snapshots(ctx, store, profileID, oldestInProgress)
+	since := slices.MinFunc(updatedAts, time.Time.Compare)
+	completed, err := f.laterEpisodeCompletions(ctx, store, profileID, ids, since)
 	if err != nil {
 		return nil, err
 	}
 	if len(completed) == 0 {
-		return map[string]struct{}{}, nil
+		return superseded, nil
 	}
-
-	inProgressIDs, inProgressUpdatedAts := splitProgressSnapshots(inProgress)
 	completedIDs, completedUpdatedAts := splitProgressSnapshots(completed)
-	query := buildSupersededEpisodeProgressQuery()
-	rows, err := f.pool.Query(ctx, query, inProgressIDs, inProgressUpdatedAts, completedIDs, completedUpdatedAts)
-	if err != nil {
+	args := []any{ids, updatedAts, completedIDs, completedUpdatedAts}
+	if err := queryWithoutJIT(ctx, f.pool, supersededEpisodesQuery, args, collect); err != nil {
 		return nil, fmt.Errorf("querying superseded episode progress: %w", err)
-	}
-	defer rows.Close()
-
-	superseded := make(map[string]struct{})
-	for rows.Next() {
-		var mediaItemID string
-		if err := rows.Scan(&mediaItemID); err != nil {
-			return nil, fmt.Errorf("scanning superseded episode progress: %w", err)
-		}
-		superseded[mediaItemID] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating superseded episode progress: %w", err)
 	}
 	return superseded, nil
 }
 
-// episodeSnapshots keeps the snapshots whose content is an episode. Callers
-// such as jellycompat Resume do not know each entry's type, and an unfinished
-// movie would otherwise set the completed-walk cutoff.
-func (f *ContinueWatchingProgressFilter) episodeSnapshots(ctx context.Context, snapshots []ProgressSnapshot) ([]ProgressSnapshot, error) {
-	if len(snapshots) == 0 {
-		return snapshots, nil
-	}
-	ids, _ := splitProgressSnapshots(snapshots)
-	rows, err := f.pool.Query(ctx, `SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])`, ids)
+// supersededEpisodesPostgresQuery answers for one profile ($3 user, $4
+// profile) whose progress lives in the catalog database. It reads the
+// profile's rows in each in-progress series ($1 IDs, $2 times) rather than
+// looking up every later episode, most of which nobody watched.
+//
+// An episode ID that carries its series' anchor (episode-<provider>-<id>-…,
+// contentid.ForEpisode) lies in one key range of the progress primary key.
+// Every other episode comes from idx_episodes_series_unanchored, whose
+// predicate is the NOT starts_with below and must stay identical to it.
+// droppedSeriesStateQuery splits a series the same way.
+//
+// Times compare in whole seconds, the precision WatchProgress.UpdatedAt
+// carries. The OFFSET 0 fences keep each read a key seek per series or per
+// row: joined freely, the planner may read the profile's whole history, or all
+// its hidden items, for each series.
+//
+// Run it on one generic plan without sequential scans or sorts. Until ANALYZE
+// follows a large import, the planner takes the tables for empty and picks any
+// index, or none, so each seek would read far too much. The progress reads and
+// the episode lookups therefore order by the ID they seek, which only an index
+// that leads with it supplies without a sort. They write one ID as a range,
+// because an equality would make the ORDER BY redundant.
+var supersededEpisodesPostgresQuery = `
+		WITH resume AS MATERIALIZED (
+			SELECT ip.content_id, ip_progress.updated_at, ip.series_id, ip.season_number, ip.episode_number
+			FROM unnest($1::text[], $2::timestamptz[]) AS ip_progress(content_id, updated_at)
+			CROSS JOIN LATERAL (
+				SELECT e.content_id, e.series_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.content_id >= ip_progress.content_id AND e.content_id <= ip_progress.content_id
+				ORDER BY e.content_id
+				LIMIT 1
+			) ip
+		), series AS MATERIALIZED (
+			SELECT series_id, min(updated_at) AS since,
+				('episode-' || substr(series_id, 8) || '-') COLLATE "C" AS id_from,
+				('episode-' || substr(series_id, 8) || '.') COLLATE "C" AS id_to
+			FROM resume
+			GROUP BY series_id
+		), done AS MATERIALIZED (
+			SELECT e.series_id, e.season_number, e.episode_number, p.updated_at
+			FROM series
+			CROSS JOIN LATERAL (` + completedProgressSinceSQL("p.media_item_id >= series.id_from AND p.media_item_id < series.id_to") + `) p
+			CROSS JOIN LATERAL (
+				SELECT e.series_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.content_id >= p.media_item_id AND e.content_id <= p.media_item_id
+				ORDER BY e.content_id
+				LIMIT 1
+			) e
+			WHERE e.series_id = series.series_id
+			UNION ALL
+			SELECT e.series_id, e.season_number, e.episode_number, p.updated_at
+			FROM series
+			CROSS JOIN LATERAL (
+				SELECT e.content_id, e.series_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.series_id = series.series_id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) e
+			CROSS JOIN LATERAL (` + completedProgressSinceSQL("p.media_item_id >= e.content_id AND p.media_item_id <= e.content_id") + `) p
+		)
+		SELECT resume.content_id
+		FROM resume
+		WHERE EXISTS (
+			SELECT 1 FROM done
+			WHERE done.series_id = resume.series_id
+			  AND (done.season_number, done.episode_number) > (resume.season_number, resume.episode_number)
+			  AND (done.season_number = 0) = (resume.season_number = 0)
+			  AND done.updated_at > resume.updated_at
+		)`
+
+// completedProgressSinceSQL reads the profile's visible completed rows that
+// match a media item range and are newer than series.since.
+func completedProgressSinceSQL(itemRange string) string {
+	return `
+				SELECT p.media_item_id, date_trunc('second', p.updated_at) AS updated_at
+				FROM user_watch_progress p
+				WHERE p.user_id = $3 AND p.profile_id = $4 AND ` + itemRange + `
+				  AND p.completed AND date_trunc('second', p.updated_at) > series.since
+				  AND NOT EXISTS (
+					SELECT 1 FROM user_history_hidden_items hhi
+					WHERE hhi.user_id = p.user_id AND hhi.profile_id = p.profile_id
+					  AND hhi.media_item_id = p.media_item_id AND p.updated_at <= hhi.hidden_before
+					OFFSET 0
+				  )
+				ORDER BY p.media_item_id
+				OFFSET 0
+			`
+}
+
+// laterEpisodeCompletions returns the progress of every episode after one of
+// the in-progress ids in its series that was completed after since, for a
+// store whose progress the catalog database cannot join.
+func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Context, store ContinueWatchingProgressStore, profileID string, ids []string, since time.Time) ([]ProgressSnapshot, error) {
+	rows, err := f.pool.Query(ctx, laterEpisodesQuery, ids)
 	if err != nil {
-		return nil, fmt.Errorf("querying in-progress episode ids: %w", err)
+		return nil, fmt.Errorf("querying later episodes of in-progress series: %w", err)
 	}
-	defer rows.Close()
-	episodes := make(map[string]struct{}, len(ids))
-	for rows.Next() {
-		var contentID string
-		if err := rows.Scan(&contentID); err != nil {
-			return nil, fmt.Errorf("scanning in-progress episode id: %w", err)
-		}
-		episodes[contentID] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating in-progress episode ids: %w", err)
-	}
-	kept := snapshots[:0:0]
-	for _, snapshot := range snapshots {
-		if _, ok := episodes[snapshot.ContentID]; ok {
-			kept = append(kept, snapshot)
-		}
-	}
-	return kept, nil
-}
-
-// CompletedProgressCache holds one request's walk of a profile's completed
-// progress rows so repeated superseded-episode checks share it.
-//
-// Continue Watching pages its in-progress rows (up to continueProgressMaxScanned
-// / continueProgressPageSize pages) and asks for the superseded set once per
-// page. Each ask needs the completed rows newer than that page's oldest
-// in-progress entry. Because in-progress pages come back updated_at DESC, later
-// pages ask for older cutoffs, so the walks are nested rather than disjoint:
-// without a cache every page re-reads everything the previous page already read,
-// which on a full run is supersededProgressMaxPages reads repeated for each
-// in-progress page.
-//
-// The cache reads strictly forward. It keeps the rows it has seen plus the
-// updated_at it has scanned down to, and only reads more pages when a caller
-// asks for a cutoff older than that. A row is never read twice, and the answer
-// for any cutoff is identical to a fresh walk.
-//
-// Not safe for concurrent use: scope one to a single request.
-type CompletedProgressCache struct {
-	profileID string
-	snaps     []ProgressSnapshot
-	seen      map[string]struct{}
-	pagesRead int
-	// scannedTo is the updated_at of the last row read. Every unread row is at
-	// or before it. Meaningful only once pagesRead > 0.
-	scannedTo time.Time
-	// done means the source is exhausted or the page cap stopped the walk;
-	// either way there is nothing further to read.
-	done   bool
-	capped bool
-	// readSinceAt is the oldest cutoff the one-query form has read down to:
-	// snaps then holds every completed row after it (up to the row cap).
-	readSinceAt time.Time
-	sinceValid  bool
-}
-
-// NewCompletedProgressCache returns a cache for one request.
-func NewCompletedProgressCache() *CompletedProgressCache {
-	return &CompletedProgressCache{seen: make(map[string]struct{})}
-}
-
-// snapshots returns the deduplicated completed snapshots updated after
-// notBefore, reading only the pages the cache has not already read. A nil
-// receiver, or a cache already bound to a different profile, falls back to a
-// fresh uncached walk.
-func (c *CompletedProgressCache) snapshots(ctx context.Context, store ProgressLister, profileID string, notBefore time.Time) ([]ProgressSnapshot, error) {
-	if c == nil || (c.profileID != "" && c.profileID != profileID) {
-		return CompletedProgressSnapshots(ctx, store, profileID, notBefore)
-	}
-	if c.seen == nil {
-		c.seen = make(map[string]struct{})
-	}
-	c.profileID = profileID
-	if lister, ok := store.(CompletedProgressSinceLister); ok {
-		if err := c.readSince(ctx, lister, profileID, notBefore); err != nil {
-			return nil, err
-		}
-		return c.snapshotsAfter(notBefore), nil
-	}
-
-	// Read forward until the unread remainder is entirely at or before the
-	// cutoff, at which point it cannot contain anything this caller wants.
-	for !c.done && (c.pagesRead == 0 || c.scannedTo.After(notBefore)) {
-		if c.pagesRead >= supersededProgressMaxPages {
-			c.done = true
-			c.capped = true
-			// Fell out with a full final page: the cap halted the walk before
-			// the cutoff, so completed rows past the scanned window were
-			// skipped. Log it so a real profile that trips this backstop is
-			// visible rather than silently mis-filtered.
-			slog.WarnContext(ctx, "continue-watching: superseded-episode walk hit page cap; completed-history tail left unscanned",
-				"profile_id", profileID,
-				"pages_scanned", supersededProgressMaxPages,
-				"rows_scanned", len(c.snaps))
-			break
-		}
-		offset := c.pagesRead * supersededProgressPageSize
-		entries, err := store.ListProgress(ctx, profileID, "completed", supersededProgressPageSize, offset)
-		if err != nil {
-			return nil, fmt.Errorf("listing completed progress for superseded episodes: %w", err)
-		}
-		c.pagesRead++
-
-		for _, snapshot := range ProgressSnapshots(entries) {
-			c.scannedTo = snapshot.UpdatedAt
-			if _, ok := c.seen[snapshot.ContentID]; ok {
-				continue
-			}
-			c.seen[snapshot.ContentID] = struct{}{}
-			c.snaps = append(c.snaps, snapshot)
-		}
-
-		if len(entries) < supersededProgressPageSize {
-			c.done = true
-		}
-	}
-
-	return c.snapshotsAfter(notBefore), nil
-}
-
-// readSince loads the completed rows after notBefore in one query unless an
-// earlier read already covers that cutoff. A later, older cutoff reads only the
-// rows between it and the previous one, so the request reads each row once and
-// the row cap bounds the whole request, as it does for the offset walk. A zero
-// cutoff already covers the whole history.
-func (c *CompletedProgressCache) readSince(ctx context.Context, lister CompletedProgressSinceLister, profileID string, notBefore time.Time) error {
-	if c.capped || (c.sinceValid && (c.readSinceAt.IsZero() || !notBefore.Before(c.readSinceAt))) {
-		return nil
-	}
-	var until time.Time
-	if c.sinceValid {
-		until = c.readSinceAt
-	}
-	remaining := supersededProgressMaxRows - len(c.snaps)
-	entries, err := lister.ListCompletedProgressSince(ctx, profileID, notBefore, until, remaining+1)
+	later, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return fmt.Errorf("listing completed progress for superseded episodes: %w", err)
+		return nil, fmt.Errorf("scanning later episodes of in-progress series: %w", err)
 	}
-	if len(entries) > remaining {
-		entries = entries[:remaining]
-		c.capped = true
-		slog.WarnContext(ctx, "continue-watching: superseded-episode walk hit page cap; completed-history tail left unscanned",
-			"profile_id", profileID,
-			"pages_scanned", supersededProgressMaxPages,
-			"rows_scanned", len(c.snaps)+len(entries))
+	// Most later episodes of a long series are unwatched. One read of the
+	// profile's item IDs saves looking each of them up.
+	itemIDs, err := store.ListProgressItemIDs(ctx, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("listing progress items for superseded episodes: %w", err)
 	}
-	// The new rows are all older than the cached ones, so snaps stays
-	// updated_at DESC.
-	c.snaps = append(c.snaps, ProgressSnapshots(entries)...)
-	c.readSinceAt = notBefore
-	c.sinceValid = true
-	return nil
-}
-
-// snapshotsAfter returns the cached snapshots updated after notBefore.
-func (c *CompletedProgressCache) snapshotsAfter(notBefore time.Time) []ProgressSnapshot {
-	// c.snaps is updated_at DESC, so the wanted rows are a prefix of it.
-	result := make([]ProgressSnapshot, 0, len(c.snaps))
-	for _, snapshot := range c.snaps {
-		if !snapshot.UpdatedAt.After(notBefore) {
-			break
+	hasProgress := make(map[string]struct{}, len(itemIDs))
+	for _, id := range itemIDs {
+		hasProgress[id] = struct{}{}
+	}
+	later = slices.DeleteFunc(later, func(id string) bool {
+		_, ok := hasProgress[id]
+		return !ok
+	})
+	progress, err := listPlayableTargetProgress(ctx, store, profileID, later)
+	if err != nil {
+		return nil, fmt.Errorf("listing completed progress for superseded episodes: %w", err)
+	}
+	completed := make([]userstore.WatchProgress, 0, len(progress))
+	for _, entry := range progress {
+		if entry.Completed {
+			completed = append(completed, entry)
 		}
-		result = append(result, snapshot)
 	}
-	return result
+	return slices.DeleteFunc(ProgressSnapshots(completed), func(snapshot ProgressSnapshot) bool {
+		return !snapshot.UpdatedAt.After(since)
+	}), nil
 }
 
-// CompletedProgressSnapshots pages through the profile's completed progress
-// rows and returns deduplicated snapshots updated after notBefore. The
-// completed listing is ordered updated_at DESC (newest first), so once a row at
-// or before notBefore is reached every later page is older still and paging
-// stops — callers only care about completed episodes finished more recently
-// than an in-progress entry, so older rows are irrelevant. Pass a zero
-// notBefore to walk the whole history.
-//
-// This is the one-shot form. A caller that asks repeatedly within one request
-// should hold a CompletedProgressCache instead and pass it to
-// SupersededEpisodeProgressIDsCached.
-func CompletedProgressSnapshots(ctx context.Context, store ProgressLister, profileID string, notBefore time.Time) ([]ProgressSnapshot, error) {
-	fresh := &CompletedProgressCache{seen: make(map[string]struct{}), profileID: profileID}
-	return fresh.snapshots(ctx, store, profileID, notBefore)
-}
+// laterEpisodesQuery lists the episodes that could supersede one of the
+// in-progress episodes in $1: same series, a later (season, episode), and the
+// same specials side, as in supersededEpisodesQuery. For each series it starts
+// from that series' earliest in-progress episode, so the result holds each
+// candidate once. The lateral subquery reads each series as one range of
+// episodes_series_season_episode_key; OFFSET 0 keeps the planner from
+// flattening it into a hash join over the whole episodes table, which it picks
+// when the in-progress series hold a large share of a small catalog.
+const laterEpisodesQuery = `
+		WITH first_in_progress AS (
+			SELECT DISTINCT ON (ip.series_id, ip.season_number = 0)
+			       ip.series_id, ip.season_number, ip.episode_number
+			FROM episodes ip
+			WHERE ip.content_id = ANY($1::text[])
+			ORDER BY ip.series_id, ip.season_number = 0, ip.season_number, ip.episode_number
+		)
+		SELECT done.content_id
+		FROM first_in_progress ip
+		CROSS JOIN LATERAL (
+			SELECT d.content_id
+			FROM episodes d
+			WHERE d.series_id = ip.series_id
+			  AND (d.season_number, d.episode_number) > (ip.season_number, ip.episode_number)
+			  AND (d.season_number = 0) = (ip.season_number = 0)
+			OFFSET 0
+		) done`
 
 // ProgressSnapshots converts progress rows to snapshots, dropping rows with a
 // blank media item ID or an unparseable timestamp.
@@ -362,13 +285,12 @@ func splitProgressSnapshots(snapshots []ProgressSnapshot) ([]string, []time.Time
 	return contentIDs, updatedAts
 }
 
-// The snapshots arrive as unnest arrays instead of joins against
-// user_watch_progress because per-user progress may live in a SQLite store
-// rather than this Postgres database. Specials (season 0) have no airing
+// supersededEpisodesQuery takes the snapshots as unnest arrays instead of
+// joining user_watch_progress because per-user progress may live in a SQLite
+// store rather than this Postgres database. Specials (season 0) have no airing
 // position, so only a later special supersedes a special, and a special never
 // supersedes a regular episode.
-func buildSupersededEpisodeProgressQuery() string {
-	return `
+const supersededEpisodesQuery = `
 		WITH in_progress(content_id, updated_at) AS (
 			SELECT * FROM unnest($1::text[], $2::timestamptz[])
 		),
@@ -385,7 +307,6 @@ func buildSupersededEpisodeProgressQuery() string {
 		JOIN completed done_progress
 		  ON done_progress.content_id = done.content_id
 		WHERE done_progress.updated_at > ip_progress.updated_at`
-}
 
 // FilterSupersededProgress drops entries whose media item ID is in the
 // superseded set.

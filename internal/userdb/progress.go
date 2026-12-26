@@ -744,25 +744,6 @@ func ListProgressItemIDs(ctx context.Context, db *sql.DB, profileID string) ([]s
 	return ids, nil
 }
 
-// ListCompletedProgressSince returns completed rows updated after since and,
-// when until is non-zero, not after until, newest first. updated_at is
-// whole-second RFC 3339 UTC text, so text order is time order.
-func ListCompletedProgressSince(db *sql.DB, profileID string, since, until time.Time, limit int) ([]WatchProgress, error) {
-	if until.IsZero() {
-		query := progressListSelect + progressStatusPredicate("completed") + `
-		  AND updated_at > ?
-		ORDER BY updated_at DESC
-		LIMIT ?`
-		return queryProgressRows(db, query, profileID, since.UTC().Format(time.RFC3339), limit)
-	}
-	query := progressListSelect + progressStatusPredicate("completed") + `
-		  AND updated_at > ?
-		  AND updated_at <= ?
-		ORDER BY updated_at DESC
-		LIMIT ?`
-	return queryProgressRows(db, query, profileID, since.UTC().Format(time.RFC3339), until.UTC().Format(time.RFC3339), limit)
-}
-
 // ListProgressPage pages by keyset over (updated_at DESC, media_item_id DESC).
 // updated_at is RFC 3339 UTC text at whole-second precision, so text order is
 // time order and the key string compares exactly. The comparison is spelled
