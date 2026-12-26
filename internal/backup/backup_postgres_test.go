@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // testDB opens SILO_TEST_DATABASE_URL, a migrated database other tests share.
@@ -117,6 +118,10 @@ type roundTripSeed struct {
 	missingKey             string
 	blobs                  map[string][]byte
 	userID                 int64
+	// profileID is the account's profile, and collections the collections
+	// the account and the profile are allowed.
+	profileID   string
+	collections [2]string
 	// leftOut is a stored blob the backup must not copy.
 	leftOut string
 }
@@ -177,6 +182,14 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	exec(`INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via, person_key_id)
 		VALUES ($1, $2, $3, $4, 'device', 'Phone', 'introduce', $5)`, uuid.NewString(), userID, device.Public().Bytes(), device.Public().KeyID(), personID)
 	seed.userID = userID
+	// Live TV allowances in restricted mode: the account's and its
+	// profile's, each of a collection.
+	seed.profileID = profileID
+	seed.collections = [2]string{"backup-col-a-" + suffix, "backup-col-b-" + suffix}
+	exec(`INSERT INTO tv_collections (id, name) VALUES ($1, $1), ($2, $2)`, seed.collections[0], seed.collections[1])
+	exec(`INSERT INTO tv_access_allowances (user_id, target, collection_id) VALUES ($1, 'collection', $2)`, userID, seed.collections[0])
+	exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
+	exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
 	// An uploaded subtitle, which the backup keeps with
 	// backup.include_subtitles off, and a provider's, which it leaves out.
@@ -306,6 +319,7 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
 		}
 		checkCredentials(t, loader, pool, dsn, into, restoredPool, seed.userID)
+		checkRestoredAllowances(t, restoredPool, seed)
 		restoredSettings := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restoredPool), cipher)
 		if got, err := restoredSettings.Get(ctx, seed.secretKey); err != nil || got != seed.secretValue {
 			t.Fatalf("restored encrypted setting = %q, %v; want %q", got, err, seed.secretValue)
@@ -420,6 +434,32 @@ func checkCredentials(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, in
 	checkStricterFlags(t, loader, pool, dsn, into, restored, userID)
 	checkStricterSettings(t, loader, pool, dsn, into, restored)
 	checkOtherDeployment(t, loader, pool, dsn, into, restored)
+	checkNoLiveServerTurnsOffDialogueProcessing(t, loader, into, restored)
+}
+
+// checkNoLiveServerTurnsOffDialogueProcessing: a restore with no live server
+// (another deployment's full restore, or a separate restore) leaves every
+// restored library with dialogue processing off, because the destination
+// keeps its own AI settings, and says which.
+func checkNoLiveServerTurnsOffDialogueProcessing(t *testing.T, loader PGLoader, into string, restored *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	var id int64
+	if err := restored.QueryRow(ctx, `INSERT INTO media_folders (name, type, enabled, dialogue_processing_enabled)
+		VALUES ('Dialogue on in the backup', 'movies', true, true) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	carried, err := loader.CarryCredentials(ctx, into, "", AppKeysLeftOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var on bool
+	if err := restored.QueryRow(ctx, `SELECT dialogue_processing_enabled FROM media_folders WHERE id = $1`, id).Scan(&on); err != nil || on {
+		t.Fatalf("a restore with no live server left dialogue processing %v (%v), want it off", on, err)
+	}
+	if !slices.Contains(carried.DialogueOff, "Dialogue on in the backup") {
+		t.Fatalf("reported %v, want the library turned off", carried.DialogueOff)
+	}
 }
 
 // checkOtherDeployment: the restore reads this server's identity to tell its
@@ -501,6 +541,64 @@ func checkStricterSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	if !slices.Contains(kept, settingLocalPasswordLogin) || slices.Contains(kept, config.AuthRefreshTokenExpirySettingKey) {
 		t.Fatalf("kept %v", kept)
 	}
+	checkStricterAccessMode(t, loader, pool, dsn, into, restored)
+}
+
+// Keep the stricter TV switches and access mode independently. An older
+// backup has no settings rows, so it turns TV off and defaults to everyone.
+func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	const missing = "<unset>"
+	set := func(db *pgxpool.Pool, key, value string) {
+		t.Helper()
+		var err error
+		if value == missing {
+			_, err = db.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, key)
+		} else {
+			_, err = db.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		for _, db := range []*pgxpool.Pool{pool, restored} {
+			set(db, tv.SettingAccessMode, string(tv.AccessRestricted))
+			set(db, tv.SettingEnabled, missing)
+			set(db, tv.SettingLiveEnabled, missing)
+		}
+	}()
+	for _, tt := range []struct {
+		key, live, backup, want string
+		kept                    bool
+	}{
+		{tv.SettingAccessMode, "restricted", "everyone", "restricted", true},
+		{tv.SettingAccessMode, "restricted", missing, "restricted", true},
+		{tv.SettingAccessMode, missing, "restricted", "restricted", false},
+		{tv.SettingAccessMode, "everyone", missing, missing, false},
+		{tv.SettingAccessMode, "", missing, "", true},
+		{tv.SettingEnabled, "false", "true", "false", true},
+		{tv.SettingEnabled, "true", "false", "false", false},
+		{tv.SettingLiveEnabled, missing, "true", missing, true},
+		{tv.SettingLiveEnabled, "true", missing, missing, false},
+		{tv.SettingLiveEnabled, "1", "true", "1", true},
+	} {
+		set(pool, tt.key, tt.live)
+		set(restored, tt.key, tt.backup)
+		kept, err := loader.KeepStricterSettings(ctx, into, dsn, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := restored.QueryRow(ctx, `SELECT coalesce(max(value), $2) FROM server_settings WHERE key = $1`, tt.key, missing).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != tt.want || slices.Contains(kept, tt.key) != tt.kept {
+			t.Errorf("%s restored %q over %q: got %q, kept %v, want %q, kept %v", tt.key, tt.backup, tt.live, got, kept, tt.want, tt.kept)
+		}
+	}
 }
 
 // checkStricterFlags: an account an admin disabled since the backup stays
@@ -553,6 +651,21 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	if _, err := restored.Exec(ctx, `INSERT INTO autoscan_settings (id, enabled) VALUES (true, true) ON CONFLICT (id) DO UPDATE SET enabled = true`); err != nil {
 		t.Fatal(err)
 	}
+	// A library whose dialogue processing an admin turned off here since the
+	// backup, and one that is on here and in the backup.
+	var offHere, onHere int64
+	for name, id := range map[string]*int64{"Dialogue off here": &offHere, "Dialogue on here": &onHere} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (name, type, enabled, dialogue_processing_enabled) VALUES ($1, 'movies', true, $2) RETURNING id`,
+			name, id == &onHere).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := restored.Exec(ctx, `INSERT INTO media_folders (id, name, type, enabled, dialogue_processing_enabled) VALUES ($1, $2, 'movies', true, true)`, *id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := restored.Exec(ctx, `SELECT setval(pg_get_serial_sequence('media_folders', 'id'), (SELECT max(id) FROM media_folders))`); err != nil {
+		t.Fatal(err)
+	}
 	// A library, an autoscan source, and a history import source deleted
 	// here since the backup: each comes back off.
 	var library, source, history string
@@ -569,6 +682,12 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for id, want := range map[int64]bool{offHere: false, onHere: true} {
+		var on bool
+		if err := restored.QueryRow(ctx, `SELECT dialogue_processing_enabled FROM media_folders WHERE id = $1`, id).Scan(&on); err != nil || on != want {
+			t.Fatalf("restored library %d has dialogue processing %v (%v), want %v: a restore keeps this server's off", id, on, err, want)
+		}
 	}
 	for table, id := range map[string]string{tableLibraries: library, "autoscan_sources": source, "history_import_sources": history} {
 		var on bool
@@ -594,6 +713,7 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	for _, want := range []string{"account " + username + " kept disabled", "account " + username + " still must change its password",
 		"plugin sso-provider kept off", "plugin other-plugin kept off", "plugin removed-plugin restored off: removed after the backup",
 		"library Removed since restored disabled: removed after the backup",
+		"library Dialogue off here kept without dialogue processing",
 		"autoscan_sources " + source + " restored with enabled off: removed after the backup"} {
 		if !slices.Contains(carried.Stricter, want) {
 			t.Fatalf("reported %v, want %q", carried.Stricter, want)

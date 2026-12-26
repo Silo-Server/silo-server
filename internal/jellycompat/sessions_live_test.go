@@ -192,3 +192,24 @@ func TestSessionsNowPlayingItemMatchesJellyfin(t *testing.T) {
 		t.Errorf("MediaStreams = %v, want the playing version's video and audio streams", item["MediaStreams"])
 	}
 }
+
+// A play through a TranscodingUrl is a Jellyfin Transcode even when the server
+// only copies the video, as Jellyfin reports it; a progressive remux is a
+// DirectStream.
+func TestSessionsReportHLSCopyAsTranscode(t *testing.T) {
+	for _, tc := range []struct{ upstreamMethod, want string }{{"transcode", "Transcode"}, {"remux", "DirectStream"}} {
+		store := NewPlaybackSessionStore(time.Hour, nil)
+		store.Put(PlaybackSession{ID: "own", CompatToken: "caller", UpstreamSessionID: "native", UpstreamPlayMethod: tc.upstreamMethod, ItemID: "movie-1"})
+		native := &playback.Session{ID: "native", UserID: 1, ProfileID: "profile-1", PlayMethod: playback.PlayRemux, LastActivityAt: time.Now()}
+		h := &PlaybackHandler{playbackStore: store, sessionMgr: &testCompatSessionManager{sessions: map[string]*playback.Session{"native": native}}, codec: NewResourceIDCodec(), cfg: &config.Config{}, content: &stubContentService{detail: &upstreamItemDetail{ContentID: "movie-1", Type: "movie"}}}
+		rec := httptest.NewRecorder()
+		h.HandleSessions(rec, viewerRequest("GET", "/", "", "", "", &Session{Token: "caller", StreamAppUserID: 1, ProfileID: "profile-1", PseudoUserID: uuid.New()}))
+		var result []sessionInfoDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || len(result) != 1 || result[0].PlayState == nil {
+			t.Fatalf("%s: sessions %d %s (%v)", tc.upstreamMethod, rec.Code, rec.Body.String(), err)
+		}
+		if got := result[0].PlayState.PlayMethod; got != tc.want {
+			t.Errorf("%s play reported as %q, want %q", tc.upstreamMethod, got, tc.want)
+		}
+	}
+}

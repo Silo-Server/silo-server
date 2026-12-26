@@ -1,6 +1,7 @@
 package adminjob
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -682,8 +683,11 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 			refreshTargetType = "item"
 		}
 	}
-	// The cache invalidation and events below run even when the audiobook
-	// refresh fails: the tag read (and a reset) are committed by then.
+	// The cache invalidation and events below run even when the refresh fails:
+	// it can commit the item's new values, or move it to another content ID,
+	// before a later write fails, and an audiobook's tag read (and a reset)
+	// are committed by then.
+	var refreshErr error
 	switch {
 	case audiobook && audiobookToken != "" && audiobookErr == nil:
 		audiobookErr = e.audiobooks.Refresh(refreshCtx, refreshContentID, audiobookToken)
@@ -700,12 +704,10 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				return e.refresher.RebuildItemForLibrary(ctx, contentID, folderID)
 			}
 		}
-		if err := refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID); err != nil {
-			return nil, fmt.Errorf("refresh metadata: %w", err)
-		}
+		refreshErr = refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID)
 	}
 	artworkWarning := ""
-	if cacheArtwork {
+	if cacheArtwork && refreshErr == nil {
 		if progress != nil {
 			progress(4, progressTotal, "Caching refreshed artwork")
 		}
@@ -761,8 +763,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		})
 	}
 
-	if audiobookErr != nil {
-		return nil, fmt.Errorf("refresh metadata: %w", audiobookErr)
+	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
+		return nil, fmt.Errorf("refresh metadata: %w", err)
 	}
 	return &ItemRefreshResult{
 		RequestedContentID:  req.RequestedContentID,

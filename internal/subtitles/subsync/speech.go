@@ -45,9 +45,9 @@ type speechPlan struct {
 }
 
 // maxFallbackStreams bounds how many other audio streams a sync tries when
-// the planned stream does not match. Each costs a decode of its own (about
-// 45 CPU-seconds, once per file and stream, then cached), and only a sync
-// that would otherwise end no_match pays it.
+// the planned stream does not match or can't be decoded. Each costs a decode
+// of its own (about 45 CPU-seconds, once per file and stream, then cached),
+// and only a sync that would otherwise end no_match or no_audio pays it.
 const maxFallbackStreams = 3
 
 // planSpeech picks the audio stream and windows for a file. The stream is
@@ -96,11 +96,11 @@ func audioStreamFor(tracks []models.AudioTrack, language string) int {
 }
 
 // fallbackAudioStreams lists the streams to try when the planned stream, used,
-// does not match, best first, at most maxFallbackStreams of them. The planned
-// stream can be the wrong one to listen to: the track tagged with the
-// subtitle's language is often a dub or a commentary, while a translated
-// subtitle follows the original dialog, and untagged tracks give no way to
-// tell them apart.
+// does not match or can't be decoded, best first, at most maxFallbackStreams
+// of them. The planned stream can be the wrong one to listen to: the track
+// tagged with the subtitle's language is often a dub or a commentary, while a
+// translated subtitle follows the original dialog, and untagged tracks give no
+// way to tell them apart.
 func fallbackAudioStreams(tracks []models.AudioTrack, language string, used int) []int {
 	var streams []int
 	for _, i := range speechStreams(tracks, language) {

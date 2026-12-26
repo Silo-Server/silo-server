@@ -38,7 +38,7 @@ func TestRealtimeRejectedPlanInvalidationStopsSession(t *testing.T) {
 	}
 	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated)
 
-	if err := handler.handleRealtimeClientMessage(session.ID,
+	if err := handler.handleRealtimeClientMessage(nil, session.ID,
 		realtimeResultMessage(t, session.ID, "cmd-1", playback.RealtimeResultStatusRejected)); err != nil {
 		t.Fatalf("handleRealtimeClientMessage: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestRealtimeResultForOtherSessionCommandLeavesTrackerArmed(t *testing.T) {
 	fired := make(chan struct{})
 	handler.CommandTracker.Track("cmd-1", 20*time.Millisecond, func() { close(fired) })
 
-	err = handler.handleRealtimeClientMessage(sessionA.ID,
+	err = handler.handleRealtimeClientMessage(nil, sessionA.ID,
 		realtimeResultMessage(t, sessionA.ID, "cmd-1", playback.RealtimeResultStatusCompleted))
 	if !errors.Is(err, playback.ErrInvalidRealtimePayload) {
 		t.Fatalf("handleRealtimeClientMessage: %v, want ErrInvalidRealtimePayload", err)

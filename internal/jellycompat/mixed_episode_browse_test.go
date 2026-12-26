@@ -2,7 +2,10 @@ package jellycompat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,7 +37,7 @@ func (s *mixedBrowseMovies) BrowseItems(_ context.Context, _ *Session, params ur
 	// movie-1 is the favorite; content_ids is an Ids allowlist.
 	all = slices.DeleteFunc(all, func(item upstreamListItem) bool {
 		ids, types := params.Get("content_ids"), params.Get("type")
-		return (params.Get("is_favorite") == "true" && item.ContentID != "movie-1") || (ids != "" && !slices.Contains(strings.Split(ids, ","), item.ContentID)) ||
+		return slices.Contains(strings.Split(params.Get("exclude_content_ids"), ","), item.ContentID) || (params.Get("is_favorite") == "true" && item.ContentID != "movie-1") || (ids != "" && !slices.Contains(strings.Split(ids, ","), item.ContentID)) ||
 			(types != "" && !slices.Contains(strings.Split(types, ","), item.Type))
 	})
 	offset, _ := strconv.Atoi(params.Get("offset"))
@@ -79,7 +82,7 @@ func (r *mixedBrowseEpisodes) BrowseEpisodes(_ context.Context, seriesID, season
 	r.pages = append(r.pages, f)
 	// ep-1 is the favorite; ContentIDs is an Ids allowlist.
 	all := slices.DeleteFunc(slices.Clone(r.all), func(ep *models.Episode) bool {
-		return (f.IsFavorite && ep.ContentID != "ep-1") || (f.ContentIDs != nil && !slices.Contains(f.ContentIDs, ep.ContentID)) ||
+		return slices.Contains(f.ExcludeContentIDs, ep.ContentID) || (f.IsFavorite && ep.ContentID != "ep-1") || (f.ContentIDs != nil && !slices.Contains(f.ContentIDs, ep.ContentID)) ||
 			(seriesID != "" && ep.SeriesID != seriesID) || (seasonID != "" && ep.SeasonID != seasonID)
 	})
 	total := 0
@@ -257,6 +260,59 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, len(tc.wantIDs))
 			}
 		})
+	}
+}
+
+// IsFavorite=false leaves the profile's favorites out of /Items and
+// /Items/Counts, unless Filters asks for them (#3185). A collection ignores it,
+// since the catalog browse would drop the member series' episodes, and so does a
+// resume list, where the browse would show what the viewer dismissed.
+func TestIsFavoriteFalseLeavesFavoritesOut(t *testing.T) {
+	store := newJellycompatUserStore(t)
+	movies := &mixedBrowseMovies{}
+	h, episodes := newMixedBrowseHandler(movies)
+	episodes.bySeason = map[string][]*models.Episode{
+		episodeBySeasonKey("series", 1): episodes.all[:2],
+		episodeBySeasonKey("series", 2): episodes.all[2:],
+	}
+	h.storeProvider = compatTestUserStoreProvider{store: store}
+	h.userData = &directUserDataService{storeProvider: h.storeProvider}
+	h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
+	h.collections = &fakeCollectionSource{
+		collections: []*models.LibraryCollection{{ID: "collection-1", LibraryID: 1, Title: "Mixed", Visibility: "visible"}},
+		items:       map[string][]*models.LibraryCollectionItem{"collection-1": {{MediaItemID: "movie-1"}, {MediaItemID: "series"}}},
+	}
+	// A search takes the same path before the profile has a favorite.
+	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&SearchTerm=movie&IsFavorite=false")
+	if got := decodedItemIDs(t, h.codec, result); !slices.Equal(got, []string{"movie-1", "movie-2"}) {
+		t.Errorf("search without favorites = %v", got)
+	}
+	for profile, id := range map[string]string{"profile-1": "movie-1", "other": "movie-2"} {
+		for _, favorite := range []string{id, "ep-1"} {
+			if _, err := store.AddFavorite(t.Context(), profile, favorite); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for params, want := range map[string][]string{
+		"IncludeItemTypes=Movie,Episode&IsFavorite=False":                                                              {"movie-2", "ep-2", "ep-3"},
+		"IncludeItemTypes=Movie,Episode&IsFavorite=false&Filters=IsFavorite":                                           {"movie-1", "ep-1"},
+		"IncludeItemTypes=Movie&IsFavorite=false&Filters=IsResumable":                                                  nil,
+		"Filters=IsNotFolder&IsFavorite=false&ParentId=" + h.codec.EncodeStringID(EncodedIDCollection, "collection-1"): {"movie-1", "ep-1", "ep-2", "ep-3"},
+	} {
+		result := performItemsRequest(t, h, "/Items?Recursive=true&"+params)
+		if got := decodedItemIDs(t, h.codec, result); !slices.Equal(got, want) || result.TotalRecordCount != len(want) {
+			t.Errorf("%s = %v total %d, want %v", params, got, result.TotalRecordCount, want)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/Items/Counts?isFavorite=false", nil)
+	rec := httptest.NewRecorder()
+	h.HandleItemCounts(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession())))
+	var counts itemCountsDTO
+	want := itemCountsDTO{MovieCount: 1, EpisodeCount: 2, BoxSetCount: 1, ItemCount: 4}
+	if err := json.Unmarshal(rec.Body.Bytes(), &counts); err != nil || counts != want {
+		t.Errorf("Items/Counts = %+v err=%v, want %+v", counts, err, want)
 	}
 }
 

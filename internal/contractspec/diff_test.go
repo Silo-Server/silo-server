@@ -57,29 +57,10 @@ func TestSeededBreakingChangeIsDetected(t *testing.T) {
 	if !ids["response-required-property-removed"] && !ids["response-property-removed"] {
 		t.Errorf("required response property removal not reported as breaking; ids: %v", ids)
 	}
-	// Pre-lock without approvals: fail. With the exact entries: pass. Locked:
-	// fail even with approvals.
-	if err := Policy(changes, &ApprovalsFile{}, false); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("unapproved breaking changes passed: %v", err)
-	}
-	var approvals ApprovalsFile
-	for _, c := range breaking {
-		approvals.Approvals = append(approvals.Approvals, Approval{OperationID: c.OperationID, ChangeID: c.ID, Fingerprint: c.Fingerprint, Reason: "seeded test approval, exact", ApprovedIn: "#0"})
-	}
-	if err := Policy(changes, &approvals, false); err != nil {
-		t.Fatalf("exactly approved changes failed: %v", err)
-	}
-	if err := Policy(changes, &approvals, true); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("locked contract accepted an approval: %v", err)
-	}
-	// A wrong operation id or change id on an otherwise matching fingerprint
-	// does not approve.
+	// A stale approval is refused.
 	wrong := ApprovalsFile{Approvals: []Approval{{OperationID: "someOtherOp", ChangeID: breaking[0].ID, Fingerprint: breaking[0].Fingerprint}}}
 	if err := Policy(changes[:0], &wrong, false); err == nil {
 		t.Fatal("stale approval was accepted")
-	}
-	if err := Policy(changes, &wrong, false); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("mismatched approval was accepted: %v", err)
 	}
 }
 

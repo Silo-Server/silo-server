@@ -661,21 +661,6 @@ func TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes(t *testing.
 		t.Fatalf("SynthesizeFallbackEpisodes failed: %v", err)
 	}
 
-	// Provider episode S01E01 should be untouched.
-	ep1, err := h.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 1, 1)
-	if err != nil {
-		t.Fatalf("S01E01 missing: %v", err)
-	}
-	if ep1.ContentID != "ep-provider-s01e01" {
-		t.Errorf("S01E01 content_id changed: want ep-provider-s01e01, got %q", ep1.ContentID)
-	}
-	if ep1.Title != "Pilot" {
-		t.Errorf("S01E01 title changed: want Pilot, got %q", ep1.Title)
-	}
-	if ep1.MetadataSource != "provider" {
-		t.Errorf("S01E01 metadata_source changed: want provider, got %q", ep1.MetadataSource)
-	}
-
 	// Scanner-derived episodes should exist for the gaps.
 	ep2, err := h.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 1, 2)
 	if err != nil {

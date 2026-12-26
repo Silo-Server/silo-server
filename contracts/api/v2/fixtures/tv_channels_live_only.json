@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": "ch-000",
+      "number": "1",
+      "name": "World News 1",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-001",
+      "number": "2",
+      "name": "Channel 2",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-002",
+      "number": "3",
+      "name": "Channel 3",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    },
+    {
+      "id": "ch-003",
+      "number": "4",
+      "name": "Channel 4",
+      "mode": "live",
+      "tags": [],
+      "favorite": false,
+      "listed": true
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjQsInIiOiI3YzJlOWE0YjFkM2Y1ZTZhOGIwYzJkNGU2ZjhhMGIxYyJ9fQ.EjFadxsL8FxinIPL5yD9IKDdFpYOHKAe6ktvPvglSg4",
+    "has_more": true
+  },
+  "lineup_revision": "7c2e9a4b1d3f5e6a8b0c2d4e6f8a0b1c",
+  "position": {
+    "offset": 0,
+    "total": 12
+  }
+}

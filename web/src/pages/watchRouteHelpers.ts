@@ -4,6 +4,7 @@ import type {
   IntroSkipMode,
   PrePlaySubtitleSelection,
   PlayerSubtitleInfo,
+  PlayerReturnTarget,
   PlayerSubtitleTrackSignature,
   PlayerTimeRange,
   ResumeHints,
@@ -27,12 +28,28 @@ export interface WatchRouteRequest {
   restart: boolean;
   /** Applies only to this handoff. The URL and request key must survive reload. */
   startNextPart?: boolean;
+  /**
+   * Where playback starts, in seconds, whatever the saved resume point says
+   * (a jump to a line). Absent: resume or start over as `restart` says.
+   */
+  startSeconds?: number;
+  /**
+   * The line a jump was started for, in seconds. The player leaves the recap
+   * or intro that holds it unskipped, once, whatever the profile's auto-skip
+   * says. Absent for every other start.
+   */
+  lineSeconds?: number;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
   /** The viewer chose fileId, so Auto must not swap in another version. */
   versionPicked?: boolean;
   returnHref?: string;
+  /**
+   * The way back from a cited line. It lives on the request in memory only: not in its key, the
+   * URL or the history, so the route that rebuilds the request leaves the one that holds it.
+   */
+  returnTarget?: PlayerReturnTarget;
   requestKey: string;
 }
 
@@ -45,11 +62,14 @@ export interface WatchPlaybackStartInput {
   shuffleId?: string;
   restart?: boolean;
   startNextPart?: boolean;
+  startSeconds?: number;
+  lineSeconds?: number;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
   versionPicked?: boolean;
   returnHref?: string;
+  returnTarget?: PlayerReturnTarget;
 }
 
 function parseOptionalInt(value: string | null): number | undefined {
@@ -57,6 +77,14 @@ function parseOptionalInt(value: string | null): number | undefined {
 
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * The start of a jump (`t`) or the line it was started for (`line`): seconds,
+ * zero or more. Anything else names no time.
+ */
+export function parseStartSeconds(value: string | null): number | undefined {
+  return value !== null && /^\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
 }
 
 function buildWatchRouteRequestKey(
@@ -67,6 +95,8 @@ function buildWatchRouteRequestKey(
   roomToken: string | undefined,
   shuffleId: string | undefined,
   restart: boolean,
+  startSeconds: number | undefined,
+  lineSeconds: number | undefined,
   audioTrackIndex: number | undefined,
   prePlaySubtitleMode: "auto" | "off" | "explicit" | undefined,
   prePlaySubtitleSelection: PrePlaySubtitleSelection | null | undefined,
@@ -80,6 +110,8 @@ function buildWatchRouteRequestKey(
     roomToken ?? null,
     shuffleId ?? null,
     restart,
+    startSeconds ?? null,
+    lineSeconds ?? null,
     audioTrackIndex ?? null,
     prePlaySubtitleMode ?? null,
     prePlaySubtitleSelection ?? null,
@@ -96,11 +128,14 @@ export function createWatchRouteRequest({
   shuffleId,
   restart = false,
   startNextPart,
+  startSeconds,
+  lineSeconds,
   audioTrackIndex,
   prePlaySubtitleMode,
   prePlaySubtitleSelection,
   versionPicked = false,
   returnHref,
+  returnTarget,
 }: WatchPlaybackStartInput): WatchRouteRequest {
   return {
     contentId,
@@ -111,11 +146,14 @@ export function createWatchRouteRequest({
     shuffleId,
     restart,
     startNextPart,
+    startSeconds,
+    lineSeconds,
     audioTrackIndex,
     prePlaySubtitleMode,
     prePlaySubtitleSelection,
     versionPicked,
     returnHref,
+    returnTarget,
     requestKey: buildWatchRouteRequestKey(
       contentId,
       fileId,
@@ -124,6 +162,8 @@ export function createWatchRouteRequest({
       roomToken,
       shuffleId,
       restart,
+      startSeconds,
+      lineSeconds,
       audioTrackIndex,
       prePlaySubtitleMode,
       prePlaySubtitleSelection,
@@ -144,6 +184,8 @@ export function buildWatchRouteRequest(
     roomToken: searchParams.get("room_token") ?? undefined,
     shuffleId: searchParams.get("shuffle") ?? undefined,
     restart: searchParams.get("restart") === "1",
+    startSeconds: parseStartSeconds(searchParams.get("t")),
+    lineSeconds: parseStartSeconds(searchParams.get("line")),
   });
 }
 
@@ -159,6 +201,8 @@ export function buildWatchHref(request: WatchRouteRequest): string {
   if (request.roomToken) searchParams.set("room_token", request.roomToken);
   if (request.shuffleId) searchParams.set("shuffle", request.shuffleId);
   if (request.restart) searchParams.set("restart", "1");
+  if (request.startSeconds != null) searchParams.set("t", String(request.startSeconds));
+  if (request.lineSeconds != null) searchParams.set("line", String(request.lineSeconds));
   const query = searchParams.toString();
 
   return `/watch/${request.contentId}${query ? `?${query}` : ""}`;
@@ -408,7 +452,8 @@ export function buildWatchPageProps({
   const introSkipMode: IntroSkipMode = currentProfile?.auto_skip_intro ? "always" : "ask";
   const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
   // Watched items store position 0, so any nonzero position is a live resume
-  // point — including a rewatch in flight (played stays true).
+  // point — including a rewatch in flight (played stays true). A jump to a
+  // time starts there, whatever the resume point is.
   const startAtZero = request.restart || request.startNextPart === true;
   // A part of a multipart item has its own clock. The server opens the part the
   // saved position is in when the start leaves the position out.
@@ -417,7 +462,8 @@ export function buildWatchPageProps({
     request.fileId ?? item.user_data?.last_file_id,
   );
   const savedPosition = item.user_data?.position_seconds ?? 0;
-  const initialPosition = startAtZero || serverPlacesResume ? 0 : savedPosition;
+  const initialPosition =
+    request.startSeconds ?? (startAtZero || serverPlacesResume ? 0 : savedPosition);
   // A start that names no file plays the last one. When that is a later part,
   // playing from the beginning opens the first part of the same version.
   const lastVersion = item.versions.find((v) => v.file_id === item.user_data?.last_file_id);
@@ -469,7 +515,9 @@ export function buildWatchPageProps({
     playbackVariants: item.playback_variants ?? [],
     subtitles,
     initialPosition,
-    forceInitialPosition: startAtZero,
+    forceInitialPosition: startAtZero || request.startSeconds != null,
+    lineSeconds: request.lineSeconds,
+    returnTarget: request.returnTarget,
     qualityPreference,
     explicitAudioTrackIndex: request.audioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,

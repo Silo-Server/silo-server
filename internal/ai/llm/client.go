@@ -87,7 +87,10 @@ type Client struct {
 // NewClient builds a client from the endpoint config.
 func NewClient(cfg Config) *Client {
 	c := &Client{
-		chatHTTP: &http.Client{Timeout: 10 * time.Minute},
+		// Chat shares model listing's redirect refusal: a 307 or 308 would
+		// resend the request body, which holds the user's text, to an address
+		// no settings or consent check saw. The 3xx returns as an HTTPError.
+		chatHTTP: &http.Client{Timeout: 10 * time.Minute, CheckRedirect: modelListHTTP.CheckRedirect},
 		asrHTTP:  &http.Client{},
 	}
 	c.UpdateConfig(cfg)
@@ -220,6 +223,29 @@ func (c *Client) SystemUserChat(ctx context.Context, system, user string) (strin
 	}, true)
 }
 
+// AttemptGate is called before every HTTP attempt of a request that carries
+// it, the first and each retry, once the attempt's request is built and right
+// before it is sent. An error ends the request with that error and nothing
+// more is sent.
+type AttemptGate func(ctx context.Context) error
+
+type attemptGateKey struct{}
+
+// WithAttemptGate makes every request sent with ctx ask gate before each of
+// its attempts. A request with no gate sends as before.
+func WithAttemptGate(ctx context.Context, gate AttemptGate) context.Context {
+	return context.WithValue(ctx, attemptGateKey{}, gate)
+}
+
+// attemptGateFrom returns the gate ctx carries, or one that allows every
+// attempt.
+func attemptGateFrom(ctx context.Context) AttemptGate {
+	if gate, ok := ctx.Value(attemptGateKey{}).(AttemptGate); ok && gate != nil {
+		return gate
+	}
+	return func(context.Context) error { return nil }
+}
+
 // permanentError marks a parse failure that retrying cannot fix (e.g. an
 // endpoint that structurally does not support the requested response format).
 type permanentError struct{ err error }
@@ -268,6 +294,11 @@ func (c *Client) doReaderWithRetry(ctx context.Context, httpClient *http.Client,
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		httpReq, err := build()
 		if err != nil {
+			return err
+		}
+		// build can wait (a ChatGPT token refresh runs up to a minute), so the
+		// gate runs after it, right before the send.
+		if err := attemptGateFrom(ctx)(ctx); err != nil {
 			return err
 		}
 

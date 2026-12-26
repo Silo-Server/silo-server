@@ -1,0 +1,28 @@
+# A restore loses data or a running server's stricter settings. This is the full
+# restore round trip (needs the PostgreSQL 18 client). A restore never turns a
+# library's dialogue processing back on: a same-deployment restore keeps the live
+# server's off, and a restore with no live server turns it off.
+./internal/backup TestBackupRestoreRoundTripDB
+
+# Live TV in a restore: tuner devices move between sources, removal counts start
+# again, a restored guide is read again soon, and a selective restore leaves the
+# access mode as this server has it.
+./internal/backup TestARestoreStartsLiveSourcesRemovalCountsAgainDB
+./internal/backup TestARestoredGuideIsReadAgainSoonDB
+./internal/backup TestScrubMovesTunerDevicesBetweenSourcesDB
+./internal/backup TestSelectiveRestoreLeavesTheLiveTVAccessModeDB
+
+# Accounts and profiles never gain live TV access through a group, an invite or
+# an import, and a profile's On Now rows travel with it.
+./internal/backup TestInviteePolicyCountsLiveTVReachDB
+./internal/backup TestNewAccountJoinsAGroupOnlyWithinItsLiveTVReachDB
+./internal/backup TestProfileExportCarriesOnNowRowsOnlyWhenItHasSomeDB
+./internal/backup TestProfileLimitsReadAFollowedGroupsChannelsDB
+./internal/backup TestProfileLimitsReadLiveTVReachDB
+
+# The restore page of a server with thousands of uploaded images in a bucket loads, and lists the same missing files as checking each one.
+./internal/backup TestPreviewComparesManyImagesDB
+
+# Profile imports require a current library for direct and provider matches.
+./internal/backup TestProfileImportRequiresLibraryDB
+./internal/backup TestProfileExportRetainedVideoDetailsDB

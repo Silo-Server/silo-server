@@ -34,6 +34,7 @@ type Library struct {
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
 	IntroDetectionEnabled      bool     `json:"intro_detection_enabled" example:"false"`
+	DialogueProcessingEnabled  bool     `json:"dialogue_processing_enabled" required:"false" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false" example:"false"`
 	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Seek-bar preview images for the library's video files" example:"false"`
 	TrickplayGenerate          bool     `json:"trickplay_generate" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only" example:"true"`
 	TrickplaySupported         bool     `json:"trickplay_supported" doc:"Whether the server can produce seek-bar previews (public asset storage is configured)" example:"true"`
@@ -55,40 +56,42 @@ type Library struct {
 type LibraryCreate struct {
 	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
 
-	Paths                    []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
-	Type                     string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
-	Name                     string   `json:"name" minLength:"1" example:"Movies"`
-	MetadataLanguage         string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
-	ChapterThumbnailsEnabled bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
-	IntroDetectionEnabled    bool     `json:"intro_detection_enabled,omitempty" example:"false"`
-	TrickplayEnabled         bool     `json:"trickplay_enabled,omitempty" doc:"Seek-bar preview images; requires public asset storage" example:"false"`
-	TrickplayGenerate        *bool    `json:"trickplay_generate,omitempty" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only" example:"true"`
-	BoxSetsEnabled           bool     `json:"box_sets_enabled,omitempty" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only" example:"false"`
-	BoxSetMinMovies          int      `json:"box_set_min_movies,omitempty" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set; default 2" example:"2"`
-	BoxSetsInSearch          *bool    `json:"box_sets_in_search,omitempty" doc:"List matching box sets in search; omitted means true" example:"true"`
-	TrailerKinds             []string `json:"trailer_kinds,omitempty" doc:"Remote video kinds to fetch; omitted applies the default (every provider kind), empty disables them" example:"[\"trailer\"]"`
-	RealtimeMonitoring       *bool    `json:"realtime_monitoring,omitempty" doc:"Scan automatically when files in the library's folders change; omitted means true. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
+	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
+	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
+	Name                      string   `json:"name" minLength:"1" example:"Movies"`
+	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
+	ChapterThumbnailsEnabled  bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
+	IntroDetectionEnabled     bool     `json:"intro_detection_enabled,omitempty" example:"false"`
+	TrickplayEnabled          bool     `json:"trickplay_enabled,omitempty" doc:"Seek-bar preview images; requires public asset storage" example:"false"`
+	TrickplayGenerate         *bool    `json:"trickplay_generate,omitempty" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only" example:"true"`
+	BoxSetsEnabled            bool     `json:"box_sets_enabled,omitempty" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only" example:"false"`
+	BoxSetMinMovies           int      `json:"box_set_min_movies,omitempty" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set; default 2" example:"2"`
+	BoxSetsInSearch           *bool    `json:"box_sets_in_search,omitempty" doc:"List matching box sets in search; omitted means true" example:"true"`
+	TrailerKinds              []string `json:"trailer_kinds,omitempty" doc:"Remote video kinds to fetch; omitted applies the default (every provider kind), empty disables them" example:"[\"trailer\"]"`
+	RealtimeMonitoring        *bool    `json:"realtime_monitoring,omitempty" doc:"Scan automatically when files in the library's folders change; omitted means true. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
+	DialogueProcessingEnabled bool     `json:"dialogue_processing_enabled,omitempty" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false" example:"false"`
 }
 
 // LibraryUpdate is the updateLibrary body; omitted members are unchanged
 // and no member admits null.
 type LibraryUpdate struct {
-	Paths                    *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
-	Type                     *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
-	Name                     *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
-	Enabled                  *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
-	MetadataLanguage         *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
-	AutoTranslateMetadata    *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
-	ChapterThumbnailsEnabled *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
-	IntroDetectionEnabled    *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
-	TrickplayEnabled         *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Seek-bar preview images; turning it off deletes the library's previews" example:"false"`
-	TrickplayGenerate        *bool     `json:"trickplay_generate,omitempty" nullable:"false" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made" example:"true"`
-	BoxSetsEnabled           *bool     `json:"box_sets_enabled,omitempty" nullable:"false" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only. Turning it on looks up the collections of the library's movies in the background" example:"true"`
-	BoxSetMinMovies          *int      `json:"box_set_min_movies,omitempty" nullable:"false" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set" example:"2"`
-	BoxSetsInSearch          *bool     `json:"box_sets_in_search,omitempty" nullable:"false" doc:"List matching box sets in search" example:"true"`
-	TrailerKinds             *[]string `json:"trailer_kinds,omitempty" nullable:"false" doc:"Replaces the allow-list; empty disables remote videos" example:"[\"trailer\"]"`
-	RealtimeMonitoring       *bool     `json:"realtime_monitoring,omitempty" nullable:"false" doc:"Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
-	EpisodeOrderProvider     *string   `json:"episode_order_provider,omitempty" nullable:"false" pattern:"^(?:tvdb|tmdb)?$" doc:"tvdb, tmdb, or empty for the library's provider order; a change queues a full metadata refresh that renumbers the library's shows" example:"tmdb"`
+	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
+	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
+	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
+	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
+	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
+	AutoTranslateMetadata     *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
+	ChapterThumbnailsEnabled  *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
+	IntroDetectionEnabled     *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
+	TrickplayEnabled          *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Seek-bar preview images; turning it off deletes the library's previews" example:"false"`
+	TrickplayGenerate         *bool     `json:"trickplay_generate,omitempty" nullable:"false" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made" example:"true"`
+	BoxSetsEnabled            *bool     `json:"box_sets_enabled,omitempty" nullable:"false" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only. Turning it on looks up the collections of the library's movies in the background" example:"true"`
+	BoxSetMinMovies           *int      `json:"box_set_min_movies,omitempty" nullable:"false" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set" example:"2"`
+	BoxSetsInSearch           *bool     `json:"box_sets_in_search,omitempty" nullable:"false" doc:"List matching box sets in search" example:"true"`
+	TrailerKinds              *[]string `json:"trailer_kinds,omitempty" nullable:"false" doc:"Replaces the allow-list; empty disables remote videos" example:"[\"trailer\"]"`
+	RealtimeMonitoring        *bool     `json:"realtime_monitoring,omitempty" nullable:"false" doc:"Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
+	EpisodeOrderProvider      *string   `json:"episode_order_provider,omitempty" nullable:"false" pattern:"^(?:tvdb|tmdb)?$" doc:"tvdb, tmdb, or empty for the library's provider order; a change queues a full metadata refresh that renumbers the library's shows" example:"tmdb"`
+	DialogueProcessingEnabled *bool     `json:"dialogue_processing_enabled,omitempty" nullable:"false" doc:"Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider" example:"false"`
 }
 
 // LibraryCreateInput is the createLibrary request.
@@ -1116,20 +1119,21 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		}
 	}
 	view, err := svc.CreateLibrary(ctx, handlers.LibraryCreateRequest{
-		Providers:                providers,
-		Paths:                    in.Body.Paths,
-		Type:                     in.Body.Type,
-		Name:                     in.Body.Name,
-		MetadataLanguage:         in.Body.MetadataLanguage,
-		ChapterThumbnailsEnabled: in.Body.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    in.Body.IntroDetectionEnabled,
-		TrailerKinds:             in.Body.TrailerKinds,
-		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
-		TrickplayEnabled:         in.Body.TrickplayEnabled,
-		TrickplayGenerate:        in.Body.TrickplayGenerate,
-		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
-		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
-		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
+		Providers:                 providers,
+		Paths:                     in.Body.Paths,
+		Type:                      in.Body.Type,
+		Name:                      in.Body.Name,
+		MetadataLanguage:          in.Body.MetadataLanguage,
+		ChapterThumbnailsEnabled:  in.Body.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     in.Body.IntroDetectionEnabled,
+		TrailerKinds:              in.Body.TrailerKinds,
+		RealtimeMonitoring:        in.Body.RealtimeMonitoring,
+		TrickplayEnabled:          in.Body.TrickplayEnabled,
+		TrickplayGenerate:         in.Body.TrickplayGenerate,
+		BoxSetsEnabled:            in.Body.BoxSetsEnabled,
+		BoxSetMinMovies:           in.Body.BoxSetMinMovies,
+		BoxSetsInSearch:           in.Body.BoxSetsInSearch,
+		DialogueProcessingEnabled: in.Body.DialogueProcessingEnabled,
 	})
 	if err != nil {
 		return nil, libraryProblem(err)
@@ -1155,22 +1159,23 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 		return nil, p
 	}
 	view, err := svc.UpdateLibrary(ctx, id, userID, handlers.LibraryUpdateRequest{
-		Paths:                    in.Body.Paths,
-		Type:                     in.Body.Type,
-		Name:                     in.Body.Name,
-		Enabled:                  in.Body.Enabled,
-		MetadataLanguage:         in.Body.MetadataLanguage,
-		AutoTranslateMetadata:    in.Body.AutoTranslateMetadata,
-		ChapterThumbnailsEnabled: in.Body.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    in.Body.IntroDetectionEnabled,
-		TrailerKinds:             in.Body.TrailerKinds,
-		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
-		TrickplayEnabled:         in.Body.TrickplayEnabled,
-		TrickplayGenerate:        in.Body.TrickplayGenerate,
-		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
-		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
-		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
-		EpisodeOrderProvider:     in.Body.EpisodeOrderProvider,
+		Paths:                     in.Body.Paths,
+		Type:                      in.Body.Type,
+		Name:                      in.Body.Name,
+		Enabled:                   in.Body.Enabled,
+		MetadataLanguage:          in.Body.MetadataLanguage,
+		AutoTranslateMetadata:     in.Body.AutoTranslateMetadata,
+		ChapterThumbnailsEnabled:  in.Body.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     in.Body.IntroDetectionEnabled,
+		TrailerKinds:              in.Body.TrailerKinds,
+		RealtimeMonitoring:        in.Body.RealtimeMonitoring,
+		TrickplayEnabled:          in.Body.TrickplayEnabled,
+		TrickplayGenerate:         in.Body.TrickplayGenerate,
+		BoxSetsEnabled:            in.Body.BoxSetsEnabled,
+		BoxSetMinMovies:           in.Body.BoxSetMinMovies,
+		BoxSetsInSearch:           in.Body.BoxSetsInSearch,
+		EpisodeOrderProvider:      in.Body.EpisodeOrderProvider,
+		DialogueProcessingEnabled: in.Body.DialogueProcessingEnabled,
 	})
 	if err != nil {
 		return nil, libraryProblem(err)
@@ -1668,6 +1673,7 @@ func libraryOf(v handlers.LibraryView) Library {
 		ChapterThumbnailsEnabled:   v.ChapterThumbnailsEnabled,
 		ChapterThumbnailsSupported: v.ChapterThumbnailsSupported,
 		IntroDetectionEnabled:      v.IntroDetectionEnabled,
+		DialogueProcessingEnabled:  v.DialogueProcessingEnabled,
 		TrickplayEnabled:           v.TrickplayEnabled,
 		TrickplayGenerate:          v.TrickplayGenerate,
 		TrickplaySupported:         v.TrickplaySupported,

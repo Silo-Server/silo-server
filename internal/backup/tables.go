@@ -34,6 +34,10 @@ var liveTables = []string{"policy_documents", "policy_document_versions"}
 // large, rebuildable, or disposable. media_intro_fingerprints is left out
 // unless backup.include_intro_fingerprints (excludedTableData).
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events",
+	// What each account downloaded, kept 90 days.
+	"media_transfers",
+	// Files being sent: nothing is being sent by a server just restored.
+	"download_transfers",
 	// Writes to the live Meilisearch index: a restore forces a rebuild, whose
 	// publish deletes the rows.
 	"catalog_search_unconfirmed_writes", tableIntroFingerprints,
@@ -42,6 +46,8 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Leases of task runs in progress, the backup's own among them: a
 	// restored lease would record a run of the backed-up server as interrupted.
 	"task_execution_leases",
+	// The live TV owner and its private peer address belong to this run.
+	"tv_live_coordinator", "tv_live_peers",
 	// A pending player must claim capacity again on the restored server.
 	"playback_remote_capacity",
 	// Provisioning status and placement from the current deployment must not
@@ -50,12 +56,32 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
 	"plugin_platform_archives",
+	// TV program timelines: the next schedule run or guide sync rebuilds them.
+	"tv_epg_programs",
+	// Stamps used to validate the projection cache in this database.
+	"tv_lineup_generation",
+	// What a guide document listed, rebuilt by its next refresh; and live
+	// channels' stream and logo addresses, which the next source refresh
+	// writes again. A backup carries the lineup and never an address.
+	"tv_epg_source_channels", "tv_channel_locators",
+	// How unevenly live channels arrive here, measured again as they play.
+	"tv_channel_gaps",
+	// How long each live channel's guide channel has been missing: it dates
+	// the listings above, which are not restored either.
+	"tv_channel_guide_misses",
+	// Which TV images are in object storage, and which could not be had:
+	// fetched again after a restore, as provider artwork is.
+	"tv_image_objects", "tv_image_failures",
 	// Seasons the marker run may skip, by row version: a restore writes every
 	// row again, so they would describe rows that no longer exist.
 	"marker_season_checks",
 	// When each account was last sent a profile set wake: a one-minute
 	// limit, meaningless by the time a backup is restored.
-	"push_profile_set_wakes"}
+	"push_profile_set_wakes",
+	// Dialogue transcripts, digests, recaps and their translations: derived
+	// from media files, rebuilt on demand.
+	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
+	"dialogue_digest_translations"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -63,7 +89,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
 	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history ai_usage_daily anime_ids
-	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
+	audiobook_chapter_overrides audiobook_series book_info_files autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
@@ -86,7 +112,9 @@ var restoredDataTables = strings.Fields(`
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
 	scanned_media_roots season_localizations seasons series_custom_episode_slots
 	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
-	stale_media_ids task_schedules task_triggers tmdb_movie_collections user_audio_preferences
+	stale_media_ids task_schedules task_triggers tmdb_movie_collections
+	tv_access_allowances tv_channel_delays tv_channels tv_collection_channels tv_collection_groups tv_collection_left_out tv_collections tv_home_row_choices tv_home_rows tv_live_history tv_profile_collection_grants tv_profile_favorites
+	tv_profile_hidden_collections tv_virtual_rules user_audio_preferences
 	user_collection_sort_preferences user_device_settings user_devices user_downloads
 	user_dropped_series user_favorites user_history_hidden_items user_home_item_dismissals
 	user_library_playback_preferences user_login_identifiers user_not_interested
