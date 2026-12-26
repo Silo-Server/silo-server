@@ -32,7 +32,11 @@ export function useSubtitleAppearanceDraft(
   ) => {
     if ("position" in patch) {
       const place = subtitlePlaceOf({ ...value, ...patch });
-      draft.edit(subtitlePlaceChange(place), save, SUBTITLE_PLACE_SAVE_DELAY_MS);
+      // A preset that isn't the stored one is a reset still on its way. The step
+      // carries it: were the reset refused, it would start from the old one again.
+      const resetting = place.position !== parseSubtitleAppearance(stored).position;
+      const change = resetting ? place : subtitlePlaceChange(place);
+      draft.edit(change, save, SUBTITLE_PLACE_SAVE_DELAY_MS);
     } else {
       draft.edit(patch, save);
     }
