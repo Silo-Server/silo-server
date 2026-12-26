@@ -76,6 +76,7 @@ export function SubtitleOverlay({
   const paneRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const grabRef = useRef<{
+    pointerId: number;
     dx: number;
     dy: number;
     x: number;
@@ -111,10 +112,13 @@ export function SubtitleOverlay({
 
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    // The first finger keeps the text until it lifts.
+    if (grabRef.current && event.currentTarget.hasPointerCapture(grabRef.current.pointerId)) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
     grabRef.current = {
+      pointerId: event.pointerId,
       dx: event.clientX - (rect.left + rect.width / 2),
       dy: event.clientY - rect.top,
       x: event.clientX,
@@ -126,7 +130,7 @@ export function SubtitleOverlay({
   const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const grab = grabRef.current;
     const pane = paneRef.current;
-    if (!grab || !pane) return;
+    if (!grab || grab.pointerId !== event.pointerId || !pane) return;
     if (!grab.moved) {
       if (Math.hypot(event.clientX - grab.x, event.clientY - grab.y) < DRAG_START_PX) return;
       grab.moved = true;
@@ -160,7 +164,8 @@ export function SubtitleOverlay({
       ),
     );
   };
-  const endDrag = () => {
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (grabRef.current?.pointerId !== event.pointerId) return;
     grabRef.current = null;
     setDragging(false);
   };

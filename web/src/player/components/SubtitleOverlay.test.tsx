@@ -171,6 +171,19 @@ describe("SubtitleOverlay", () => {
       fireEvent.click(screen.getByRole("button", { name: "Done" }));
       expect(save.mock.lastCall![0]).toEqual({ positionX: 10, positionY: undefined });
     });
+
+    it("follows the finger that took the text, whatever a second one does", () => {
+      render(<Harness appearance={{ positionY: 10 }} cues={["hello"]} />);
+      pointer("Down", 500, 500);
+      pointer("Move", 500, 300);
+      expect(value()).toBe("Height 50");
+      pointer("Down", 540, 320, 2);
+      pointer("Move", 700, 100, 2);
+      pointer("Up", 700, 100, 2);
+      expect(value()).toBe("Height 50");
+      pointer("Move", 500, 200);
+      expect(value()).toBe("Height 70");
+    });
   });
 
   it("limits how fast a held arrow moves the text, and leaves media keys alone", () => {
