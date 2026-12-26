@@ -225,8 +225,12 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		return opts, nil
 	}
 	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		// Checked here too, because the report below would hide a lost state.
+		if restored, err := sessions.GetSession("s"); err != nil || !restored.IsPaused || restored.Position != 123 {
+			t.Errorf("session during the rebuild = %+v (err %v), want the control copy's pause and position", restored, err)
+		}
 		// The player reports progress while its transcode is rebuilt.
-		if err := sessions.UpdateProgress("s", 12, false); err != nil {
+		if err := sessions.UpdateProgress("s", 123, true); err != nil {
 			t.Error(err)
 		}
 		return &TranscodeSession{opts: opts}, nil
