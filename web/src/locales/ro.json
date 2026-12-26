@@ -59951,6 +59951,85 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Profilurile cu cele mai multe redări, cu timpul de vizionare"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Vedeți toate profilurile în Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " profil activ"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " profiluri active"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de profiluri active"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Totalurile serverului includ toate sesiunile înregistrate, inclusiv elementele care nu mai apar în istoricul personal."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Timp de vizionare pe luni"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Timpul de vizionare al tuturor profilurilor"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
   "web.admin.issues.activity.reporter": [
     {
       "type": 0,
@@ -77716,6 +77795,12 @@
     {
       "type": 0,
       "value": "Dezactivat"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Oferă spectatorilor fila „Spus recent” în player, cu ultimele replici rostite, fără AI. Rezumatele și întrebările din „Întrebări” necesită, de asemenea, modelul text și activarea opțiunii „Procesarea dialogului” în setările fiecărei biblioteci."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -183703,6 +183788,18 @@
       "value": "Răsfoiți titlurile care pot fi solicitate și creați, urmăriți și anulați cereri de conținut."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Vedeți canalele TV personale ale profilului, regulile de programare și opțiunile de canal disponibile."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Previzualizați, creați, editați și ștergeți canalele TV personale ale profilului. Necesită tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -201421,6 +201518,256 @@
       "value": "Urmează"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Alegeți genurile din care să creați canale. Canalele existente nu sunt bifate inițial."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Numărul maxim de canale pe care le puteți crea odată: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Acest canal a fost modificat în altă parte. Modificările dvs. sunt încă aici. Dacă reîncărcați, le veți pierde."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Acest canal a fost modificat în altă parte. Verificați versiunea actualizată înainte de a-l șterge."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Canalul va fi eliminat din ghidul dvs. și din favorite. Filmele, serialele și colecțiile dvs. rămân neschimbate."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Ștergeți canalul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Editare canal"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Niciun canal în ghidul dvs."
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Verificați în „Gestionați canalele” ce canale de server și colecții sunt ascunse."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Niciun canal personal în emisie"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Creați un canal sau verificați programele în „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Permiterea canalelor personale"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profilurile cu acces la toate canalele pot crea canale private din filmele și serialele pe care le pot viziona. Profilurile pentru copii nu le pot crea. Dacă dezactivați această opțiune, canalele personale devin indisponibile, fără a fi șterse."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Orele de început sunt estimative până când canalul intră în emisie."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut crea programul. Editați acest canal pentru a încerca din nou."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Afișați-l din nou din „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Ascundeți canalul"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca canalele."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Creați un canal"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Gestionați canalele"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Modificările ghidului se aplică acestui profil pe toate dispozitivele."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Canalele mele"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Afișați mai multe rezultate"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Niciun titlu care poate fi redat. Editați acest canal pentru a alege ce să se redea."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Canal nou"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Nu ați ascuns niciun canal."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nu există canale de server de afișat."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca opțiunile. Încercați din nou."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Se creează programul…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut actualiza canalele."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Canalul a fost salvat. Verificați-i programul în „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Numai acest profil poate vedea canalul. Acesta continuă să ruleze cât timp lipsiți."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Căutați canale de server"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Canale de server"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Unele aplicații pot afișa un ghid gol. Reactivați aici canalele de server pentru a le vedea din nou."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Dacă dezactivați această opțiune, se ascund toate canalele de server, inclusiv favoritele și cele adăugate recent. Alegerile dvs. individuale sunt salvate."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Afișare canale de server"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Dacă tot nu vedeți canalul, verificați colecțiile ascunse."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Sursă indisponibilă"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -205651,6 +205998,303 @@
     {
       "type": 0,
       "value": "gazda"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Totalurile includ doar streamingul vizibil și înregistrat de filme și episoade, fără importuri și vizionare offline."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi de vizionare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile de vizionare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile de vizionare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Nicio vizionare înregistrată în acest an."
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Pentru o parte din timpul de vizionare mai vechi se folosesc estimări."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Retrospectiva anului"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Primul stream înregistrat în Silo"
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Primul istoric înregistrat, importat din "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Filme și episoade distincte redate în streaming"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Fiecare element se numără o singură dată dacă a fost finalizat sau redat în streaming cel puțin 30 de secunde în acest an."
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filme"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de filme"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Scena următoare"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Unde a început totul"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Cea mai activă zi a fost "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", cu un timp de vizionare de "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Cea mai activă lună a fost "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", cu un timp de vizionare de "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Scena anterioară"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Redați din nou"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Anul dvs., lună de lună"
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scena "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Timpul dvs. de vizionare"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Anul Wrapped"
     }
   ]
 }

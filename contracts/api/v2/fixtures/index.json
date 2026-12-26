@@ -12037,6 +12037,70 @@
       "body_file": "get_watchlist_membership_not_member.json"
     },
     {
+      "name": "get_wrapped_capabilities_ok",
+      "operation_id": "getWrappedCapabilities",
+      "scenario": "The active profile can open Silo Wrapped.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"ff0767e59b82d5cac5fc35904d9bd369e4e5c00a6f2d179dd351b1d465126adc\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedCapabilities",
+      "body_file": "get_wrapped_capabilities_ok.json"
+    },
+    {
+      "name": "get_wrapped_ok",
+      "operation_id": "getWrapped",
+      "scenario": "A profile's year of streaming and its lifetime milestones.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedReport",
+      "body_file": "get_wrapped_ok.json"
+    },
+    {
+      "name": "get_wrapped_profile_locked",
+      "operation_id": "getWrapped",
+      "scenario": "A locked profile requires its PIN before sharing its viewing history.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-locked"
+        }
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_wrapped_profile_locked.json"
+    },
+    {
       "name": "guarded_delete_ok",
       "operation_id": null,
       "scenario": "A guarded DELETE whose If-Match names the current ETag: 204 with no body and no validator, since the representation is gone.",

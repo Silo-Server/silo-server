@@ -1,0 +1,32 @@
+{
+  "year": 2026,
+  "tz": "UTC",
+  "watch_seconds": 5400,
+  "estimated": false,
+  "active_days": 1,
+  "busiest_day": "2026-01-02",
+  "busiest_day_seconds": 5400,
+  "months": [
+    5400,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "movies": 1,
+  "episodes": 0,
+  "first_watched_at": "2025-12-24T18:00:00.000Z",
+  "imports": [
+    {
+      "source": "plex",
+      "completed_at": "2025-12-24T17:00:00.000Z"
+    }
+  ]
+}

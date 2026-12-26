@@ -188,3 +188,6 @@
 
 # Showing or hiding time without a listing drops the cached lineups.
 ./internal/api/handlers TestShowingTimeWithoutAListingDropsCachedLineupsDB
+
+# A private recap must exclude removed, restricted and other profiles’ viewing.
+./internal/api/handlers TestWrappedProfileHistoryDB

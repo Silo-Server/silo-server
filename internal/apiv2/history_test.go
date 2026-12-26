@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sort"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -92,4 +93,20 @@ func newFakeHistory() *fakeHistory {
 			"movie:heat-1995":     {ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Status: "matched"},
 		},
 	}
+}
+
+type fakeWrapped struct{}
+
+func (fakeWrapped) Available(context.Context, int) (bool, error) { return true, nil }
+
+func (fakeWrapped) Read(_ context.Context, viewer handlers.PersonalListViewer, year int, tz string) (handlers.WrappedReport, error) {
+	if viewer.ProfileID != "p-owner" || viewer.UserID == 0 {
+		return handlers.WrappedReport{}, handlers.ErrWrappedUnavailable
+	}
+	first := time.Date(2025, 12, 24, 18, 0, 0, 0, time.UTC)
+	return handlers.WrappedReport{
+		Year: year, TZ: tz, WatchSeconds: 5400, Movies: 1, ActiveDays: 1,
+		BusiestDay: "2026-01-02", BusiestDaySeconds: 5400, Months: []float64{5400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		FirstWatchedAt: &first, Imports: []handlers.WrappedImport{{Source: "plex", CompletedAt: first.Add(-time.Hour)}},
+	}, nil
 }

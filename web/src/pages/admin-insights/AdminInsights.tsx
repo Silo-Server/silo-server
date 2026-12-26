@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   markAdminInsightsRefresh,
   useAdminInsightsCapabilities,
@@ -92,6 +93,11 @@ export default function AdminInsights() {
   } = useAdminInsightsCapabilities();
   const hasProblems = capabilities?.problems === true;
   const hasDownloads = capabilities?.downloads === true;
+  const hasWrapped =
+    !capabilitiesFailed &&
+    capabilities?.state === "available" &&
+    capabilities.allowed &&
+    capabilities.breakdowns;
   const checkingTab =
     (filters.tab === "problems" || filters.tab === "downloads") && capabilitiesPending;
   const activeTab: InsightsTab =
@@ -256,6 +262,9 @@ export default function AdminInsights() {
           subtitle={t("web.admin.insights.subtitle")}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {hasWrapped ? (
+                <WrappedLauncher serverTitle={t("web.admin.insights.wrapped.serverTitle")} />
+              ) : null}
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/admin/history">
                   <History className="h-3.5 w-3.5" />

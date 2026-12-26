@@ -981,6 +981,8 @@ POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
 GET /api/v2/history-imports/sources	non-media
 POST /api/v2/history/remove	non-media
+GET /api/v2/history/wrapped	non-media
+GET /api/v2/history/wrapped/capabilities	non-media
 GET /api/v2/home/capabilities	non-media
 DELETE /api/v2/home/dismissals/{surface}/{item_id}	non-media
 PUT /api/v2/home/dismissals/{surface}/{item_id}	non-media
@@ -2381,6 +2383,8 @@ POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
 GET /api/v2/history-imports/sources	non-media
 POST /api/v2/history/remove	non-media
+GET /api/v2/history/wrapped	non-media
+GET /api/v2/history/wrapped/capabilities	non-media
 GET /api/v2/home/capabilities	non-media
 DELETE /api/v2/home/dismissals/{surface}/{item_id}	non-media
 PUT /api/v2/home/dismissals/{surface}/{item_id}	non-media
