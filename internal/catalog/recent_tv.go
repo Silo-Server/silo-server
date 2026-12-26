@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const (
@@ -32,9 +33,12 @@ const (
 // rows.
 type RecentTVTarget struct {
 	ContentID string
-	EventID   string
-	Type      string
-	AddedAt   time.Time
+	// SeriesID is the show the event belongs to: ContentID itself on a series
+	// target.
+	SeriesID string
+	EventID  string
+	Type     string
+	AddedAt  time.Time
 	// PlayContentID is a profile-INDEPENDENT anchor hint: the episode this
 	// availability event is about. It ignores progress and other per-profile
 	// state. (Events form only from arrivals within the playback-quality
@@ -904,9 +908,9 @@ type recentTVTargetRows struct {
 }
 
 func (p *recentTVTargetRows) scan(rows pgx.Rows) error {
-	var contentID, targetType, playContentID, eventID *string
+	var contentID, targetType, seriesID, playContentID, eventID *string
 	var addedAt *time.Time
-	scanArgs := []any{&contentID, &targetType, &addedAt, &playContentID, &eventID}
+	scanArgs := []any{&contentID, &targetType, &addedAt, &seriesID, &playContentID, &eventID}
 	if p.withTotal {
 		scanArgs = append(scanArgs, &p.total)
 	}
@@ -915,6 +919,9 @@ func (p *recentTVTargetRows) scan(rows pgx.Rows) error {
 	}
 	if contentID != nil && targetType != nil && addedAt != nil {
 		target := RecentTVTarget{ContentID: *contentID, Type: *targetType, AddedAt: *addedAt}
+		if seriesID != nil {
+			target.SeriesID = *seriesID
+		}
 		if eventID != nil {
 			target.EventID = *eventID
 		}
@@ -1081,7 +1088,7 @@ func recentTVEventIDSQL(eventStart string) string {
 // query shape has produced the same page columns.
 func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 	return fmt.Sprintf(`
-	SELECT page.target_id, page.target_type, page.added_at,
+	SELECT page.target_id, page.target_type, page.added_at, page.series_id,
 	       COALESCE(page.single_episode_id, play_target.content_id) AS play_content_id, %[3]s AS event_id%[1]s
 	%[2]s
 	-- Anchor hint only: profile-independent by design, so this page can be
@@ -1111,6 +1118,18 @@ func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 	) play_target ON true
 	ORDER BY page.added_at DESC, page.target_type ASC, page.target_id ASC, page.event_start ASC NULLS FIRST
 	`, totalColumn, fromClause, recentTVEventIDSQL("page.event_start"))
+}
+
+// UseSeriesPoster puts the series poster on the card of a single-episode
+// arrival, so it matches the series cards beside it in an arrival-grouped
+// Recently Added list. An episode card's own poster is its season's first; it
+// stays when the series has none. Episode-scoped rows are not grouped and keep
+// it too. The thumbhash moves with the path so the placeholder matches the image.
+func UseSeriesPoster(item *models.MediaItem, path, thumbhash string) {
+	if path == "" {
+		return
+	}
+	item.PosterPath, item.PosterThumbhash = path, thumbhash
 }
 
 func appendAllowedContentCondition(column string, allowed []string, conditions *[]string, args *[]any, argIdx *int) {
