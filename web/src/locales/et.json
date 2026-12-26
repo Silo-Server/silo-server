@@ -54381,6 +54381,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Osade esitused"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmide esitused"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54411,6 +54423,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Meenutage aasta vaatamistegevust kõigis selle serveri profiilides."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on saadaval"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vaata Server Wrappedit"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -191216,6 +191254,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Vaatamispäevad"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kokkuvõttepilti ei õnnestunud luua."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisaldab ainult aastat ja koondarve, ilma profiilinimede, pealkirjade ja vaatamiskuupäevadeta."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -191380,6 +191436,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Meenutage filme, sarju ja hetki, mis teie aasta eriliseks tegid."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Peida Wrappedi meeldetuletus järgmise aastani"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Võib-olla hiljem"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Teie Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on saadaval"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vaata oma Wrappedit"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -191542,6 +191636,24 @@
     {
       "type": 0,
       "value": "Teie aasta kuude kaupa"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvesta PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Jaga pilti"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kokkuvõtte pilti ei õnnestunud jagada. Kasutage selle allalaadimiseks nuppu „Salvesta PNG“."
     }
   ],
   "web.wrapped.step": [

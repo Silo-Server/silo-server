@@ -1,0 +1,170 @@
+import { StrictMode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import {
+  captureProfileRequestContext,
+  refreshAuthentication,
+  setAccessToken,
+  setProfileId,
+  setProfileToken,
+  setRefreshToken,
+  StaleApiRequestContextError,
+} from "@/api/client";
+import { SeasonalWrapped } from "./SeasonalWrapped";
+import { invitationRequest } from "./wrappedAccess";
+import { wrappedSeason } from "./wrappedSeason";
+
+vi.mock("@/hooks/useAuth", () => ({
+  useOptionalAuth: () => ({ profile: { id: "default" } }),
+  useAuth: () => ({ profile: { id: "default" } }),
+}));
+
+function startSession(now = new Date(2026, 11, 20, 12)) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  setAccessToken("first");
+  setRefreshToken("initial-refresh");
+  setProfileId("default");
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  setAccessToken(null);
+  setRefreshToken(null);
+  setProfileId(null);
+});
+
+it("uses the same recap across New Year and includes exactly 15 local dates on each side", () => {
+  expect(wrappedSeason(new Date(2028, 11, 16, 23, 59, 59))).toBeNull();
+  expect(wrappedSeason(new Date(2028, 11, 17))).toBe(2028);
+  expect(wrappedSeason(new Date(2029, 0, 1))).toBe(2028);
+  expect(wrappedSeason(new Date(2029, 0, 16, 23, 59, 59))).toBe(2028);
+  expect(wrappedSeason(new Date(2029, 0, 17))).toBeNull();
+});
+
+it("rejects a replaced profile proof and never retries a refused claim", async () => {
+  startSession();
+  const send = vi.fn(async () => Response.json({}, { status: 401 }));
+  vi.stubGlobal("fetch", send);
+  const stale = captureProfileRequestContext()!;
+  setProfileToken(null);
+  await expect(invitationRequest(stale, false, 2026, "claim")).rejects.toBeInstanceOf(
+    StaleApiRequestContextError,
+  );
+  expect(send).not.toHaveBeenCalled();
+  await expect(
+    invitationRequest(captureProfileRequestContext()!, false, 2026, "claim"),
+  ).rejects.toMatchObject({ status: 401 });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("claims once after onboarding, keeps a reminder, and waits for Watch to fetch the previous year in January", async () => {
+  startSession(new Date(2027, 0, 10, 12));
+  const actions: string[] = [];
+  const credentials: (string | null)[] = [];
+  const reports: string[] = [];
+  const client = new QueryClient();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), location.href);
+    if (url.pathname.endsWith("/auth/refresh"))
+      return Response.json({ access_token: "second", refresh_token: "next-refresh" });
+    if (url.pathname.endsWith("/onboarding/state"))
+      return Response.json({ state: { done: false } }, { headers: { ETag: '"initial"' } });
+    if (url.pathname.endsWith("/capabilities"))
+      return Response.json({ state: "available", allowed: true, invitations: true });
+    if (url.pathname.endsWith("/invitation")) {
+      const body = JSON.parse(String(init?.body));
+      actions.push(body.action + "-" + body.year);
+      credentials.push(new Headers(init?.headers).get("Authorization"));
+      return Response.json({ state: body.action === "claim" ? "prompt" : "hidden" });
+    }
+    reports.push(url.searchParams.get("year") ?? "");
+    return Response.json({
+      watch_seconds: 30,
+      active_days: 1,
+      months: [30, ...Array(11).fill(0)],
+      movies: 1,
+      episodes: 0,
+      imports: [],
+    });
+  });
+  render(
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <SeasonalWrapped ready />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+  await waitFor(() =>
+    expect(
+      client.getQueryCache().find({ queryKey: ["onboarding"], exact: false })?.state.status,
+    ).toBe("success"),
+  );
+  expect(actions).toEqual([]);
+  client.setQueriesData({ queryKey: ["onboarding"] }, { done: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Maybe later" }));
+  expect(actions).toEqual(["claim-2026"]);
+  expect(reports).toEqual([]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await refreshAuthentication()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Watch my Wrapped" }));
+  expect(actions).toEqual(["claim-2026", "dismiss-2026"]);
+  expect(credentials).toEqual(["Bearer first", "Bearer second"]);
+  await screen.findByRole("button", { name: "Next scene" });
+  expect(new Set(reports)).toEqual(new Set(["2026"]));
+});
+
+it.each(["another dialog", "a hidden tab"])(
+  "defers an awarded prompt when interrupted by %s during the claim",
+  async (interruption) => {
+    startSession();
+    const client = new QueryClient();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const other = document.createElement("dialog");
+    onTestFinished(() => other.remove());
+    const claim = vi.fn(async () => {
+      if (interruption === "another dialog") {
+        other.open = true;
+        document.body.append(other);
+      } else {
+        hidden.mockReturnValue(true);
+        fireEvent(document, new Event("visibilitychange"));
+      }
+      return Response.json({ state: "prompt" });
+    });
+    vi.stubGlobal("fetch", claim);
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <SeasonalWrapped
+            ready
+            admin={{
+              title: (year) => year,
+              description: "Server",
+              watch: "Watch",
+              storyTitle: "Story",
+            }}
+          />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    await waitFor(() =>
+      expect(
+        client.getQueryCache().find({ queryKey: ["wrapped-invitation"], exact: false })?.state
+          .status,
+      ).toBe("success"),
+    );
+    expect(screen.queryByRole("button", { name: "Maybe later" })).toBeNull();
+    if (interruption === "another dialog") other.open = false;
+    else {
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event("visibilitychange"));
+    }
+    await screen.findByRole("button", { name: "Maybe later" });
+    expect(claim).toHaveBeenCalledTimes(1);
+  },
+);

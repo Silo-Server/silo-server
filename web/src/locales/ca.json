@@ -60061,6 +60061,18 @@
       "value": " en sessions que van començar en aquesta franja horària."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions d’episodis"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions de pel·lícules"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60102,6 +60114,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure l’activitat de visualització de l’any de tots els perfils d’aquest servidor."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -206155,6 +206189,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dies de visualització"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut crear la imatge del resum."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclou només l’any i els recomptes del resum, sense noms de perfils, títols ni dates de visualització."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206352,6 +206404,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure les pel·lícules, les sèries i els moments que han marcat el teu any."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Amaga el recordatori del Wrapped fins a l’any vinent"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Potser més tard"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el teu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el meu Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206525,6 +206611,24 @@
     {
       "type": 0,
       "value": "El teu any, mes a mes"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Desa el PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Comparteix la imatge"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut compartir la imatge del resum. Utilitza Desa el PNG per baixar-la."
     }
   ],
   "web.wrapped.step": [

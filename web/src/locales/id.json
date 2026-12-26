@@ -48020,6 +48020,18 @@
       "value": " ditonton dalam sesi yang dimulai pada slot waktu ini."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Pemutaran episode"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Pemutaran film"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48039,6 +48051,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lihat kembali aktivitas menonton tahun ini di semua profil di server ini."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " sudah hadir"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -174323,6 +174361,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Hari menonton"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membuat gambar ringkasan."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Hanya berisi tahun dan jumlah ringkasan, tanpa nama profil, judul, atau tanggal menonton."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -174452,6 +174508,44 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lihat kembali film, serial, dan momen yang mewarnai tahun Anda."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Sembunyikan pengingat Wrapped hingga tahun depan"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Nanti saja"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Anda sudah hadir"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Wrapped saya"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -174605,6 +174699,24 @@
     {
       "type": 0,
       "value": "Tahun Anda, bulan demi bulan"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Simpan PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Bagikan gambar"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membagikan gambar ringkasan. Gunakan Simpan PNG untuk mengunduhnya."
     }
   ],
   "web.wrapped.step": [

@@ -11,3 +11,9 @@ export function duration(seconds: number) {
   }
   return formatRuntimeMinutes(Math.round(seconds / 60));
 }
+
+export function monthName(index: number, month: "long" | "short" | "narrow" = "long") {
+  return new Intl.DateTimeFormat(formatLocale(), { month, calendar: "gregory" }).format(
+    new Date(2000, index, 1),
+  );
+}

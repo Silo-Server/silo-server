@@ -66696,6 +66696,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizodų peržiūros"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmų peržiūros"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -66748,6 +66760,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisiminkite šių metų žiūrėjimo veiklą visuose šio serverio profiliuose."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " m. „Server Wrapped“ jau paruoštas"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Žiūrėti „Server Wrapped“"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -224419,6 +224453,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Žiūrėjimo dienos"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nepavyko sukurti suvestinės paveikslėlio."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Apima tik metus ir suvestinės skaičius – be profilių vardų, kūrinių pavadinimų ar žiūrėjimo datų."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -224653,6 +224705,44 @@
       "value": "“"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisiminkite filmus, serialus ir akimirkas, kurie paženklino jūsų metus."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Slėpti „Wrapped“ priminimą iki kitų metų"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Gal vėliau"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Jūsų "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " m. „Silo Wrapped“ jau paruoštas"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Žiūrėti mano „Wrapped“"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -224833,6 +224923,24 @@
     {
       "type": 0,
       "value": "Jūsų metai pagal mėnesius"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Išsaugoti PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Bendrinti paveikslėlį"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nepavyko bendrinti santraukos vaizdo. Naudokite mygtuką „Išsaugoti PNG“, kad jį atsisiųstumėte."
     }
   ],
   "web.wrapped.step": [

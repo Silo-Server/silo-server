@@ -60904,6 +60904,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizožu atskaņojumi"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmu atskaņojumi"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60945,6 +60957,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz šī gada skatīšanās aktivitāti visos šī servera profilos."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -208705,6 +208743,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Skatīšanās dienas"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Neizdevās izveidot kopsavilkuma attēlu."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Ietver tikai gadu un kopsavilkuma skaitļus, bez profilu vārdiem, satura nosaukumiem vai skatīšanās datumiem."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -208902,6 +208958,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz filmām, seriāliem un mirkļiem, kas veidoja jūsu gadu."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Paslēpt Wrapped atgādinājumu līdz nākamajam gadam"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Varbūt vēlāk"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt manu Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -209071,6 +209165,24 @@
     {
       "type": 0,
       "value": "Jūsu gads pa mēnešiem"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Saglabāt PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kopīgot attēlu"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Neizdevās kopīgot kopsavilkuma attēlu. Izmantojiet pogu „Saglabāt PNG”, lai to lejupielādētu."
     }
   ],
   "web.wrapped.step": [

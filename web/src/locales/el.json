@@ -54149,6 +54149,18 @@
       "value": " παρακολούθησης σε συνεδρίες που ξεκίνησαν σε αυτό το χρονικό διάστημα."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54179,6 +54191,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τη δραστηριότητα προβολής της χρονιάς σε όλα τα προφίλ αυτού του διακομιστή."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " είναι εδώ"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -190924,6 +190962,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος και τους αριθμούς της σύνοψης, χωρίς ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -191088,6 +191144,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τις ταινίες, τις σειρές και τις στιγμές που σημάδεψαν τη χρονιά σας."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη της υπενθύμισης Wrapped έως την επόμενη χρονιά"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ίσως αργότερα"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " σας είναι εδώ"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Wrapped μου"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -191250,6 +191344,24 @@
     {
       "type": 0,
       "value": "Η χρονιά σας, μήνα προς μήνα"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση εικόνας"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η κοινοποίηση της εικόνας σύνοψης. Χρησιμοποιήστε την επιλογή «Αποθήκευση PNG» για τη λήψη της."
     }
   ],
   "web.wrapped.step": [

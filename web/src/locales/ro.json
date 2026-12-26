@@ -59977,6 +59977,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Redări de episoade"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Redări de filme"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60018,6 +60030,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți activitatea de vizionare din acest an pentru toate profilurile de pe acest server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -206271,6 +206305,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Zile de vizionare"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut crea imaginea rezumatului."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include doar anul și totalurile din rezumat, fără nume de profiluri, titluri sau date de vizionare."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206468,6 +206520,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți filmele, serialele și momentele care v-au marcat anul."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Ascundeți mementoul Wrapped până anul viitor"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Poate mai târziu"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " al dvs."
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Wrapped-ul dvs."
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206641,6 +206731,24 @@
     {
       "type": 0,
       "value": "Anul dvs., lună de lună"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvați PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Distribuiți imaginea"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut partaja imaginea rezumatului. Folosiți „Salvați PNG” pentru a o descărca."
     }
   ],
   "web.wrapped.step": [

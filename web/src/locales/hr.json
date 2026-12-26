@@ -60025,6 +60025,18 @@
       "value": " gledanja u sesijama koje su započele u ovom terminu."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reprodukcije epizoda"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reprodukcije filmova"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -60066,6 +60078,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisjetite se aktivnosti gledanja svih profila na ovom poslužitelju tijekom godine."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Stigao je Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pogledaj Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -206198,6 +206232,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dani gledanja"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nije moguće izraditi sliku sažetka."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sadrži samo godinu i ukupne brojke, bez imena profila, naslova i datuma gledanja."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206395,6 +206447,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Prisjetite se filmova, serija i trenutaka koji su obilježili vašu godinu."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Sakrij podsjetnik za Wrapped do sljedeće godine"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Možda kasnije"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Stigao je vaš Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Pogledaj moj Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206564,6 +206650,24 @@
     {
       "type": 0,
       "value": "Vaša godina, mjesec po mjesec"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Spremi PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Podijeli sliku"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nije moguće podijeliti sliku sažetka. Odaberite „Spremi PNG“ da biste je preuzeli."
     }
   ],
   "web.wrapped.step": [

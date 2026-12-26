@@ -1,0 +1,13 @@
+.wr-spool {
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wr-spool {
+    animation: wr-turn 2.2s cubic-bezier(0.18, 0.78, 0.18, 1) both;
+  }
+}
+@keyframes wr-turn {
+  from {
+    transform: rotate(-85deg);
+  }
+}

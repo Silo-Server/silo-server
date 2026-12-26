@@ -48916,6 +48916,18 @@
       "value": " ในเซสชันที่เริ่มในช่วงเวลานี้"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นตอน"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "การเล่นภาพยนตร์"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48939,6 +48951,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูกิจกรรมการรับชมตลอดทั้งปีของทุกโปรไฟล์ในเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " มาแล้ว"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -176301,6 +176339,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "วันที่รับชม"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "สร้างภาพสรุปไม่ได้"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "มีเพียงปีและตัวเลขสรุปเท่านั้น โดยไม่มีชื่อโปรไฟล์ ชื่อเรื่อง หรือวันที่รับชม"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -176434,6 +176490,44 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "ย้อนดูภาพยนตร์ ซีรีส์ และช่วงเวลาสำคัญแห่งปีของคุณ"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "ซ่อนการเตือน Wrapped จนถึงปีหน้า"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "ไว้ภายหลัง"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped ปี "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ของคุณมาแล้ว"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "ดู Wrapped ของฉัน"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -176587,6 +176681,24 @@
     {
       "type": 0,
       "value": "ปีของคุณในแต่ละเดือน"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "บันทึก PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "แชร์รูปภาพ"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "แชร์ภาพสรุปไม่ได้ เลือก “บันทึก PNG” เพื่อดาวน์โหลดภาพ"
     }
   ],
   "web.wrapped.step": [

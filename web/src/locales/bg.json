@@ -54021,6 +54021,18 @@
       "value": " в сесии, започнали в този часови интервал."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждания на епизоди"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждания на филми"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54051,6 +54063,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Припомнете си активността на гледане през годината във всички профили на този сървър."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Обобщението Server Wrapped за "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " е тук"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Гледане на Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -190696,6 +190734,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Дни на гледане"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Не можа да се създаде обобщаващото изображение."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Съдържа само годината и обобщените бройки, без имена на профили, заглавия или дати на гледане."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -190860,6 +190916,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Припомнете си филмите, сериалите и моментите, които белязаха годината ви."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Скриване на напомнянето за Wrapped до следващата година"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Може би по-късно"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Вашето обобщение Silo Wrapped за "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " е тук"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Гледане на моето обобщение Wrapped"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -191022,6 +191116,24 @@
     {
       "type": 0,
       "value": "Вашата година, месец по месец"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Запазване като PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Споделяне на изображението"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Не можа да се сподели обобщаващото изображение. Използвайте бутона „Запазване като PNG“, за да го изтеглите."
     }
   ],
   "web.wrapped.step": [

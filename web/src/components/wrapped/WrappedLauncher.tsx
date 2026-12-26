@@ -1,14 +1,8 @@
 import { Suspense, useState, type ComponentProps } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Clapperboard } from "lucide-react";
-
-import {
-  captureProfileRequestContext,
-  isCapturedProfileAuthorityActive,
-  StaleApiRequestContextError,
-  type ProfileRequestContextSnapshot,
-} from "@/api/client";
-import { v2 } from "@/api/v2/request";
+import { dismissWrapped, useWrappedAccess, type WrappedAccess } from "./wrappedAccess";
+import { wrappedSeason } from "./wrappedSeason";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,53 +24,71 @@ export type WrappedControls = Omit<
   "report" | "server" | "error" | "onRetry"
 >;
 
-export function WrappedLauncher({ serverTitle }: { serverTitle?: string }) {
-  const server = serverTitle !== undefined;
+export function WrappedLauncher({
+  serverTitle,
+  serverInvitations = false,
+}: {
+  serverTitle?: string;
+  serverInvitations?: boolean;
+}) {
   const { profile } = useAuth();
-  const context = captureProfileRequestContext();
-  const scope = JSON.stringify([
-    context?.serverOrigin,
-    context?.authContextVersion,
-    context?.profileId,
-    context?.profileTokenGeneration,
-  ]);
-  const capability = useQuery({
-    queryKey: ["wrapped-capabilities", scope],
-    enabled: !server && !!context && context.profileId === profile?.id,
-    queryFn: async ({ signal }) => {
-      if (!context || !isCapturedProfileAuthorityActive(context))
-        throw new StaleApiRequestContextError();
-      const result = await v2("GET /api/v2/history/wrapped/capabilities", {
-        profileContext: context,
-        signal,
-      });
-      if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
-      return result;
-    },
-    retry: false,
-  });
-  if (!context || context.profileId !== profile?.id) return null;
-  if (
-    !server &&
-    (capability.isError || capability.data?.state !== "available" || !capability.data.allowed)
-  ) {
-    return null;
-  }
-  return <WrappedDialog key={scope} scope={scope} context={context} serverTitle={serverTitle} />;
+  const access = useWrappedAccess(profile?.id, serverTitle !== undefined);
+  if (!access) return null;
+  return (
+    <WrappedDialog
+      key={access.scope}
+      {...access}
+      serverTitle={serverTitle}
+      invitations={serverTitle !== undefined ? serverInvitations : access.invitations}
+    />
+  );
 }
 
-function WrappedDialog({
-  scope,
+function WrappedDialog(props: WrappedAccess & { serverTitle?: string; invitations: boolean }) {
+  const t = useT();
+  const client = useQueryClient();
+  const [year, setYear] = useState<number | null>(null);
+  return (
+    <Dialog
+      open={year !== null}
+      onOpenChange={(open) => {
+        const season = wrappedSeason();
+        if (open && season && props.invitations)
+          dismissWrapped(client, props, props.serverTitle !== undefined, season);
+        setYear(open ? (season ?? new Date().getFullYear()) : null);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="wr-launch h-auto min-h-9 max-w-full whitespace-normal"
+        >
+          <Clapperboard aria-hidden />
+          {props.serverTitle ?? t("web.wrapped.title")}
+        </Button>
+      </DialogTrigger>
+      <WrappedContent {...props} year={year} setYear={setYear} />
+    </Dialog>
+  );
+}
+
+export function WrappedContent({
   context,
+  scope,
   serverTitle,
-}: {
-  scope: string;
-  context: ProfileRequestContextSnapshot;
+  year,
+  setYear,
+  onCloseAutoFocus,
+}: WrappedAccess & {
   serverTitle?: string;
+  year: number | null;
+  setYear: (year: number | null) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useT();
   const title = serverTitle ?? t("web.wrapped.title");
-  const [year, setYear] = useState<number | null>(null);
   const controls =
     year === null
       ? null
@@ -88,46 +100,31 @@ function WrappedDialog({
           onClose: () => setYear(null),
         };
   return (
-    <Dialog
-      open={year !== null}
-      onOpenChange={(open) => setYear(open ? new Date().getFullYear() : null)}
+    <DialogContent
+      onCloseAutoFocus={onCloseAutoFocus}
+      showCloseButton={false}
+      aria-describedby={undefined}
+      className="block h-dvh max-h-dvh w-full max-w-none rounded-none border-0 p-0 sm:max-w-none"
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-9 max-w-full whitespace-normal"
+      <DialogTitle className="sr-only">{title}</DialogTitle>
+      {controls && (
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-between gap-2 p-6">
+              <p role="status">{t("web.ui.loading")}</p>
+              <DialogClose asChild>
+                <Button variant="outline">{t("web.ui.close")}</Button>
+              </DialogClose>
+            </div>
+          }
         >
-          <Clapperboard aria-hidden />
-          {title}
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        className="block h-dvh max-h-dvh w-full max-w-none rounded-none border-0 p-0 sm:max-w-none"
-      >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        {controls && (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-between gap-2 p-6">
-                <p role="status">{t("web.ui.loading")}</p>
-                <DialogClose asChild>
-                  <Button variant="outline">{t("web.ui.close")}</Button>
-                </DialogClose>
-              </div>
-            }
-          >
-            {serverTitle !== undefined ? (
-              <ServerWrapped {...controls} />
-            ) : (
-              <PersonalWrapped {...controls} context={context} scope={scope} />
-            )}
-          </Suspense>
-        )}
-      </DialogContent>
-    </Dialog>
+          {serverTitle !== undefined ? (
+            <ServerWrapped {...controls} />
+          ) : (
+            <PersonalWrapped {...controls} context={context} scope={scope} />
+          )}
+        </Suspense>
+      )}
+    </DialogContent>
   );
 }

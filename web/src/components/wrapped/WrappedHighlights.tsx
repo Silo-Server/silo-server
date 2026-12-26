@@ -3,25 +3,22 @@ import { Clapperboard } from "lucide-react";
 
 import type { V2Result } from "@/api/v2/request";
 import { numberText, useT } from "@/i18n";
-import { formatLocale, joinList } from "@/lib/appLocale";
+import { joinList } from "@/lib/appLocale";
 import { formatDate, formatTime, parseCalendarDate } from "@/lib/datetime";
-import { duration } from "./wrappedFormat";
+import { duration, monthName } from "./wrappedFormat";
 
 type Personal = V2Result<"GET /api/v2/history/wrapped">;
 type Title = NonNullable<Personal["first_title"]>;
 type RankedTitle = Pick<Title, "title" | "year" | "watch_seconds" | "episodes" | "poster_url">;
 
-function Poster({ item }: { item: RankedTitle }) {
+function Poster({ item, optional }: { item: RankedTitle; optional?: boolean }) {
   const [failed, setFailed] = useState<string>();
+  const src = item.poster_url !== failed ? item.poster_url : undefined;
+  if (!src && optional) return null;
   return (
     <div className="wr-poster" aria-hidden="true">
-      {item.poster_url && failed !== item.poster_url ? (
-        <img
-          src={item.poster_url}
-          alt=""
-          decoding="async"
-          onError={() => setFailed(item.poster_url)}
-        />
+      {src ? (
+        <img src={src} alt="" decoding="async" onError={() => setFailed(item.poster_url)} />
       ) : (
         <Clapperboard />
       )}
@@ -49,43 +46,52 @@ export function TitleFeature({
 }) {
   return (
     <div className="wr-feature">
-      <div>
-        <h2>{heading}</h2>
-        <strong className="wr-stat">
-          <Name item={item} />
-        </strong>
-        {children}
+      <h2>{heading}</h2>
+      <div className="wr-artwork">
+        <Poster item={item} />
       </div>
-      <Poster item={item} />
+      <strong className="wr-stat">
+        <Name item={item} />
+      </strong>
+      {children}
     </div>
   );
 }
 
 export function TitleList({ heading, items }: { heading: string; items: RankedTitle[] }) {
   const t = useT();
-  const [first, ...rest] = items;
-  if (!first) return null;
+  const longest = Math.max(...items.map((item) => item.watch_seconds ?? 0));
   return (
-    <TitleFeature item={first} heading={heading}>
-      <p>
-        {joinList([
-          duration(first.watch_seconds ?? 0),
-          ...(first.episodes ? [t("web.wrapped.episodes", { count: first.episodes })] : []),
-        ])}
-      </p>
-      {!!rest.length && (
-        <ol className="wr-credits">
-          {rest.map((item, i) => (
-            <li key={i}>
-              <span>
+    <div className="wr-ranking">
+      <h2>{heading}</h2>
+      <ol>
+        {items.map((item, i) => (
+          <li key={i}>
+            <div className="wr-place" aria-hidden="true">
+              <Poster item={item} optional />
+              <span>{numberText(i + 1)}</span>
+            </div>
+            <div className="wr-ranked-title">
+              <strong>
                 <Name item={item} />
-              </span>
-              <strong>{duration(item.watch_seconds ?? 0)}</strong>
-            </li>
-          ))}
-        </ol>
-      )}
-    </TitleFeature>
+              </strong>
+              <p>
+                {joinList([
+                  duration(item.watch_seconds ?? 0),
+                  ...(item.episodes ? [t("web.wrapped.episodes", { count: item.episodes })] : []),
+                ])}
+              </p>
+              {longest > 0 && (
+                <i
+                  aria-hidden="true"
+                  style={{ width: ((item.watch_seconds ?? 0) / longest) * 100 + "%" }}
+                />
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -138,12 +144,6 @@ export function Streak({ report }: { report: Personal }) {
         </p>
       )}
     </>
-  );
-}
-
-function monthName(index: number, month: "long" | "narrow" = "long") {
-  return new Intl.DateTimeFormat(formatLocale(), { month, calendar: "gregory" }).format(
-    new Date(2000, index, 1),
   );
 }
 

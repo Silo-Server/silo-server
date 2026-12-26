@@ -192,8 +192,7 @@
 .wr-lead {
   max-width: 57%;
 }
-.wr-lead h2,
-.wr-ticket h2 {
+.wr-lead h2 {
   font-size: clamp(1.6rem, 3.3vw, 3.6rem);
 }
 .wr-runtime {
@@ -204,7 +203,7 @@
   line-height: 1.07;
   margin-block: 0.1em 0.2em;
 }
-.wr-reel {
+.wr-story .wr-reel {
   position: absolute;
   z-index: -1;
   width: min(50vw, 76dvh);
@@ -213,11 +212,8 @@
   transform: translateY(-50%) rotate(-18deg);
   overflow: visible;
 }
-.wr-reel:dir(rtl) {
+.wr-story .wr-reel:dir(rtl) {
   transform: translateY(-50%) scaleX(-1) rotate(-18deg);
-}
-.wr-spool {
-  transform-origin: center;
 }
 .wr-sun {
   position: absolute;
@@ -351,47 +347,6 @@
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
-.wr-ticket {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 24%;
-  max-width: 74rem;
-  margin: auto;
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 1rem;
-  box-shadow: 0 1rem 0 var(--hot);
-  transform: rotate(-3deg);
-}
-.wr-ticket > div {
-  padding: clamp(1.65rem, 4vw, 4rem);
-}
-.wr-ticket .wr-runtime {
-  font-size: clamp(3rem, 8vw, 8.5rem);
-}
-.wr-stub {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem;
-  border-inline-start: 3px dashed var(--paper);
-  font-size: clamp(1.8rem, 4.2vw, 4rem);
-  font-weight: 800;
-  letter-spacing: -0.06em;
-}
-.wr-stub i {
-  background: repeating-linear-gradient(
-    90deg,
-    currentColor 0 2px,
-    transparent 2px 6px,
-    currentColor 6px 11px,
-    transparent 11px 14px,
-    currentColor 14px 15px,
-    transparent 15px 18px
-  );
-  width: 100%;
-  height: 1.4em;
-}
 .wr-story:dir(rtl) * {
   letter-spacing: normal;
 }
@@ -423,7 +378,7 @@
   .wr-lead {
     max-width: 100%;
   }
-  .wr-reel {
+  .wr-story .wr-reel {
     position: relative;
     inset: auto;
     display: block;
@@ -431,7 +386,7 @@
     margin: -1rem auto 1.5rem;
     transform: rotate(-18deg);
   }
-  .wr-reel:dir(rtl) {
+  .wr-story .wr-reel:dir(rtl) {
     transform: scaleX(-1) rotate(-18deg);
   }
   .wr-runtime {
@@ -463,26 +418,10 @@
     grid-row: 1/3;
     grid-column: 2;
   }
-  .wr-ticket {
-    grid-template-columns: minmax(0, 1fr);
-    transform: rotate(-2deg);
-  }
-  .wr-stub {
-    border-inline-start: none;
-    border-top: 3px dashed var(--paper);
-    flex-direction: row;
-    gap: 1rem;
-  }
-  .wr-stub i {
-    width: 25%;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wr-frame {
     animation: wr-enter 0.35s ease-out both;
-  }
-  .wr-spool {
-    animation: wr-turn 2.2s cubic-bezier(0.18, 0.78, 0.18, 1) both;
   }
   .wr-chart i {
     animation: wr-rise 0.6s ease-out both;
@@ -492,11 +431,6 @@
   from {
     opacity: 0;
     translate: 0 0.75rem;
-  }
-}
-@keyframes wr-turn {
-  from {
-    transform: rotate(-85deg);
   }
 }
 @keyframes wr-rise {
@@ -565,16 +499,134 @@
 }
 .wr-feature {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32%;
+  grid-template-columns: 35% minmax(0, 1fr);
+  column-gap: 8%;
   align-items: center;
-  gap: 6%;
+  align-content: center;
 }
 .wr-feature h2,
+.wr-ranking h2,
 .wr-story:is([data-scene="peak"], [data-scene="busiest"], [data-scene="streak"]) h2 {
   font-size: clamp(1.5rem, 3vw, 3.6rem);
 }
-.wr-feature p + p {
-  margin-top: 0.45rem;
+.wr-feature h2 {
+  align-self: end;
+}
+.wr-feature p {
+  align-self: start;
+}
+.wr-artwork {
+  position: relative;
+  isolation: isolate;
+  grid-area: 1 / 1 / 4;
+  width: min(90%, 34dvh);
+  justify-self: center;
+}
+.wr-artwork::before,
+.wr-artwork::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+.wr-story[data-scene="firstTitle"] .wr-artwork::before {
+  inset-block: 10%;
+  inset-inline: -50vw 12%;
+  background: repeating-linear-gradient(var(--hot) 0 9%, transparent 9% 13%);
+}
+.wr-story[data-scene="firstTitle"] .wr-poster {
+  transform: rotate(calc(-7deg * var(--dir-sign)));
+  outline: 0.5rem solid var(--ink);
+}
+.wr-story[data-scene="rewatch"] .wr-feature {
+  grid-template-columns: minmax(0, 1fr) 38%;
+}
+.wr-story[data-scene="rewatch"] .wr-artwork {
+  grid-column: 2;
+  width: min(75%, 32dvh);
+  transform: rotate(calc(9deg * var(--dir-sign)));
+}
+.wr-story[data-scene="rewatch"] .wr-artwork::before,
+.wr-story[data-scene="rewatch"] .wr-artwork::after {
+  inset: 0;
+  transform-origin: 50% 90%;
+  transform: rotate(calc(-25deg * var(--dir-sign)));
+  background: var(--hot);
+  border-radius: 0.5rem;
+}
+.wr-story[data-scene="rewatch"] .wr-artwork::after {
+  background: var(--ink);
+  transform: rotate(calc(-13deg * var(--dir-sign)));
+}
+.wr-story[data-scene="rewatch"] .wr-feature p {
+  justify-self: start;
+  padding: 0.5em 0.95em;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 100vmax;
+  transform: rotate(-3deg);
+}
+.wr-story:is([data-scene="episodeRun"], [data-scene="latestTitle"]) .wr-feature {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: clamp(0.6rem, 1.7dvh, 1.5rem);
+}
+.wr-story:is([data-scene="episodeRun"], [data-scene="latestTitle"]) .wr-feature :is(h2, p) {
+  align-self: center;
+}
+.wr-story[data-scene="episodeRun"] .wr-artwork {
+  width: min(28vw, 17dvh);
+  margin-block: 1dvh;
+}
+.wr-story[data-scene="episodeRun"] .wr-artwork::before {
+  inset-block: 17%;
+  inset-inline-start: calc(50% - 50vw);
+  width: 100vw;
+  transform: skewY(-3deg);
+  border-block: clamp(3px, 1dvh, 10px) dashed var(--hot);
+  padding-block: 1dvh;
+  background: repeating-linear-gradient(90deg, var(--line) 0 13dvh, transparent 13dvh 14.5dvh)
+    content-box;
+}
+.wr-story[data-scene="episodeRun"] .wr-feature p:first-of-type {
+  order: 1;
+  font-size: clamp(2.4rem, min(10vw, 10dvh), 9rem);
+  color: var(--hot);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.wr-story[data-scene="episodeRun"] .wr-stat {
+  order: 2;
+  margin: 0;
+  font-size: clamp(1.35rem, 2.75vw, 3rem);
+  color: var(--ink);
+}
+.wr-story[data-scene="episodeRun"] .wr-feature p + p {
+  order: 3;
+}
+.wr-story[data-scene="latestTitle"] .wr-artwork {
+  order: -1;
+  width: min(36vw, 20dvh);
+  margin-bottom: 2dvh;
+}
+.wr-story[data-scene="latestTitle"] .wr-artwork::before {
+  inset: -6% -60%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    ellipse closest-side,
+    transparent 0 7%,
+    var(--line) 7.3% 8%
+  );
+  transform: rotate(-20deg);
+}
+.wr-story[data-scene="latestTitle"] .wr-poster {
+  transform: rotate(-4deg);
+}
+.wr-story[data-scene="latestTitle"] .wr-stat {
+  font-size: clamp(2rem, min(6.5vw, 8dvh), 7rem);
+  margin: 0;
 }
 .wr-poster {
   position: relative;
@@ -587,7 +639,6 @@
   display: grid;
   place-items: center;
   justify-self: center;
-  transform: rotate(5deg);
 }
 .wr-poster img {
   position: absolute;
@@ -614,26 +665,122 @@
   letter-spacing: -0.02em;
   font-weight: 600;
 }
-.wr-credits {
-  max-width: 34em;
-  margin-top: clamp(1rem, 4dvh, 3rem);
-  font-size: clamp(1rem, 1.6vw, 1.8rem);
+.wr-ranking h2,
+.wr-feature h2 {
+  max-width: none;
 }
-.wr-credits li {
+.wr-story:is([data-scene="episodeRun"], [data-scene="topShows"], [data-scene="topMovies"])
+  .wr-stage {
+  padding-block: clamp(0.85rem, 3dvh, 3rem);
+}
+.wr-ranking ol {
+  display: grid;
+  gap: clamp(1rem, 3.2dvh, 3rem);
+  margin-block-start: clamp(1.5rem, 5dvh, 3.5rem);
+}
+.wr-ranking li,
+.wr-place {
   display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  align-items: baseline;
-  font-weight: 650;
-  border-top: 1px solid var(--line);
-  padding-block: 0.65em;
+  align-items: center;
+  gap: clamp(0.8rem, 2.6vw, 3rem);
 }
-.wr-credits .wr-release {
-  font-size: 0.8em;
-}
-.wr-credits strong {
-  flex-shrink: 0;
+.wr-place {
+  flex: none;
+  color: var(--hot);
+  font-size: clamp(2.5rem, 6vw, 7rem);
+  line-height: 1;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.wr-place span {
+  order: -1;
+}
+.wr-place .wr-poster {
+  width: min(14vw, 9.5dvh);
+  flex: none;
+  border-radius: 0.32rem;
+  box-shadow: 0 0.5rem 1rem #14092333;
+}
+.wr-ranked-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+  line-height: 1.15;
+}
+.wr-ranked-title strong {
+  font-size: clamp(1.25rem, min(3.3vw, 5dvh), 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.wr-ranking .wr-release {
+  font-size: max(0.55em, 0.88rem);
+}
+.wr-ranked-title p {
+  color: var(--hot);
+  font-size: clamp(0.95rem, 1.5vw, 1.6rem);
+}
+.wr-ranked-title i {
+  grid-column: 1 / -1;
+  display: block;
+  height: clamp(0.35rem, 1.5dvh, 1rem);
+  margin-block-start: 0.25rem;
+  border-radius: 100vmax;
+  background: var(--hot);
+}
+.wr-story[data-scene="topMovies"] .wr-ranking {
+  text-align: center;
+}
+.wr-story[data-scene="topMovies"] .wr-ranking ol {
+  display: flex;
+  justify-content: center;
+  gap: 3vw;
+}
+.wr-story[data-scene="topMovies"] .wr-ranking li {
+  flex-direction: column;
+  gap: clamp(0.75rem, 2.5dvh, 1.5rem);
+  width: 30%;
+  min-width: 0;
+}
+.wr-story[data-scene="topMovies"] .wr-place {
+  position: relative;
+  justify-content: center;
+  font-size: min(12vw, 15dvh);
+}
+.wr-story[data-scene="topMovies"] .wr-ranking:has(img) .wr-place {
+  width: min(21vw, 22dvh);
+  aspect-ratio: 2/3;
+}
+.wr-story[data-scene="topMovies"] .wr-place .wr-poster {
+  width: 100%;
+  box-shadow: 0 0.8rem 1.4rem #40162d38;
+}
+.wr-story[data-scene="topMovies"] .wr-place:has(img) span {
+  position: absolute;
+  inset-inline-start: -0.27em;
+  inset-block-end: -0.1em;
+  font-size: min(9vw, 12dvh);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.08em var(--paper);
+}
+.wr-story[data-scene="topMovies"] .wr-ranked-title {
+  display: block;
+  width: 100%;
+}
+.wr-story[data-scene="topMovies"] .wr-ranked-title strong {
+  font-size: clamp(0.94rem, 2.4vw, 3rem);
+  text-wrap: balance;
+}
+.wr-story[data-scene="topMovies"] .wr-ranked-title p {
+  margin-block-start: 0.5rem;
+}
+.wr-story[data-scene="topMovies"] .wr-ranked-title i {
+  margin: 1rem auto 0;
+}
+.wr-story[data-scene="topMovies"] .wr-ranking:has(img) i {
+  display: none;
 }
 .wr-spotlight {
   position: absolute;
@@ -724,19 +871,30 @@
   background: currentColor;
 }
 @media (max-width: 700px) {
-  .wr-feature {
+  .wr-story:is([data-scene="firstTitle"], [data-scene="rewatch"]) .wr-feature {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.6rem;
   }
-  .wr-feature .wr-poster {
+  .wr-story:is([data-scene="firstTitle"], [data-scene="rewatch"]) .wr-artwork {
     width: min(40vw, 19dvh);
-    grid-row: 1;
+    grid-area: 1 / 1;
+    margin-bottom: 1.6rem;
   }
   .wr-feature .wr-stat {
     font-size: clamp(2rem, 10vw, 4rem);
   }
-  .wr-credits {
-    margin-top: 1.2rem;
+  .wr-ranking ol {
+    margin-block-start: 1.5rem;
+    gap: 1.35rem;
+  }
+  .wr-ranked-title {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wr-ranked-title i {
+    height: 0.3rem;
+  }
+  .wr-story[data-scene="topMovies"] .wr-release {
+    display: block;
+    margin: 0.35em 0 0;
   }
   .wr-frame .wr-month p {
     font-size: 0.95rem;

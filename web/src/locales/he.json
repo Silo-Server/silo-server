@@ -59200,6 +59200,18 @@
       "value": " בסשנים שהתחילו בטווח השעות הזה."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "הפעלות פרקים"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "הפעלות סרטים"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -59238,6 +59250,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "אפשר לחזור לפעילות הצפייה של השנה בכל הפרופילים בשרת הזה."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "ה-Server Wrapped לשנת "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " כבר כאן"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "צפייה ב-Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -204126,6 +204164,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "ימי צפייה"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה ליצור את תמונת הסיכום."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "התמונה כוללת רק את השנה ואת נתוני הסיכום, ללא שמות פרופילים, כותרים או תאריכי צפייה."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -204308,6 +204364,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "אפשר לחזור לסרטים, לסדרות ולרגעים שעיצבו את השנה שלך."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "הסתרת התזכורת ל-Wrapped עד השנה הבאה"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "אולי מאוחר יותר"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "ה-Silo Wrapped שלך לשנת "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " כבר כאן"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "צפייה ב-Wrapped שלי"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -204478,6 +204572,24 @@
     {
       "type": 0,
       "value": "השנה שלך, חודש אחר חודש"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "שמירה כ-PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "שיתוף תמונה"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשתף את תמונת הסיכום. אפשר להוריד אותה באמצעות האפשרות ”שמירה כ-PNG”."
     }
   ],
   "web.wrapped.step": [

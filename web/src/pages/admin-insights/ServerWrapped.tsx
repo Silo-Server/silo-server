@@ -96,7 +96,13 @@ export default function ServerWrapped(controls: WrappedControls) {
         }),
         audience: t("web.admin.insights.wrapped.audience"),
         people: t("web.admin.insights.wrapped.people"),
-        scenes: snapshot ? serverWrappedScenes(snapshot.activity, snapshot.titles, t) : undefined,
+        ...(snapshot &&
+          serverWrappedScenes(
+            snapshot.activity,
+            snapshot.titles,
+            snapshot.people.active_profiles,
+            t,
+          )),
       }}
       report={report}
       error={!snapshot && (activity.isError || people.isError)}

@@ -53749,6 +53749,18 @@
       "value": " Wiedergabedauer in Sitzungen, die in diesem Zeitfenster gestartet wurden."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Folgen-Wiedergaben"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Film-Wiedergaben"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53779,6 +53791,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lass die Wiedergabeaktivität des Jahres über alle Profile auf diesem Server Revue passieren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ist da"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped ansehen"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -189267,6 +189305,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Wiedergabetage"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Das Übersichtsbild konnte nicht erstellt werden."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Enthält nur das Jahr und die Gesamtzahlen, ohne Profilnamen, Titel oder Datumsangaben zum Ansehen."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189431,6 +189487,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lass die Filme, Serien und Momente Revue passieren, die dein Jahr geprägt haben."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped-Erinnerung bis nächstes Jahr ausblenden"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Vielleicht später"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Dein Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ist da"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mein Wrapped ansehen"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -189589,6 +189683,24 @@
     {
       "type": 0,
       "value": "Dein Jahr, Monat für Monat"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG speichern"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Bild teilen"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Das Übersichtsbild konnte nicht geteilt werden. Verwende „PNG speichern“, um es herunterzuladen."
     }
   ],
   "web.wrapped.step": [

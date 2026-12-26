@@ -57145,6 +57145,18 @@
       "value": "\u202E watched in sessions that started in this time slot.\u202C"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode plays\u202C"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMovie plays\u202C"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -57183,6 +57195,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERevisit the year’s viewing activity across all profiles on this server.\u202C"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Server Wrapped is here\u202C"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch Server Wrapped\u202C"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -199114,6 +199152,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EViewing days\u202C"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t create the summary image.\u202C"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIncludes only the year and summary counts, with no profile names, titles, or viewing dates.\u202C"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -199306,6 +199362,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERevisit the movies, series, and moments that made your year.\u202C"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide Wrapped reminder until next year\u202C"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMaybe later\u202C"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour \u202C"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Silo Wrapped is here\u202C"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch my Wrapped\u202C"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -199480,6 +199574,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EYour year, month by month\u202C"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave PNG\u202C"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare image\u202C"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t share the summary image. Use Save PNG to download it.\u202C"
     }
   ],
   "web.wrapped.step": [

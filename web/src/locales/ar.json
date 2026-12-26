@@ -76568,6 +76568,18 @@
       "value": " من المشاهدة في الجلسات التي بدأت في هذه الفترة الزمنية."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "مرات تشغيل الحلقات"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "مرات تشغيل الأفلام"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -76633,6 +76645,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "استرجع نشاط المشاهدة خلال العام عبر جميع الملفات الشخصية على هذا الخادم."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "وصل Wrapped الخادم لعام "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "مشاهدة Wrapped الخادم"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -247355,6 +247389,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "أيام المشاهدة"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "تعذّر إنشاء صورة الملخص."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "تتضمن السنة وأعداد الملخص فقط، دون أسماء الملفات الشخصية أو العناوين أو تواريخ المشاهدة."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -247624,6 +247676,40 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "استرجع الأفلام والمسلسلات واللحظات التي صنعت عامك."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "إخفاء تذكير Wrapped حتى العام المقبل"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "ربما لاحقًا"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "وصل Silo Wrapped الخاص بك لعام "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "مشاهدة Wrapped الخاص بي"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -247821,6 +247907,24 @@
     {
       "type": 0,
       "value": "عامك شهرًا بشهر"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "حفظ بصيغة PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "مشاركة الصورة"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "تعذّرت مشاركة صورة الملخص. استخدم «حفظ بصيغة PNG» لتنزيلها."
     }
   ],
   "web.wrapped.step": [

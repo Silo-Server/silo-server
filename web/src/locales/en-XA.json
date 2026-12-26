@@ -58925,6 +58925,18 @@
       "value": " ŵåţçĥéđ îñ šéššîöñš ţĥåţ šţåŕţéđ îñ ţĥîš ţîɱé šļöţ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđé þļåýš~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîé þļåýš~~~~~⟧"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -58963,6 +58975,32 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîšîţ ţĥé ýéåŕ’š ṽîéŵîñĝ åçţîṽîţý åçŕöšš åļļ þŕöƒîļéš öñ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Šéŕṽéŕ Ŵŕåþþéđ îš ĥéŕé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ Šéŕṽéŕ Ŵŕåþþéđ~~~~~~~~⟧"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -205914,6 +205952,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîéŵîñĝ đåýš~~~~~⟧"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çŕéåţé ţĥé šûɱɱåŕý îɱåĝé.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéš öñļý ţĥé ýéåŕ åñđ šûɱɱåŕý çöûñţš, ŵîţĥ ñö þŕöƒîļé ñåɱéš, ţîţļéš, öŕ ṽîéŵîñĝ đåţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -206110,6 +206166,44 @@
       "value": "~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîšîţ ţĥé ɱöṽîéš, šéŕîéš, åñđ ɱöɱéñţš ţĥåţ ɱåđé ýöûŕ ýéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđé Ŵŕåþþéđ ŕéɱîñđéŕ ûñţîļ ñéẋţ ýéåŕ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåýƀé ļåţéŕ~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Šîļö Ŵŕåþþéđ îš ĥéŕé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ ɱý Ŵŕåþþéđ~~~~~~~⟧"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -206288,6 +206382,24 @@
     {
       "type": 0,
       "value": "⟦Ýöûŕ ýéåŕ, ɱöñţĥ ƀý ɱöñţĥ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé ÞÑĜ~~~~⟧"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕé îɱåĝé~~~~~⟧"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ šĥåŕé ţĥé šûɱɱåŕý îɱåĝé. Ûšé Šåṽé ÞÑĜ ţö đöŵñļöåđ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.wrapped.step": [

@@ -53753,6 +53753,18 @@
       "value": "."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizódlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmlejátszások"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53783,6 +53795,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel az év megtekintési tevékenységét az összes profilban ezen a szerveren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt a Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped megtekintése"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -189354,6 +189388,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Megtekintési napok"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült létrehozni az összefoglaló képet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet és az összesített számokat tartalmazza, profilnevek, címek és megtekintési dátumok nélkül."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -189518,6 +189570,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel a filmeket, sorozatokat és pillanatokat, amelyek meghatározták az évét."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped-emlékeztető elrejtése jövő évig"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Talán később"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt az Ön Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " összefoglalója"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Saját Wrapped megtekintése"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -189680,6 +189770,24 @@
     {
       "type": 0,
       "value": "Az Ön éve hónapról hónapra"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG mentése"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kép megosztása"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megosztani az összefoglaló képet. A letöltéshez használja a PNG mentése gombot."
     }
   ],
   "web.wrapped.step": [

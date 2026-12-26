@@ -48540,6 +48540,18 @@
       "value": " 시청했어요."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "에피소드 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "영화 재생 수"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -48563,6 +48575,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "이 서버의 모든 프로필에서 올해 시청한 활동을 다시 돌아보세요."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " 서버 Wrapped가 준비됐어요"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "서버 Wrapped 보기"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -175185,6 +175219,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "시청 일수"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 만들 수 없어요."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "연도와 요약 수치만 포함되며, 프로필 이름, 제목, 시청 날짜는 포함되지 않아요."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -175322,6 +175374,40 @@
     {
       "type": 0,
       "value": "에서 처음 가져온 기록"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "올해를 채운 영화와 시리즈, 특별한 순간을 다시 돌아보세요."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "내년까지 Wrapped 알림 숨기기"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped가 준비됐어요"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "내 Wrapped 보기"
     }
   ],
   "web.wrapped.latestTitle": [
@@ -175467,6 +175553,24 @@
     {
       "type": 0,
       "value": "월별로 보는 한 해"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG 저장"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "이미지 공유"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 공유할 수 없어요. PNG 저장 버튼으로 다운로드하세요."
     }
   ],
   "web.wrapped.step": [

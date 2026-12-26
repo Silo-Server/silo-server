@@ -53397,6 +53397,18 @@
       "value": " izlendi."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Bölüm oynatmaları"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Film oynatmaları"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -53427,6 +53439,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Bu sunucudaki tüm profillerin yıl boyunca izleme etkinliğine yeniden göz atın."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped özeti hazır"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped özetini izle"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -187836,6 +187870,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "İzleme günleri"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Özet görseli oluşturulamadı."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Yalnızca yılı ve özet sayıları içerir; profil adları, başlıklar veya izleme tarihleri yer almaz."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -188008,6 +188060,40 @@
       "value": " hizmetinden içe aktarılan ilk kayıtlı geçmiş"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Yılınıza damgasını vuran filmlere, dizilere ve anlara yeniden göz atın."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Wrapped hatırlatıcısını gelecek yıla kadar gizle"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Daha sonra"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped özetiniz hazır"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Wrapped özetimi izle"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -188166,6 +188252,24 @@
     {
       "type": 0,
       "value": "Ay ay yılınız"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG olarak kaydet"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Görseli paylaş"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Özet görseli paylaşılamadı. İndirmek için “PNG olarak kaydet” düğmesini kullanın."
     }
   ],
   "web.wrapped.step": [

@@ -11,10 +11,13 @@ import {
 
 import type { V2Result } from "@/api/v2/request";
 import { numberText, useT, type Translate } from "@/i18n";
-import { joinList } from "@/lib/appLocale";
+import { formatLocale } from "@/lib/appLocale";
 import { formatDate } from "@/lib/datetime";
 import { duration } from "./wrappedFormat";
+import { WrappedFinale } from "./WrappedFinale";
+import type { CardStats } from "./wrappedCard";
 import { TitleList, HighlightPair, TitleFeature, Streak, Rhythm } from "./WrappedHighlights";
+import { Reel } from "./WrappedReel";
 import "./wrapped.css";
 
 type Personal = V2Result<"GET /api/v2/history/wrapped"> & { kind: "personal" };
@@ -35,6 +38,7 @@ interface StoryProps {
     profiles: string;
     audience: string;
     people: string;
+    stats?: CardStats;
     scenes?: Partial<Record<"mix" | "topMovies" | "topShows" | "peak" | "busiest", ReactNode>>;
   };
   year: number;
@@ -45,42 +49,6 @@ interface StoryProps {
   report?: WrappedReport;
   error: boolean;
   onRetry: () => void;
-}
-
-// A film reel with a leader that runs off the edge of the screen.
-function Reel() {
-  return (
-    <svg className="wr-reel" aria-hidden="true" viewBox="0 0 600 600" fill="none">
-      <path d="M300 560 Q440 560 520 395 T910 250" stroke="var(--hot)" strokeWidth="53" />
-      <path
-        d="M300 560 Q440 560 520 395 T910 250"
-        stroke="var(--paper)"
-        strokeDasharray="11 12"
-        strokeWidth="10"
-      />
-      <g className="wr-spool">
-        <circle cx="300" cy="300" r="275" fill="var(--hot)" />
-        <circle
-          cx="300"
-          cy="300"
-          r="257"
-          stroke="var(--paper)"
-          strokeWidth="13"
-          strokeDasharray="3 7"
-        />
-        <circle cx="300" cy="300" r="235" fill="var(--ink)" />
-        {Array.from({ length: 6 }, (_, i) => (
-          <g key={i} transform={`rotate(${60 * i} 300 300)`}>
-            <circle cx="300" cy="148" r="65" fill="var(--paper)" />
-            <circle cx="300" cy="148" r="53" stroke="var(--hot)" strokeWidth="4" />
-            <circle cx="300" cy="148" r="40" fill="var(--hot)" />
-          </g>
-        ))}
-        <circle cx="300" cy="300" r="58" fill="var(--paper)" />
-        <path d="M285 269 333 300 285 331Z" fill="var(--ink)" />
-      </g>
-    </svg>
-  );
 }
 
 function Origins({ report }: { report: Personal }) {
@@ -181,13 +149,25 @@ function scenesFor(
     add("origins", <Origins report={report} />);
   if (report.watch_seconds <= 0) return scenes;
 
-  let participation = server?.profiles;
-  let counts: string[] = [];
+  let stats = server?.stats;
   if (report.kind === "personal") {
-    participation = t("web.wrapped.days", { count: report.active_days });
+    stats = {
+      movies: { value: numberText(report.movies), label: t("web.catalog.mediaType.movies") },
+      episodes: { value: numberText(report.episodes), label: t("web.catalog.mediaType.episodes") },
+      activity: { value: numberText(report.active_days), label: t("web.wrapped.cardDays") },
+      record: report.longest_streak
+        ? {
+            value: new Intl.NumberFormat(formatLocale(), {
+              style: "unit",
+              unit: "day",
+              unitDisplay: "long",
+            }).format(report.longest_streak),
+            label: t("web.wrapped.streak"),
+          }
+        : undefined,
+    };
     const movies = report.movies ? t("web.wrapped.movies", { count: report.movies }) : "";
     const episodes = report.episodes ? t("web.wrapped.episodes", { count: report.episodes }) : "";
-    counts = [movies, episodes].filter(Boolean);
     const { first_title: first, latest_title: latest, episode_run: run, rewatch } = report;
     if (first)
       add(
@@ -196,7 +176,7 @@ function scenesFor(
           {first.day && <p>{formatDate(first.day, "medium")}</p>}
         </TitleFeature>,
       );
-    if (counts.length)
+    if (movies || episodes)
       add(
         "mix",
         <HighlightPair
@@ -282,20 +262,16 @@ function scenesFor(
   }
   add(
     "finale",
-    <div className="wr-ticket">
-      <div>
-        <h2>{t("web.wrapped.finale")}</h2>
-        <strong className="wr-runtime">{duration(report.watch_seconds)}</strong>
-        <p>{participation}</p>
-        {!!counts.length && <p>{joinList(counts)}</p>}
-        {report.estimated && <small>{t("web.wrapped.estimated")}</small>}
-      </div>
-      <div className="wr-stub">
-        <Clapperboard aria-hidden="true" />
-        {numberText(year)}
-        <i />
-      </div>
-    </div>,
+    stats && (
+      <WrappedFinale
+        year={year}
+        heading={server?.time ?? t("web.wrapped.time")}
+        runtime={duration(report.watch_seconds)}
+        stats={stats}
+        months={report.months}
+        estimate={report.estimated ? t("web.wrapped.estimated") : undefined}
+      />
+    ),
   );
   return scenes;
 }
@@ -327,6 +303,8 @@ export default function WrappedStory({
     if (to === 0 || root.current?.querySelector(".wr-stage :focus")) {
       root.current?.focus({ preventScroll: true });
     }
+    const dialog = root.current?.closest('[role="dialog"]');
+    if (dialog && to !== current) dialog.scrollTop = 0;
     setIndex(to);
   }
   function keys(e: KeyboardEvent<HTMLDivElement>) {

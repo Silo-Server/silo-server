@@ -54081,6 +54081,18 @@
       "value": " trong các phiên bắt đầu vào khung giờ này."
     }
   ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Lượt phát tập"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Lượt phát phim"
+    }
+  ],
   "web.admin.insights.wrapped.episodePlays": [
     {
       "type": 6,
@@ -54111,6 +54123,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Nhìn lại hoạt động xem trong năm của tất cả hồ sơ trên máy chủ này."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Đã có Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Xem Server Wrapped"
     }
   ],
   "web.admin.insights.wrapped.mix": [
@@ -190488,6 +190522,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ngày xem"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Không thể tạo hình ảnh tóm tắt."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Chỉ bao gồm năm và các số liệu tóm tắt, không có tên hồ sơ, tên nội dung hay ngày xem."
+    }
+  ],
   "web.wrapped.consecutive": [
     {
       "type": 6,
@@ -190652,6 +190704,44 @@
       "value": "provider"
     }
   ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Nhìn lại những bộ phim, phim bộ và khoảnh khắc đã làm nên năm của bạn."
+    }
+  ],
+  "web.wrapped.inviteDismiss": [
+    {
+      "type": 0,
+      "value": "Ẩn lời nhắc Wrapped đến năm sau"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Để sau"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Đã có Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " của bạn"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Xem Wrapped của tôi"
+    }
+  ],
   "web.wrapped.latestTitle": [
     {
       "type": 0,
@@ -190814,6 +190904,24 @@
     {
       "type": 0,
       "value": "Năm của bạn, theo từng tháng"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Lưu PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Chia sẻ hình ảnh"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Không thể chia sẻ ảnh tóm tắt. Dùng Lưu PNG để tải ảnh xuống."
     }
   ],
   "web.wrapped.step": [
