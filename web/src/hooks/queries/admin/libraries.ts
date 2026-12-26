@@ -370,7 +370,10 @@ export function flattenStaleMediaIDs(
 export const UNLINKED_EPISODE_FILES_PAGE_LIMIT = 50;
 
 /** Pages the files that belong to a series but to no episode. */
-export function useUnlinkedEpisodeFiles({ search = "" }: { search?: string } = {}) {
+export function useUnlinkedEpisodeFiles({
+  enabled = true,
+  search = "",
+}: { enabled?: boolean; search?: string } = {}) {
   const query = search.trim();
   return useInfiniteQuery({
     queryKey: [...adminKeys.unlinkedEpisodeFiles(), query],
@@ -386,6 +389,7 @@ export function useUnlinkedEpisodeFiles({ search = "" }: { search?: string } = {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ page }) =>
       page?.has_more && page.next_cursor ? page.next_cursor : undefined,
+    enabled,
     staleTime: ADMIN_STALE_TIME,
   });
 }

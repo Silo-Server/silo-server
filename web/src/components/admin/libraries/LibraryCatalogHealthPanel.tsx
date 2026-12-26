@@ -38,19 +38,21 @@ interface LazySectionStatus {
 }
 
 /**
- * The Catalog Health tab: a 6-tile summary strip selecting between Unmatched
+ * The Catalog Health tab: a summary strip selecting between Unmatched
  * Items, Unlinked Episode Files, Metadata Matcher, Ambiguous Roots,
  * Troubleshooting (Skipped Roots), and Stale External IDs. The last three
  * load when first opened.
  */
 export function LibraryCatalogHealthPanel({
   libraries,
+  supportsUnlinkedFiles,
   unmatchedCount,
   unmatchedError = false,
   matcherCount,
   matcherError = false,
 }: {
   libraries: Library[];
+  supportsUnlinkedFiles: boolean;
   unmatchedCount: number | undefined;
   unmatchedError?: boolean;
   matcherCount: number | undefined;
@@ -60,7 +62,7 @@ export function LibraryCatalogHealthPanel({
   const [selected, setSelected] = useState<HealthSectionId>("unmatched");
   // The section's own first page: its total has to show before the section is
   // opened, because nothing else reports these files.
-  const unlinkedFiles = useUnlinkedEpisodeFiles();
+  const unlinkedFiles = useUnlinkedEpisodeFiles({ enabled: supportsUnlinkedFiles });
   const [ambiguousStatus, setAmbiguousStatus] = useState<LazySectionStatus>({ count: undefined });
   const [skippedStatus, setSkippedStatus] = useState<LazySectionStatus>({ count: undefined });
   const [staleStatus, setStaleStatus] = useState<LazySectionStatus>({ count: undefined });
@@ -139,17 +141,24 @@ export function LibraryCatalogHealthPanel({
     },
   ];
 
+  const visibleTiles = supportsUnlinkedFiles
+    ? tiles
+    : tiles.filter((tile) => tile.id !== "unlinked");
+
   return (
     <Tabs
-      value={selected}
+      value={selected === "unlinked" && !supportsUnlinkedFiles ? "unmatched" : selected}
       onValueChange={(value) => setSelected(parseHealthSectionId(value))}
       className="gap-4"
     >
       <TabsList
         aria-label={t("web.admin.libraries.tabs.health")}
-        className="grid h-auto! w-full grid-cols-2 gap-2.5 bg-transparent p-0 sm:grid-cols-3 xl:grid-cols-6"
+        className={cn(
+          "grid h-auto! w-full grid-cols-2 gap-2.5 bg-transparent p-0 sm:grid-cols-3",
+          supportsUnlinkedFiles ? "xl:grid-cols-6" : "lg:grid-cols-5",
+        )}
       >
-        {tiles.map((tile) => (
+        {visibleTiles.map((tile) => (
           <TabsTrigger
             key={tile.id}
             value={tile.id}
@@ -194,9 +203,11 @@ export function LibraryCatalogHealthPanel({
       <TabsContent value="unmatched" className="mt-0">
         <UnmatchedItemsSection embedded />
       </TabsContent>
-      <TabsContent value="unlinked" className="mt-0">
-        <UnlinkedEpisodeFilesSection />
-      </TabsContent>
+      {supportsUnlinkedFiles && (
+        <TabsContent value="unlinked" className="mt-0">
+          <UnlinkedEpisodeFilesSection />
+        </TabsContent>
+      )}
       <TabsContent value="matcher" className="mt-0">
         <MetadataMatcherQueuesSection libraries={libraries} embedded />
       </TabsContent>
