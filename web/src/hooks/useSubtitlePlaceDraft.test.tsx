@@ -28,8 +28,15 @@ function setup() {
   const hook = renderHook(() => useSubtitlePlaceDraft(SAVED, save));
   const move = (y: number) => act(() => hook.result.current.move(moveSubtitlePlace(SAVED, 0, y)));
   const rest = () => act(() => vi.advanceTimersByTimeAsync(400));
-  return { ...hook, requests, move, rest };
+  return { ...hook, save, requests, move, rest };
 }
+
+/** Refuses a save and lets the refusal settle. */
+const fail = (request: Request) =>
+  act(async () => {
+    request.reject(new Error("offline"));
+    await vi.advanceTimersByTimeAsync(0);
+  });
 
 describe("useSubtitlePlaceDraft", () => {
   beforeEach(() => {
@@ -73,7 +80,7 @@ describe("useSubtitlePlaceDraft", () => {
     const { result, requests, move, rest } = setup();
     move(10);
     await rest();
-    await act(async () => requests[0]!.reject(new Error("offline")));
+    await fail(requests[0]!);
     expect(result.current.place).toEqual(SAVED);
     expect(toastError).toHaveBeenCalledTimes(1);
   });
@@ -83,7 +90,7 @@ describe("useSubtitlePlaceDraft", () => {
     move(10);
     await rest();
     move(20);
-    await act(async () => requests[0]!.reject(new Error("offline")));
+    await fail(requests[0]!);
     expect(result.current.place.positionY).toBe(20);
     expect(toastError).not.toHaveBeenCalled();
     await rest();
@@ -107,7 +114,7 @@ describe("useSubtitlePlaceDraft", () => {
     act(() => result.current.move(DEFAULT_SUBTITLE_PLACE));
     await rest();
     move(20);
-    await act(async () => requests[0]!.reject(new Error("offline")));
+    await fail(requests[0]!);
     await rest();
     expect(requests[1]!.place).toEqual({ position: "bottom", positionY: 20 });
   });
@@ -119,6 +126,19 @@ describe("useSubtitlePlaceDraft", () => {
     expect(other.result.current.place.positionY).toBe(10);
     act(() => other.result.current.flush());
     expect(requests).toHaveLength(1);
+  });
+
+  it("sends a move again when the closing page has just failed its save", async () => {
+    const { save, requests, move, rest } = setup();
+    move(10);
+    await rest();
+    await act(async () => requests[0]!.reject(new Error("Failed to fetch")));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ positionY: 10 }),
+      expect.anything(),
+      true,
+    );
   });
 
   it("saves at once when the editor goes away", () => {

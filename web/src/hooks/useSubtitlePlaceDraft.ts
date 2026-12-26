@@ -105,7 +105,9 @@ function send(d: Draft) {
   };
   d.save(change, d.authority).then(
     () => settle(),
-    (error: unknown) => settle({ error }),
+    // A closing page fails its requests just before it says it is closing. The
+    // change must still be here then, and a page that goes away runs no timer.
+    (error: unknown) => setTimeout(() => settle({ error })),
   );
 }
 
