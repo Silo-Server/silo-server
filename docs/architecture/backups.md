@@ -1483,8 +1483,9 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). A content id this catalog holds is the same
 item. Every other one the document lists is matched up front, before any
-data type reads it, by the history import matcher's rules
-(`historyimport.MatchAllOn`): its provider-id lookups are collected for all
+data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
+follows the history import matching rules and still matches retained items
+without library membership. Its provider-id lookups are collected for all
 items and read in batches, one query per lookup and provider column for up
 to 20,000 values, and a lookup that finds nothing is remembered, so a
 document's unknown items cost a few reads, not one each. The reads run in
