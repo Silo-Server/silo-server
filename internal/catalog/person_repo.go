@@ -1439,6 +1439,14 @@ func canResolvePersonByName(a, b models.Person) bool {
 	return sharedExternalPersonID(a, b)
 }
 
+// CanEnrichLocalCredit reports whether an existing credit can supply missing
+// details to a matching local credit. A name can enrich an unidentified credit.
+// Once the local file names a provider ID, require a shared ID and no conflicts.
+func CanEnrichLocalCredit(local, stored models.Person) bool {
+	return !hasExternalPersonID(local) ||
+		sharedExternalPersonID(local, stored) && externalIDsCompatible(local, stored)
+}
+
 func hasExternalPersonID(p models.Person) bool {
 	return p.TmdbID != "" || p.ImdbID != "" || p.TvdbID != "" || p.PlexGUID != ""
 }

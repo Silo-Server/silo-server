@@ -48,3 +48,45 @@ func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 		t.Fatal("enrichLocalPeople succeeded without the stored credits, want an error")
 	}
 }
+
+func TestEnrichLocalPeopleMatchesIdentifiedActorsByID(t *testing.T) {
+	credit := models.ItemPerson{
+		Person: models.Person{Name: "Alex", TmdbID: "42"}, Kind: models.PersonKindActor,
+		LocalPhotoSource: "file:///media/.actors/alex.jpg",
+	}
+	stored := models.ItemPerson{
+		Person: models.Person{ID: 7, Name: "Alex", PhotoPath: "people/7.webp", PhotoSourcePath: "file:///media/.actors/other.jpg", PhotoThumbhash: "other"},
+		Kind:   models.PersonKindActor,
+	}
+	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{stored}}
+	s := &MetadataService{itemRepo: repo}
+	people := []models.ItemPerson{credit}
+	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
+		t.Fatal(err)
+	}
+	if people[0] != credit {
+		t.Fatalf("newly identified actor inherited a namesake's details: %+v", people[0])
+	}
+
+	// A secondary match cannot override conflicting TMDB IDs.
+	repo.people[0].Name = "Alex Smith"
+	repo.people[0].TmdbID = "41"
+	repo.people[0].TvdbID = "77"
+	credit.TvdbID = "77"
+	people[0] = credit
+	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
+		t.Fatal(err)
+	}
+	if people[0] != credit {
+		t.Fatalf("conflicting IDs shared details: %+v", people[0])
+	}
+
+	// A matching ID still carries the photo across a spelling change.
+	repo.people[0].TmdbID = credit.TmdbID
+	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
+		t.Fatal(err)
+	}
+	if people[0].PhotoPath != stored.PhotoPath {
+		t.Fatalf("lost the matching actor's photo: %+v", people[0])
+	}
+}
