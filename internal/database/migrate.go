@@ -217,6 +217,7 @@ func goMigrations() []*goose.Migration {
 		blobGCQueueChapterFileIndexMigration(),
 		contentRatingAgeRederiveMigration(),
 		isbn13BackfillMigration(),
+		scanRunIndexesMigration(),
 		snapshotScopePathIndexesMigration(),
 		mediaIndexTrimMigration(),
 		mediaItemCountIndexMigration(),

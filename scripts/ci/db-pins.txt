@@ -239,3 +239,6 @@
 # count equals the whole OR's for every viewer and item limit.
 ./internal/catalog TestSplitCountsMatchTheWholeOrDB
 ./internal/catalog TestOnlyRareMatchesAreListedDB
+
+# Joining an active scan does not read older attempts at the same scope.
+./internal/scanqueue TestCoalesceReadsOnlyActiveScopeDB
