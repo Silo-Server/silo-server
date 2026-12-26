@@ -98,6 +98,7 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 	svc := identifyMoveService(pool)
 	reporters := newIssueReporters(t, pool)
 	wrong, _, nonce := insertRenumberTestSeries(t, pool, 510_000_000, "Wrong show")
+	addToLibrary(t, pool, wrong, "", 1, true)
 	rightTVDB := strconv.FormatInt(710_000_000+nonce, 10)
 	right := "series-tvdb-" + rightTVDB
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, right) })
@@ -156,6 +157,7 @@ func TestCorrectedMatchKeepsIssueReportsDB(t *testing.T) {
 	// 1, and has the same problem reported by someone else.
 	t.Run("merged into a show with the same open issue", func(t *testing.T) {
 		target, tvdb, _ := insertRenumberTestSeries(t, pool, 810_000_000, "Right show")
+		addToLibrary(t, pool, target, "", 1, true)
 		targetSeason, targetEpisode := "target-season-"+uuid.NewString(), "target-episode-"+uuid.NewString()
 		insertIssueTestEpisode(t, pool, target, targetSeason, targetEpisode, 1, 1)
 		theirs := reporters.report(t, 1, issues.KindSeries, target)
@@ -197,6 +199,7 @@ func TestMergedDuplicateEpisodeKeepsIssueReportsDB(t *testing.T) {
 	ctx := t.Context()
 	reporters := newIssueReporters(t, pool)
 	series, _, _ := insertRenumberTestSeries(t, pool, 610_000_000, "Show")
+	addToLibrary(t, pool, series, "", 1, true)
 	duplicate, kept := "duplicate-episode-"+uuid.NewString(), "kept-episode-"+uuid.NewString()
 	insertIssueTestEpisode(t, pool, series, "duplicate-season-"+uuid.NewString(), duplicate, 1, 1)
 	insertIssueTestEpisode(t, pool, series, "kept-season-"+uuid.NewString(), kept, 2, 1)
@@ -237,6 +240,12 @@ func insertIssueTestMovies(t *testing.T, pool *pgxpool.Pool) (source, canonical 
 		if err := catalog.NewItemRepository(pool).Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Title: title, Status: "matched"}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Both can be opened during the missing-file grace period, but neither
+	// has a live file or membership that would prevent duplicate recovery.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size, missing_since)
+		VALUES ($1, $2, $2 || '.mkv', 1, now()), ($1, $3, $3 || '.mkv', 1, now())`, insertTestFolder(t, pool, "movies"), source, canonical); err != nil {
+		t.Fatal(err)
 	}
 	return source, canonical
 }
@@ -357,6 +366,7 @@ func TestReportDuringMergeKeepsSeriesDB(t *testing.T) {
 	ctx := t.Context()
 	reporters := newIssueReporters(t, pool)
 	source, _, _ := insertRenumberTestSeries(t, pool, 620_000_000, "Copy")
+	addToLibrary(t, pool, source, "", 1, true)
 	canonical, _, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Show")
 	episode := "merged-episode-" + uuid.NewString()
 	insertIssueTestEpisode(t, pool, source, "merged-season-"+uuid.NewString(), episode, 1, 1)
@@ -426,5 +436,91 @@ func TestMergeKeepsQueuedReplyNoticeDB(t *testing.T) {
 	}
 	if got := told[reply.ID]; len(got) != 1 || got[0] != mine.Report.ID {
 		t.Errorf("reports told of the reply = %v, want %s", got, mine.Report.ID)
+	}
+}
+
+// Two films are corrected to the same match, but the first leaves the catalog
+// before the second correction. Its issue still has the first film's old name.
+func TestJoinedReportsAfterSecondCorrectionDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	reporters := newIssueReporters(t, pool)
+	suffix := strconv.FormatUint(uint64(uuid.New().ID()), 10)
+	id := "73" + suffix
+	target := "movie-tmdb-" + id
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, target)
+	})
+	var reports [2]issues.ReportView
+	for viewer, title := range []string{"First film", "Second film"} {
+		tmdb := strconv.Itoa(71+viewer) + suffix
+		from := "movie-tmdb-" + tmdb
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, from) })
+		if err := f.items.Upsert(ctx, &models.MediaItem{ContentID: from, Type: "movie", Title: title, Status: "matched", TmdbID: tmdb, DefaultMetadataLanguage: "en"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.providerIDs.ReplaceByContentID(ctx, from, map[string]string{"tmdb": tmdb}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, from, insertTestFolder(t, pool, "movies")); err != nil {
+			t.Fatal(err)
+		}
+		reports[viewer] = reporters.report(t, viewer, issues.KindMovie, from)
+		provider := &remoteStubProvider{slug: "tmdb", metadata: &MetadataResult{
+			HasMetadata: true, Title: "Correct film", Year: 2021, ProviderIDs: map[string]string{"tmdb": id},
+		}}
+		result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+			ContentID: from, ProviderIDs: map[string]string{"tmdb": id}, Language: "en", Mode: ModeIdentify,
+		}, []Provider{provider})
+		if err != nil || result.ContentID != target {
+			t.Fatalf("identify %s = %+v, %v, want %s", from, result, err, target)
+		}
+		if viewer == 0 {
+			if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for viewer, before := range reports {
+		got := reporters.readable(t, viewer, before, target).Issue
+		if got.ReportCount != 2 || got.Title != "Correct film" || got.Year == nil || *got.Year != 2021 || got.ProviderIDs["tmdb"] != id {
+			t.Errorf("report %d after the second correction has %d reports and snapshot %+v, want both on the corrected film", viewer, got.ReportCount, got.Snapshot)
+		}
+	}
+}
+
+// A report read that already checked the old title must not mix that title
+// with replies from a different one if the issue moves during the read.
+func TestReportTimelineDuringMoveDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	reporters := newIssueReporters(t, pool)
+	from, to := insertIssueTestMovies(t, pool)
+	report := reporters.report(t, 0, issues.KindMovie, from)
+	moved := false
+	hooked := smallPool(t, 2, queryHook(func(sql string, _ []any) {
+		if moved || !strings.Contains(sql, "FROM media_issue_activity a") {
+			return
+		}
+		moved = true
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, from, to, true, conflictMerge{}); err != nil {
+			t.Errorf("move: %v", err)
+			return
+		}
+		if _, err := reporters.service.AdminReply(ctx, issues.Admin{UserID: reporters.viewers[1].UserID}, report.Issue.ID, "", "On the new film."); err != nil {
+			t.Errorf("reply: %v", err)
+		}
+	}))
+	reader := issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil)
+	got, err := reader.Get(ctx, reporters.viewers[0], report.Report.ID)
+	if err != nil || !moved {
+		t.Fatalf("read during move: moved=%v, err=%v", moved, err)
+	}
+	if got.Issue.ContentID == from && len(got.Activity) != 0 {
+		t.Error("the report on the old film includes the reply on the new film")
+	}
+	if current := reporters.readable(t, 0, report, to); len(current.Activity) != 1 {
+		t.Errorf("after the move got %d replies, want one", len(current.Activity))
 	}
 }

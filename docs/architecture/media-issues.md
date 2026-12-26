@@ -123,14 +123,18 @@ who can open only the separated library sees a receipt. When a rescan or
 refresh links files to a different title without replacing a content ID, issues
 stay on the old title, as watch progress does.
 
-An issue's snapshot (title, year, numbers, provider IDs) keeps what was
-recorded when the problem was reported until another report joins the issue,
-directly or through a merge. Then it updates to the title as the catalog has it
-now: the earlier title may be one the person joining could never open, and
-showing it would tell them that someone else reported first. When a rename
-causes the join, the catalog still has the old title, so the issue takes the
-title recorded under the new ID. When no scan has found the season or episode
-yet, it takes its series' title.
+A single report keeps the title, year, numbers and provider IDs recorded when
+it was filed. When another report joins the issue, directly or through a merge,
+the issue takes the current title. The old title may be one the new reporter
+could never open. If a scan hasn't found the season or episode yet, the issue
+uses its series title.
+
+A rename moves the ID before the catalog stores the new match. If two issues
+join during that move, the issue temporarily uses the details recorded under
+the destination ID. Those details can come from an earlier match. When Silo
+saves the match, it updates the title, year and provider IDs on issues with
+multiple reports in the same transaction. For seasons and episodes, these are
+the series details.
 
 ## Versions
 

@@ -3839,6 +3839,7 @@ func (s *MetadataService) mergeAndPersist(
 			movieFileID:        req.movieFileID,
 			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
+			refreshIssueTitles: !isNew && contentID != req.ContentID,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
 			resetLocks:         resetsRow,
@@ -4193,8 +4194,9 @@ type itemWriteSteps struct {
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
-	sidecar        *matchSidecars
-	identityChosen bool
+	sidecar            *matchSidecars
+	identityChosen     bool
+	refreshIssueTitles bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
 	clearLocalizations *localizationClear
@@ -4218,6 +4220,7 @@ type itemWriteSteps struct {
 // still owes the clears its first attempt rolled back.
 func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
 	if !sameRow {
+		w.refreshIssueTitles = true
 		w.clearLocalizations = nil
 		// A row recovery merged into is another item's: the files this match
 		// read are not what it shows.
@@ -4430,6 +4433,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	if lc := steps.clearLocalizations; lc != nil {
 		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepText); err != nil {
+			return err
+		}
+	}
+	if steps.refreshIssueTitles {
+		if err := issues.RefreshJoinedTitles(ctx, tx, issues.Target{Kind: item.Type, ContentID: item.ContentID}); err != nil {
 			return err
 		}
 	}

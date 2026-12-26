@@ -13,6 +13,9 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Two films corrected to the same match leave both reporters looking at
+# the first film's old title after it has left the library.
+./internal/metadata TestJoinedReportsAfterSecondCorrectionDB
 # Folding a duplicate episode into the real one turns the problems people
 # reported with either into blank receipts.
 ./internal/metadata TestMergedDuplicateEpisodeKeepsIssueReportsDB
@@ -37,6 +40,9 @@
 # Reporting an episode while two copies of its show merge blanks every report on
 # that episode.
 ./internal/metadata TestReportDuringMergeKeepsSeriesDB
+# Reading a report while its issue moves mixes one film's details with
+# another film's replies.
+./internal/metadata TestReportTimelineDuringMoveDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

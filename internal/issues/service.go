@@ -212,7 +212,7 @@ func (s *Service) Get(ctx context.Context, v Viewer, reportID string) (ReportVie
 	if len(ids) == 0 {
 		return ReportView{}, ErrNotFound
 	}
-	if view.Activity, err = s.store.activity(ctx, issue.ID, ids); err != nil {
+	if view.Activity, err = s.store.activity(ctx, issue, ids); err != nil {
 		return ReportView{}, err
 	}
 	hideOtherReporters(view.Activity, v)
@@ -472,7 +472,7 @@ func (s *Service) AdminGet(ctx context.Context, id string) (IssueDetail, error) 
 	if err != nil {
 		return IssueDetail{}, err
 	}
-	activity, err := s.store.activity(ctx, id, nil)
+	activity, err := s.store.activity(ctx, it, nil)
 	if err != nil {
 		return IssueDetail{}, err
 	}

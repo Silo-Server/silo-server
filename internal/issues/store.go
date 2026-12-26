@@ -599,12 +599,16 @@ const maxTimeline = 500
 // activity lists an issue's timeline, oldest first. reportIDs, when non-nil,
 // limits it to what reporters with those reports may see: entries for every
 // reporter and entries addressed to one of those reports.
-func (s *Store) activity(ctx context.Context, issueID string, reportIDs []string) ([]Activity, error) {
+func (s *Store) activity(ctx context.Context, issue Issue, reportIDs []string) ([]Activity, error) {
 	where := `a.issue_id = $1`
-	args := []any{issueID}
+	args := []any{issue.ID}
 	if reportIDs != nil {
-		args = append(args, reportIDs)
-		where += ` AND (a.audience = 'reporters' OR (a.audience = 'report' AND a.report_id = ANY($2)))`
+		// A move can keep the issue ID. Only return the timeline for the
+		// target whose access the caller checked, including its series.
+		args = append(args, reportIDs, issue.ContentID, issue.SeriesContentID)
+		where += ` AND (a.audience = 'reporters' OR (a.audience = 'report' AND a.report_id = ANY($2)))
+			AND EXISTS (SELECT 1 FROM media_issues i WHERE i.id = $1 AND i.target_content_id = $3
+				AND COALESCE(i.series_content_id, '') = $4)`
 	}
 	// The newest entries, oldest first: a long thread drops its oldest.
 	query := `SELECT ` + activityColumns + ` FROM media_issue_activity a` + activityJoins + `

@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -280,7 +281,8 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 // it's, could never open.
 func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIssue) error {
 	if it.renamed {
-		// holder was reported under the title the new ID belongs to.
+		// The catalog still describes the source. Use the destination's
+		// snapshot only until the identity write supplies the actual title.
 		if _, err := tx.Exec(ctx, `UPDATE media_issues k SET season_number = h.season_number, episode_number = h.episode_number,
 			numbering = h.numbering, title_snapshot = h.title_snapshot, year_snapshot = h.year_snapshot,
 			episode_title_snapshot = h.episode_title_snapshot, episode_air_date = h.episode_air_date,
@@ -306,6 +308,36 @@ func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIss
 		return err
 	}
 	return refreshSnapshot(ctx, tx, keep.id, snap)
+}
+
+// RefreshJoinedTitles runs in the identity write after an ID change. At
+// rename time even the issue already on the new ID can still describe an
+// earlier match. Keep single reports as filed and refresh the shared title
+// on a joined issue, including the parent title on seasons and episodes.
+func RefreshJoinedTitles(ctx context.Context, tx pgx.Tx, target Target) error {
+	if target.Kind != KindMovie && target.Kind != KindSeries {
+		return nil
+	}
+	// A field lock can keep the stored value over the provider's answer.
+	snap, err := resolveTarget(ctx, tx, target)
+	if err != nil {
+		return err
+	}
+	providers, err := json.Marshal(snap.ProviderIDs)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE media_issues i
+		SET title_snapshot = $2, year_snapshot = $3, provider_ids = $4,
+		    revision = revision + 1, updated_at = now()
+		WHERE (i.target_content_id = $1 OR i.series_content_id = $1)
+		  AND EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.issue_id = i.id OFFSET 1)
+		  AND (i.title_snapshot, i.year_snapshot, i.provider_ids) IS DISTINCT FROM ($2, $3, $4)`,
+		snap.ContentID, snap.Title, snap.Year, providers)
+	if err != nil {
+		return fmt.Errorf("issues: refresh joined titles: %w", err)
+	}
+	return nil
 }
 
 // childUnder is the content ID of a season or episode issue whose series is
