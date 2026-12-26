@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 39,
+  "revision": 40,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1258,7 +1258,7 @@
           { "value": "all", "label": "Everything" },
           { "value": "video", "label": "Movies and series" },
           { "value": "audiobook", "label": "Audiobooks" },
-          { "value": "book", "label": "Books", "introduced_in": 39 }
+          { "value": "book", "label": "Books", "introduced_in": 40 }
         ]
       },
       "default_value": "video",
