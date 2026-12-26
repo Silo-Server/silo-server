@@ -183,10 +183,26 @@ function legacyStyle(
   if (x === 0 && !hug) {
     return { left: 0, right: 0, ...positionStyle, transform: `translateY(-${liftPx}px)` };
   }
+  if (x === 0) {
+    return {
+      ...shiftedLineStyle(0, 100),
+      ...positionStyle,
+      transform: `translate(-50%, -${liftPx}px)`,
+    };
+  }
+  // Shifted lines wrap more, so a block too tall for its place is pushed back
+  // onto the picture, from the top when it is taller than that.
+  const toCqh = (length: CSSProperties["top"]) => String(length ?? "0px").replace("%", "cqh");
+  const down =
+    positionStyle.top === undefined
+      ? `max(-${liftPx}px, 100% + ${toCqh(positionStyle.bottom)} - 100cqh - ${safeInset("bottom")})`
+      : `min(0px, ${safeInset("top")} + 100cqh - ${toCqh(positionStyle.top)} - 100%)`;
   return {
-    ...shiftedLineStyle(x, x === 0 ? 100 : subtitleLineWidth(x)),
+    ...shiftedLineStyle(x, subtitleLineWidth(x)),
     ...positionStyle,
-    transform: `translate(-50%, -${liftPx}px)`,
+    maxHeight: "100cqh",
+    overflow: "hidden",
+    transform: `translate(-50%, ${down})`,
   };
 }
 
