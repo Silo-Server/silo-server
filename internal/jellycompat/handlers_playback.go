@@ -2608,7 +2608,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	// item; that advisory value must not turn an otherwise authorized playback
 	// negotiation into a 404.
 
-	detail, err := h.content.GetItemDetail(r.Context(), session, contentID, nil)
+	detail, err := h.content.GetItemDetail(catalog.WithPlaybackProbes(r.Context()), session, contentID, nil)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return

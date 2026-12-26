@@ -450,6 +450,11 @@ type preparedFiles struct {
 	probed, queued atomic.Int64
 }
 
+func (p *preparedFiles) EnsureProbeForPage(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	p.probed.Add(1)
+	return file, nil
+}
+
 func (p *preparedFiles) EnsureProbeOnly(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
 	p.probed.Add(1)
 	return file, nil

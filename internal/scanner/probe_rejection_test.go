@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -212,6 +213,57 @@ func TestPlaybackProbeEnsurerRecordsAndClearsProbeRejection(t *testing.T) {
 	}
 	if stored := repo.files[file.ID]; stored.ProbeFailedAt != nil {
 		t.Fatalf("stored ProbeFailedAt = %v, want cleared", stored.ProbeFailedAt)
+	}
+}
+
+// A page does not probe a file marked damaged again while it is the file that
+// was probed (#6939). It does probe a replaced file, even after playback failed
+// on the damaged one, and playback probes any file.
+func TestPageProbesDamagedFileOnlyOnceReplaced(t *testing.T) {
+	scanned := time.Date(2026, time.December, 1, 12, 0, 0, 123456789, time.UTC)
+	page := (*PlaybackProbeEnsurer).EnsureProbeForPage
+	play := (*PlaybackProbeEnsurer).EnsureCopySafetyCached
+	for _, tc := range []struct {
+		name    string
+		size    int64
+		modtime time.Time
+		open    func(*PlaybackProbeEnsurer, context.Context, *models.MediaFile) (*models.MediaFile, error)
+		probed  bool
+	}{
+		{"unchanged file on a page", 4, scanned, page, false},
+		{"unchanged file on a mount with coarser times", 4, scanned.Truncate(2 * time.Second), page, false},
+		{"new size on a page", 5, scanned, page, true},
+		{"new modification time on a page", 4, scanned.Add(time.Minute), page, true},
+		{"unchanged file about to be played", 4, scanned, play, true},
+	} {
+		media := filepath.Join(t.TempDir(), "movie.mkv")
+		if err := os.WriteFile(media, make([]byte, tc.size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(media, tc.modtime, tc.modtime); err != nil {
+			t.Fatal(err)
+		}
+		stored := scanned.Truncate(time.Microsecond)
+		file := &models.MediaFile{ID: 11, FilePath: media, FileSize: 4, FileModifiedAt: &stored, ProbeFailedAt: &stored}
+		probeErr := errTailUnsettled
+		probes := 0
+		ensurer := &PlaybackProbeEnsurer{
+			fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}},
+			ffprobePath: "ffprobe",
+			probeFile: func(context.Context, string, string) (*ProbeData, error) {
+				probes++
+				return completeProbeRepairTestData(), probeErr
+			},
+		}
+		if _, err := play(ensurer, t.Context(), file); !errors.Is(err, errTailUnsettled) {
+			t.Fatalf("%s: play of the damaged file = %v, want its probe error", tc.name, err)
+		}
+		probeErr = nil
+
+		got, _ := tc.open(ensurer, t.Context(), file)
+		if probed := probes == 2; probed != tc.probed || got.ProbeRejected() == tc.probed {
+			t.Errorf("%s: probed = %v, damaged = %v; want probed = %v", tc.name, probed, got.ProbeRejected(), tc.probed)
+		}
 	}
 }
 

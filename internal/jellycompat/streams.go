@@ -23,6 +23,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -4312,7 +4313,7 @@ func (h *PlaybackHandler) createStaticPlaySession(ctx context.Context, session *
 	if sourceFromRoute {
 		mediaSourceID = h.codec.EncodeIntID(EncodedIDMediaSource, routeFileID)
 	}
-	detail, err := h.content.GetItemDetail(ctx, session, contentID, nil)
+	detail, err := h.content.GetItemDetail(catalog.WithPlaybackProbes(ctx), session, contentID, nil)
 	if err != nil || detail == nil || len(detail.Versions) == 0 {
 		return nil, nil, ErrSessionNotFound
 	}

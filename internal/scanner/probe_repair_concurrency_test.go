@@ -3,9 +3,12 @@ package scanner
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -175,6 +178,214 @@ func TestPlaybackProbeEnsurerCoalescesRepairWithoutLeaderCancellationPoison(t *t
 	if got := repo.upserts(); got != 1 {
 		t.Fatalf("upsert calls = %d, want 1", got)
 	}
+}
+
+// pageRepairHarness opens pages of files whose probe behaves as probe says.
+type pageRepairHarness struct {
+	*PlaybackProbeEnsurer
+	repo  *probeRepairTestRepository
+	probe func(context.Context) (*ProbeData, error)
+}
+
+func newPageRepairHarness(files int) *pageRepairHarness {
+	h := &pageRepairHarness{repo: &probeRepairTestRepository{files: map[int]*models.MediaFile{}}}
+	for id := 1; id <= files; id++ {
+		h.repo.files[id] = &models.MediaFile{ID: id, FilePath: "/library/movie.mkv", FileSize: int64(id)}
+	}
+	h.PlaybackProbeEnsurer = NewPlaybackProbeEnsurer(nil, "ffprobe", "", 10*time.Second)
+	h.fileRepo = h.repo
+	h.probeFile = func(ctx context.Context, _, _ string) (*ProbeData, error) { return h.probe(ctx) }
+	return h
+}
+
+// open opens the page of a stored file and reports whether its details are
+// complete and how long the page waited for them.
+func (h *pageRepairHarness) open(t *testing.T, id int) (complete bool, waited time.Duration) {
+	t.Helper()
+	row, err := h.repo.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got, _ := h.EnsureProbeForPage(t.Context(), row)
+	return !NeedsCriticalProbeRepair(got), time.Since(start)
+}
+
+// letRun gives repairs behind pages d of fake time and waits until they rest.
+func letRun(d time.Duration) {
+	time.Sleep(d) //nolint:forbidigo // synctest's fake clock
+	synctest.Wait()
+}
+
+func probeTaking(d time.Duration) func(context.Context) (*ProbeData, error) {
+	return func(ctx context.Context) (*ProbeData, error) {
+		select {
+		case <-time.After(d):
+			return completeProbeRepairTestData(), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// A file that cannot be probed holds up one page, not every later one, and a
+// probe that succeeds behind a page is saved.
+func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
+	replacement := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(replacement, make([]byte, 5), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outlasts := probeTaking(time.Minute)
+	for name, tc := range map[string]struct {
+		probe func(context.Context) (*ProbeData, error)
+		setup func(*pageRepairHarness)
+	}{
+		"probe outlasts its deadline": {probe: outlasts},
+		"probe cannot be killed": {probe: func(context.Context) (*ProbeData, error) {
+			time.Sleep(time.Minute) //nolint:forbidigo // synctest's fake clock
+			return nil, errProbeTimeout
+		}},
+		"probe saves a row without a duration": {probe: func(context.Context) (*ProbeData, error) {
+			time.Sleep(8 * time.Second) //nolint:forbidigo // synctest's fake clock
+			data := completeProbeRepairTestData()
+			data.Duration = 0
+			return data, nil
+		}},
+		"no probe slot comes free": {probe: outlasts, setup: func(h *pageRepairHarness) {
+			for range cap(h.probeSlots) {
+				h.probeSlots <- struct{}{}
+			}
+		}},
+		"damaged file replaced by another one": {probe: outlasts, setup: func(h *pageRepairHarness) {
+			marked := time.Now()
+			h.repo.files[1].FilePath, h.repo.files[1].ProbeFailedAt = replacement, &marked
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newPageRepairHarness(1)
+				h.probe = tc.probe
+				if tc.setup != nil {
+					tc.setup(h)
+				}
+				if _, waited := h.open(t, 1); waited == 0 || waited > pageProbeTimeout {
+					t.Fatalf("first page waited %v, want one probe and at most %v", waited, pageProbeTimeout)
+				}
+				// A busy moment must not make a page forget the failure.
+				taken := cap(h.probeSlots) - len(h.probeSlots)
+				for _, change := range []func(){func() { h.probeSlots <- struct{}{} }, func() { <-h.probeSlots }} {
+					for range taken {
+						change()
+					}
+					if _, waited := h.open(t, 1); waited != 0 {
+						t.Fatalf("later page waited %v, want the stored row at once", waited)
+					}
+					letRun(5 * time.Minute)
+				}
+				h.probe = probeTaking(5 * time.Second)
+				for range len(h.probeSlots) {
+					<-h.probeSlots
+				}
+				h.open(t, 1)
+				letRun(time.Minute)
+				if complete, waited := h.open(t, 1); waited != 0 || !complete {
+					t.Fatalf("page after a good probe waited %v, complete = %v; want its details at once", waited, complete)
+				}
+			})
+		})
+	}
+}
+
+// A file whose page ran out of time waiting for a probe slot was never at
+// fault, so the first page opened with a free slot probes it and shows its
+// details.
+func TestPageProbesFileOnceASlotIsFree(t *testing.T) {
+	for name, tc := range map[string]struct {
+		busy       time.Duration
+		scansFile  bool // the probe gets a minute, longer than a page waits
+		pageWaited time.Duration
+	}{
+		"no slot came free in time":               {busy: time.Minute, pageWaited: 10 * time.Second},
+		"a slot came free too late for the probe": {busy: 9 * time.Second, pageWaited: 10 * time.Second},
+		"a slot came free after the page gave up": {busy: 13 * time.Second, scansFile: true, pageWaited: pageProbeTimeout},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newPageRepairHarness(1)
+				h.probe = probeTaking(2 * time.Second)
+				if tc.scansFile {
+					h.repo.files[1].VideoTracks = []models.VideoTrack{{Codec: "h264"}}
+				}
+				for range cap(h.probeSlots) {
+					h.probeSlots <- struct{}{}
+				}
+				time.AfterFunc(tc.busy, func() {
+					for range cap(h.probeSlots) {
+						<-h.probeSlots
+					}
+				})
+				if complete, waited := h.open(t, 1); complete || waited != tc.pageWaited {
+					t.Fatalf("page during the busy time waited %v, complete = %v; want no details after %v", waited, complete, tc.pageWaited)
+				}
+				letRun(max(0, tc.busy+time.Second-tc.pageWaited))
+				complete, _ := h.open(t, 1)
+				letRun(time.Minute)
+				if !complete {
+					t.Error("page with a free slot shows no details")
+				}
+			})
+		})
+	}
+}
+
+// A file marked damaged can be replaced more than once before a scan. That one
+// replacement could not be probed must not hide the details of the next.
+func TestPageProbesEachReplacementOfADamagedFile(t *testing.T) {
+	media := filepath.Join(t.TempDir(), "movie.mkv")
+	synctest.Test(t, func(t *testing.T) {
+		h := newPageRepairHarness(1)
+		marked := time.Now()
+		h.repo.files[1].FilePath, h.repo.files[1].ProbeFailedAt = media, &marked
+		for size, probe := range []func(context.Context) (*ProbeData, error){probeTaking(time.Minute), probeTaking(time.Second)} {
+			if err := os.WriteFile(media, make([]byte, 5+size), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h.probe = probe
+			if complete, waited := h.open(t, 1); waited == 0 || complete != (size == 1) {
+				t.Errorf("replacement %d: page waited %v, complete = %v; want one probe and details only from the second", size+1, waited, complete)
+			}
+			letRun(time.Minute)
+		}
+	})
+}
+
+// Repairs behind pages run one at a time, so a page full of files that could
+// not be probed does not take the probe slots a play needs.
+func TestRepairsBehindPagesLeaveSlotsForPlayback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const broken = 12
+		h := newPageRepairHarness(broken + 1)
+		h.probe = probeTaking(time.Minute)
+		for id := 1; id <= broken; id++ {
+			h.open(t, id)
+		}
+		h.probe = probeTaking(6 * time.Second)
+		for id := 1; id <= broken; id++ {
+			h.open(t, id)
+		}
+		letRun(time.Second)
+
+		start := time.Now()
+		if _, err := h.EnsureCopySafetyCached(t.Context(), h.repo.files[broken+1]); err != nil || time.Since(start) != 6*time.Second {
+			t.Fatalf("play of another file took %v, error = %v; want only its own probe", time.Since(start), err)
+		}
+		letRun(5 * time.Minute)
+		for id := 1; id <= broken; id++ {
+			if complete, _ := h.open(t, id); !complete {
+				t.Errorf("file %d was not repaired behind its page", id)
+			}
+		}
+	})
 }
 
 func completeProbeRepairTestData() *ProbeData {
