@@ -23,14 +23,17 @@ type ffmpegLineQueue struct {
 	drained chan struct{}
 }
 
+// ffmpegLine is one line of the run that ctx and attrs describe. The session
+// can be on a later run by the time the sink takes it.
 type ffmpegLine struct {
-	ctx  context.Context //nolint:containedctx // the run that wrote the line; a restart can queue behind it
-	text string
+	ctx   context.Context //nolint:containedctx // the run that wrote the line; a restart can queue behind it
+	attrs *FFmpegLogAttrs
+	text  string
 }
 
 // queueFFmpegLine hands a line of stderr to the log sink without waiting for
-// it.
-func (s *TranscodeSession) queueFFmpegLine(ctx context.Context, line string) {
+// it. attrs describe the run that wrote it, and must not change afterwards.
+func (s *TranscodeSession) queueFFmpegLine(ctx context.Context, attrs *FFmpegLogAttrs, line string) {
 	if s == nil {
 		return
 	}
@@ -50,7 +53,7 @@ func (s *TranscodeSession) queueFFmpegLine(ctx context.Context, line string) {
 		q.dropped++
 		return
 	}
-	q.lines = append(q.lines, ffmpegLine{ctx, line})
+	q.lines = append(q.lines, ffmpegLine{ctx, attrs, line})
 	q.bytes += len(line)
 	if q.drained == nil {
 		q.drained = make(chan struct{})
@@ -75,7 +78,7 @@ func (s *TranscodeSession) deliverFFmpegLines() {
 		q.bytes -= len(line.text)
 		q.dropped = 0
 		q.mu.Unlock()
-		s.logFFmpegLine(line.ctx, line.text, dropped)
+		s.logFFmpegLine(line, dropped)
 	}
 }
 

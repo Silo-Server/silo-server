@@ -3,12 +3,14 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -454,6 +456,56 @@ func TestHLSStopsAtUndecodableAudioWhileTheLogSinkBlocks(t *testing.T) {
 	}
 }
 
+// runLineSink takes no line until release is closed, then notes the run each
+// one is logged under.
+type runLineSink struct {
+	release chan struct{}
+	lines   chan string
+}
+
+func (s *runLineSink) WriteLine(_ context.Context, _ string, attrs FFmpegLogAttrs, line string) {
+	<-s.release
+	s.lines <- fmt.Sprintf("%s: segment %d at %v s, restart %d", line, attrs.StartSegmentNumber, attrs.SeekSeconds, attrs.RestartCount)
+}
+
+func (s *runLineSink) WriteEvent(context.Context, string, FFmpegLogAttrs, string) {}
+
+// Lines can wait for the sink past a seek. They still belong to the run that
+// wrote them.
+func TestFFmpegLinesKeepTheirRunAcrossARestart(t *testing.T) {
+	ffmpeg, _ := standInConverter(t, "echo first >&2\necho second >&2\necho good >seg_00000.ts\necho good >seg_00004.ts\nexec sleep 60\n")
+	opts := standInHLSOpts(t, ffmpeg, 0, writeProbeFile(t, "LC"))
+	sink := &runLineSink{release: make(chan struct{}), lines: make(chan string, 10)}
+	opts.FFmpegLogSink = sink
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	release := sync.OnceFunc(func() { close(sink.release) })
+	defer release()
+	awaitFile(t, s, "seg_00000.ts")
+
+	if err := s.Restart(t.Context(), 24, 4); err != nil {
+		t.Fatal(err)
+	}
+	release()
+
+	for _, want := range []string{
+		"first: segment 0 at 0 s, restart 0", "second: segment 0 at 0 s, restart 0",
+		"first: segment 4 at 24 s, restart 1", "second: segment 4 at 24 s, restart 1",
+	} {
+		select {
+		case got := <-sink.lines:
+			if got != want {
+				t.Errorf("logged %q, want %q", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("not logged: %q", want)
+		}
+	}
+}
+
 // FFmpeg can log without end while the sink is stuck. What waits for the sink
 // stays within the caps on what a session logs.
 func TestFFmpegLinesWaitingForTheSinkAreBounded(t *testing.T) {
@@ -461,7 +513,7 @@ func TestFFmpegLinesWaitingForTheSinkAreBounded(t *testing.T) {
 	s := &TranscodeSession{opts: TranscodeOpts{FFmpegLogSink: sink}}
 	const written = 3 * maxPersistedFFmpegLines
 	for range written {
-		s.queueFFmpegLine(t.Context(), "line")
+		s.queueFFmpegLine(t.Context(), &FFmpegLogAttrs{}, "line")
 	}
 	s.stderrLines.mu.Lock()
 	waiting := len(s.stderrLines.lines)
