@@ -51,10 +51,18 @@ export function controlKindFor(definition: SettingDisplay): SettingControlKind {
   return "text";
 }
 
-/** Whether a definition is edited through a bespoke panel or raw JSON. */
+/**
+ * Whether a definition is edited through a bespoke panel or the raw value
+ * editor rather than an inline control.
+ *
+ * An open string (a time zone name, a channel id, custom CSS) is one of them:
+ * the contract lists no members for a select to offer, so an inline select
+ * would be empty and would show a stored value as blank.
+ */
 export function isStructuredSetting(definition: SettingDisplay | null): boolean {
   if (!definition) return true;
-  return definition.type === "object" || controlKindFor(definition) === "panel";
+  if (definition.type === "object" || controlKindFor(definition) === "panel") return true;
+  return definition.type === "string" && !definition.values?.length;
 }
 
 /**

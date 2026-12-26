@@ -53,6 +53,23 @@ var interruptedWork = []struct{ table, sql string }{
 	// Recommendations are rebuilt from the restored history and ratings,
 	// with the live server's embedding settings.
 	{"user_taste_profiles", `UPDATE user_taste_profiles SET stale_at = now() WHERE stale_at IS NULL AND $1 <> ''`},
+	// Guide sources: the programs and channel lists they published are not in
+	// the dump, so each is as if it was never read, and due. Its published
+	// generation stays: it marks one that was read before, which is read
+	// again even when it refreshes only by hand (handlers.TVGuideRefreshTask).
+	{"tv_epg_sources", `UPDATE tv_epg_sources SET status = 'never_refreshed', status_code = '', last_refresh_at = NULL, last_success_at = NULL,
+			failing_since = NULL, consecutive_failures = 0, early_refresh_at = NULL, listings_until = NULL, early_idle_at = NULL,
+			held_channels = 0, held_programs = 0, held_since = NULL, channel_count = 0, program_count = 0
+		WHERE published_generation > 0 AND $1 <> ''`},
+	// Live sources' removal counts: time between the backup and the restore
+	// was never refreshed, so each source's clock stops, and the first
+	// refresh after the restore starts it again and removes nothing; each
+	// channel the source no longer listed starts its count again from there,
+	// as if it had just gone.
+	{"tv_sources", `UPDATE tv_sources SET removal_clock_at = NULL WHERE removal_clock_at IS NOT NULL AND $1 <> ''`},
+	{"tv_channels", `UPDATE tv_channels c SET absent_clock = s.removal_clock, absent_from_refresh = s.counted_refreshes + 1
+		FROM tv_sources s WHERE s.id = c.source_id AND NOT c.present AND $1 <> ''
+		AND (c.absent_clock IS DISTINCT FROM s.removal_clock OR c.absent_from_refresh IS DISTINCT FROM s.counted_refreshes + 1)`},
 	// The live server may have sent the tracker status changes newer than the
 	// backup's: each filed issue reads the tracker's generation before its
 	// next push (issues.TrackerWorker).

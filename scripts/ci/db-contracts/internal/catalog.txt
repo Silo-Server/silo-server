@@ -1,6 +1,12 @@
+# A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
+./internal/catalog TestEarlierSeriesEpisodes
+# Removing the last file or library must leave playback history with a title.
+./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
+# The History page loses removed titles or shows them to a restricted profile.
+./internal/catalog TestHistoryWithoutLibraryDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
@@ -12,6 +18,16 @@
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# New titles stay out of Meilisearch searches for hours after a large import,
+# because a sync run stops after its first batch, or a failed later batch loses
+# or repeats what the run already synced.
+./internal/catalog TestSearchIndexSyncClearsABacklogInOneRunDB
+# A title's latest change never reaches Meilisearch searches, because the sync
+# marks an event it did not read.
+./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB
+# A title with many pending events is sent again for each of them, or the sync
+# trusts the event's action over PostgreSQL and drops a title that still exists.
+./internal/catalog TestSearchIndexSyncMergesTitlesAcrossBatchesDB
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB

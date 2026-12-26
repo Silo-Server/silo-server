@@ -80,3 +80,10 @@ func collapse(s string) string {
 }
 
 func isLetterOrDigit(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// isKanaOrHan reports Han, Hiragana and Katakana, and the prolonged sound
+// mark and voicing marks that belong to kana text.
+func isKanaOrHan(r rune) bool {
+	return unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) ||
+		r == '\u30fc' || r == '\u3099' || r == '\u309a'
+}

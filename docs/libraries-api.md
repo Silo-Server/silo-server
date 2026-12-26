@@ -124,8 +124,8 @@ the setting and the series operations.
 
 The library resource carries `dialogue_processing_enabled`, the library's Watch
 Companion opt-in: when it is on, the library's subtitle dialogue may be sent to the
-server's AI provider to write recaps. It appears on every library read; a server that
-predates it omits it, which a client reads as `false`. It is optional
+server's AI provider to write recaps and answer viewers' questions. It appears on every
+library read; a server that predates it omits it, which a client reads as `false`. It is optional
 on `createLibrary` (omitted means `false`), and is an optional, non-nullable member
 of the `updateLibrary` body (omitted leaves it unchanged). Existing libraries have it
 off. Turning it off needs no AI provider. It takes effect only while the server's

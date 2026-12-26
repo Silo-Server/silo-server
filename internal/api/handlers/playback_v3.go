@@ -2635,7 +2635,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	canStart := preflightErr == nil || h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr)
 	timings.mark("file_preflight")
 	if !canStart {
-		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
+		return playback.DecisionResponseV3{}, startPreflightOperationError(preflightErr, req.Origin)
 	}
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
@@ -2717,8 +2717,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	result := pass.result
 	if result.Terminal != nil && preflightErr != nil && sourceOutOfReachV3(r.Context(), effectiveFile) {
 		// No other version plays either.
-		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
+		return playback.DecisionResponseV3{}, startPreflightOperationError(preflightErr, req.Origin)
 	}
+	clientInfo.Origin = string(req.Origin)
+	clientInfo = clientInfo.Normalized()
 	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
@@ -6933,7 +6935,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{
 			reason:  "source_unavailable",
 			message: "The effective media source is unavailable.",
-			cause:   err,
+			// As for a channel's start (startPreflightOperationError).
+			retryable: record.NormalizedRequest.Origin == playback.PlayOriginTVV3 && isPlaybackFileUnconfirmed(err),
+			cause:     err,
 		}
 	}
 	seekDuration := float64(effectiveFile.Duration)

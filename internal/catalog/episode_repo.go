@@ -218,7 +218,10 @@ func (r *EpisodeRepository) RefreshDueSeriesAirDates(ctx context.Context, limit 
 // unlisted and has no file (metadata reconcileDefaultOrderListing), while a
 // file keeps its episode on show however the episode is numbered.
 func episodeShownSQL(e string) string {
-	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id))`
+	// PostgreSQL may answer an unfenced EXISTS under an OR by hashing every row
+	// of episode_libraries, although only unlisted rows need it. OFFSET 0 keeps
+	// it a per-episode probe.
+	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id OFFSET 0))`
 }
 
 const episodeAvailabilityPredicate = `EXISTS (
@@ -1648,7 +1651,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 	conditions := []string{"mi.content_id = episodes.series_id", "mi.type = 'series'"}
 	args := []any{since}
 	index := 2
-	appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &index)
+	ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &index)
 	applyAccessFilter("mi", filter, &conditions, &args, &index)
 	if libraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d)", index))

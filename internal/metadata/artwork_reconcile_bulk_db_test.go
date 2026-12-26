@@ -113,3 +113,48 @@ func TestArtworkReconcileFindsMissingPublishedSizeDB(t *testing.T) {
 		}
 	}
 }
+
+// A live TV image whose object is gone from the bucket is cleared, so list
+// reads hand out the server's route again, which fetches and stores it anew;
+// one whose object is there is kept.
+func TestArtworkReconcileClearsAMissingTVImageDB(t *testing.T) {
+	pool := storedArtworkReleaseTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `CREATE TABLE tv_image_objects (kind TEXT NOT NULL, digest TEXT NOT NULL, store TEXT NOT NULL,
+		original_key TEXT NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), named_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+		PRIMARY KEY (kind, digest))`); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		gone = "tv-images/logos/00000000000000000000000000000001/00000001/logo/original.r1.webp"
+		kept = "tv-images/logos/00000000000000000000000000000002/00000001/logo/original.r1.webp"
+	)
+	if _, err := pool.Exec(ctx, `INSERT INTO tv_image_objects (kind, digest, store, original_key) VALUES
+		('channel-logo', '00000000000000000000000000000001', 's3|x', $1),
+		('channel-logo', '00000000000000000000000000000002', 's3|x', $2)`, gone, kept); err != nil {
+		t.Fatal(err)
+	}
+	var surface artworkSweepSurface
+	for _, s := range artworkSweepSurfaces() {
+		if s.table == "tv_image_objects" {
+			surface = s
+		}
+	}
+	if surface.table == "" {
+		t.Fatal("live TV images are not a reconcile surface")
+	}
+	r := &ArtworkCacheReconciler{pool: pool, s3: presentObjects{kept: true}}
+	var stats ArtworkReconcileStats
+	if err := r.sweepSurface(ctx, surface, &stats, func(int) {}); err != nil {
+		t.Fatal(err)
+	}
+	for digest, want := range map[string]string{"00000000000000000000000000000001": "", "00000000000000000000000000000002": kept} {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT original_key FROM tv_image_objects WHERE digest = $1`, digest).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: original_key %q, want %q", digest, got, want)
+		}
+	}
+}

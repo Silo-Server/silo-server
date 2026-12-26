@@ -6,6 +6,10 @@ import type userEvent from "@testing-library/user-event";
 import { vi, type Mock } from "vitest";
 
 import { v2 } from "@/api/v2/request";
+import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
+
+import type { AcceptedProgressReport } from "../hooks/useWatchProgress";
+import type { PlayerPlace } from "../types";
 
 import { useCompanion } from "./useCompanion";
 import { useWatchCompanionCapability, useWatchCompanionRead } from "./useWatchCompanion";
@@ -14,6 +18,7 @@ export type Args = {
   path?: { id: string };
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
+  signal?: AbortSignal;
 };
 
 function server() {
@@ -25,6 +30,7 @@ export const READ = "GET /api/v2/watch/{id}/companion";
 export const EARLIER = "GET /api/v2/watch/{id}/companion/earlier";
 export const POST = "POST /api/v2/watch/{id}/companion/recaps";
 const LINES = "GET /api/v2/watch/{id}/dialogue/lines";
+export const ASK = "POST /api/v2/watch/{id}/companion/ask";
 
 export const CONTENT = "episode:s02e06";
 export const FILE = 48213;
@@ -66,14 +72,26 @@ interface Server {
   recap?: (body: Record<string, unknown>) => unknown;
   earlier?: (query: Record<string, unknown>) => unknown;
   recaps?: boolean;
+  ask?: boolean;
+  /** Answers a question; the signal is the request's own. */
+  answer?: (body: Record<string, unknown>, signal: AbortSignal | undefined) => unknown;
+  lines?: { text: string; start_seconds: number; end_seconds: number }[];
 }
 
 /** What the server answers, per operation. */
-export function serve({ read = () => closedRead, recap, earlier, recaps = true }: Server = {}) {
+export function serve({
+  read = () => closedRead,
+  recap,
+  earlier,
+  recaps = true,
+  ask = false,
+  answer,
+  lines = [],
+}: Server = {}) {
   server().mockImplementation(async (operation, args) => {
     switch (operation) {
       case CAPABILITY:
-        return { state: "available", allowed: true, just_said: true, recaps, revision: "r1" };
+        return { state: "available", allowed: true, just_said: true, recaps, ask, revision: "r1" };
       case READ:
         return read(args.query ?? {});
       case POST:
@@ -81,7 +99,9 @@ export function serve({ read = () => closedRead, recap, earlier, recaps = true }
       case EARLIER:
         return earlier ? earlier(args.query ?? {}) : { items: [] };
       case LINES:
-        return { state: "ready", fallback: false, language: "en", lines: [] };
+        return { state: "ready", fallback: false, language: "en", lines };
+      case ASK:
+        return answer ? answer(args.body ?? {}, args.signal) : { state: "preparing" };
       default:
         throw new Error(`unexpected request ${operation}`);
     }
@@ -108,21 +128,52 @@ interface HarnessProps {
   overlayShowing?: boolean;
   /** False while the player is minimized. */
   enabled?: boolean;
+  /** False for a Watch Party guest. */
+  canReplay?: boolean;
+  onReplay?: (seconds: number) => void;
+  /** The last seek the player started. */
+  seek?: { to: number };
+  profileId?: string;
+  reportCurrentProgress?: () => Promise<AcceptedProgressReport>;
+  /** True in a Watch Party room. */
+  inRoom?: boolean;
+  /** Where the file playing sits, which a way back names. */
+  place?: PlayerPlace;
+  /** Given, the player can start another file. */
+  onStartPlayback?: (start: WatchPlaybackStartInput) => void;
 }
+
+/** For the tests that send no question. */
+const noReport = () => Promise.reject(new Error("no progress report"));
+/** The live attempt of a harness that sends no question. */
+export const LIVE = { attemptId: ATTEMPT, profileId: "profile-1", reportCurrentProgress: noReport };
 
 function Harness({
   playStarted = true,
   currentTime = 30,
   overlayShowing = false,
   enabled = true,
+  canReplay = true,
+  onReplay = () => {},
+  seek,
+  profileId = LIVE.profileId,
+  reportCurrentProgress = noReport,
+  inRoom,
+  place = { season: 2, episode: 6 },
+  onStartPlayback,
 }: HarnessProps) {
   const companion = useCompanion({
     contentId: CONTENT,
     fileId: FILE,
     currentTime,
     subtitleLanguage: "en",
-    canReplay: true,
-    onReplay: () => {},
+    canReplay,
+    onReplay,
+    seek,
+    profileId,
+    reportCurrentProgress,
+    inRoom,
+    earlier: onStartPlayback && { place, start: onStartPlayback },
     enabled,
     attemptId: ATTEMPT,
     playStarted,

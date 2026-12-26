@@ -67,8 +67,6 @@ func downloadCreationProblem(err error) *Problem {
 		return NewProblem(TypeConflict, "The managed entry changed; reconcile the registry before a new creation request.")
 	case errors.Is(err, downloads.ErrSubscriptionsUnavailable):
 		return NewProblem(TypeDependencyUnavailable, "Bounded episode selection is not configured.")
-	case errors.Is(err, downloads.ErrConcurrentLimitReached), errors.Is(err, downloads.ErrPeriodLimitReached):
-		return NewProblem(TypeRateLimited, err.Error())
 	case errors.Is(err, downloads.ErrTranscodeDisabled):
 		return NewProblem(TypePermissionDenied, err.Error())
 	case errors.Is(err, downloads.ErrBulkQualityUnavailable), errors.Is(err, downloads.ErrQualityUnavailable), errors.Is(err, downloads.ErrFormatUnavailable):
