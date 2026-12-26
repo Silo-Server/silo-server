@@ -62,10 +62,11 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		// fresh files already have silences in the cache.
 		fresh []int
 		// The first run must keep the chapter and retry unreadable files.
-		// A marker write failure makes that retry due immediately.
+		// A marker or season state write failure makes that retry due immediately.
 		unreadable   map[int]error
 		missingCodec int
 		writeFailure bool
+		failStatus   string
 		// manual marks file 4's intro by hand. target analyzes one episode.
 		manual bool
 		target string
@@ -88,6 +89,8 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		{name: "a strong match still has an unreadable peer", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 2, 3}, unreadable: map[int]error{4: offline}, want: theme, reads: 1},
 		{name: "a chapter that now fits still retries its peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, reads: 4},
 		{name: "a failed marker write still retries the unread peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, writeFailure: true, reads: 4},
+		{name: "a failed partial state write still retries the unread peer", chapters: fits, stored: placed(7, 67.3), unreadable: map[int]error{4: noStream}, failStatus: seasonStatusPartial, reads: 4},
+		{name: "an unsaved reread never changes the cache", chapters: fits, stored: placed(7, 67.3), failStatus: seasonStatusFailed},
 		{name: "only the chapter's file was cached with silences", chapters: otherCut, stored: placed(30, 88), fresh: []int{2}, want: theme, reads: 3},
 		{name: "only the chapter's file was cached without", chapters: otherCut, stored: placed(30, 88), fresh: []int{1, 3, 4}, want: theme, reads: 1},
 
@@ -150,11 +153,21 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 				return got, status
 			}
 
+			repo.failStatus = tc.failStatus
+			if tc.failStatus == seasonStatusFailed {
+				if got, _ := run(); got != (Segment{}) || extractor.reads.Load() != 0 {
+					t.Fatal("started rereading before the retry was saved")
+				}
+				return
+			}
 			if tc.unreadable != nil || tc.missingCodec != 0 {
 				if tc.missingCodec != 0 {
 					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = ""
 				}
 				wantStatus := seasonStatusPartial
+				if tc.failStatus == seasonStatusPartial {
+					wantStatus = seasonStatusFailed
+				}
 				if tc.writeFailure {
 					wantStatus = seasonStatusFailed
 					repo.patchErr = func(p MarkerPatch) error {
@@ -169,10 +182,11 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 				}
 				state := repo.upsertedStates[len(repo.upsertedStates)-1]
 				state.AnalyzedAt = time.Now()
-				if !tc.writeFailure {
+				if wantStatus == seasonStatusPartial {
 					state.AnalyzedAt = state.AnalyzedAt.Add(-partialSeasonRetryInterval)
 				}
 				repo.patchErr = nil
+				repo.failStatus = ""
 				repo.seasonState = &state
 				if tc.missingCodec != 0 {
 					repo.eligibleCandidates[tc.missingCodec-1].CodecAudio = "aac"

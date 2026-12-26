@@ -1823,6 +1823,15 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		return shouldPatchGroupFile(fileID, opts.patchFileIDs)
 	})
 	if complete && (retryOpenings || needsReread) {
+		// A cached opening can make the chapter fit before all its peers
+		// are read. If the run stops there, the next run must retry now.
+		if opts.persistState && !retryOpenings {
+			pending := state
+			pending.Status, pending.LastError = seasonStatusFailed, pendingOpeningReread
+			if err := a.repo.UpsertSeasonState(ctx, pending, analysisHash); err != nil {
+				return summary, err
+			}
+		}
 		read, allRead, err := a.readMissingSilences(ctx, inputs)
 		summary.FingerprintsComputed += read.computed
 		summary.FingerprintExtractionErrors += read.failed
