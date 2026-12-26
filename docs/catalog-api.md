@@ -1559,6 +1559,10 @@ completed watch. `order=asc` puts the oldest latest watch first, and `desc`
 puts the newest first. Library/media-scope/search overlays retain this order
 before pagination. History does not currently support saved sort preferences.
 
+Unlisted movies and series without file rows now require the unrestricted
+viewer's own visible History entry. By-ID, batch, collection, and credit reads
+check account and profile, and episodes follow their series.
+
 ## Series and season completion
 
 A catalog item and a season can carry `availability`, with `have` and

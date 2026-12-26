@@ -3,12 +3,13 @@
 Watch Companion helps a viewer who comes back to a series, pauses and has lost the thread, or
 missed a line. In the player it offers "Previously on", "So far" and "Just said". On the title page
 it offers "Catch me up". "Previously on" and "Last season" recap earlier episodes. "So far" recaps the
-file up to a point. "Just said" shows the last lines spoken. The recaps are written by the server's AI
-text provider from subtitle text; "Just said" reads a stored transcript and sends nothing.
+file up to a point. "Just said" shows the last lines spoken. Ask answers a typed question about the
+story up to the playhead. The recaps and the answers are written by the server's AI text provider from
+subtitle text; "Just said" reads a stored transcript and sends nothing.
 
-The code is in `internal/dialogue/companion` (plan, prompts, worker, store), the handlers in
-`internal/api/handlers/watch_companion.go` and `watch_companion_target.go`, and the operations in
-`internal/apiv2/watch_recaps.go`. The operations are documented in
+The code is in `internal/dialogue/companion` (plan, prompts, worker, store, and Ask in the `ask*.go`
+files), the handlers in `internal/api/handlers/watch_companion.go` and `watch_companion_target.go`, and
+the operations in `internal/apiv2/watch_recaps.go` and `watch_ask.go`. The operations are documented in
 [playback-api.md](../playback-api.md#watch-companion).
 
 ## The Gate
@@ -31,9 +32,10 @@ disclosure. The server reads the provider settings once per request (`companion.
 `none` is reported only after a successful read that finds no usable provider (none selected, or the
 selected one lacks a model or endpoint), and only then may the admin UI say that no subtitle text
 leaves the server. A selected ChatGPT account that is usage-paused, needs sign-in or is
-plan-ineligible reports `set`, because recaps send as soon as it works. A failed or timed-out read
-reports `unknown`, which the UI treats as `set`. `recaps` stays `true` only while a provider is set
-and working, so it can be `false` while `text_provider` is `set`.
+plan-ineligible reports `set`, because recaps and questions send as soon as it works. A failed or timed-out read
+reports `unknown`, which the UI treats as `set`. `recaps` and `ask` come from the same
+read and are `true` only while a provider is set and working, so they can be `false` while
+`text_provider` is `set`.
 
 ### The Consent Gate
 
@@ -56,6 +58,16 @@ releasing the claim fails, the row stays claimed until its 2-minute lease ends; 
 finishes. A recap accepted while the library was on therefore sends nothing once an admin turns the
 library off, wherever the run is.
 
+Each AI call of an Ask passes the same gate before every HTTP attempt. The gate checks the playing file
+and every earlier file of the Ask's plan, whether or not the call reads them. An Ask holds no claim, so
+there is none to check or release. When the gate stops it, the request ends: with the two 409s above
+when the library is off or no provider is set, and with 503 when the destination changed or a file is
+gone.
+
+The AI chat client follows no HTTP redirect, for any caller. A 307 or 308 would resend the request
+body, which holds subtitle text, to an address that no setting or consent check has seen. The client
+returns the 3xx as a provider error and does not retry it.
+
 ### The Restore Rule
 
 Consent does not travel with a backup to a server that may use another provider. An admin can turn
@@ -70,16 +82,18 @@ Every `/watch/{id}/...` operation is profile-scoped. Before any transcript read,
 queue or claim, the handler resolves `{id}` through `DetailService.DialogueFiles` under the viewer's
 access filter. That runs full item access (ratings and allowances), then drops files the viewer's
 library or quality ceiling forbids, then drops files ffprobe rejected. A `file_id` outside the
-returned set answers 404. The plan and the earlier-episode pages take their files from the same set
-for the episode's series, never from a separate file query.
+returned set answers 404. The recap plan, the Ask plan and the earlier-episode pages take their files
+from the same set for the episode's series, never from a separate file query. For a movie, the Ask plan
+takes them from the movie's own set.
 
 A recap is served only to a viewer whose own plan matches it (see the two keys). No read takes a row
 ID, source key or file list from the client.
 
 ## The Plan
 
-A pure function turns the playing file and the viewer's access into a `RecapPlan`. Prompt builders
-accept only a `RecapPlan`, so no other code can hand them an input.
+A pure function turns the playing file and the viewer's access into a `RecapPlan`. The recap prompt
+builders accept only a `RecapPlan`, so no other code can hand them an input. A question has a plan of
+its own; see [Ask](#ask).
 
 - **Previously on.** The nearest 6 earlier episodes of the current season, in the applied episode
   order. Unlisted rows and specials are left out. "Earlier" is measured from the first episode the
@@ -109,8 +123,8 @@ rounded down to 30 seconds. A point below 120 seconds is refused (`companion.Min
 
 ## Two Keys
 
-Results live in Postgres: `dialogue_digests` (one per file and language), `dialogue_recaps` (one per
-kind, typed anchor, language and source set), `dialogue_digest_translations` (one per digest and
+Recap results live in Postgres: `dialogue_digests` (one per file and language), `dialogue_recaps` (one
+per kind, typed anchor, language and source set), `dialogue_digest_translations` (one per digest and
 app language) and `dialogue_recap_translations` (one per recap and
 app language). A row is claimed under a lease; a node that dies leaves its lease to expire.
 
@@ -135,18 +149,24 @@ names the revision it translated and is served only while that revision is curre
 Paid work starts only from a request that is admitted:
 
 - A granted app is refused with 403 before any work.
-- The per-account limiter runs before any plan. A request that finds a stored result spends nothing
-  but still counts.
+- The per-account limiter runs before any plan. A recap request that finds a stored result spends
+  nothing but still counts. Ask has two allowances of its own; see
+  [Order and Cost](#order-and-cost).
 - A player request carries a playback attempt that is the viewer's own, live and playing this file,
-  with an accepted progress sample. A "So far" point must be within 30 seconds of that sample.
+  with an accepted progress sample. A "So far" point must be within 30 seconds of that sample. A
+  question's playhead must not be ahead of it, nor more than 30 seconds behind it.
 - A node holds at most 8 waiting recaps; the 9th answers `503 dependency_unavailable` with
-  `Retry-After`.
-- Calls take the shared AI semaphore (`ai.max_concurrent_jobs`) one at a time, only after transcripts
-  settle. "So far" and translation calls go before digests and combining calls.
+  `Retry-After`. It holds 8 Asks apart from those, with the same answer to the 9th.
+- Calls take the shared AI semaphore (`ai.max_concurrent_jobs`) one at a time, a recap's only after its
+  transcripts settle. "So far", translation and Ask calls go before digests and combining calls. After
+  three of them have passed a waiting digest or combining call, the next slot goes to the first of
+  those in line, so a run of questions cannot hold recaps back for good.
 - The first failed provider call stops that recap's remaining calls, and the row cools down for 15
-  minutes. During the cooldown a read returns `failed` with `retry_after`.
+  minutes. During the cooldown a read returns `failed` with `retry_after`. A failed Ask starts no
+  cooldown.
 
-Only the web player sends player requests. Native clients spend nothing until they show recaps.
+Only the web player sends player requests. Native clients spend nothing until they offer recaps or
+Ask.
 
 ### Limits
 
@@ -159,22 +179,43 @@ Only the web player sends player requests. Native clients spend nothing until th
 | Events per digest | 3-6 |
 | "So far" input | last 80,000 characters before the point |
 | "So far" point | rounded down to 30 s; below 120 s refused |
-| Point binding | within 30 s of the attempt's last accepted progress sample |
+| "So far" point binding | within 30 s of the attempt's last accepted progress sample |
 | Recaps waiting per node | 8 |
-| Provider failure cooldown | 15 minutes |
-| Per-account limit | 30 a minute, 5 a second, burst 10, key `dialogue-recap:<user id>` |
+| Recap provider failure cooldown | 15 minutes |
+| Recap limit per account | 30 a minute, 5 a second, burst 10, key `dialogue-recap:<user id>` |
 | Binge rule | the previous episode in applied order was finished less than 12 hours ago, across a season boundary |
 | Catch-up offer | started, and not watched for 3 days |
 | "Just said" | the last 3 lines that ended in the 30 s before the playhead, repeats collapsed |
 | "Just said" language | the asked language, else the profile's subtitle language, else the file's recap language (English first); `fallback` is set when the answer is not the first choice |
 | "Earlier episodes" page | 6 episodes, default and maximum |
+| Slots in a row for "So far", translation and Ask calls | 3 while a digest or combining call waits |
+| Ask playhead | at most 30 s behind the attempt's last accepted progress sample, never ahead of it |
+| Ask lines per call | 80,000 characters |
+| Ask recent lines | last 20,000 characters of the playing file before the playhead, offered first in every call |
+| Ask map of earlier episodes | 45,000 characters |
+| Ask look-up | 3 episodes or parts and 4 search terms |
+| Ask lines of looked-up episodes | 40,000 characters before the search results get room |
+| Ask search window | 60 s |
+| Ask reads | 2 s and 100 MB of unpacked transcripts per question |
+| Ask answer | at most 4 claims, each at most 300 characters |
+| Model reply | 64 KiB |
+| Ask calls | 2 per question |
+| Ask deadline | 60 s per request |
+| Asks per node | 8, apart from recaps |
+| Ask limit per account | 10 a minute, 2 a second, burst 3, key `dialogue-ask:<user id>` |
+| Ask limit while subtitles are read | 30 a minute, 5 a second, burst 10, key `dialogue-ask-poll:<user id>` |
 
 ## Model Output
 
-Model output is untrusted. A reply is JSON only and is rendered as plain text. A bullet citing no
+Model output is untrusted. A reply is JSON only and is rendered as plain text. A recap bullet citing no
 offered line or synopsis is dropped, and a reply with no usable bullet is a failed call and is not
 stored. The text and time of a cited line are copied by the server from an offered line of the
 viewer's plan; a reply supplies only the line index and its own text.
+
+An answer's claim that cites no line its call offered is dropped, and so is one over the length limit.
+The server numbers the cited lines in the order they are first cited and writes the pins itself; a pin
+or line ID the model wrote into its text is removed, so every pin in an answer stands for a listed
+source. When no claim is left the answer is null, which is not a failure.
 
 ## Translation
 
@@ -247,6 +288,112 @@ A request that carries a playback attempt must name its `file_id`. Player reques
 attempt are unchanged. The access rule, the limiter, the consent gate and the queue apply to a title
 page request as to any other.
 
+## Ask
+
+Ask answers one typed question from subtitle lines up to the playhead and cites the lines it used. Each
+question stands alone. The server stores neither the question nor the answer. Its log lines never hold
+their text or a provider's error text; the line for a finished Ask has the question's length, the
+route, the time taken and, for a failure, its class.
+
+### What a Question Can Read
+
+What the server sends keeps later plot out, not an instruction to the model. `BuildAskPlan` chooses the
+sources from the playhead and the viewer's access, and Ask's prompt builders accept only the `AskPlan`
+it returns.
+
+- **The playing file.** Only lines that end by the playhead. The playhead is bound to the attempt's
+  last progress sample, so a question cannot read past what the player has reported.
+- **Earlier episodes.** Every regular episode before the first one the playing file contains, from
+  every season. Each contributes one file, chosen by the recap plan's rules: in the playing file's
+  library, playable by this viewer, and holding no current, later, special or unlisted episode. A file
+  named for a range of more than 11 episodes is not read, because Silo lists only its first 11.
+- **Earlier parts.** For a movie split across files, the parts before the playing one, in the same
+  edition. A movie in one file has no earlier source.
+- **One language.** Chosen as for a recap. An earlier file with no subtitles in it is not read. Its
+  episode still counts in `coverage`, as does one whose only file also holds a later episode.
+- **Cuts.** Marked `recap` and `preview` spans are cut from every file, and repeated lines collapse, as
+  for a recap.
+
+A call holds the subtitle language, labels such as `S01E03`, subtitle lines, the events of stored
+digests and the question. The plan has no field for a title, a synopsis or a profile, so none of those
+can reach a prompt.
+
+### One Call or Two
+
+- **Direct.** When every readable line fits in one call, that call gets them all, in story order.
+- **Planned.** Otherwise the first call gets the recent lines of the playing file and a map: the label
+  of each earlier episode or part with the events of its stored digest. The newest digests are kept,
+  and older episodes keep only their label. The call answers from the recent lines, says the story so
+  far does not answer, or names episodes and search terms to look up. A second call then answers from
+  the recent lines, the named episodes and the windows around the lines that match a term.
+- **Fallback.** When the first reply cannot be parsed, the server searches for the words of the question
+  and the words the recent lines repeat, and makes the second call.
+
+The map only helps the first call choose. A digest event cannot be cited, because it is the model's own
+earlier sentence. An Ask writes no digest, so where no recap has been asked for the map is labels alone.
+
+An Ask queues the playing file's transcript when it is missing, and answers `preparing`. For earlier
+files it uses the transcripts already stored and queues nothing, because a long series would fill the
+queue for one question.
+
+The read limits cover the earlier files' transcripts and digests, the search and the freshness check.
+The playing file's transcript and the time spent waiting on the provider do not count. When a limit is
+reached, the Ask answers from what it has read, and the rest counts as not read. The byte limit is not
+exact: it is checked between files, and a search that starts always reads its first batch of 50 files.
+
+### Freshness
+
+Before a call offers lines of an earlier file, the server compares the file's subtitle source as it is
+now with the one the stored transcript was read from. A file that changed, or that cannot be checked in
+the read time left, is dropped and counts as not read, and the prompt is built again without it. The
+map is not checked this way. Its digests match the stored transcript, which can be older than the file's
+subtitles.
+
+### Order and Cost
+
+The handler checks in this order and stops at the first refusal:
+
+1. The access rule (404).
+2. The library and the provider (409).
+3. The playback attempt and the playhead (422).
+4. One read of the playing file's transcript. If it is still being built, the request is charged to the
+   allowance for that case and answers `preparing`. Nothing is sent.
+5. One of the node's Ask places (503).
+6. The question allowance (429).
+
+Only then does it read the series' files, build the plan and call the provider. The Ask place comes
+before the charge so that a full node costs the viewer nothing. Waiting for subtitles has its own
+allowance so that it does not use up questions. A request is charged to at most one of the two. A
+question that was charged stays charged when it fails or finds no line.
+
+An Ask takes an AI slot for each call and holds none between them. The chat client can send a call up to
+6 times when the provider fails. The deadline covers the whole request, slot waits and retries included,
+and sits inside the server's 120-second write timeout so the client gets a 503 instead of a cut
+connection. Other AI jobs take the same slots, and a transcription keeps its slot until the job ends.
+While transcriptions hold every slot, an Ask that has to call the provider waits out its 60 seconds
+and answers 503. AI usage records the calls under `dialogue_ask`.
+
+### Rejected Approaches
+
+- **Whole transcripts with a "do not spoil" instruction.** Text after the playhead would reach the
+  provider, and only the model would keep it from the viewer.
+- **A whole season in one long prompt.** Silo does not know a model's context size, so small self-hosted
+  models would fail, and every question would pay for the whole season.
+- **Always two calls.** A question about the last few minutes would wait for a second round trip it does
+  not need.
+- **Word search with one call.** It misses a paraphrase and a question in another language than the
+  subtitles. It remains as the fallback.
+- **An agent loop.** It would have to work over every provider transport, small local models do it
+  badly, and each turn adds time and cost.
+- **A stored index of scenes and characters, or citing digests.** The index would duplicate
+  `dialogue_digests`. An answer built on a digest repeats its mistakes, such as a wrong speaker.
+- **Suggested questions or quotes only.** Neither answers "why" or "who".
+- **Video frames.** The library's consent covers subtitle text only.
+- **A stored answer, on the server or in the browser.** The server would have to look after private
+  questions, one profile could see another's, and after a rewind an answer from a later point could
+  show.
+- **An interface for retrieval.** One caller in one package would use it.
+
 ## Residuals
 
 A check does not remove these. Each is accepted.
@@ -255,10 +402,14 @@ A check does not remove these. Each is accepted.
   than the one it is filed under is a library-matching problem, and its recap reports what the file
   says. There is no check for it.
 - **Synopsis and memory.** An earlier synopsis can hint at later events, and the model remembers
-  what it learned of a famous show.
-- **A wrong sentence on a valid line.** A grounded sentence can still be wrong. A speaker is named
+  what it learned of a famous show. A recap or an answer can therefore hold later plot that the server
+  never sent.
+- **A wrong sentence on a valid line.** A grounded sentence can still be wrong. The server checks that a
+  claim cites a line it offered, not that the line supports the claim. A speaker is named
   only from an explicit label such as "MARLOW:", and a wrong-speaker sentence that matches a later
   scene is possible. Tapping a bullet shows the line it cites.
+- **An unmarked preview.** Only marked spans are cut. When the preview at the end of an earlier episode
+  has no marker, its lines reach the provider and can show something after the playhead.
 - **Hearing-impaired tracks** are not handled specially.
 - **A call in flight.** A call already sent when an admin turns a library off finishes. A provider
   answer lost after billing, a node dying mid-call, is billed again on the next request.
@@ -269,9 +420,10 @@ A check does not remove these. Each is accepted.
 - **Episodic shows.** Every recap gives bullets; the combining call has no "no shared story"
   answer.
 - **Transcripts.** The residuals of [dialogue transcripts](dialogue-transcripts.md#residuals)
-  apply to the transcripts a recap reads.
+  apply to the transcripts a recap or an answer reads.
 - **The title page's version.** The server mirrors the web player's choice of version. A change to
   how the player picks a version needs the same change here.
 - **Titles in several parts.** The title page offers no "So far" for them, also while the viewer is
   partway through. The player's "So far" reads the playing part alone, so a later part's recap says
-  nothing of the earlier parts.
+  nothing of the earlier parts. Ask reads the earlier parts of a split movie, but not of a split
+  episode: on a later part it reads that part and the earlier episodes.

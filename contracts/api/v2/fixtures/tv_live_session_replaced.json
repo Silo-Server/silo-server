@@ -1,0 +1,14 @@
+{
+  "id": "session-7",
+  "channel_id": "ch-104",
+  "mode": "live",
+  "state": "ended",
+  "end_reason": "replaced",
+  "expires_at": "2026-01-02T09:00:45.000Z",
+  "heartbeat_interval_seconds": 15,
+  "master_url": "",
+  "timeshift_window_seconds": 0,
+  "inventory": {
+    "captions": []
+  }
+}

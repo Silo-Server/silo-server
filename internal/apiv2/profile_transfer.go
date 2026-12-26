@@ -205,9 +205,13 @@ func profileTransferProblem(err error) error {
 // profileTransferScope is the acting profile and what it may see, for an
 // export or an import of its own data.
 func profileTransferScope(userID int, scope access.Scope) backup.ProfileImportScope {
-	out := backup.ProfileImportScope{UserID: userID, ProfileID: scope.ProfileID, Maturity: scope.MaturityLimits}
+	out := backup.ProfileImportScope{
+		UserID: userID, ProfileID: scope.ProfileID,
+		Maturity: scope.MaturityLimits, DisabledLibraryIDs: scope.DisabledLibraryIDs,
+	}
 	if scope.LibrariesRestricted {
-		out.AllowedLibraryIDs = append(append([]int{}, scope.AllowedLibraryIDs...), scope.HiddenLibraryIDs...)
+		out.AllowedLibraryIDs = append([]int{}, scope.AllowedLibraryIDs...)
+		out.HiddenLibraryIDs = scope.HiddenLibraryIDs
 	}
 	return out
 }

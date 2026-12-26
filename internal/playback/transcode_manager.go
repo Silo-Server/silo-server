@@ -930,6 +930,7 @@ func (m *TranscodeManager) rebuiltSession(ctx context.Context, sessionID string,
 		ClientUserAgent:  normalizeClientMetadataValue(card.ClientUserAgent, 512),
 		DeviceID:         normalizeClientMetadataValue(card.DeviceID, 128),
 		DevicePlatform:   normalizeClientMetadataValue(card.DevicePlatform, 40),
+		Origin:           storedPlayOrigin(card.Origin),
 		IsJellyfinCompat: card.IsJellyfinCompat,
 		// So do the reasons the admin views give for the adaptation.
 		AdaptationReasons: NormalizeAdaptationReasons(card.AdaptationReasons),
