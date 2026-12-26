@@ -4,9 +4,14 @@
 # A TV file whose first match moves it to another ID and then fails to save
 # gets no episode, and one that joined a matched show stays hidden.
 ./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
+# Rescanning a show after an ambiguous episode move gives the old report
+# to an unrelated episode.
+./internal/metadata TestAmbiguousEpisodeReportStaysAReceiptDB
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# A series correction deletes a reported episode or keeps the old show's details.
+./internal/metadata TestCorrectedEpisodeReportsDB
 # Correcting a show's match turns the problems people reported with it into
 # blank receipts they can no longer read or answer.
 ./internal/metadata TestCorrectedMatchKeepsIssueReportsDB
@@ -43,6 +48,8 @@
 # Reading a report while its issue moves mixes one film's details with
 # another film's replies.
 ./internal/metadata TestReportTimelineDuringMoveDB
+# A comment or status change on a previous title lands on the new one.
+./internal/metadata TestReportWriteDuringMoveDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

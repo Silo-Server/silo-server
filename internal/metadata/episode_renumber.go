@@ -924,6 +924,7 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 		WHERE e.series_id = $1
 		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
 		  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
+		  AND NOT EXISTS (SELECT 1 FROM media_issues i WHERE i.target_kind = 'episode' AND i.target_content_id = e.content_id)
 		  AND NOT `+reattribute.HasUserStateSQL("e.content_id"), seriesID)
 	if err != nil {
 		return fmt.Errorf("correction: delete the previous show's episodes of %s: %w", seriesID, err)

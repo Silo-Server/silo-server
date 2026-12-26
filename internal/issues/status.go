@@ -23,7 +23,8 @@ type statusChange struct {
 	Actor    string // AuthorAdmin, AuthorReporter, AuthorTracker
 	UserID   *int
 	Profile  string
-	ReportID string // the reporter's report, for AuthorReporter
+	ReportID string    // the reporter's report, for AuthorReporter
+	Checked  *Snapshot // the target the reporter could open
 	// SoleReporter requires the actor to be the issue's only reporter.
 	SoleReporter bool
 	// Guard checks the stored revision before the write (admin If-Match).
@@ -64,14 +65,15 @@ func (s *Store) setStatus(ctx context.Context, ch statusChange) (Issue, error) {
 }
 
 func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Issue, error) {
-	var status string
+	var status, contentID, seriesID string
 	var revision int64
 	var facts trackerFacts
 	err := tx.QueryRow(ctx, `
 		SELECT status, revision, tracker_state, tracker_create_attempted,
-		       COALESCE(tracker_lease_until > now(), false), tracker_connection_id IS NOT NULL
+		       COALESCE(tracker_lease_until > now(), false), tracker_connection_id IS NOT NULL,
+		       target_content_id, COALESCE(series_content_id, '')
 		FROM media_issues WHERE id = $1 FOR UPDATE`, ch.IssueID).
-		Scan(&status, &revision, &facts.state, &facts.createAttempted, &facts.leased, &facts.hasConnection)
+		Scan(&status, &revision, &facts.state, &facts.createAttempted, &facts.leased, &facts.hasConnection, &contentID, &seriesID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Issue{}, ErrNotFound
 	}
@@ -81,6 +83,9 @@ func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Is
 	// A reporter acts through their report, which a withdrawal (under this
 	// issue's lock too) may have removed.
 	if ch.ReportID != "" {
+		if !ch.Checked.matchesTarget(contentID, seriesID) {
+			return Issue{}, ErrNotFound
+		}
 		var owned bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_issue_reports
 			WHERE id = $1 AND issue_id = $2 AND user_id = $3 AND profile_id = $4)`,

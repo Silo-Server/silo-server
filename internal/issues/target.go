@@ -16,6 +16,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
+// A report can follow a different title without changing its issue ID.
+// Check both IDs under the issue lock before accepting a reporter's write.
+func (s *Snapshot) matchesTarget(contentID, seriesID string) bool {
+	return s != nil && s.ContentID == contentID && s.SeriesContentID == seriesID
+}
+
 // resolveTarget reads what the catalog knows about a target. It answers
 // ErrNotFound when the target is not in the catalog or is not of the kind
 // named.

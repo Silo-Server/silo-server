@@ -92,8 +92,10 @@ issue's reports.
   the ID for those numbers and reads as a receipt until a scan finds its files
   there. For an episode, a scan produces that ID only when the file is named
   with the same numbers the series displayed when the problem was reported. An
-  episode issue keeps its old ID and stays a receipt when the new series has no
-  provider match or another episode already has the ID it would get.
+  episode that cannot be paired with a new ID stays a receipt under an
+  unused ID. That way, scanning the old show again cannot attach the report
+  to an unrelated episode. A correction keeps a reported episode row even
+  when no file links to it, just as it keeps a row with watch progress.
 - When both titles have an open issue for the same version and category, the
   reports and timeline of one move to the other, as if everyone had reported on
   one title. An issue with a live tracker copy survives, since nothing is filed
@@ -129,12 +131,17 @@ the issue takes the current title. The old title may be one the new reporter
 could never open. If a scan hasn't found the season or episode yet, the issue
 uses its series title.
 
-A rename moves the ID before the catalog stores the new match. If two issues
-join during that move, the issue temporarily uses the details recorded under
-the destination ID. Those details can come from an earlier match. When Silo
-saves the match, it updates the title, year and provider IDs on issues with
-multiple reports in the same transaction. For seasons and episodes, these are
-the series details.
+A rename moves the ID before the catalog saves the new match. When issues
+join during a rename, the destination's recorded title can itself come from an
+earlier correction. If its provider ID doesn't match the new ID, Silo leaves
+the title blank until it saves the match. That write refreshes blank and
+shared snapshots, including when an administrator retries a correction.
+After a show's episodes are saved, Silo reads their details again.
+
+A report read uses the issue revision it checked for the timeline. A reporter
+writing a comment or changing status must still be acting on the same title
+and series when the write takes the issue lock. A queued reply follows its
+timeline entry to the surviving issue.
 
 ## Versions
 

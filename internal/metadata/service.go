@@ -3826,6 +3826,9 @@ func (s *MetadataService) mergeAndPersist(
 	if isCanonicalWrite {
 		sidecarRecord = req.sidecarMatch
 	}
+	// An earlier attempt may have committed the rename but failed to
+	// save the corrected identity. The retry already has the new ID.
+	refreshIssueTitles := corrected || req.Mode == ModeIdentify || (!isNew && contentID != req.ContentID)
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
 		item,
@@ -3839,7 +3842,7 @@ func (s *MetadataService) mergeAndPersist(
 			movieFileID:        req.movieFileID,
 			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
-			refreshIssueTitles: !isNew && contentID != req.ContentID,
+			refreshIssueTitles: refreshIssueTitles,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
 			resetLocks:         resetsRow,
@@ -4146,6 +4149,16 @@ func (s *MetadataService) mergeAndPersist(
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
+		// The identity write cleared the previous show's child details.
+		// Read again after the new episode titles and IDs are available.
+		if s.dbPool != nil && !isNew && (refreshIssueTitles || persistedContentID != req.ContentID) &&
+			(len(seasons) > 0 || len(episodes) > 0) {
+			if err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
+				return issues.RefreshJoinedTitles(ctx, tx, contentID)
+			}); err != nil {
+				return nil, err
+			}
+		}
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
@@ -4219,8 +4232,8 @@ type itemWriteSteps struct {
 // recovery merged into holds its own edits and locks; a retry on the same row
 // still owes the clears its first attempt rolled back.
 func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
+	w.refreshIssueTitles = true
 	if !sameRow {
-		w.refreshIssueTitles = true
 		w.clearLocalizations = nil
 		// A row recovery merged into is another item's: the files this match
 		// read are not what it shows.
@@ -4437,7 +4450,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if steps.refreshIssueTitles {
-		if err := issues.RefreshJoinedTitles(ctx, tx, issues.Target{Kind: item.Type, ContentID: item.ContentID}); err != nil {
+		if err := issues.RefreshJoinedTitles(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}

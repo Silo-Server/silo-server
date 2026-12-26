@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -393,12 +394,12 @@ func TestReportDuringMergeKeepsSeriesDB(t *testing.T) {
 }
 
 // noticeSink records the reports whose reporters were told of an entry.
-type noticeSink map[string][]string
+type noticeSink map[string][]issues.ReporterNotice
 
 func (noticeSink) CanOpen(context.Context, int, string, string) (bool, error) { return true, nil }
 
 func (s noticeSink) NotifyReporter(_ context.Context, n issues.ReporterNotice) error {
-	s[n.Activity.ID] = append(s[n.Activity.ID], n.ReportID)
+	s[n.Activity.ID] = append(s[n.Activity.ID], n)
 	return nil
 }
 
@@ -434,14 +435,24 @@ func TestMergeKeepsQueuedReplyNoticeDB(t *testing.T) {
 	if !merged {
 		t.Fatal("the reply's notice was not picked up")
 	}
-	if got := told[reply.ID]; len(got) != 1 || got[0] != mine.Report.ID {
-		t.Errorf("reports told of the reply = %v, want %s", got, mine.Report.ID)
+	if got := told[reply.ID]; len(got) != 1 || got[0].ReportID != mine.Report.ID || got[0].Issue.ContentID != canonical || got[0].Activity.IssueID != got[0].Issue.ID {
+		t.Error("the reporter must get one notice for the reply on the surviving movie")
 	}
 }
 
 // Two films are corrected to the same match, but the first leaves the catalog
 // before the second correction. Its issue still has the first film's old name.
+// Each case runs both Identify requests and reads the persisted reports.
 func TestJoinedReportsAfterSecondCorrectionDB(t *testing.T) {
+	for _, mode := range []string{"both reports", "first withdrawn", "retry after rename"} {
+		t.Run(mode, func(t *testing.T) {
+			testSecondCorrection(t, mode)
+		})
+	}
+}
+
+func testSecondCorrection(t *testing.T, mode string) {
+	t.Helper()
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -467,23 +478,47 @@ func TestJoinedReportsAfterSecondCorrectionDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		reports[viewer] = reporters.report(t, viewer, issues.KindMovie, from)
+		if viewer == 1 && mode == "retry after rename" {
+			// A failure between the two commits leaves the ID renamed but
+			// the catalog still naming the old film.
+			if err := f.service.renameContentID(ctx, from, target, false); err != nil {
+				t.Fatal(err)
+			}
+			from = target
+		}
 		provider := &remoteStubProvider{slug: "tmdb", metadata: &MetadataResult{
 			HasMetadata: true, Title: "Correct film", Year: 2021, ProviderIDs: map[string]string{"tmdb": id},
 		}}
 		result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
 			ContentID: from, ProviderIDs: map[string]string{"tmdb": id}, Language: "en", Mode: ModeIdentify,
 		}, []Provider{provider})
-		if err != nil || result.ContentID != target {
+		if err != nil || result == nil || result.ContentID != target {
 			t.Fatalf("identify %s = %+v, %v, want %s", from, result, err, target)
 		}
 		if viewer == 0 {
+			if mode == "first withdrawn" {
+				// A filed tracker copy keeps the issue after its last report goes.
+				if _, err := pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'sent', external_id = 'ext-' || id WHERE id = $1`, reports[0].Issue.ID); err != nil {
+					t.Fatal(err)
+				}
+				if err := reporters.service.Withdraw(ctx, reporters.viewers[0], reports[0].Report.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, target); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	for viewer, before := range reports {
-		got := reporters.readable(t, viewer, before, target).Issue
+	if mode == "first withdrawn" {
+		got := reporters.readable(t, 1, reports[1], target).Issue
+		if got.ReportCount != 1 || got.Title != "Correct film" {
+			t.Errorf("sole remaining report on %q, want the corrected film", got.Title)
+		}
+		return
+	}
+	for viewer := range reports {
+		got := reporters.readable(t, viewer, reports[viewer], target).Issue
 		if got.ReportCount != 2 || got.Title != "Correct film" || got.Year == nil || *got.Year != 2021 || got.ProviderIDs["tmdb"] != id {
 			t.Errorf("report %d after the second correction has %d reports and snapshot %+v, want both on the corrected film", viewer, got.ReportCount, got.Snapshot)
 		}
@@ -522,5 +557,100 @@ func TestReportTimelineDuringMoveDB(t *testing.T) {
 	}
 	if current := reporters.readable(t, 0, report, to); len(current.Activity) != 1 {
 		t.Errorf("after the move got %d replies, want one", len(current.Activity))
+	}
+}
+
+// The issue ID survives the move, but a reporter's write must still refer to
+// the title that was checked. A retry checks the new title.
+func TestReportWriteDuringMoveDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	for _, action := range []string{"comment", "resolve"} {
+		t.Run(action, func(t *testing.T) {
+			ctx := t.Context()
+			reporters := newIssueReporters(t, pool)
+			from, to := insertIssueTestMovies(t, pool)
+			report := reporters.report(t, 0, issues.KindMovie, from)
+			moved := false
+			hooked := smallPool(t, 2, queryHook(func(sql string, _ []any) {
+				if moved || !strings.Contains(sql, "pg_advisory_xact_lock") {
+					return
+				}
+				moved = true
+				if _, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, from, to, true, conflictMerge{}); err != nil {
+					t.Errorf("move: %v", err)
+				}
+			}))
+			writer := issues.NewService(issues.NewStore(hooked), catalog.NewItemRepository(hooked), nil)
+			var err error
+			if action == "comment" {
+				_, err = writer.Comment(ctx, reporters.viewers[0], report.Report.ID, "Old movie.", false)
+			} else {
+				_, err = writer.Resolve(ctx, reporters.viewers[0], report.Report.ID)
+			}
+			if !moved || !errors.Is(err, issues.ErrNotFound) {
+				t.Errorf("write during move: moved=%v, err=%v, want the old target refused", moved, err)
+			}
+			if got := reporters.readable(t, 0, report, to); got.Issue.Status != issues.StatusOpen || len(got.Activity) != 0 {
+				t.Error("a write on the old movie changed the new one")
+			}
+		})
+	}
+}
+
+// The ID a scan would give the moved episode already belongs to a different
+// one. When the old show returns, its episode must not inherit the report.
+func TestAmbiguousEpisodeReportStaysAReceiptDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	r := newIssueReporters(t, pool)
+	source, _, _ := insertRenumberTestSeries(t, pool, 630_000_000, "Source")
+	target, tvdb, _ := insertRenumberTestSeries(t, pool, 730_000_000, "Target")
+	addToLibrary(t, pool, source, "", 1, true)
+	addToLibrary(t, pool, target, "", 1, true)
+	season, episode := composedChildren(t, source, 1, 1)
+	takenSeason, taken := composedChildren(t, target, 1, 1)
+	insertIssueTestEpisode(t, pool, source, season, episode, 1, 1)
+	insertIssueTestEpisode(t, pool, target, takenSeason, taken, 1, 2)
+	report := r.report(t, 0, issues.KindEpisode, episode)
+	if _, _, err := identifyMoveService(pool).reanchorContentID(ctx, source, contentid.ProviderIDs{Tvdb: tvdb}, "series", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewItemRepository(pool).Upsert(ctx, &models.MediaItem{ContentID: source, Type: "series", Title: "Original show", Status: "matched"}); err != nil {
+		t.Fatal(err)
+	}
+	addToLibrary(t, pool, source, "", 1, true)
+	insertIssueTestEpisode(t, pool, source, season, episode, 1, 1)
+	if got, err := r.service.Get(ctx, r.viewers[0], report.Report.ID); err != nil || !got.Receipt {
+		t.Fatalf("after the old episode returns: receipt=%v, error=%v", got.Receipt, err)
+	}
+	if fresh := r.report(t, 1, issues.KindEpisode, episode); fresh.Issue.ID == report.Issue.ID {
+		t.Error("a report on the original show joined a report moved away from it")
+	}
+}
+
+// A correction replaces the episode details too. A reported legacy episode
+// without a file needs to keep its row just as one with watch progress does.
+func TestCorrectedEpisodeReportsDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	r := newIssueReporters(t, pool)
+	from, tvdb, nonce := insertRenumberTestSeries(t, pool, 640_000_000, "Old show")
+	addToLibrary(t, pool, from, "", 1, true)
+	if err := f.providerIDs.ReplaceByContentID(ctx, from, map[string]string{"tvdb": tvdb}); err != nil {
+		t.Fatal(err)
+	}
+	episode := "legacy-episode-" + uuid.NewString()
+	insertIssueTestEpisode(t, pool, from, "legacy-season-"+uuid.NewString(), episode, 1, 1)
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET title='Old pilot', tmdb_id='789' WHERE content_id=$1`, episode); err != nil {
+		t.Fatal(err)
+	}
+	report := r.report(t, 0, issues.KindEpisode, episode)
+	r.report(t, 1, issues.KindEpisode, episode)
+	to := f.identify(t, from, strconv.FormatInt(740_000_000+nonce, 10))
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, to) })
+	got := r.readable(t, 0, report, episode).Issue
+	if got.SeriesContentID != to || got.EpisodeTitle == "Old pilot" || got.EpisodeProviderIDs["tmdb"] == "789" {
+		t.Errorf("after the correction the episode still describes the old show: %+v", got.Snapshot)
 	}
 }

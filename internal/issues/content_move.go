@@ -2,7 +2,6 @@ package issues
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -276,13 +275,28 @@ func mergeOpenIssues(ctx context.Context, tx pgx.Tx, holder, it movingIssue) err
 	return nil
 }
 
-// titleJoinedIssue records the title keep is on now, before holder and it are
-// joined under it: the one recorded may be a title that holder's reporters, or
-// it's, could never open.
+// A rename commits before the catalog saves the new match. Only borrow a
+// destination snapshot if it describes that match. A previous correction
+// can leave a different title under the same ID, even on an issue whose last
+// reporter withdrew. Leave that title blank until the identity write below.
 func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIssue) error {
 	if it.renamed {
-		// The catalog still describes the source. Use the destination's
-		// snapshot only until the identity write supplies the actual title.
+		anchor := it.contentID
+		if it.seriesID != "" {
+			anchor = it.seriesID
+		}
+		if provider, id, ok := contentid.ProviderAnchor(anchor); ok {
+			var matches bool
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(provider_ids ->> $2::text, '') = $3 FROM media_issues WHERE id = $1`,
+				holder.id, provider, id).Scan(&matches); err != nil {
+				return fmt.Errorf("issues: check previous match: %w", err)
+			}
+			if !matches {
+				snap := Snapshot{ProviderIDs: map[string]string{provider: id}}
+				setChildNumbers(&snap, it)
+				return refreshSnapshot(ctx, tx, keep.id, snap)
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issues k SET season_number = h.season_number, episode_number = h.episode_number,
 			numbering = h.numbering, title_snapshot = h.title_snapshot, year_snapshot = h.year_snapshot,
 			episode_title_snapshot = h.episode_title_snapshot, episode_air_date = h.episode_air_date,
@@ -292,14 +306,24 @@ func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIss
 		}
 		return nil
 	}
-	snap, err := resolveTarget(ctx, tx, Target{Kind: it.kind, ContentID: it.contentID})
-	if errors.Is(err, ErrNotFound) && it.seriesID != "" {
-		// No scan has found the season or episode yet: its series is there.
-		snap, err = resolveTarget(ctx, tx, Target{Kind: KindSeries, ContentID: it.seriesID})
+	return refreshJoinedIssue(ctx, tx, keep.id, it)
+}
+
+func setChildNumbers(snap *Snapshot, it movingIssue) {
+	if it.seriesID != "" {
 		snap.SeriesContentID, snap.SeasonNumber = it.seriesID, &it.season
 		if it.kind == KindEpisode {
 			snap.EpisodeNumber = &it.episode
 		}
+	}
+}
+
+func refreshJoinedIssue(ctx context.Context, tx pgx.Tx, issueID string, it movingIssue) error {
+	snap, err := resolveTarget(ctx, tx, Target{Kind: it.kind, ContentID: it.contentID})
+	if it.seriesID != "" && (errors.Is(err, ErrNotFound) || (err == nil && snap.SeriesContentID != it.seriesID)) {
+		// No scan has found the season or episode yet: its series is there.
+		snap, err = resolveTarget(ctx, tx, Target{Kind: KindSeries, ContentID: it.seriesID})
+		setChildNumbers(&snap, it)
 	}
 	if errors.Is(err, ErrNotFound) {
 		return nil
@@ -307,32 +331,29 @@ func titleJoinedIssue(ctx context.Context, tx pgx.Tx, keep, holder, it movingIss
 	if err != nil {
 		return err
 	}
-	return refreshSnapshot(ctx, tx, keep.id, snap)
+	return refreshSnapshot(ctx, tx, issueID, snap)
 }
 
-// RefreshJoinedTitles runs in the identity write after an ID change. At
-// rename time even the issue already on the new ID can still describe an
-// earlier match. Keep single reports as filed and refresh the shared title
-// on a joined issue, including the parent title on seasons and episodes.
-func RefreshJoinedTitles(ctx context.Context, tx pgx.Tx, target Target) error {
-	if target.Kind != KindMovie && target.Kind != KindSeries {
-		return nil
-	}
-	// A field lock can keep the stored value over the provider's answer.
-	snap, err := resolveTarget(ctx, tx, target)
+// RefreshJoinedTitles reads the values the catalog saved, after field locks
+// and conflict recovery. Keep a lone report as filed unless a rename left
+// its title blank. Lock in the same order as retarget.
+func RefreshJoinedTitles(ctx context.Context, tx pgx.Tx, contentID string) error {
+	rows, err := tx.Query(ctx, movingIssueSQL+`
+		WHERE (target_content_id = $1 OR series_content_id = $1)
+		  AND (title_snapshot = '' OR EXISTS (
+			SELECT 1 FROM media_issue_reports r WHERE r.issue_id = media_issues.id OFFSET 1))
+		ORDER BY id FOR UPDATE`, contentID)
 	if err != nil {
-		return err
+		return fmt.Errorf("issues: lock joined issues: %w", err)
 	}
-	providers, _ := json.Marshal(snap.ProviderIDs)
-	_, err = tx.Exec(ctx, `UPDATE media_issues i
-		SET title_snapshot = $2, year_snapshot = $3, provider_ids = $4,
-		    revision = revision + 1, updated_at = now()
-		WHERE (i.target_content_id = $1 OR i.series_content_id = $1)
-		  AND EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.issue_id = i.id OFFSET 1)
-		  AND (i.title_snapshot, i.year_snapshot, i.provider_ids) IS DISTINCT FROM ($2, $3, $4)`,
-		snap.ContentID, snap.Title, snap.Year, providers)
+	joined, err := pgx.CollectRows(rows, scanMovingIssue)
 	if err != nil {
-		return fmt.Errorf("issues: refresh joined titles: %w", err)
+		return fmt.Errorf("issues: read joined issues: %w", err)
+	}
+	for _, it := range joined {
+		if err := refreshJoinedIssue(ctx, tx, it.id, it); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -353,12 +374,17 @@ func childUnder(ctx context.Context, tx pgx.Tx, it movingIssue, series string) (
 			(SELECT content_id FROM seasons WHERE series_id = $2 AND season_number = $3 LIMIT 1), $4)`,
 			it.contentID, series, it.season, fmt.Sprintf("%s-S%02d", series, it.season)).Scan(&contentID)
 	case KindEpisode:
-		// The ID a scan gives the episode once it finds a file named with these
-		// numbers under the series, unless some episode already has it: then it
-		// isn't known to be the same one.
-		if composed, ok := contentid.ForEpisode(series, it.season, it.episode); ok {
-			err = tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM episodes WHERE content_id IN ($1::text, $2::text))
-				THEN $1::text ELSE $2::text END`, it.contentID, composed).Scan(&contentID)
+		// A child moved intact keeps its ID. Otherwise wait on the ID a
+		// scan will assign, unless another episode already has it. In
+		// that case neither that episode nor a rescan of the old show
+		// may take this report, so give the receipt an unused ID.
+		composed, _ := contentid.ForEpisode(series, it.season, it.episode)
+		err = tx.QueryRow(ctx, `SELECT CASE
+			WHEN EXISTS (SELECT 1 FROM episodes WHERE content_id = $1 AND series_id = $2) THEN $1::text
+			WHEN NOT EXISTS (SELECT 1 FROM episodes WHERE content_id = $3) THEN $3::text
+			ELSE '' END`, it.contentID, series, composed).Scan(&contentID)
+		if err == nil && contentID == "" {
+			contentID, err = idgen.NextID()
 		}
 	}
 	if err != nil {

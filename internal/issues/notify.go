@@ -149,10 +149,6 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 		WHERE id = $1`, activityID).Scan(&doneUser, &doneProfile); err != nil {
 		return fmt.Errorf("read progress: %w", err)
 	}
-	issue, err := s.store.Issue(ctx, act.IssueID)
-	if err != nil {
-		return fmt.Errorf("read issue: %w", err)
-	}
 	// The entry's issue as it is now: a merge may have moved the entry and its
 	// reporters together since it was read, and finding none would end it here.
 	query := `SELECT DISTINCT ON (user_id, profile_id) user_id, profile_id, id FROM media_issue_reports
@@ -169,7 +165,7 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 		return fmt.Errorf("list recipients: %w", err)
 	}
 	recipients, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReporterNotice, error) {
-		n := ReporterNotice{Activity: act, Issue: issue}
+		var n ReporterNotice
 		if err := row.Scan(&n.UserID, &n.ProfileID, &n.ReportID); err != nil {
 			return ReporterNotice{}, err
 		}
@@ -178,6 +174,14 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 	if err != nil {
 		return fmt.Errorf("list recipients: %w", err)
 	}
+	// The entry and its reports move together. Read its current issue
+	// after collecting recipients so a move doesn't send the old title.
+	issue, err := scanIssue(s.store.pool.QueryRow(ctx, `SELECT `+issueColumns+`
+		FROM media_issues i JOIN media_issue_activity a ON a.issue_id = i.id WHERE a.id = $1`, act.ID))
+	if err != nil {
+		return fmt.Errorf("read issue: %w", err)
+	}
+	act.IssueID = issue.ID
 	targetExists, err := s.store.targetExists(ctx, issue.Snapshot)
 	if err != nil {
 		return fmt.Errorf("check target: %w", err)
@@ -187,6 +191,7 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 		if ctx.Err() != nil {
 			return errNoticeOutOfTime
 		}
+		n.Issue, n.Activity = issue, act
 		if err := s.tellReporter(ctx, sink, issue, targetExists, n); err != nil {
 			if ctx.Err() != nil {
 				return errNoticeOutOfTime

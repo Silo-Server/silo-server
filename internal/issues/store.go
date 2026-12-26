@@ -603,12 +603,11 @@ func (s *Store) activity(ctx context.Context, issue Issue, reportIDs []string) (
 	where := `a.issue_id = $1`
 	args := []any{issue.ID}
 	if reportIDs != nil {
-		// A move can keep the issue ID. Only return the timeline for the
-		// target whose access the caller checked, including its series.
-		args = append(args, reportIDs, issue.ContentID, issue.SeriesContentID)
+		// A merge can keep both IDs but change the title's libraries.
+		// Never mix a new timeline with an earlier access check.
+		args = append(args, reportIDs, issue.Revision)
 		where += ` AND (a.audience = 'reporters' OR (a.audience = 'report' AND a.report_id = ANY($2)))
-			AND EXISTS (SELECT 1 FROM media_issues i WHERE i.id = $1 AND i.target_content_id = $3
-				AND COALESCE(i.series_content_id, '') = $4)`
+			AND EXISTS (SELECT 1 FROM media_issues i WHERE i.id = $1 AND i.revision = $3)`
 	}
 	// The newest entries, oldest first: a long thread drops its oldest.
 	query := `SELECT ` + activityColumns + ` FROM media_issue_activity a` + activityJoins + `
@@ -777,6 +776,8 @@ func (s *Store) insertActivity(ctx context.Context, tx pgx.Tx, a Activity, notif
 
 // commentOptions shape addComment.
 type commentOptions struct {
+	// checked is the target a reporter could open before the write.
+	checked *Snapshot
 	// notify queues the comment for the reporters it is addressed to.
 	notify bool
 	// skipRepeat writes nothing when the report's latest comment from its
@@ -806,12 +807,16 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 	}
 	// Locking the issue serializes comments on it, so a repeated note is
 	// seen by the retry that would write it twice.
-	var one int
-	if err := tx.QueryRow(ctx, `SELECT 1 FROM media_issues WHERE id = $1 FOR UPDATE`, a.IssueID).Scan(&one); err != nil {
+	var contentID, seriesID string
+	if err := tx.QueryRow(ctx, `SELECT target_content_id, COALESCE(series_content_id, '')
+		FROM media_issues WHERE id = $1 FOR UPDATE`, a.IssueID).Scan(&contentID, &seriesID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Activity{}, ErrNotFound
 		}
 		return Activity{}, err
+	}
+	if reporter && !opts.checked.matchesTarget(contentID, seriesID) {
+		return Activity{}, ErrNotFound
 	}
 	if a.ReportID != "" {
 		var ok bool

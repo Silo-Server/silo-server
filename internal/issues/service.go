@@ -367,7 +367,7 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string, 
 	act, err := s.store.addComment(ctx, Activity{
 		IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 		AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: body,
-	}, commentOptions{limit: MaxCommentsPerReport, relay: sharingShown})
+	}, commentOptions{checked: &issue.Snapshot, limit: MaxCommentsPerReport, relay: sharingShown})
 	if err != nil {
 		return Activity{}, err
 	}
@@ -391,7 +391,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, reportID string) (Repor
 	uid := v.UserID
 	_, err = s.store.setStatus(ctx, statusChange{
 		IssueID: issue.ID, From: []string{StatusOpen}, To: StatusResolved, Actor: AuthorReporter,
-		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, SoleReporter: true,
+		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, Checked: &issue.Snapshot, SoleReporter: true,
 	})
 	switch {
 	case errors.Is(err, ErrNotSoleReporter):
@@ -399,7 +399,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, reportID string) (Repor
 		if _, err := s.store.addComment(ctx, Activity{
 			IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 			AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: FixedForMeNote,
-		}, commentOptions{skipRepeat: true}); err != nil {
+		}, commentOptions{checked: &issue.Snapshot, skipRepeat: true}); err != nil {
 			return ReportView{}, err
 		}
 	case errors.Is(err, ErrInvalidState):
@@ -427,7 +427,7 @@ func (s *Service) Reopen(ctx context.Context, v Viewer, reportID string) (Report
 	uid := v.UserID
 	_, err = s.store.setStatus(ctx, statusChange{
 		IssueID: issue.ID, From: []string{StatusResolved, StatusDismissed}, To: StatusOpen, Actor: AuthorReporter,
-		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID,
+		UserID: &uid, Profile: v.ProfileID, ReportID: report.ID, Checked: &issue.Snapshot,
 	})
 	switch {
 	case errors.Is(err, ErrInvalidState):
