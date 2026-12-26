@@ -48,3 +48,27 @@ func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 		t.Fatal("enrichLocalPeople succeeded without the stored credits, want an error")
 	}
 }
+
+func TestEnrichLocalPeopleDoesNotTakeNamesakePhoto(t *testing.T) {
+	// The stored credit is a name-only namesake that carries another person's
+	// photo. The file names a TMDB ID the stored credit does not have, so the
+	// photo must not be copied; the file's own photo source is kept.
+	stored := models.ItemPerson{Person: models.Person{Name: "Sam Example", PhotoPath: "tmdb/people/namesake.webp", PhotoSourcePath: "tmdb/people/namesake.jpg", PhotoThumbhash: "abc"}, Kind: models.PersonKindActor}
+	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{stored}}
+	s := &MetadataService{itemRepo: repo}
+
+	people := []models.ItemPerson{
+		{Person: models.Person{Name: "Sam Example", TmdbID: "9900010"}, Kind: models.PersonKindActor, LocalPhotoSource: "file:///movies/Movie B/.actors/Sam_Example.jpg"},
+	}
+	if err := s.enrichLocalPeople(context.Background(), "movie-2", people); err != nil {
+		t.Fatalf("enrichLocalPeople: %v", err)
+	}
+
+	got := people[0]
+	if got.PhotoPath != "" || got.PhotoSourcePath != "" || got.PhotoThumbhash != "" {
+		t.Fatalf("credit = %+v, want the namesake's photo not copied", got)
+	}
+	if got.TmdbID != "9900010" || got.LocalPhotoSource != "file:///movies/Movie B/.actors/Sam_Example.jpg" {
+		t.Fatalf("credit = %+v, want the file's TMDB ID and photo source kept", got)
+	}
+}

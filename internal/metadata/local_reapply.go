@@ -204,10 +204,39 @@ func (s *MetadataService) enrichLocalPeople(ctx context.Context, contentID strin
 	})
 	for i := range people {
 		if idx, ok := findPersonMatch(people[i], byTmdbID, byTvdbID, byImdbID, byPlexGUID, byNameKind); ok {
-			mergePersonFields(&people[i], stored[idx])
+			match := stored[idx]
+			if namesOtherProvider(people[i], match) {
+				// The file names a provider ID the stored credit does not
+				// carry, so the credit was matched by name alone and its photo
+				// may belong to a namesake. The file's own <thumb> applies.
+				match.PhotoPath, match.PhotoSourcePath, match.PhotoThumbhash = "", "", ""
+			}
+			mergePersonFields(&people[i], match)
 		}
 	}
 	return nil
+}
+
+// namesOtherProvider reports whether the file credit declares a provider ID and
+// the stored credit shares none of the IDs the file declares. Such a stored
+// credit was matched by name, so it may describe a different person.
+func namesOtherProvider(file, stored models.ItemPerson) bool {
+	declared := false
+	for _, pair := range [][2]string{
+		{file.TmdbID, stored.TmdbID},
+		{file.TvdbID, stored.TvdbID},
+		{file.ImdbID, stored.ImdbID},
+		{file.PlexGUID, stored.PlexGUID},
+	} {
+		if pair[0] == "" {
+			continue
+		}
+		if pair[0] == pair[1] {
+			return false
+		}
+		declared = true
+	}
+	return declared
 }
 
 // reapplyLocalSeriesChildren applies the changed local metadata of a series'

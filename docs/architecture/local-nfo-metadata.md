@@ -716,7 +716,10 @@ An actor's `<thumb>` resolves the same way into the credit's
 stored `applyLocalPersonPhotos` gives a person the photo only when they have
 none (nothing, or `-`), or when their photo came from the same NFO (the same
 source, or a local file in the same folder). A provider's photo, even one
-still waiting for its copy, stays. It queues a person image-cache job whose `series_id` is the
+still waiting for its copy, stays. A credit the NFO gives a provider ID that
+its stored namesake does not share takes no photo from that namesake when
+the credits are re-applied, so the NFO's `<thumb>` (or the provider's photo)
+applies to the new person. It queues a person image-cache job whose `series_id` is the
 title, so the processor confines a local read to that title's library roots;
 a title's interactive artwork refresh leaves those person jobs out of its
 scope. A person refresh keeps a cached NFO photo over a provider's. Like other
@@ -928,7 +931,10 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   values merge with `MergeReplaceUnlocked` through `mergeAndPersist`
   (`localReapply`), so field locks win and lists the NFO supplies replace the
   stored ones; credits keep the provider IDs and photos the stored cast
-  already has. Local artwork applies as on any refresh, so an image replaced
+  already has, except that a stored credit matched by name alone does not
+  give its photo to a file credit that names a provider ID the stored credit
+  does not share (`namesOtherProvider`): the file's own `<thumb>` applies
+  instead. Local artwork applies as on any refresh, so an image replaced
   under the same name gets a new `?v=` source and is cached again; identity,
   videos and refresh bookkeeping are left alone. Seasons and episodes merge their local
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
