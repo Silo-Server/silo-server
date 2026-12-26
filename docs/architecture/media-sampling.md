@@ -824,6 +824,16 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   a cache miss. Stored rows depend on every byte of it, so a change to the
   encoding needs a new suffix.
 
+  The upgrade migration schedules one pass in `marker_packing_cursor` up to
+  the highest existing `media_file_id`. After startup,
+  `intromarkers.PackExistingAnalysis` runs on API and integrated servers
+  without reading media or changing markers. Each transaction locks the
+  cursor, pages 64 rows by primary key, and advances or deletes the cursor
+  before yielding. Only `complete` rows with supported intro or credits kinds
+  and formats are converted when the round-trip checked encoder shrinks them,
+  and each update matches the read bytes so a concurrent rewrite wins and
+  existing timestamps stay intact.
+
 Status rules, applied by `Artifact.State`:
 
 | Status | Meaning | Next analysis |

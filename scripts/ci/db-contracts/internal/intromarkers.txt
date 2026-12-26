@@ -1,5 +1,7 @@
 # Marker runs that restarts keep cutting short, even mid-analysis, still reach every season.
 ./internal/intromarkers TestInterruptedRunsReachEverySeasonPostgres
+# Upgrades must pack existing marker data without changing its contents or touching subtitle analysis.
+./internal/intromarkers TestPackExistingMarkerAnalysisPostgres
 # A whole episode with a part in its file name is compared with its season; one part of a real split is not.
 ./internal/intromarkers TestPartNamedEpisodeIsComparedWithItsSeasonPostgres
 # An episode whose audio has no language is compared with the season's most common language, in the scheduled run and on playback.
