@@ -2736,6 +2736,12 @@ and port. A source read from a file answers `address_file` instead, its path in
 that directory. Omit the configuration on an edit to keep
 it, or send its complete replacement, including headers.
 
+A guide source read from a file or URL accepts plain XML or gzip (`.xml.gz`)
+and needs no compression setting. The server detects gzip from the content
+regardless of file name or suffix, including an HTTP gzip response around a
+gzip file. It unpacks up to two gzip layers in all, with limits of 64 MiB per
+compressed layer and 512 MiB for the XML.
+
 Replacing the configuration clears the last result and sets
 `status: "never_refreshed"`. An enabled channel source queues a fresh
 read even with a zero refresh interval. Reenabling a source with pending
