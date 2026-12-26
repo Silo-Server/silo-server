@@ -12,9 +12,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import type {
   ApplyItemImageRequest,
+  BookEdition,
   ItemDetail,
   ItemMatchSearchRequest,
   ItemSplitRequest,
@@ -49,8 +51,10 @@ import {
 import {
   cancelItemDetailQueries,
   dropInactiveWatchDetail,
+  expireEditionProgress,
   invalidateMediaSurfaceQueries,
   scheduleMediaSurfaceInvalidation,
+  updateCachedEdition,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
@@ -554,43 +558,70 @@ export function useItemMetadataResetPending(contentId: string) {
 type WatchedMutationItem = Pick<
   ItemDetail,
   "content_id" | "type" | "series_id" | "season_number" | "user_data"
->;
+> & {
+  /** The library a book was opened from. It can decide which edition a mark of the book is for. */
+  libraryId?: number;
+};
 
+interface WatchedMark {
+  item: WatchedMutationItem;
+  played: boolean;
+}
+
+/** Marks the item watched or unwatched: the one of the call, also when it is sent later. */
 export function useWatchedStateMutation(item: WatchedMutationItem) {
   const queryClient = useQueryClient();
 
-  return useMutation({
+  const { mutate, mutateAsync, ...mutation } = useMutation({
     mutationKey: PERSONAL_STATE_WRITE_KEY,
-    mutationFn: (nextPlayed: boolean) =>
+    // A mark made offline waits for the connection, while the page can move on
+    // to another item. So each mark carries its own.
+    mutationFn: ({ item, played }: WatchedMark) => {
+      const request = {
+        path: { id: item.content_id },
+        query:
+          item.type === "book" && item.libraryId
+            ? { library_id: String(item.libraryId) }
+            : undefined,
+        keepalive: true,
+      };
       // Marking a series expands to every episode server-side. keepalive
       // lets the browser finish the request after a navigation or tab close,
       // so a large series no longer depends on the user staying on the page.
       // The server applies the mark in one transaction, so a request that
       // never arrives leaves nothing marked rather than a partial subset.
-      nextPlayed
-        ? v2("POST /api/v2/watched/{id}", { path: { id: item.content_id }, keepalive: true })
-        : v2("DELETE /api/v2/watched/{id}", { path: { id: item.content_id }, keepalive: true }),
-    onMutate: async (nextPlayed: boolean) => {
+      return played
+        ? v2("POST /api/v2/watched/{id}", request)
+        : v2("DELETE /api/v2/watched/{id}", request);
+    },
+    onMutate: async ({ item, played }) => {
       // Marking watched no longer always flips the flag (a rewatch stays
       // watched), so remember what to restore.
-      const previousPlayed = item.user_data?.played ?? !nextPlayed;
+      const previousPlayed = item.user_data?.played ?? !played;
       await cancelItemDetailQueries(queryClient, item.content_id);
       updateCatalogItemDetail(queryClient, item.content_id, (detail) => ({
         ...detail,
-        user_data: { ...detail.user_data, played: nextPlayed },
+        user_data: { ...detail.user_data, played },
         user_state: {
           ...detail.user_state,
-          played: nextPlayed,
+          played,
           is_favorite: detail.user_state?.is_favorite ?? false,
           in_watchlist: detail.user_state?.in_watchlist ?? false,
         },
       }));
-      return { previousPlayed };
+      // An audiobook or ebook shows its state on the page of its book. Either
+      // mark clears its position.
+      let previousEdition: BookEdition | undefined;
+      updateCachedEdition(queryClient, item.content_id, (edition) => {
+        previousEdition = edition;
+        return { ...edition, played, progress_ratio: undefined, position_seconds: undefined };
+      });
+      return { previousPlayed, previousEdition };
     },
     // Revert only this mutation's own field. Restoring a whole snapshot would
     // discard a concurrent favorite/watchlist toggle's optimistic state.
-    onError: (err, nextPlayed, context) => {
-      const previousPlayed = context?.previousPlayed ?? !nextPlayed;
+    onError: (err, { item, played }, context) => {
+      const previousPlayed = context?.previousPlayed ?? !played;
       updateCatalogItemDetail(queryClient, item.content_id, (detail) => ({
         ...detail,
         user_data: { ...detail.user_data, played: previousPlayed },
@@ -601,12 +632,21 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
           in_watchlist: detail.user_state?.in_watchlist ?? false,
         },
       }));
+      const previousEdition = context?.previousEdition;
+      if (previousEdition) {
+        updateCachedEdition(queryClient, item.content_id, (edition) => ({
+          ...edition,
+          played: previousEdition.played,
+          progress_ratio: previousEdition.progress_ratio,
+          position_seconds: previousEdition.position_seconds,
+        }));
+      }
       toast.error(err instanceof Error ? err.message : t("web.item.toast.watchedUpdateFailed"));
     },
-    onSuccess: (_data, nextPlayed) => {
-      toast.success(getWatchedToastMessage(item, nextPlayed));
+    onSuccess: (_data, { item, played }) => {
+      toast.success(getWatchedToastMessage(item, played));
     },
-    onSettled: (_data, error) => {
+    onSettled: (_data, error, { item }) => {
       // The detail query has to be refreshed: marking watched also zeroes
       // `position_seconds` and moves season/series counts server-side, and the
       // optimistic patch above only carries `played`. A mark that landed also
@@ -615,6 +655,7 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
       const knownRelatedIds = error
         ? undefined
         : dropInactiveWatchDetail(queryClient, item.content_id);
+      if (!error) expireEditionProgress(queryClient, item.content_id, "none");
       scheduleMediaSurfaceInvalidation(queryClient, {
         itemId: item.content_id,
         watchedKeys: getCachedWatchedInvalidationKeys(queryClient, item),
@@ -623,6 +664,18 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
       });
     },
   });
+  type Options = Parameters<typeof mutate>[1];
+  return {
+    ...mutation,
+    mutate: useCallback(
+      (played: boolean, options?: Options) => mutate({ item, played }, options),
+      [item, mutate],
+    ),
+    mutateAsync: useCallback(
+      (played: boolean, options?: Options) => mutateAsync({ item, played }, options),
+      [item, mutateAsync],
+    ),
+  };
 }
 
 export function useSearchItemMatchCandidates(contentId: string) {

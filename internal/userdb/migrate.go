@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 42
+const schemaVersion = 43
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -446,6 +446,13 @@ WHERE key = 'ui.card_presentation'
 			}
 		}
 		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 42"); err != nil {
+			return err
+		}
+	}
+	if version < 43 {
+		// InitSchema created book_state_cursor. An older server would write
+		// lists without looking at it, so it must refuse the file.
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 43"); err != nil {
 			return err
 		}
 	}

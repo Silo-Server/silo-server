@@ -204,11 +204,12 @@ func searchColumnFacet(
 	if s.Limit <= 0 {
 		return []FacetValue{}, false, nil
 	}
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	items, empty := facetItemsOf(filters, baseRelation, mediaScope)
 	if empty {
 		return []FacetValue{}, false, nil
 	}
-	values := facetValuesSource(column, fromClause, whereClause, filters.PersonID > 0)
+	values := facetValuesSource(column, items, filters.PersonID > 0)
+	args := items.args
 	maxValues := facetValueCacheBudget
 	if cache != nil {
 		maxValues = cache.budget
@@ -245,12 +246,12 @@ func searchColumnFacet(
 // column in the scope with its title count, as (name, n). Credits joined
 // for a person scope can repeat a title, so that scope counts distinct
 // titles.
-func facetValuesSource(column facetColumn, fromClause, whereClause string, distinctTitles bool) string {
+func facetValuesSource(column facetColumn, items *facetItems, distinctTitles bool) string {
 	count := "count(*)"
 	if distinctTitles {
 		count = "count(DISTINCT cid)"
 	}
-	value := "mi." + column.name
+	value := items.books.column(column.name)
 	if column.array {
 		value = "UNNEST(" + value + ")"
 	}
@@ -262,7 +263,7 @@ func facetValuesSource(column facetColumn, fromClause, whereClause string, disti
 		) vals
 		WHERE name <> ''
 		GROUP BY name
-	) facet_values`, count, value, fromClause, whereClause)
+	) facet_values`, count, value, items.from(), items.where)
 }
 
 // searchFacetValuesSQL is the uncached search for a scope whose value list

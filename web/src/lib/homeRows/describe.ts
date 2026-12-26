@@ -71,7 +71,16 @@ const SORT_SUMMARIES: Record<string, MessageKey> = {
 };
 
 /** The media scopes the rule-row messages name; any other reads "titles". */
-const SCOPES = new Set(["movie", "series", "episode", "audiobook", "ebook", "manga", "video"]);
+const SCOPES = new Set([
+  "movie",
+  "series",
+  "episode",
+  "book",
+  "audiobook",
+  "ebook",
+  "manga",
+  "video",
+]);
 
 const FORMAT_NAMES: Record<string, string> = {
   "4k": "4K",

@@ -165,12 +165,12 @@ var settingsRegistry = map[string]settingSpec{
 		Validate:     validateBoolSetting(rememberLibraryPageStateSettingKey),
 	},
 	// Preferred default scope for global/catalog search. "video" keeps
-	// results to movies and series; "all" mixes audiobooks in.
+	// results to movies and series; "all" mixes books in.
 	searchMediaScopeSettingKey: {
 		Scope:        scopeUser,
 		DefaultValue: "video",
 		Validate: validateEnumSetting(searchMediaScopeSettingKey,
-			"all", "video", "audiobook"),
+			"all", "video", "audiobook", itemTypeBook),
 	},
 	// Preferred display formats for dates and clock times. "auto" defers to
 	// the client's locale default.

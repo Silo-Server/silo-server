@@ -191,7 +191,7 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 // 2.5 s on the general plan. An episode page runs the same risk for a profile
 // that mostly watches movies.
 func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, access AccessFilter) bool {
-	if e.GroupByWork || len(e.SourceOrder) > 0 || e.limitsCandidates(access) {
+	if len(e.SourceOrder) > 0 || e.limitsCandidates(access) {
 		return false
 	}
 	if !isEpisodeCatalogScope(scope) || access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {

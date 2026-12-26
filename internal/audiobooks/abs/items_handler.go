@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -59,7 +60,7 @@ func pickLibrary(libs []AudiobookLibrary, files []*models.MediaFile) AudiobookLi
 // caller can see no audiobook library, so clients still get a well-formed
 // (empty) library.
 func virtualAudiobookLibrary() AudiobookLibrary {
-	return AudiobookLibrary{ID: 0, Name: VirtualLibraryName, Type: "audiobooks"}
+	return AudiobookLibrary{ID: 0, Name: VirtualLibraryName, Type: librarykind.TypeBooks}
 }
 
 // handleItem — GET /abs/api/items/{id} (and /api/items/{id})
@@ -99,7 +100,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lib := h.libraryForFiles(r.Context(), access, files)
-	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r))
+	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r), h.bookFolders(r.Context(), access))
 	// Real ABS LibraryItemController.findOne sends LibraryItem.toOldJSON
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()
@@ -174,22 +175,26 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ids, err := h.deps.Recommender.Similar(r.Context(), contentID, limit)
-	if err != nil || len(ids) == 0 {
-		writeJSON(w, http.StatusOK, emptyEnvelope)
-		return
-	}
-
 	access, err := h.accessFilterForAuth(r.Context(), a)
 	if err != nil {
 		absError(w, r, http.StatusForbidden, "resolve access", err)
 		return
 	}
+	ids, err := h.deps.Recommender.Similar(r.Context(), contentID, limit, access)
+	if err != nil || len(ids) == 0 {
+		writeJSON(w, http.StatusOK, emptyEnvelope)
+		return
+	}
 	lib := h.resolveDefaultLibrary(r.Context(), access)
 	baseURL := h.absBaseURL(r)
-	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
+	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), append(slices.Clone(ids), contentID), access)
 	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
+		return
+	}
+	if byID[contentID] == nil {
+		// The list would tell what an item the user may not see is like.
+		writeJSON(w, http.StatusOK, emptyEnvelope)
 		return
 	}
 	out := make([]LibraryItem, 0, len(ids))

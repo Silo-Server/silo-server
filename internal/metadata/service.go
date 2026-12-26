@@ -640,6 +640,7 @@ type MetadataService struct {
 	dbPool                  *pgxpool.Pool
 	orderWriteSlots         chan struct{} // see lockEpisodeOrderWrites; nil without a bound
 	recsStaler              RecommendationStaler
+	bookWorks               BookWorkLinker
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
@@ -4147,6 +4148,7 @@ func (s *MetadataService) mergeAndPersist(
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
+	s.linkBook(ctx, contentID, contentType)
 
 	return &ProcessResult{
 		ContentID: contentID,
@@ -10842,6 +10844,17 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 			`,
 			args: []any{fromContentID, toContentID},
 		},
+		{
+			// Those of a switched-off book format; the source's go with its row.
+			name: "move hidden library memberships",
+			sql: `
+				INSERT INTO book_format_hidden_items (content_id, media_folder_id, first_seen_at)
+				SELECT $2, media_folder_id, first_seen_at FROM book_format_hidden_items WHERE content_id = $1
+				ON CONFLICT (content_id, media_folder_id) DO UPDATE
+				SET first_seen_at = LEAST(book_format_hidden_items.first_seen_at, EXCLUDED.first_seen_at)
+			`,
+			args: []any{fromContentID, toContentID},
+		},
 		// Legacy claims owned by provisional shells remain quarantined. They are
 		// ignored for reuse elsewhere, and confirmation writes fresh claims
 		// explicitly rather than promoting provisional ones during rebind.
@@ -10984,6 +10997,13 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 	// deleted below, which would strand the soft-referenced watch state and
 	// cascade-delete FK children like collection memberships. Runs first so
 	// the episode S/E mapping still sees the source series' episode rows.
+	//
+	// Books before the rest: what people said about an audiobook or ebook moves
+	// by the rules of its book, and with the two items locked, which a favorite
+	// being set locks before its own row.
+	if err := catalog.MoveBookLinksTx(ctx, tx, fromContentID, toContentID); err != nil {
+		return err
+	}
 	episodePairs, err := mergeEpisodeIDPairs(ctx, tx, fromContentID, toContentID)
 	if err != nil {
 		return err

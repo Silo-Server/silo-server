@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // Titles a profile turned away, by marking them Not interested or rating them
@@ -187,8 +189,8 @@ func quantile(values []float64, q float64) float64 {
 }
 
 // loadAversion reads the turned-away titles the profile's rows are built
-// against at now.
-func (e *Engine) loadAversion(ctx context.Context, userID int, profileID string, now time.Time) (*aversion, error) {
+// against at now. filter is what the profile may see.
+func (e *Engine) loadAversion(ctx context.Context, userID int, profileID string, now time.Time, filter catalog.AccessFilter) (*aversion, error) {
 	marks, err := e.signalReader().NotInterestedMarks(ctx, userID, profileID)
 	if err != nil {
 		return nil, err
@@ -228,13 +230,13 @@ func (e *Engine) loadAversion(ctx context.Context, userID int, profileID string,
 	if halfLife == 0 {
 		halfLife = 180
 	}
-	return buildAversion(ctx, e.repo, marked, low, now, halfLife)
+	return buildAversion(ctx, e.repo, marked, low, now, halfLife, filter)
 }
 
 // aversionEmbeddings reads turned-away titles' embeddings. *Repo implements
 // it.
 type aversionEmbeddings interface {
-	GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[string][]float32, error)
+	GetBatchEmbeddings(ctx context.Context, itemIDs []string, filter catalog.AccessFilter) (map[string][]float32, error)
 }
 
 // datedTitle is a canonical title and when the profile turned it away.
@@ -247,7 +249,7 @@ type datedTitle struct {
 // interested marks and its 1–2 star ratings, newest first, at most
 // aversionMaxTitles, each decayed by its age. A title both marked and rated
 // low counts once, as the heavier. Titles without an embedding are left out.
-func buildAversion(ctx context.Context, store aversionEmbeddings, marks, lowRatings []datedTitle, now time.Time, ratingHalfLifeDays float64) (*aversion, error) {
+func buildAversion(ctx context.Context, store aversionEmbeddings, marks, lowRatings []datedTitle, now time.Time, ratingHalfLifeDays float64, filter catalog.AccessFilter) (*aversion, error) {
 	type weighed struct {
 		at     time.Time
 		weight float64
@@ -279,7 +281,7 @@ func buildAversion(ctx context.Context, store aversionEmbeddings, marks, lowRati
 		return strings.Compare(x, y)
 	})
 	ids = ids[:min(len(ids), aversionMaxTitles)]
-	embeddings, err := store.GetBatchEmbeddings(ctx, ids)
+	embeddings, err := store.GetBatchEmbeddings(ctx, ids, filter)
 	if err != nil {
 		return nil, fmt.Errorf("turned-away title embeddings: %w", err)
 	}

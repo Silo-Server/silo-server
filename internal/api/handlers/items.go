@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -114,6 +113,7 @@ type ItemsHandler struct {
 	localWatchDispatcher     LocalWatchEventDispatcher
 	ebookProgressStore       EbookReaderProgressLister
 	ebookReadStateStore      EbookReadStateStore
+	books                    *BookEditions
 	EventsHub                *evt.Hub
 	UserRepo                 *auth.UserRepository
 	AccessGroups             access.GroupPolicyProvider // optional; resolves inherited library access when no scope is in context
@@ -136,7 +136,12 @@ func NewItemsHandler(
 	detailSvc *catalog.DetailService,
 	providerIDRepo *catalog.ProviderIDRepository,
 ) *ItemsHandler {
+	var books *BookEditions
+	if browseRepo != nil {
+		books = NewBookEditions(browseRepo.Pool())
+	}
 	return &ItemsHandler{
+		books:       books,
 		browseRepo:  browseRepo,
 		itemRepo:    itemRepo,
 		episodeRepo: episodeRepo,
@@ -360,14 +365,12 @@ type itemListResponse struct {
 	OverlaySummary         *models.OverlaySummary `json:"overlay_summary,omitempty"`
 	// Availability is the series poster fraction (complete released seasons
 	// over released seasons). json:"-" because /api/v1 is frozen.
-	Availability      *catalog.Availability       `json:"-"`
-	SortMetrics       *sortMetricsResponse        `json:"sort_metrics,omitempty"`
-	ProgressUpdatedAt *string                     `json:"-"`
-	ItemSource        string                      `json:"-"`
-	UserState         *itemUserStateResponse      `json:"user_state,omitempty"`
-	WorkID            string                      `json:"work_id,omitempty"`
-	WorkTitle         string                      `json:"work_title,omitempty"`
-	WorkFormats       []catalog.WorkFormatSummary `json:"work_formats,omitempty"`
+	Availability      *catalog.Availability  `json:"-"`
+	SortMetrics       *sortMetricsResponse   `json:"sort_metrics,omitempty"`
+	ProgressUpdatedAt *string                `json:"-"`
+	ItemSource        string                 `json:"-"`
+	UserState         *itemUserStateResponse `json:"user_state,omitempty"`
+	WorkID            string                 `json:"work_id,omitempty"`
 
 	// ParentArtwork reaches the v2 card only; v1 is frozen.
 	ParentArtwork EpisodeParentArtworkView `json:"-"`
@@ -376,6 +379,8 @@ type itemListResponse struct {
 	Authors         []string `json:"-"`
 	PositionSeconds *float64 `json:"-"`
 	DurationSeconds *float64 `json:"-"`
+	// Book is what a book's card says about its editions; v2 only.
+	Book *BookCardView `json:"-"`
 }
 
 type sortMetricsResponse struct {
@@ -913,6 +918,7 @@ func (h *ItemsHandler) listItemUserStates(ctx context.Context, v ItemViewer, ite
 	states, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.episodeRepo, items, itemUserStateOptions{
 		UserID:             v.accountID(ctx),
 		EbookProgressStore: h.ebookProgressStore,
+		Books:              h.books,
 	})
 	if err != nil {
 		return map[string]*itemUserStateResponse{}
@@ -923,23 +929,13 @@ func (h *ItemsHandler) listItemUserStates(ctx context.Context, v ItemViewer, ite
 // maxCardAuthors caps the author names one browse card carries.
 const maxCardAuthors = 3
 
-// listBookAuthors returns the author names of the audiobooks and ebooks in
-// items, at most maxCardAuthors each, with one query for the page. Other
-// types are not looked up, so a page without books costs nothing.
-func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.MediaItem) map[string][]string {
-	if h == nil || h.browseRepo == nil || h.browseRepo.Pool() == nil {
+// listBookAuthors returns the author names of the books, audiobooks and ebooks
+// in items, at most maxCardAuthors each, with one query for the page.
+func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) map[string][]string {
+	if h == nil || h.browseRepo == nil {
 		return nil
 	}
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		if item != nil && (item.Type == itemTypeAudiobook || item.Type == itemTypeEbook) {
-			ids = append(ids, item.ContentID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	authors, err := catalog.ListBookAuthors(ctx, h.browseRepo.Pool(), ids, maxCardAuthors)
+	authors, err := catalog.ListBookAuthors(ctx, h.browseRepo.Pool(), items, maxCardAuthors, filter)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing browse card authors", "component", "api", "error", err)
 		return nil
@@ -949,8 +945,8 @@ func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.Medi
 
 // listInProgressPositions returns the profile's visible progress on the items
 // it has started and not finished, with one progress read for the page.
-// Series, seasons, and ebooks have no playback position of their own and are
-// not looked up. The caller still drops items user_state reports played.
+// Series, seasons, books and ebooks have no playback position of their own and
+// are not looked up. The caller still drops items user_state reports played.
 func (h *ItemsHandler) listInProgressPositions(ctx context.Context, v ItemViewer, items []*models.MediaItem) map[string]userstore.WatchProgress {
 	store, profileID, ok := h.viewerUserStore(ctx, v)
 	if !ok {
@@ -962,7 +958,7 @@ func (h *ItemsHandler) listInProgressPositions(ctx context.Context, v ItemViewer
 			continue
 		}
 		switch item.Type {
-		case "series", "season", itemTypeEbook:
+		case "series", "season", itemTypeEbook, itemTypeBook:
 			continue
 		}
 		ids = append(ids, item.ContentID)
@@ -1317,90 +1313,36 @@ func (h *ItemsHandler) listSortMetrics(
 	case "progress", "date_viewed", "plays":
 		h.listUserSortMetrics(ctx, items, sortField, store, userID, profileID, metrics)
 	case "author", "narrator", "series":
-		h.listAudiobookSortMetrics(ctx, items, sortField, metrics)
+		h.listSortNameMetrics(ctx, items, sortField, filter, metrics)
 	}
 	return metrics
 }
 
-func (h *ItemsHandler) listAudiobookSortMetrics(
+func (h *ItemsHandler) listSortNameMetrics(
 	ctx context.Context,
 	items []*models.MediaItem,
 	sortField string,
+	filter catalog.AccessFilter,
 	metrics map[string]*sortMetricsResponse,
 ) {
 	if h == nil || h.browseRepo == nil || h.browseRepo.Pool() == nil || len(items) == 0 {
 		return
 	}
-	contentIDs := uniqueItemContentIDs(items)
-	if len(contentIDs) == 0 {
-		return
-	}
-
-	var query string
-	switch sortField {
-	case "author":
-		query = audiobookPersonSortMetricQuery(int(models.PersonKindAuthor))
-	case "narrator":
-		query = audiobookPersonSortMetricQuery(int(models.PersonKindNarrator))
-	case "series":
-		query = `
-			SELECT target.content_id, BTRIM(s.series_name) AS value
-			FROM unnest($1::text[]) WITH ORDINALITY AS target(content_id, ord)
-			JOIN audiobook_series s ON s.content_id = target.content_id
-			WHERE BTRIM(s.series_name) <> ''`
-	default:
-		return
-	}
-
-	rows, err := h.browseRepo.Pool().Query(ctx, query, contentIDs)
+	names, err := catalog.ListSortNames(ctx, h.browseRepo.Pool(), items, sortField, filter)
 	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing sort names", "component", "api", "sort", sortField, "error", err)
 		return
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var contentID, value string
-		if err := rows.Scan(&contentID, &value); err != nil {
-			return
-		}
-		value = strings.TrimSpace(value)
-		if contentID == "" || value == "" {
-			continue
-		}
-		resp := metrics[contentID]
-		if resp == nil {
-			resp = &sortMetricsResponse{}
-			metrics[contentID] = resp
-		}
+	for id, name := range names {
 		switch sortField {
 		case "author":
-			resp.Author = value
+			metrics[id] = &sortMetricsResponse{Author: name}
 		case "narrator":
-			resp.Narrator = value
+			metrics[id] = &sortMetricsResponse{Narrator: name}
 		case "series":
-			resp.SeriesName = value
+			metrics[id] = &sortMetricsResponse{SeriesName: name}
 		}
 	}
-	if err := rows.Err(); err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing audiobook sort metrics", "component", "api", "sort", sortField, "error", err)
-	}
-}
-
-func audiobookPersonSortMetricQuery(kind int) string {
-	return fmt.Sprintf(`
-		SELECT target.content_id, person.name AS value
-		FROM unnest($1::text[]) WITH ORDINALITY AS target(content_id, ord)
-		JOIN LATERAL (
-			SELECT BTRIM(p.name) AS name
-			FROM item_people ip
-			JOIN people p ON p.id = ip.person_id
-			WHERE ip.content_id = target.content_id
-			  AND ip.kind = %d
-			  AND p.name IS NOT NULL
-			  AND BTRIM(p.name) <> ''
-			ORDER BY p.name ASC
-			LIMIT 1
-		) person ON TRUE`, kind)
 }
 
 func (h *ItemsHandler) listUserSortMetrics(
@@ -1800,6 +1742,9 @@ func (h *ItemsHandler) getLeafUserData(ctx context.Context, v ItemViewer, conten
 	if len(itemType) > 0 {
 		kind = itemType[0]
 	}
+	if kind == itemTypeBook {
+		return h.bookUserData(ctx, v, contentID)
+	}
 	return h.leafUserData(ctx, v.accountID(ctx), v.ProfileID, contentID, kind)
 }
 
@@ -1918,8 +1863,13 @@ func (h *ItemsHandler) ebookLeafUserData(ctx context.Context, userID int, profil
 	if err != nil {
 		return nil
 	}
-	row, ok := progress[contentID]
-	if !ok || row.Progress <= 0 {
+	return ebookUserData(progress[contentID])
+}
+
+// ebookUserData is the profile's progress on an ebook, nil when it has not
+// started it.
+func ebookUserData(row EbookReaderProgress) *catalog.SeasonUserData {
+	if row.Progress <= 0 {
 		return nil
 	}
 
@@ -2339,6 +2289,7 @@ type watchedTarget struct {
 	Item    *models.MediaItem
 	Season  *models.Season
 	Episode *models.Episode
+	Book    *bookTarget
 }
 
 // seriesID is the series of a season or episode target, named on its
@@ -2354,12 +2305,22 @@ func (t watchedTarget) seriesID() string {
 	return ""
 }
 
-// lookupWatchedTarget finds a movie, audiobook, ebook, series, season or
+// lookupWatchedTarget finds a movie, book, audiobook, ebook, series, season or
 // episode and checks the viewer's access without loading a season's or
 // series' episodes. Any other item type is not found.
 func (h *ItemsHandler) lookupWatchedTarget(ctx context.Context, contentID string, filter catalog.AccessFilter) (watchedTarget, error) {
 	item, err := h.itemRepo.GetByID(ctx, contentID)
 	switch {
+	case err == nil && item.Type == itemTypeBook:
+		books, err := h.loadBookTargets(ctx, []string{contentID}, filter)
+		if err != nil {
+			return watchedTarget{}, err
+		}
+		book := books[contentID]
+		if book == nil {
+			return watchedTarget{}, catalog.ErrItemNotFound
+		}
+		return watchedTarget{Type: itemTypeBook, Item: item, Book: book}, nil
 	case err == nil:
 		if err := h.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
 			return watchedTarget{}, err
@@ -2401,16 +2362,13 @@ func (h *ItemsHandler) lookupWatchedTarget(ctx context.Context, contentID string
 	return watchedTarget{Type: itemTypeEpisode, Episode: episode}, nil
 }
 
-// resolveWatchedTargets checks access to contentID and resolves the leaf
-// targets a watched mark writes. Unwatching a series or season returns no
+// resolveWatchedTargets resolves the leaf targets a watched mark on anything
+// but a book writes. Unwatching a series or season returns no
 // targets: the caller expands it with watchstate.ParentUnwatchTargets, which
 // also reaches watched episodes that no longer have a file. It also returns
 // the target's series (watchedTarget.seriesID), for the user-state event.
-func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID string, played bool, filter catalog.AccessFilter) (string, string, []watchedLeafTarget, error) {
-	target, err := h.lookupWatchedTarget(ctx, contentID, filter)
-	if err != nil {
-		return "", "", nil, err
-	}
+func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, target watchedTarget, played bool, filter catalog.AccessFilter) (string, string, []watchedLeafTarget, error) {
+	var err error
 	seriesID := target.seriesID()
 	switch target.Type {
 	case itemTypeMovie:

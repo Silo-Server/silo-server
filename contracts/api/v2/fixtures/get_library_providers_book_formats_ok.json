@@ -1,0 +1,30 @@
+{
+  "levels": [
+    {
+      "content_level": "audiobook",
+      "entries": [
+        {
+          "plugin_installation_id": "4",
+          "capability_id": "audiobooks",
+          "provider_slug": "audiobooks",
+          "priority": 0,
+          "enabled": true,
+          "local": false
+        }
+      ]
+    },
+    {
+      "content_level": "ebook",
+      "entries": [
+        {
+          "plugin_installation_id": "4",
+          "capability_id": "ebooks",
+          "provider_slug": "ebooks",
+          "priority": 0,
+          "enabled": true,
+          "local": false
+        }
+      ]
+    }
+  ]
+}

@@ -69,7 +69,7 @@ type Scope struct {
 }
 
 // MaturityLimits are the per-viewer maturity restrictions every catalog read
-// enforces (see catalog.ApplyMaturityLimits). They travel as one value, embedded
+// enforces (see catalog.ApplyItemAccess). They travel as one value, embedded
 // in Scope and in each catalog filter, so code that narrows a filter down to
 // its maturity limits copies all of them at once and cannot keep one limit and
 // silently drop another. The zero value restricts nothing.

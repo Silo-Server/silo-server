@@ -15,6 +15,9 @@ func (s *SQLiteUserStore) ListCollectionItemsPage(ctx context.Context, collectio
 	if err := opts.Validate(); err != nil {
 		return page, err
 	}
+	if _, err := s.syncBooks(ctx); err != nil {
+		return page, err
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return page, err

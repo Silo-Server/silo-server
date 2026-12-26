@@ -6,20 +6,18 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 )
 
 // Section catalog-items, stage B: the viewer-facing item actions (trailer
 // refresh, on-view description translation) with their capability documents,
-// people, and literary works.
+// and people.
 
 // --- inputs ---
 
@@ -43,7 +41,7 @@ type TranslateDescription struct {
 type PeopleSearchInput struct {
 	Q          string `query:"q" maxLength:"200" doc:"Name to match: each word must start a word of the name, case-insensitively, and only the first eight distinct words count; empty lists the first people"`
 	Limit      int    `query:"limit" minimum:"1" maximum:"100" default:"20" doc:"Most people to answer"`
-	MediaScope string `query:"media_scope" enum:"video,video_with_episodes,movie,series,episode,audiobook,ebook,manga" doc:"Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)"`
+	MediaScope string `query:"media_scope" enum:"video,video_with_episodes,movie,series,episode,book,audiobook,ebook,manga" doc:"Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)"`
 }
 
 // PersonInput names one person.
@@ -55,11 +53,6 @@ type PersonInput struct {
 type PersonReadInput struct {
 	ID       ID   `path:"id" doc:"Person identifier" example:"7"`
 	Prefetch bool `query:"prefetch" default:"false" doc:"Marks a speculative read, such as warming a cache for a cast list. The read does not queue a provider refresh."`
-}
-
-// LiteraryWorkInput names one literary work.
-type LiteraryWorkInput struct {
-	WorkID string `path:"work_id" doc:"Work identifier" example:"work:dune-1965"`
 }
 
 // --- outputs ---
@@ -178,70 +171,6 @@ type PersonRefreshOutput struct {
 	Body PersonRefresh
 }
 
-// LiteraryWork groups the ebook and audiobook editions of one title.
-type LiteraryWork struct {
-	WorkID          string               `json:"work_id"`
-	WorkTitle       string               `json:"work_title" example:"Dune"`
-	Authors         []LiteraryWorkAuthor `json:"authors" doc:"Empty, never null"`
-	Formats         []LiteraryWorkFormat `json:"formats" doc:"The editions the viewer can see; empty, never null"`
-	PrimaryCoverURL string               `json:"primary_cover_url,omitempty" format:"uri-reference"`
-	Metadata        LiteraryWorkMetadata `json:"metadata"`
-}
-
-// LiteraryWorkAuthor is one credited author.
-type LiteraryWorkAuthor struct {
-	PersonID ID     `json:"person_id,omitempty"`
-	Name     string `json:"name"`
-}
-
-// LiteraryWorkFormat is one edition of the work.
-type LiteraryWorkFormat struct {
-	Type           string                `json:"type" doc:"ebook or audiobook"`
-	ContentID      string                `json:"content_id"`
-	LibraryID      ID                    `json:"library_id,omitempty"`
-	AvailableFiles []LiteraryWorkFile    `json:"available_files" doc:"Empty, never null"`
-	Progress       *LiteraryWorkProgress `json:"progress,omitempty" doc:"The viewer's progress in this edition"`
-}
-
-// LiteraryWorkFile is one file of an edition.
-type LiteraryWorkFile struct {
-	FileID           ID      `json:"file_id"`
-	OriginalFilename string  `json:"original_filename"`
-	Format           string  `json:"format"`
-	MIMEType         string  `json:"mime_type,omitempty"`
-	Size             int64   `json:"size,omitempty"`
-	DurationSeconds  float64 `json:"duration_seconds,omitempty"`
-}
-
-// LiteraryWorkProgress is the viewer's position in an edition.
-type LiteraryWorkProgress struct {
-	Kind            string   `json:"kind" doc:"reading or listening"`
-	Progress        *float64 `json:"progress,omitempty" doc:"0 to 1"`
-	PositionSeconds *float64 `json:"position_seconds,omitempty"`
-	DurationSeconds *float64 `json:"duration_seconds,omitempty"`
-	UpdatedAt       *Instant `json:"updated_at,omitempty"`
-}
-
-// LiteraryWorkMetadata is the work's shared descriptive metadata.
-type LiteraryWorkMetadata struct {
-	Description   string              `json:"description,omitempty"`
-	Series        *LiteraryWorkSeries `json:"series,omitempty"`
-	Genres        []string            `json:"genres" doc:"Empty, never null"`
-	PublishedDate string              `json:"published_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
-	Publisher     string              `json:"publisher,omitempty"`
-}
-
-// LiteraryWorkSeries places the work in a book series.
-type LiteraryWorkSeries struct {
-	Name  string   `json:"name"`
-	Index *float64 `json:"index,omitempty"`
-}
-
-// LiteraryWorkOutput is the getLiteraryWork response.
-type LiteraryWorkOutput struct {
-	Body LiteraryWork
-}
-
 // --- registration ---
 
 const (
@@ -289,8 +218,6 @@ func registerCatalogActions(reg *Registry) {
 	refreshPersonOperation.RetrySafety = RetrySafetyNonRetryable
 	Register(reg, withOrigins(refreshPersonOperation, grantedViewerRefresh), reg.refreshPerson)
 
-	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/works/{work_id}", "getLiteraryWork", "catalog",
-		"A literary work with the ebook and audiobook editions the viewer can see and their progress.")), grantedCatalogRead), reg.getLiteraryWork)
 }
 
 // --- helpers ---
@@ -481,29 +408,6 @@ func (reg *Registry) peopleAccessFilter(ctx context.Context) (catalogpkg.AccessF
 	return filter, nil
 }
 
-func (reg *Registry) getLiteraryWork(ctx context.Context, in *LiteraryWorkInput) (*LiteraryWorkOutput, error) {
-	if reg.deps.LiteraryWorks == nil || reg.deps.CatalogAccess == nil {
-		return nil, unavailable("literary works")
-	}
-	if _, _, p := viewerIdentity(ctx); p != nil {
-		return nil, p
-	}
-	workID := strings.TrimSpace(in.WorkID)
-	if workID == "" {
-		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: "path.work_id", Code: codeRequired, Detail: "work_id is required"})
-	}
-	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, handlers.AccessFilterOptions{})
-	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
-	}
-	work, err := reg.deps.LiteraryWorks.Work(ctx, workID, filter)
-	if err != nil {
-		return nil, serviceProblem(err)
-	}
-	return &LiteraryWorkOutput{Body: literaryWorkOf(work)}, nil
-}
-
 // --- renderers ---
 
 func translationJobOf(j *translation.Job) MetadataTranslationJob {
@@ -519,34 +423,4 @@ func translationJobOf(j *translation.Job) MetadataTranslationJob {
 func personOf(v handlers.PersonView) Person {
 	return Person{ID: IDFromInt(v.ID), Name: v.Name, Bio: v.Bio, BirthDate: v.BirthDate, DeathDate: v.DeathDate, Birthplace: v.Birthplace, Homepage: v.Homepage,
 		PhotoURL: v.PhotoURL, PhotoThumbhash: v.PhotoThumbhash, TmdbID: v.TmdbID, ImdbID: v.ImdbID, TvdbID: v.TvdbID, PlexGUID: v.PlexGUID}
-}
-
-func literaryWorkOf(w *literaryworks.DetailResponse) LiteraryWork {
-	out := LiteraryWork{WorkID: w.WorkID, WorkTitle: w.WorkTitle, PrimaryCoverURL: w.PrimaryCoverURL, Authors: []LiteraryWorkAuthor{}, Formats: []LiteraryWorkFormat{},
-		Metadata: LiteraryWorkMetadata{Description: w.Metadata.Description, Genres: w.Metadata.Genres, PublishedDate: w.Metadata.PublishedDate, Publisher: w.Metadata.Publisher}}
-	if out.Metadata.Genres == nil {
-		out.Metadata.Genres = []string{}
-	}
-	if s := w.Metadata.Series; s != nil {
-		out.Metadata.Series = &LiteraryWorkSeries{Name: s.Name, Index: s.Index}
-	}
-	for _, a := range w.Authors {
-		out.Authors = append(out.Authors, LiteraryWorkAuthor{PersonID: ID(a.PersonID), Name: a.Name})
-	}
-	for _, f := range w.Formats {
-		format := LiteraryWorkFormat{Type: f.Type, ContentID: f.ContentID, LibraryID: idOfPositive(f.LibraryID), AvailableFiles: []LiteraryWorkFile{}}
-		for _, file := range f.AvailableFiles {
-			format.AvailableFiles = append(format.AvailableFiles, LiteraryWorkFile{FileID: IDFromInt(int64(file.FileID)), OriginalFilename: file.OriginalName, Format: file.Format,
-				MIMEType: file.MIMEType, Size: file.Size, DurationSeconds: file.DurationSeconds})
-		}
-		if p := f.Progress; p != nil {
-			progress := &LiteraryWorkProgress{Kind: p.Kind, Progress: p.Progress, PositionSeconds: p.PositionSeconds, DurationSeconds: p.DurationSeconds}
-			if t, err := time.Parse(time.RFC3339, p.UpdatedAt); err == nil {
-				progress.UpdatedAt = instantPtr(&t)
-			}
-			format.Progress = progress
-		}
-		out.Formats = append(out.Formats, format)
-	}
-	return out
 }

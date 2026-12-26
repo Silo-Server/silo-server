@@ -129,8 +129,11 @@ type parsedAudiobookFile struct {
 	AudioDetails    *models.AudioFileDetails // per-file audio details, from the probe
 	Bitrate         int                      // kbps
 	CodecAudio      string                   // aac, mp3, opus, flac
-	Container       string                   // m4b, mp3, mka, ...
-	AudioChannels   int
+	// AudioTracks have to be stored: without them the first page or play of the
+	// book probes the file again (NeedsCriticalProbeRepair).
+	AudioTracks   []models.AudioTrack
+	Container     string // m4b, mp3, mka, ...
+	AudioChannels int
 	// Size and ModifiedAt are captured before probing so the persisted row
 	// can be checked against them after the probe: a file replaced mid-scan
 	// must not store old probe facts under the new file's identity.
@@ -181,6 +184,7 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 				AudioDetails:    probed.AudioDetails,
 				Bitrate:         probed.Bitrate,
 				CodecAudio:      probed.CodecAudio,
+				AudioTracks:     probedAudioTracks(probed),
 				Container:       probed.Container,
 				AudioChannels:   probed.AudioChannels,
 				Size:            size,
@@ -408,7 +412,7 @@ func (u *unchangedAudiobook) audiobook(tags bookInfo) *parsedAudiobook {
 	for _, file := range files {
 		part := parsedAudiobookFile{
 			Path: file.FilePath, Duration: file.Duration, PreciseDuration: file.PreciseDuration,
-			AudioDetails: file.AudioDetails, Bitrate: file.Bitrate, CodecAudio: file.CodecAudio,
+			AudioDetails: file.AudioDetails, Bitrate: file.Bitrate, CodecAudio: file.CodecAudio, AudioTracks: file.AudioTracks,
 			Container: file.Container, AudioChannels: file.AudioChannels,
 			Size: file.FileSize, ModifiedAt: *file.FileModifiedAt,
 		}

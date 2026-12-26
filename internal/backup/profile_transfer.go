@@ -298,7 +298,7 @@ func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scop
 	}
 	// An id the catalog no longer holds hides nothing: no read can show it,
 	// and the export keeps the profile's own record of it for another server.
-	known, err := newItemResolver(ctx, tx, nil, ids, includeRetainedItems)
+	known, err := newItemResolver(ctx, tx, nil, ids, includeRetainedItems, time.Time{})
 	if err != nil {
 		return keep, err
 	}
@@ -522,8 +522,15 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	for _, sum := range doc.summaries {
 		extra = append(extra, sum.Items...)
 	}
-	items, err := newItemResolver(ctx, tx, doc.Items, extra, listedItems)
+	var writtenAt time.Time
+	if result.SameServer {
+		writtenAt = doc.ExportedAt
+	}
+	items, err := newItemResolver(ctx, tx, doc.Items, extra, listedItems, writtenAt)
 	if err != nil {
+		return nil, err
+	}
+	if err := lockImportedBooks(ctx, tx, items); err != nil {
 		return nil, err
 	}
 	// Library references survive only on the server that wrote them, and

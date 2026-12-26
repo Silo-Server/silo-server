@@ -51,7 +51,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/user/libraries(/capabilities)?$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/home/(capabilities|layout|sections(/[^/]+/items)?)$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`)},
-		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|audiobook-groups|people(/[^/]+)?|works/[^/]+|box-sets(/[^/]+)?|items/[^/]+(/(episodes|versions|box-set))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
+		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|book-groups|people(/[^/]+)?|box-sets(/[^/]+)?|items/[^/]+(/(episodes|versions|box-set))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/catalog/(query|letters)$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/catalog/items/batch$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/images/capabilities$`)},

@@ -18,7 +18,7 @@ import (
 // chapter-thumb retry state, copy-safety scan columns, and *_markers_detected_at.
 // A field the detail build starts reading must be added here; the DB test
 // TestDetailFilesMatchFullReadDB fails when the two reads disagree.
-const detailBaseFileColumns = `id, content_id, episode_id, extra_id,
+var detailBaseFileColumns = `id, content_id, episode_id, extra_id,
 	media_folder_id, base_type,
 	file_path, file_size, file_modified_at, file_hash,
 	codec_video, codec_audio, resolution, audio_channels, hdr, container,
@@ -27,7 +27,7 @@ const detailBaseFileColumns = `id, content_id, episode_id, extra_id,
 	edition_raw, edition_key,
 	presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total,
 	multi_episode_start, multi_episode_end,
-	probe_source, probe_updated_at, probe_failed_at, created_at`
+	probe_source, probe_updated_at, probe_failed_at, created_at, ` + catalog.FileHiddenByFormatSQL("media_files")
 
 // detailMarkerColumns holds the 29 marker columns (including marker_segments
 // JSONB and season_number/episode_number for MarkerFileIdentity) omitted when
@@ -76,7 +76,7 @@ func (s *mediaFileRowScan) detailDests(f *models.MediaFile, proj catalog.DetailF
 		&s.editionRaw, &s.editionKey,
 		&s.presentationKind, &s.presentationGroupKey, &s.presentationPartIndex, &s.presentationPartTotal,
 		&s.multiEpisodeStart, &s.multiEpisodeEnd,
-		&s.probeSource, &f.ProbeUpdatedAt, &f.ProbeFailedAt, &f.CreatedAt,
+		&s.probeSource, &f.ProbeUpdatedAt, &f.ProbeFailedAt, &f.CreatedAt, &f.HiddenByFormat,
 	)
 	if proj.SkipChapters {
 		dest = append(dest, hasChapters)

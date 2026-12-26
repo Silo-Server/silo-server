@@ -103,7 +103,7 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id = $1`, f.adults[0]); err != nil {
 		t.Fatal(err)
 	}
-	open, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, "movie", 5, catalog.AccessFilter{})
+	open, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, []string{"movie"}, 5, catalog.AccessFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 		"hidden library":  {DisabledLibraryIDs: []int{f.adultLb}},
 		"rating ceiling":  {MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}},
 	} {
-		items, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, "movie", 5, filter)
+		items, err := repo.FindSimilar(ctx, embedding, []string{f.anchor}, []string{"movie"}, 5, filter)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -129,7 +129,7 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 		}
 	}
 
-	none, err := repo.FindSimilar(ctx, embedding, nil, "movie", 5, catalog.AccessFilter{AllowedLibraryIDs: []int{}})
+	none, err := repo.FindSimilar(ctx, embedding, nil, []string{"movie"}, 5, catalog.AccessFilter{AllowedLibraryIDs: []int{}})
 	if err != nil || len(none) != 0 {
 		t.Fatalf("no allowed library: %v, %v; want nothing", none, err)
 	}

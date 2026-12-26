@@ -826,7 +826,10 @@ func (r *PersonRepository) search(ctx context.Context, query string, limit int, 
 				SELECT people.id AS ranked_id, ` + exact + ` AS exact,
 					(SELECT count(*) ` + visibleCredits + `) AS credits
 				FROM matched people WHERE (SELECT count(*) FROM matched) < ` + tooMany + `
-			) ranked JOIN people ON people.id = ranked.ranked_id
+			) ranked
+			-- By key, also when the count of credits is priced so high, as before
+			-- the first ANALYZE, that a scan of all people looks no dearer.
+			CROSS JOIN LATERAL (SELECT ` + columns + ` FROM people WHERE people.id = ranked.ranked_id OFFSET 0) people
 			WHERE ranked.credits > 0
 			ORDER BY ranked.exact DESC, ranked.credits DESC, name ASC, id ASC LIMIT $1`
 		people, err := r.queryPeople(ctx, rankedSQL, args)
@@ -936,14 +939,23 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 		*argIdx = *argIdx + 1
 	}
 	// Episode access follows the parent series, while scope and excluded
-	// media types describe the credited item itself.
-	if scope.Listed {
-		ApplyListedLibraryAccessFilter("access_item.content_id", filter, &conditions, args, argIdx)
-	} else {
-		appendDetailLibraryAccess("access_item", filter, &conditions, args, argIdx)
+	// media types describe the credited item itself. The types of books and
+	// their editions go along: an episode's series is neither, and a book is
+	// judged by the editions the excluded types leave.
+	viewer := filter
+	viewer.ExcludedMediaTypes = slices.DeleteFunc(slices.Clone(filter.ExcludedMediaTypes), func(excluded string) bool {
+		return excluded != bookItemType && !slices.Contains(editionItemTypes, excluded)
+	})
+	read := ItemRead{Listed: scope.Listed, Detail: !scope.Listed, ByKey: true, Fenced: true, OnePerBook: true, Types: types} // an episode's series is no book either
+	if scope.LibraryID > 0 {
+		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below
 	}
-	applyAccessFilter("access_item", AccessFilter{MaturityLimits: filter.MaturityLimits}, &conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, args, argIdx)
+	ApplyItemAccess("access_item", read, viewer, &conditions, args, argIdx)
+	if len(filter.ExcludedMediaTypes) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT (mi.type = ANY($%d))", *argIdx))
+		*args = append(*args, filter.ExcludedMediaTypes)
+		*argIdx = *argIdx + 1
+	}
 	if scope.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries scope_mil WHERE scope_mil.content_id = access_item.content_id AND scope_mil.media_folder_id = $%d)", *argIdx))
 		*args = append(*args, scope.LibraryID)
@@ -958,7 +970,12 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 		*args = append(*args, scope.ContentID)
 		*argIdx = *argIdx + 1
 	}
-	return `FROM item_people ip
+	credits := "item_people"
+	if shown := newShownBooks(filter, types, true, args, argIdx); shown != nil {
+		// Naming the person inside keeps the planner from reading everyone's credits.
+		credits = "(SELECT * FROM " + shown.credits(true, bookCreditKinds...) + " credited WHERE credited.person_id = " + personIDExpr + ")"
+	}
+	return `FROM ` + credits + ` ip
 			JOIN media_items mi ON mi.content_id = ip.content_id
 			JOIN media_items access_item ON access_item.content_id = CASE
 				WHEN mi.type = 'episode' THEN ` + episodeParentSeriesIDExpr("mi.content_id") + `
@@ -1969,6 +1986,7 @@ func (r *PersonRepository) CountItemsByType(ctx context.Context, personID int64)
 		FROM item_people ip
 		JOIN media_items mi ON mi.content_id = ip.content_id
 		WHERE ip.person_id = $1
+		  AND `+LinkedEditionExclusionWhere("mi")+`
 		  AND `+InSomeLibraryWhere(`CASE WHEN mi.type = 'episode' THEN `+episodeParentSeriesIDExpr("mi.content_id")+` ELSE mi.content_id END`)+`
 		GROUP BY mi.type`, personID,
 	)

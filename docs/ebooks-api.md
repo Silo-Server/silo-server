@@ -1,14 +1,16 @@
 # Ebook reader API
 
-> Release scope: the ebook reader is a **beta** feature. It stays available
-> as-is in 1.0, outside the support promise, until a consolidated Books effort
-> replaces it (no assigned release date). See the
-> [scope decision](architecture/v1-scope.md#library-scope-books-deferred).
+> Release scope: the ebook reader is a **beta** feature, available in 1.0
+> outside the support promise and outside 1.0 acceptance. Ebooks are editions
+> of books in Books libraries and no longer wait for a later Books effort. See
+> the [scope decision](architecture/v1-scope.md#library-scope).
 
 The reader progress operations use the reader stores and the shared media
 authorization. They require account authentication and
 a verified `X-Profile-Id`. Current item access is checked on reads; writes also
-check that the accessible ebook file belongs to the requested item.
+check that the accessible ebook file belongs to the requested item. `{content_id}` is
+always the ebook itself. For a [book](catalog-api.md#books), name one of its ebook
+editions: saving progress or creating an annotation with the book's ID returns `422`.
 
 | Operation | Method and path |
 | --- | --- |

@@ -172,21 +172,24 @@ var intentTables = []struct {
 	table    string
 	idColumn string
 	keyCols  []string
+	// newestBy, when set, is the time column that decides a collision instead:
+	// the newest row wins, since it holds what the profile said last.
+	newestBy string
 }{
-	{"user_favorites", colMediaItemID, []string{colUserID, colProfileID}},
-	{"user_watchlist", colMediaItemID, []string{colUserID, colProfileID}},
-	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}},
-	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}},
-	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
-	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
-	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
-	{"custom_overlay_items", "content_id", []string{"overlay_id"}},
-	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
-	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
-	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},
-	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}},
-	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}},
-	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}},
+	{"user_favorites", colMediaItemID, []string{colUserID, colProfileID}, ""},
+	{"user_watchlist", colMediaItemID, []string{colUserID, colProfileID}, ""},
+	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}, "rated_at"},
+	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}, ""},
+	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}, ""},
+	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}, ""},
+	{"library_collection_items", colMediaItemID, []string{"collection_id"}, ""},
+	{"custom_overlay_items", "content_id", []string{"overlay_id"}, ""},
+	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}, "dismissed_at"},
+	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}, ""},
+	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
+	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
+	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
+	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}, ""},
 }
 
 // itemStateColumns are the columns outside intentTables through which
@@ -317,6 +320,9 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 	report.ProgressMoved += moved
 	report.ProgressConflicts += conflicts
 
+	if err := DropOlderPairs(ctx, tx, fromIDs, toIDs); err != nil {
+		return err
+	}
 	for _, intent := range intentTables {
 		movedRows, err := moveIntentPairs(ctx, tx, intent.table, intent.idColumn, intent.keyCols, fromIDs, toIDs)
 		if err != nil {
@@ -465,6 +471,34 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 	return int(tag.RowsAffected()), conflicts, nil
 }
 
+// DropOlderPairs removes the destination rows that lose to a newer source row
+// in the intent tables where the newest row wins. Call it before moving the
+// pairs, which keeps the destination's row on a collision.
+func DropOlderPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) error {
+	for _, intent := range intentTables {
+		if intent.newestBy == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM `+intent.table+` dest
+			USING `+pairsCTE+`, `+intent.table+` src
+			WHERE src.`+intent.idColumn+` = p.from_id
+			  AND dest.`+intent.idColumn+` = p.to_id`+sameKeySQL(intent.keyCols)+`
+			  AND src.`+intent.newestBy+` > dest.`+intent.newestBy, fromIDs, toIDs); err != nil {
+			return fmt.Errorf("reattribute: %s older rows: %w", intent.table, err)
+		}
+	}
+	return nil
+}
+
+func sameKeySQL(keyCols []string) string {
+	join := ""
+	for _, col := range keyCols {
+		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
+	}
+	return join
+}
+
 // lockProgress locks the source rows a move takes, those last played from
 // fileIDs unless it is nil, and the row of the same profile on each one's
 // destination, so a save to one of them is either seen by the move or waits
@@ -499,15 +533,11 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 			return 0, err
 		}
 	}
-	join := ""
-	for _, col := range keyCols {
-		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
-	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM `+table+` src
 		USING `+pairsCTE+`, `+table+` dest
 		WHERE src.`+idColumn+` = p.from_id
-		  AND dest.`+idColumn+` = p.to_id`+join+`
+		  AND dest.`+idColumn+` = p.to_id`+sameKeySQL(keyCols)+`
 	`, fromIDs, toIDs); err != nil {
 		return 0, fmt.Errorf("reattribute: %s dedupe: %w", table, err)
 	}
@@ -617,6 +647,9 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 	// Intent rows only move when the operator asserts the whole identity was
 	// wrong; evidence about individual files cannot attribute intent.
 	if opts.Mode == HistoryModeMoveAll {
+		if err := DropOlderPairs(ctx, tx, []string{opts.FromContentID}, []string{opts.ToContentID}); err != nil {
+			return err
+		}
 		for _, intent := range intentTables {
 			movedRows, err := moveIntentPairs(ctx, tx, intent.table, intent.idColumn, intent.keyCols,
 				[]string{opts.FromContentID}, []string{opts.ToContentID})

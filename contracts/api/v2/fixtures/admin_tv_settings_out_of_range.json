@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "must be between 0 and 3600",
-  "instance": "urn:silo:request:00000000000000000000037d",
+  "instance": "urn:silo:request:000000000000000000000383",
   "errors": [
     {
       "location": "body.timeshift_window_seconds",

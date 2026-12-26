@@ -129,7 +129,7 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	if detail == nil {
 		return
 	}
-	{
+	if detail.Type != itemTypeBook { // Its detail names the edition already.
 		input := catalog.PlayableTargetInput{
 			ContentID:    detail.ContentID,
 			Type:         detail.Type,
@@ -159,8 +159,8 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 				detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)
 			}
 		}
-	case "movie", "episode", "audiobook", "ebook":
-		if batched && detail.Type != itemTypeEbook {
+	case "movie", "episode", "audiobook", "ebook", itemTypeBook:
+		if batched && detail.Type != itemTypeEbook && detail.Type != itemTypeBook {
 			detail.SeasonUserData = state.leaf
 		} else {
 			detail.SeasonUserData = h.items.getLeafUserData(ctx, v, detail.ContentID, detail.Type)
@@ -238,7 +238,15 @@ func (h *CatalogResourceHandler) batchedViewerState(ctx context.Context, v ItemV
 	userID := v.accountID(ctx)
 	var rating *catalog.UserRating
 	if h.items.ratingsRepo != nil {
-		catalog.QueueUserRating(&batch, userID, profileID, detail.ContentID, &rating)
+		ratedID := detail.ContentID
+		if detail.Type == itemTypeAudiobook || detail.Type == itemTypeEbook {
+			state, err := h.items.books.stateOf(ctx, []string{ratedID})
+			if err != nil {
+				return detailViewerState{}, true
+			}
+			ratedID = state.Of(ratedID)
+		}
+		catalog.QueueUserRating(&batch, userID, profileID, ratedID, &rating)
 	}
 	promoteAccess := v.Access
 	promoteAccess.UserID, promoteAccess.ProfileID = userID, profileID

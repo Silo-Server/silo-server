@@ -21,6 +21,7 @@ import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import NowListeningHero from "@/components/NowListeningHero";
 import SectionRow from "@/components/SectionRow";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isBooksLibraryType } from "@/lib/bookFormats";
 import { HERO_BANNER_SIZE_TALL } from "@/lib/design-system";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { planNextHomeSectionBatch } from "./homeSectionQueue";
@@ -36,7 +37,7 @@ import { useT, type Translate } from "@/i18n";
 
 interface LibraryRecommendedProps {
   libraryId: number;
-  /** Library type ("movies", "series", "audiobooks", ...); drives the hero style. */
+  /** The library's libraryPageKind ("movies", "series", "books", ...); drives the hero style. */
   libraryType?: string;
   /**
    * Reports whether the page is currently rendering a hero banner (i.e. a
@@ -340,10 +341,13 @@ function renderHeroSlot(
   if (!hero) return null;
 
   if (hero.state === "ready" && hero.section) {
-    // Audiobook libraries feature their continue-listening section, rendered
+    // Libraries with audiobooks feature their continue-listening section, rendered
     // as a resume deck — square covers have no backdrop to feed the cinematic
     // carousel hero.
-    if (isAudiobookLibraryType(libraryType) && hero.section.section_type === "continue_watching") {
+    if (
+      (isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)) &&
+      hero.section.section_type === "continue_watching"
+    ) {
       return <NowListeningHero section={hero.section} libraryId={libraryId} />;
     }
     return (

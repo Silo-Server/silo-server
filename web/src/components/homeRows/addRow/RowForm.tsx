@@ -152,7 +152,6 @@ export function RowForm({
   liveLabel,
   previewOffText,
   shows,
-  variantLocked,
   libraries,
   onLibraryPage,
   onVariant,
@@ -170,8 +169,6 @@ export function RowForm({
   previewOffText: string;
   /** Edit row only. */
   shows?: ShowsLine;
-  /** No variant control: Continue Reading rows. */
-  variantLocked: boolean;
   libraries: ParamLibrary[];
   onLibraryPage: boolean;
   onVariant: (presetKey: string) => void;
@@ -190,7 +187,7 @@ export function RowForm({
 }) {
   const t = useT();
   const nameId = useId();
-  const family = variantLocked ? undefined : variantFamily(draft.sectionType);
+  const family = variantFamily(draft.sectionType);
   const rules = FILTER_SECTION_TYPES.has(draft.sectionType);
   const control = contentLocked ? null : (
     <KindControl

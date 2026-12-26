@@ -120,6 +120,9 @@ func (l *PGLibraryRefreshItemLister) ListLibraryItems(ctx context.Context, libra
 		JOIN media_folders f ON f.id = mil.media_folder_id
 		JOIN media_items mi ON mi.content_id = mil.content_id
 		WHERE mil.media_folder_id = $1
+		  -- A book has no files or provider of its own; its editions are
+		  -- listed here themselves, and refresh it.
+		  AND mi.type <> 'book'
 		  -- An item an admin ignored is left unmatched on purpose; refreshing
 		  -- it would only rescan its folder for nothing. An ignored audiobook
 		  -- still has its tags read again.
@@ -319,9 +322,14 @@ func (e *LibraryRefreshExecutor) Execute(
 		}()
 	}
 
+	var audiobooksDone *LibraryRefreshResult
 	if req.Mode == LibraryRefreshModeFull {
-		if result, handled, err := e.refreshAudiobookLibrary(ctx, req, progress); handled || err != nil {
+		result, handled, err := e.refreshAudiobookLibrary(ctx, req, progress)
+		if err != nil {
 			return result, err
+		}
+		if handled {
+			audiobooksDone = result
 		}
 	}
 
@@ -331,8 +339,11 @@ func (e *LibraryRefreshExecutor) Execute(
 	}
 	// Only a full refresh touches audiobooks, and only to read their tags
 	// again and hand unmatched ones back to the audiobook enricher.
-	if req.Mode != LibraryRefreshModeFull {
+	if req.Mode != LibraryRefreshModeFull || audiobooksDone != nil {
 		items = slices.DeleteFunc(items, func(item LibraryRefreshItem) bool { return item.Audiobook })
+	}
+	if audiobooksDone != nil && len(items) == 0 {
+		return audiobooksDone, nil
 	}
 
 	result := &LibraryRefreshResult{
@@ -398,6 +409,15 @@ func (e *LibraryRefreshExecutor) Execute(
 		}
 	}
 
+	if audiobooksDone != nil {
+		// A books library with both formats: the ebooks were refreshed above,
+		// the audiobooks by the library scan before them.
+		result.TotalItems += audiobooksDone.TotalItems
+		result.ItemsWithoutIDs += audiobooksDone.ItemsWithoutIDs
+		result.PipelineOK += audiobooksDone.PipelineOK
+		result.PipelineFailed += audiobooksDone.PipelineFailed
+		result.AudiobooksQueued = audiobooksDone.AudiobooksQueued
+	}
 	return result, nil
 }
 

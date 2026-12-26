@@ -123,13 +123,9 @@ func (s *DetailService) mediaItemCards(ctx context.Context, items []*models.Medi
 	if err != nil {
 		return nil, err
 	}
-	presentationOK := func(string) bool { return true }
-	if filter.PresentationLibraryID != nil {
-		membership, err := s.itemRepo.GetItemsInLibrary(ctx, foundIDs, *filter.PresentationLibraryID)
-		if err != nil {
-			return nil, err
-		}
-		presentationOK = func(id string) bool { return membership[id] }
+	presentationOK, err := s.presentedItems(ctx, items, filter)
+	if err != nil {
+		return nil, err
 	}
 	visible := make([]*models.MediaItem, 0, len(items))
 	for _, item := range items {
@@ -139,6 +135,9 @@ func (s *DetailService) mediaItemCards(ctx context.Context, items []*models.Medi
 	}
 	if len(visible) == 0 {
 		return result, nil
+	}
+	if visible, err = s.booksShownTo(ctx, visible, filter); err != nil {
+		return nil, err
 	}
 	targetByID, locByID, err := s.loadItemLocalizations(ctx, visible, filter)
 	if err != nil {

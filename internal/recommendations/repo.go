@@ -35,12 +35,12 @@ const embeddingLockSettingKey = "recommendations.embedding_lock"
 const hnswEfSearch = 200
 
 // watchedActivityCTE unifies video watch progress and ebook reader progress
-// into one activity stream. Episodes roll up to their parent series via
-// COALESCE(e.series_id, ...). The ebook completed flag is derived from the
-// shared finished-progress threshold.
+// into one activity stream. Episodes roll up to their parent series and
+// editions to their book. The ebook completed flag is derived from the shared
+// finished-progress threshold.
 var watchedActivityCTE = fmt.Sprintf(`
 watched_activity AS (
-	SELECT COALESCE(e.series_id, wp.media_item_id) AS item_id,
+	SELECT COALESCE(e.series_id, be.work_content_id, wp.media_item_id) AS item_id,
 	       wp.media_item_id AS leaf_item_id,
 	       wp.user_id,
 	       wp.profile_id,
@@ -49,6 +49,7 @@ watched_activity AS (
 	       wp.completed AS completed
 	FROM   user_watch_progress wp
 	LEFT JOIN episodes e ON e.content_id = wp.media_item_id
+	LEFT JOIN book_editions be ON be.edition_content_id = wp.media_item_id
 	WHERE  (wp.completed = true OR (wp.duration_seconds > 0 AND wp.position_seconds / wp.duration_seconds >= 0.5))
 	  AND  NOT EXISTS (
 		SELECT 1
@@ -59,7 +60,7 @@ watched_activity AS (
 		  AND  wp.updated_at <= hhi.hidden_before
 	  )
 	UNION ALL
-	SELECT erp.content_id AS item_id,
+	SELECT COALESCE(be.work_content_id, erp.content_id) AS item_id,
 	       erp.content_id AS leaf_item_id,
 	       erp.user_id,
 	       erp.profile_id,
@@ -67,6 +68,7 @@ watched_activity AS (
 	       erp.updated_at,
 	       erp.progress >= %s AS completed
 	FROM   ebook_reader_progress erp
+	LEFT JOIN book_editions be ON be.edition_content_id = erp.content_id
 	WHERE  erp.progress >= 0.5
 	  AND  NOT EXISTS (
 		SELECT 1
@@ -357,23 +359,6 @@ func (r *Repo) SetEmbeddingLock(ctx context.Context, lock EmbeddingLock) error {
 	return nil
 }
 
-// GetEmbedding retrieves the embedding vector for a media item.
-// Returns nil, nil when no embedding exists.
-func (r *Repo) GetEmbedding(ctx context.Context, itemID string) ([]float32, error) {
-	var v pgvector.HalfVector
-	err := r.pool.QueryRow(ctx,
-		`SELECT embedding::halfvec FROM media_item_embeddings WHERE media_item_id = $1`,
-		itemID,
-	).Scan(&v)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("get embedding for item %s: %w", itemID, err)
-	}
-	return v.Slice(), nil
-}
-
 // excludeEmbeddingIDsCondition drops the item IDs bound to $2 from an
 // embedding scan.
 const excludeEmbeddingIDsCondition = "e.media_item_id != ALL($2)"
@@ -428,8 +413,7 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 	conditions := []string{excludeEmbeddingIDsCondition, "mi.type IN ('movie', 'series')"}
 	args := []any{centroid, seedIDs, limit}
 	argIdx := len(args) + 1
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: recommendableMediaTypes}, filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 			SELECT e.media_item_id,
 			       e.embedding::halfvec(3072) <=> $1::halfvec(3072) AS distance
@@ -468,14 +452,15 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 }
 
 // FindSimilar returns items ordered by cosine similarity to the given embedding,
-// excluding the specified item IDs. When mediaType is non-empty, results are
-// restricted to that media_items.type so cross-media-type results never appear
-// (e.g. an audiobook in a "Similar to this movie" rail) once audiobook
-// embeddings exist alongside movie/series ones. filter's library and maturity
-// limits apply in the query, as in findTasteProfileCandidates, so a restricted
-// viewer gets limit items it can see; a zero filter applies none.
-func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs []string, mediaType string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error) {
-	candidates, err := r.findSimilar(ctx, embedding, excludeIDs, mediaType, limit, filter, false)
+// excluding the specified item IDs. Results keep to mediaTypes, or to no type
+// when there are none, so a book does not appear among a movie's similar titles.
+// filter's library and maturity limits apply in the query, as in
+// findTasteProfileCandidates, so a restricted viewer gets limit items it can
+// see; a zero filter applies none. A book is one result, however many editions
+// it has. Its embedding is made of the edition that describes it, so a viewer who may
+// not see that edition does not get the book.
+func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs, mediaTypes []string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error) {
+	candidates, err := r.findSimilar(ctx, embedding, excludeIDs, mediaTypes, limit, filter, false)
 	if err != nil {
 		return nil, err
 	}
@@ -529,27 +514,28 @@ type SimilarCandidate struct {
 
 // FindSimilarCandidates is FindSimilar returning each item's details, read by
 // the same query, so the Similar list need not read them again.
-func (r *Repo) FindSimilarCandidates(ctx context.Context, embedding []float32, excludeIDs []string, mediaType string, limit int, filter catalog.AccessFilter) ([]SimilarCandidate, error) {
-	return r.findSimilar(ctx, embedding, excludeIDs, mediaType, limit, filter, true)
+func (r *Repo) FindSimilarCandidates(ctx context.Context, embedding []float32, excludeIDs, mediaTypes []string, limit int, filter catalog.AccessFilter) ([]SimilarCandidate, error) {
+	return r.findSimilar(ctx, embedding, excludeIDs, mediaTypes, limit, filter, true)
 }
 
 // findSimilar is FindSimilar, also reading each item's details when
 // withDetails is set.
-func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs []string, mediaType string, limit int, filter catalog.AccessFilter, withDetails bool) ([]SimilarCandidate, error) {
+func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs, mediaTypes []string, limit int, filter catalog.AccessFilter, withDetails bool) ([]SimilarCandidate, error) {
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return []SimilarCandidate{}, nil
 	}
 	if excludeIDs == nil {
 		excludeIDs = []string{}
 	}
-	conditions := []string{
-		excludeEmbeddingIDsCondition,
-		"($4 = '' OR mi.type = $4)",
+	conditions := []string{excludeEmbeddingIDsCondition}
+	args := []any{pgvector.NewHalfVector(embedding), excludeIDs, limit}
+	if len(mediaTypes) > 0 {
+		args = append(args, mediaTypes)
+		conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", len(args)))
 	}
-	args := []any{pgvector.NewHalfVector(embedding), excludeIDs, limit, mediaType}
 	argIdx := len(args) + 1
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
 		details = `,
@@ -725,9 +711,7 @@ func (r *Repo) findTasteProfileCandidates(
 			return []ScoredItem{}, map[string]CandidateDetails{}, nil
 		}
 	}
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 
 	columns, names := `COALESCE(mi.genres, '{}'::text[]) AS genres`, `genres`
 	if withDetails {
@@ -869,11 +853,11 @@ func (r *Repo) ListEmbeddingTextCandidates(ctx context.Context, afterID, current
 			       array_to_string(array_remove(ARRAY[
 			           CASE
 			               WHEN cardinality(COALESCE(mi.genres, ARRAY[]::text[])) > 0 AND COALESCE(mi.overview, '') <> ''
-			                   THEN array_to_string(mi.genres, ', ') || ' ' || CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' ELSE 'movie' END || ' about ' || substr(mi.overview, 1, 1000)
+			                   THEN array_to_string(mi.genres, ', ') || ' ' || CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' WHEN mi.type = 'book' THEN 'book' ELSE 'movie' END || ' about ' || substr(mi.overview, 1, 1000)
 			               WHEN cardinality(COALESCE(mi.genres, ARRAY[]::text[])) > 0
-			                   THEN array_to_string(mi.genres, ', ') || ' ' || CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' ELSE 'movie' END
+			                   THEN array_to_string(mi.genres, ', ') || ' ' || CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' WHEN mi.type = 'book' THEN 'book' ELSE 'movie' END
 			               WHEN COALESCE(mi.overview, '') <> ''
-			                   THEN CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' ELSE 'movie' END || '. ' || substr(mi.overview, 1, 1000)
+			                   THEN CASE WHEN mi.type = 'series' THEN 'TV series' WHEN mi.type = 'audiobook' THEN 'audiobook' WHEN mi.type = 'ebook' THEN 'ebook' WHEN mi.type = 'book' THEN 'book' ELSE 'movie' END || '. ' || substr(mi.overview, 1, 1000)
 			               ELSE NULL
 			           END,
 			           CASE WHEN COALESCE(mi.year, 0) > 0
@@ -882,11 +866,11 @@ func (r *Repo) ListEmbeddingTextCandidates(ctx context.Context, afterID, current
 			           END,
 			           CASE WHEN COALESCE(mi.content_rating, '') <> '' THEN 'Rated ' || mi.content_rating ELSE NULL END,
 			           CASE WHEN COALESCE(mi.tagline, '') <> '' THEN '"' || mi.tagline || '"' ELSE NULL END,
-			           CASE WHEN mi.type NOT IN ('audiobook', 'ebook') AND actors.names <> '' THEN 'Cast: ' || actors.names ELSE NULL END,
-			           CASE WHEN mi.type NOT IN ('audiobook', 'ebook') AND directors.names <> '' THEN 'Directed by ' || directors.names ELSE NULL END,
+			           CASE WHEN mi.type NOT IN ('book', 'audiobook', 'ebook') AND actors.names <> '' THEN 'Cast: ' || actors.names ELSE NULL END,
+			           CASE WHEN mi.type NOT IN ('book', 'audiobook', 'ebook') AND directors.names <> '' THEN 'Directed by ' || directors.names ELSE NULL END,
 			           CASE
-			               WHEN mi.type IN ('audiobook', 'ebook') AND authors.names <> '' THEN 'Written by ' || authors.names
-			               WHEN mi.type NOT IN ('audiobook', 'ebook') AND writers.names <> '' THEN 'Written by ' || writers.names
+			               WHEN mi.type IN ('book', 'audiobook', 'ebook') AND authors.names <> '' THEN 'Written by ' || authors.names
+			               WHEN mi.type NOT IN ('book', 'audiobook', 'ebook') AND writers.names <> '' THEN 'Written by ' || writers.names
 			               ELSE NULL
 			           END,
 			           CASE WHEN mi.type = 'audiobook' AND narrators.names <> '' THEN 'Narrated by ' || narrators.names ELSE NULL END,
@@ -1766,9 +1750,10 @@ func (r *Repo) MarkAllProfilesStaleForPolicy(ctx context.Context, generation int
 
 // MarkProfilesStaleForItems marks stale every taste profile whose progress,
 // history, ebook reading progress, rating, favorite or watchlist entry points
-// at one of itemIDs or at an episode of a series among them. Catalog merges
-// and splits call it after they move user state onto itemIDs, and the
-// embedding backfill after it stores their vectors. A live Postgres profile
+// at one of itemIDs, at an episode of a series among them or at an edition of a
+// book among them. Catalog merges and splits call it after they move user state
+// onto itemIDs, and the embedding backfill after it stores their vectors. A live
+// Postgres profile
 // with no taste row yet gets a vectorless one, as MarkProfileStale gives it,
 // so a first build that read the items before this mark does not consume it.
 // It returns how many profiles it marked.
@@ -1781,6 +1766,8 @@ func (r *Repo) MarkProfilesStaleForItems(ctx context.Context, itemIDs []string) 
 			SELECT unnest($1::text[]) AS id
 			UNION
 			SELECT content_id FROM episodes WHERE series_id = ANY($1::text[])
+			UNION
+			SELECT edition_content_id FROM book_editions WHERE work_content_id = ANY($1::text[])
 		), profiles AS (
 			SELECT user_id, profile_id FROM user_taste_profiles
 			UNION
@@ -1903,8 +1890,8 @@ type WatchProgressRow struct {
 	UpdatedAt       time.Time
 }
 
-// ResolveCanonicalContentRefs maps mixed movie/series/season/episode IDs to
-// the canonical movie/series entity used for taste-profile learning.
+// ResolveCanonicalContentRefs maps mixed movie, series, season, episode, book
+// and edition IDs to the movie, series or book that a taste profile learns from.
 func (r *Repo) ResolveCanonicalContentRefs(ctx context.Context, contentIDs []string) (map[string]canonicalContentRef, error) {
 	result := make(map[string]canonicalContentRef, len(contentIDs))
 	if len(contentIDs) == 0 {
@@ -1915,11 +1902,12 @@ func (r *Repo) ResolveCanonicalContentRefs(ctx context.Context, contentIDs []str
 		SELECT content_id, kind, canonical_id, series_id, season_number
 		FROM (
 			SELECT mi.content_id,
-			       mi.type AS kind,
-			       mi.content_id AS canonical_id,
+			       CASE WHEN mi.type IN ('audiobook', 'ebook') THEN 'book' ELSE mi.type END AS kind,
+			       COALESCE(be.work_content_id, mi.content_id) AS canonical_id,
 			       NULL::text AS series_id,
 			       NULL::int AS season_number
 			FROM   media_items mi
+			LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id
 			WHERE  mi.content_id = ANY($1)
 
 			UNION ALL
@@ -2129,40 +2117,55 @@ func (r *Repo) GetRewatchCounts(ctx context.Context, userID int, profileID strin
 // floor ($2) is a sparsity/privacy threshold and must count distinct login
 // ACCOUNTS: one household account with N profiles must not satisfy it alone,
 // so the HAVING clause counts DISTINCT user_id rather than watcher rows.
+//
+// Books have a recency cap of their own, so reading does not use up the places of
+// what a watcher watched.
 var itemWatchersQuery = fmt.Sprintf(`
 	WITH %s,
 	user_watches AS (
 		SELECT user_id,
 		       watcher_id,
 		       item_id AS media_item_id,
-		       ROW_NUMBER() OVER (PARTITION BY user_id, profile_id ORDER BY MAX(updated_at) DESC) AS rn
+		       mi.type IN ('book', 'audiobook', 'ebook') AS is_book,
+		       ROW_NUMBER() OVER (PARTITION BY user_id, profile_id, mi.type IN ('book', 'audiobook', 'ebook') ORDER BY MAX(watched_activity.updated_at) DESC) AS rn
 		FROM   watched_activity
-		WHERE  EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = watched_activity.item_id)
-		GROUP  BY user_id, profile_id, watcher_id, item_id
+		JOIN   media_items mi ON mi.content_id = watched_activity.item_id
+		GROUP  BY user_id, profile_id, watcher_id, item_id, mi.type
 	)
-	SELECT media_item_id, ARRAY_AGG(watcher_id) AS watchers
+	SELECT media_item_id, is_book, ARRAY_AGG(watcher_id) AS watchers
 	FROM   user_watches
 	WHERE  rn <= $1
-	GROUP  BY media_item_id
+	GROUP  BY media_item_id, is_book
 	HAVING COUNT(DISTINCT user_id) >= $2`, watchedActivityCTE)
 
-// ItemWatchers maps item_id to profile identities that watched >= 50% progress.
-// Used for co-watch matrix computation.
-func (r *Repo) GetItemWatchers(ctx context.Context, minWatchers int, maxPerUser int) (map[string][]string, error) {
+// ItemWatchers maps each item to the profile identities that watched or read at
+// least half of it, books apart from everything else.
+type ItemWatchers struct {
+	Titles map[string][]string
+	Books  map[string][]string
+}
+
+// GetItemWatchers reads the watchers that the co-watch matrix is computed from.
+func (r *Repo) GetItemWatchers(ctx context.Context, minWatchers int, maxPerUser int) (ItemWatchers, error) {
+	result := ItemWatchers{Titles: make(map[string][]string), Books: make(map[string][]string)}
 	rows, err := r.pool.Query(ctx, itemWatchersQuery, maxPerUser, minWatchers)
 	if err != nil {
-		return nil, fmt.Errorf("get item watchers: %w", err)
+		return result, fmt.Errorf("get item watchers: %w", err)
 	}
 	defer rows.Close()
 
-	result := make(map[string][]string)
 	for rows.Next() {
 		var itemID string
+		var isBook bool
 		var watchers []string
-		if err := rows.Scan(&itemID, &watchers); err != nil {
-			return nil, fmt.Errorf("scan item watchers: %w", err)
+		if err := rows.Scan(&itemID, &isBook, &watchers); err != nil {
+			return result, fmt.Errorf("scan item watchers: %w", err)
 		}
-		result[itemID] = watchers
+		if isBook {
+			result.Books[itemID] = watchers
+		} else {
+			result.Titles[itemID] = watchers
+		}
 	}
 	return result, rows.Err()
 }
@@ -2392,16 +2395,15 @@ func defaultRowQuery(filter catalog.AccessFilter, kind string, exclude []string,
 		catalogRatingSQL, highlyRatedMinRating, argIdx, catalogRatingOrderSQL, argIdx+1), args
 }
 
-// appendAccessConditions adds the predicates limiting media_items aliased mi
-// to what filter admits.
+// appendAccessConditions adds the predicates limiting media_items aliased mi,
+// which the query keeps to recommendableMediaTypes, to what filter admits.
 func appendAccessConditions(filter catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if filter.AllowedContentIDs != nil {
 		*conditions = append(*conditions, fmt.Sprintf("mi.content_id = ANY($%d)", *argIdx))
 		*args = append(*args, filter.AllowedContentIDs)
 		*argIdx++
 	}
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, conditions, args, argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, Types: recommendableMediaTypes}, filter, conditions, args, argIdx)
 }
 
 // countTitlesByType counts the titles of each recommendableMediaTypes entry
@@ -2535,16 +2537,24 @@ func (r *Repo) GetGenreSamplerItems(ctx context.Context, genre string, limit int
 	return items, rows.Err()
 }
 
-// GetBatchEmbeddings retrieves embeddings for multiple item IDs.
-func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[string][]float32, error) {
+// GetBatchEmbeddings retrieves embeddings for multiple item IDs, except those of books
+// that describe an edition which filter hides.
+func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string, filter catalog.AccessFilter) (map[string][]float32, error) {
 	if len(itemIDs) == 0 {
 		return nil, nil
+	}
+	args, argIdx := []any{itemIDs}, 2
+	var shown []string
+	catalog.ApplySourceShown("mi", nil, filter, &shown, &args, &argIdx)
+	hidden := ""
+	if len(shown) > 0 {
+		hidden = `
+		  AND  EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = media_item_id AND ` + shown[0] + `)`
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT media_item_id, embedding::halfvec
 		FROM   media_item_embeddings
-		WHERE  media_item_id = ANY($1)`,
-		itemIDs)
+		WHERE  media_item_id = ANY($1)`+hidden, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get batch embeddings: %w", err)
 	}
@@ -2578,7 +2588,9 @@ func (r *Repo) FilterRecommendableItemIDs(ctx context.Context, itemIDs []string,
 
 // filterItemIDs returns the IDs in itemIDs that filter admits (libraries,
 // maturity limits and the surface's excluded media types) and, when
-// mediaTypes is not nil, whose media type is one of mediaTypes.
+// mediaTypes is not nil, whose media type is one of mediaTypes. Those are IDs for
+// a list that is ranked by embeddings, where a book stands for its editions and has to be
+// described by one that filter admits.
 func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catalog.AccessFilter, mediaTypes []string) (map[string]struct{}, error) {
 	if len(itemIDs) == 0 {
 		return map[string]struct{}{}, nil
@@ -2601,12 +2613,12 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return map[string]struct{}{}, nil
 	}
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-
-	// The maturity limits and ExcludedMediaTypes, which a surface such as
-	// Jellyfin compatibility sets to keep types it does not serve out of
-	// the rows it reads.
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	// ExcludedMediaTypes too, which a surface such as Jellyfin compatibility sets
+	// to keep types it does not serve out of the rows it reads.
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, OnePerBook: mediaTypes != nil, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
+	if mediaTypes != nil {
+		catalog.ApplySourceShown("mi", mediaTypes, filter, &conditions, &args, &argIdx)
+	}
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT mi.content_id
@@ -2655,8 +2667,7 @@ func (r *Repo) PresentMediaTypes(ctx context.Context, mediaTypes []string, filte
 	}
 	args := []any{mediaTypes}
 	argIdx := 2
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: mediaTypes}, filter, &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(presentMediaTypesQuery, strings.Join(conditions, " AND ")), args...)
 	if err != nil {
@@ -2908,8 +2919,8 @@ func (r *Repo) ItemLibraryIDs(ctx context.Context, itemIDs []string) (map[string
 	return libraries, nil
 }
 
-// ResolveCanonicalItemIDs maps each episode ID to its parent series ID and
-// maps every other ID to itself.
+// ResolveCanonicalItemIDs maps each episode ID to its parent series ID, each
+// edition to its book, and every other ID to itself.
 func (r *Repo) ResolveCanonicalItemIDs(ctx context.Context, itemIDs []string) (map[string]string, error) {
 	resolved := make(map[string]string, len(itemIDs))
 	for _, itemID := range itemIDs {
@@ -2923,6 +2934,10 @@ func (r *Repo) ResolveCanonicalItemIDs(ctx context.Context, itemIDs []string) (m
 		SELECT content_id, series_id
 		FROM episodes
 		WHERE content_id = ANY($1)
+		UNION ALL
+		SELECT edition_content_id, work_content_id
+		FROM book_editions
+		WHERE edition_content_id = ANY($1)
 	`, itemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("resolve canonical item IDs: %w", err)
@@ -2930,12 +2945,11 @@ func (r *Repo) ResolveCanonicalItemIDs(ctx context.Context, itemIDs []string) (m
 	defer rows.Close()
 
 	for rows.Next() {
-		var contentID string
-		var seriesID string
-		if err := rows.Scan(&contentID, &seriesID); err != nil {
+		var contentID, canonicalID string
+		if err := rows.Scan(&contentID, &canonicalID); err != nil {
 			return nil, fmt.Errorf("scan canonical item ID: %w", err)
 		}
-		resolved[contentID] = seriesID
+		resolved[contentID] = canonicalID
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate canonical item IDs: %w", err)
@@ -2964,8 +2978,8 @@ func (r *Repo) RecommendableItemIDs(ctx context.Context, itemIDs []string) (map[
 	return existing, nil
 }
 
-// ResolveCanonicalItemIDSet maps episode IDs to their parent series IDs and
-// leaves movie/series IDs unchanged.
+// ResolveCanonicalItemIDSet returns the set of what ResolveCanonicalItemIDs maps
+// itemIDs to.
 func (r *Repo) ResolveCanonicalItemIDSet(ctx context.Context, itemIDs []string) (map[string]struct{}, error) {
 	resolved, err := r.ResolveCanonicalItemIDs(ctx, itemIDs)
 	if err != nil {
@@ -3018,15 +3032,17 @@ type ItemMetadata struct {
 
 // GetSimilarSource returns the embedding and metadata of the item a Similar
 // list is anchored on, in one read. It returns nil, nil, nil when the item has
-// no embedding.
-func (r *Repo) GetSimilarSource(ctx context.Context, itemID string) ([]float32, *ItemMetadata, error) {
+// no embedding, or is a book whose embedding describes an edition that filter hides.
+func (r *Repo) GetSimilarSource(ctx context.Context, itemID string, filter catalog.AccessFilter) ([]float32, *ItemMetadata, error) {
 	var v pgvector.HalfVector
 	var m ItemMetadata
+	conditions, args, argIdx := []string{"e.media_item_id = $1"}, []any{itemID}, 2
+	catalog.ApplySourceShown("mi", nil, filter, &conditions, &args, &argIdx)
 	err := r.pool.QueryRow(ctx, `
 		SELECT e.embedding::halfvec, mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
 		FROM   media_item_embeddings e
 		JOIN   media_items mi ON mi.content_id = e.media_item_id
-		WHERE  e.media_item_id = $1`, itemID,
+		WHERE  `+strings.Join(conditions, " AND "), args...,
 	).Scan(&v, &m.Title, &m.Type, &m.Genres, &m.Year, &m.Studios)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

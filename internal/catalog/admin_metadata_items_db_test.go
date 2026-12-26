@@ -45,7 +45,7 @@ func seedAdminMetadataItems(t *testing.T, pool *pgxpool.Pool) adminMetadataFixtu
 	}
 	f := adminMetadataFixture{prefix: p}
 	f.moviesA, f.moviesB, f.tv = folder("movies", true), folder("movies", true), folder("series", true)
-	disabled, books := folder("movies", false), folder("audiobooks", true)
+	disabled, books := folder("movies", false), folder("books", true)
 	f.disabled = disabled
 	folders := []int{f.moviesA, f.moviesB, f.tv, disabled, books}
 	t.Cleanup(func() {

@@ -4,6 +4,7 @@
  * adapter hook, so nothing under components/homeRows reads an account role or
  * an API type.
  */
+import type { BookFormat } from "@/api/types";
 import { t } from "@/i18n";
 import type { CollectionOption } from "@/hooks/queries/useAllUserCollections";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
@@ -18,6 +19,8 @@ export interface HomeRowsPageOption {
   label: string;
   /** A library page's library type ("movies", "series", ...), when known. */
   libraryType?: string;
+  /** The formats a books library page holds. */
+  bookFormats?: readonly BookFormat[];
 }
 
 /** A library page a row can be added to. */
@@ -25,6 +28,7 @@ export interface LibraryPage {
   id: number;
   label: string;
   libraryType?: string;
+  bookFormats?: readonly BookFormat[];
 }
 
 export interface HomeRow {

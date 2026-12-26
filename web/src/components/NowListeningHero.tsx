@@ -1,20 +1,20 @@
 import { useMemo, useRef, type MouseEvent } from "react";
 import { joinList } from "@/lib/appLocale";
 import { Link } from "react-router";
-import { Info, Pause, Play } from "lucide-react";
+import { BookOpen, Info, Pause, Play } from "lucide-react";
 import type { ResolvedSection } from "@/api/types";
 import MediaCardArtwork from "@/components/MediaCardArtwork";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
-import { useT } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { buildChapterList, findChapterAt, totalAudiobookDuration } from "@/lib/audiobooks/chapters";
 import { formatHoursMinutes, formatListeningTimeLeft } from "@/lib/audiobooks/duration";
 import { audiobookFilesFromVersions } from "@/lib/audiobooks/files";
-import { buildItemHref, buildMediaPlayHref } from "@/lib/mediaNavigation";
+import { buildItemHref, buildMediaPlayHref, cardTarget } from "@/lib/mediaNavigation";
 import { buildSectionCatalogHref } from "@/pages/catalogSearchParams";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
@@ -22,7 +22,7 @@ import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiob
 import "@/pages/audiobooks/audiobooks.css";
 
 interface NowListeningHeroProps {
-  /** A resolved continue-listening section; items are in-progress audiobooks. */
+  /** A resolved continue-listening or continue-reading section: audiobooks or ebooks, not both. */
   section: ResolvedSection;
   libraryId?: number;
 }
@@ -44,6 +44,11 @@ function percentOf(position: number | undefined, duration: number | undefined): 
 
 type SectionItem = ResolvedSection["items"][number];
 
+/** An ebook's progress is a share of the book, not a time. */
+function percentRead(t: Translate, percent: number): string {
+  return t("web.home.continueWatching.percentRead", { percent: Math.round(percent) });
+}
+
 /**
  * One of the other books in progress beside the hero: the book's link, a play
  * control that resumes it, and the card menu with Remove from Continue
@@ -52,24 +57,29 @@ type SectionItem = ResolvedSection["items"][number];
 function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: number }) {
   const t = useT();
   const rowRef = useRef<HTMLDivElement>(null);
-  const left = formatListeningTimeLeft(item.position_seconds, item.duration_seconds);
+  const target = cardTarget(item);
+  const reading = item.type === "ebook";
+  const percent = percentOf(item.position_seconds, item.duration_seconds);
+  const left = reading
+    ? percentRead(t, percent)
+    : formatListeningTimeLeft(item.position_seconds, item.duration_seconds);
   return (
     <div
       ref={rowRef}
       className="group/card media-card-longpress relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 rounded-xl p-1.5 transition-colors hover:bg-white/[0.06]"
     >
       <ViewTransitionLink
-        to={buildItemHref({ contentId: item.content_id, libraryId })}
-        itemType={item.type}
+        to={buildItemHref({ contentId: target.contentId, libraryId })}
+        itemType={target.type}
         className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 rounded-lg"
       >
         <span className="block overflow-hidden rounded-md">
           <MediaCardArtwork
             src={item.poster_url}
             alt=""
-            mediaType="audiobook"
+            mediaType={item.type}
             thumbhash={item.poster_thumbhash}
-            square
+            square={!reading}
             scrim="none"
             lazy
           />
@@ -80,22 +90,35 @@ function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: 
           <span className="h-[3px] w-full overflow-hidden rounded-full bg-white/12">
             <span
               className="bg-primary block h-full rounded-full"
-              style={{ width: `${percentOf(item.position_seconds, item.duration_seconds)}%` }}
+              style={{ width: `${percent}%` }}
             />
           </span>
         </span>
       </ViewTransitionLink>
       <ViewTransitionLink
-        to={buildMediaPlayHref({ contentId: item.content_id, type: item.type, libraryId })}
-        aria-label={t("web.home.continueWatching.playTitle", { title: item.title })}
+        to={buildMediaPlayHref({
+          contentId: item.content_id,
+          type: item.type,
+          libraryId,
+          workId: item.work_id,
+        })}
+        aria-label={t(
+          reading ? "web.home.continueWatching.readTitle" : "web.home.continueWatching.playTitle",
+          { title: item.title },
+        )}
         className="text-foreground grid size-9 place-items-center rounded-full transition-colors hover:bg-white/10"
       >
-        {/* eslint-disable-next-line silo/no-physical-direction -- centres the play triangle, which doesn't mirror */}
-        <Play className="ml-0.5 h-4 w-4 fill-current" />
+        {reading ? (
+          <BookOpen className="h-4 w-4" />
+        ) : (
+          // eslint-disable-next-line silo/no-physical-direction -- centres the play triangle, which doesn't mirror
+          <Play className="ml-0.5 h-4 w-4 fill-current" />
+        )}
       </ViewTransitionLink>
       <div className="relative size-9">
         <MediaItemMenu
           contentId={item.content_id}
+          workId={item.work_id}
           mediaType={item.type}
           libraryId={libraryId}
           userState={item.user_state}
@@ -112,9 +135,10 @@ function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: 
 }
 
 /**
- * The audiobook library "hero": the most recent in-progress book as a resume
- * deck (cover, chapter position, time left, Resume), tinted with the cover's
- * colour, with the other in-progress books listed beside it.
+ * The "hero" of a books library: the most recent in-progress book as a resume
+ * deck (cover, chapter position, time left, Resume; for an ebook its progress
+ * and Read), tinted with the cover's colour, with the other in-progress books
+ * listed beside it.
  */
 export default function NowListeningHero({ section, libraryId }: NowListeningHeroProps) {
   const t = useT();
@@ -144,6 +168,8 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
   const chapters = buildChapterList(files);
 
   if (!deck) return null;
+  const reading = deck.type === "ebook";
+  const target = cardTarget(deck);
 
   const detailProgress =
     detail?.user_data && "position_seconds" in detail.user_data ? detail.user_data : undefined;
@@ -158,11 +184,15 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
     deck.duration_seconds ||
     0;
 
-  const author = namesFromPeople(detail?.audiobook?.authors);
+  const author = namesFromPeople(
+    reading && fetchedDetail?.content_id === deck.content_id
+      ? fetchedDetail.ebook?.authors
+      : detail?.audiobook?.authors,
+  );
   const narrator = namesFromPeople(detail?.audiobook?.narrators);
   const chapter = chapters.length > 0 ? findChapterAt(chapters, positionSeconds) : null;
   const progressPercent = percentOf(positionSeconds, durationSeconds);
-  const timeLeft = formatListeningTimeLeft(positionSeconds, durationSeconds);
+  const timeLeft = reading ? "" : formatListeningTimeLeft(positionSeconds, durationSeconds);
   // Whether the chapter has a title of its own is decided on the English
   // data, as before, not by comparing translated text (D44).
   let chapterTitle: string | undefined;
@@ -178,8 +208,9 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
     contentId: deck.content_id,
     type: deck.type,
     libraryId,
+    workId: deck.work_id,
   });
-  const itemHref = buildItemHref({ contentId: deck.content_id, libraryId });
+  const itemHref = buildItemHref({ contentId: target.contentId, libraryId });
 
   const handleResumeClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (isActive) {
@@ -204,11 +235,18 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
     // page link, which auto-starts playback via ?play=1.
   };
 
-  const resumeLabel = isActivePlaying
-    ? t("web.audiobooks.hero.pause")
-    : positionSeconds > 0
-      ? t("web.audiobooks.hero.resume")
-      : t("web.audiobooks.hero.listen");
+  let resumeLabel = t("web.audiobooks.hero.listen");
+  if (reading) resumeLabel = t("web.home.hero.read");
+  else if (isActivePlaying) resumeLabel = t("web.audiobooks.hero.pause");
+  else if (positionSeconds > 0) resumeLabel = t("web.audiobooks.hero.resume");
+  let progressText = formatHoursMinutes(durationSeconds);
+  if (reading) progressText = percentRead(t, progressPercent);
+  else if (positionSeconds > 0) {
+    progressText = t("web.detail.audiobook.listenedProgress", {
+      time: formatHoursMinutes(positionSeconds),
+      percent: Math.round(progressPercent),
+    });
+  }
 
   const alsoListening = rest.slice(0, ALSO_LISTENING_LIMIT);
   const shownTitle = sectionTitle(section);
@@ -229,7 +267,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
   return (
     <section
       className="relative isolate -mt-[96px] w-full sm:-mt-[104px]"
-      aria-label={t("web.audiobooks.hero.ariaLabel")}
+      aria-label={t(reading ? "web.audiobooks.hero.nowReading" : "web.audiobooks.hero.ariaLabel")}
     >
       <div aria-hidden="true" className="audiobook-tint" style={{ height: "100%" }} />
 
@@ -237,15 +275,15 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
         <div className="grid max-w-[1380px] grid-cols-[minmax(0,1fr)] items-center gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 xl:grid-cols-[14rem_minmax(0,1fr)_19rem] xl:gap-10">
           <ViewTransitionLink
             to={itemHref}
-            itemType={deck.type}
+            itemType={target.type}
             className="block w-36 overflow-hidden rounded-2xl shadow-[0_26px_50px_-20px_rgb(0_0_0/0.85)] sm:w-48 xl:w-56"
           >
             <MediaCardArtwork
               src={deck.poster_url}
               alt={deck.title}
-              mediaType="audiobook"
+              mediaType={deck.type}
               thumbhash={deck.poster_thumbhash}
-              square
+              square={!reading}
               scrim="none"
               priority
             />
@@ -290,14 +328,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
                   />
                 </div>
                 <div className="mt-2 flex items-baseline justify-between gap-3 text-xs sm:text-sm">
-                  <span className="text-foreground/70 truncate">
-                    {positionSeconds > 0
-                      ? t("web.detail.audiobook.listenedProgress", {
-                          time: formatHoursMinutes(positionSeconds),
-                          percent: Math.round(progressPercent),
-                        })
-                      : formatHoursMinutes(durationSeconds)}
-                  </span>
+                  <span className="text-foreground/70 truncate">{progressText}</span>
                   {timeLeft && positionSeconds > 0 && (
                     <span className="text-foreground shrink-0 font-semibold">{timeLeft}</span>
                   )}
@@ -311,7 +342,9 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
                 onClick={handleResumeClick}
                 className="pill pill-primary transition-colors duration-(--duration-fast)"
               >
-                {isActivePlaying ? (
+                {reading ? (
+                  <BookOpen className="h-4 w-4" />
+                ) : isActivePlaying ? (
                   <Pause className="h-4 w-4 fill-current" />
                 ) : (
                   <Play className="h-4 w-4 fill-current" />
@@ -320,7 +353,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
               </Link>
               <ViewTransitionLink
                 to={itemHref}
-                itemType={deck.type}
+                itemType={target.type}
                 className="pill pill-glass transition-colors duration-(--duration-fast)"
               >
                 <Info className="h-4 w-4" />
@@ -332,7 +365,13 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
           {alsoListening.length > 0 && (
             <aside className="bg-background/30 grid gap-1 self-center rounded-2xl border border-white/[0.07] p-3 backdrop-blur-md sm:col-span-2 sm:grid-cols-2 xl:col-span-1 xl:grid-cols-1 xl:content-start">
               <div className="flex items-baseline justify-between gap-3 px-2 pt-1 pb-2 sm:col-span-2 xl:col-span-1">
-                <h3 className="text-sm font-bold">{t("web.audiobooks.hero.alsoListening")}</h3>
+                <h3 className="text-sm font-bold">
+                  {t(
+                    reading
+                      ? "web.audiobooks.hero.alsoReading"
+                      : "web.audiobooks.hero.alsoListening",
+                  )}
+                </h3>
                 {exploreHref && (
                   <Link
                     to={exploreHref}

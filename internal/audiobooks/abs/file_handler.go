@@ -100,7 +100,7 @@ func (h *Handler) handleFileStream(w http.ResponseWriter, r *http.Request) {
 	if fileIdx < 0 {
 		// Not an audio part: one of the book folder's other files (its cover
 		// image, an ebook, a metadata file), which ABS serves the same way.
-		h.serveItemFolderFile(w, r, a, files, inoStr)
+		h.serveItemFolderFile(w, r, a, access, files, inoStr)
 		return
 	}
 
@@ -151,9 +151,9 @@ func audioFileIndexForIno(contentID string, files []*models.MediaFile, ino strin
 // its audio parts, found by its ino in a listing of the folder (the files
 // libraryFiles lists). The /download variant needs the download permission
 // and names the file in Content-Disposition, as for audio parts.
-func (h *Handler) serveItemFolderFile(w http.ResponseWriter, r *http.Request, a ctxAuth, files []*models.MediaFile, ino string) {
+func (h *Handler) serveItemFolderFile(w http.ResponseWriter, r *http.Request, a ctxAuth, access catalog.AccessFilter, files []*models.MediaFile, ino string) {
 	root := itemRootPath(files)
-	listing, _ := listBookFolder(root, files)
+	listing, _ := h.bookFolders(r.Context(), access)(root, files)
 	var entry *folderEntry
 	for i := range listing {
 		if absFileType(listing[i].Path) != fileTypeAudio && inoForPath(listing[i].Path) == ino {

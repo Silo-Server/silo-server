@@ -149,3 +149,31 @@ func TestUserObjectCarriesAccessibleMediaProgress(t *testing.T) {
 		t.Errorf("login user.mediaProgress items = %v, want [seen]", got)
 	}
 }
+
+// sameNeighbors is a Recommender that finds the same items for every other.
+type sameNeighbors []string
+
+func (n sameNeighbors) Similar(context.Context, string, int, catalog.AccessFilter) ([]string, error) {
+	return n, nil
+}
+
+// The items similar to one that the caller may not see would tell them what it is like.
+func TestSimilarItemsOfAHiddenItemAreNotListed(t *testing.T) {
+	h := New(Dependencies{Recommender: sameNeighbors{"near", "out of reach"}, MediaStore: &inProgressStubMediaStore{byID: map[string]*models.MediaItem{
+		"seen": {ContentID: "seen", Type: "audiobook"}, "near": {ContentID: "near", Type: "audiobook"},
+	}}})
+	for id, want := range map[string]int{"seen": 1, "hidden": 0} {
+		rec := dispatchABSWithParams(http.MethodGet, "/api/items/"+id+"/similar", map[string]string{"id": id}, nil, "1", "p1", h.handleSimilarItems)
+		var body struct {
+			Results []struct {
+				ID string `json:"id"`
+			} `json:"results"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("status %d, %v: %s", rec.Code, err, rec.Body.String())
+		}
+		if len(body.Results) != want || want == 1 && body.Results[0].ID != "near" {
+			t.Errorf("similar to an item that is %s: %+v, want %d", id, body.Results, want)
+		}
+	}
+}

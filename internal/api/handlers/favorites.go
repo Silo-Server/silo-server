@@ -52,6 +52,7 @@ type PersonalDataHandler struct {
 	localListDispatcher LocalListEventDispatcher
 	signalsNotifier     SignalsChangedNotifier
 	ebookProgressStore  EbookReaderProgressLister
+	books               *BookEditions
 	watchlistTitles     *watchlist.Titles
 }
 
@@ -66,6 +67,11 @@ func NewPersonalDataHandler(provider userstore.UserStoreProvider, itemRepo perso
 // SetDetailService configures the detail service for image URL resolution.
 func (h *PersonalDataHandler) SetDetailService(svc *catalog.DetailService) {
 	h.detailSvc = svc
+}
+
+// SetBookEditions configures how the handler finds a book's editions.
+func (h *PersonalDataHandler) SetBookEditions(books *BookEditions) {
+	h.books = books
 }
 
 func (h *PersonalDataHandler) SetEbookReaderProgressStore(store EbookReaderProgressLister) {
@@ -238,7 +244,9 @@ func (h *PersonalDataHandler) notifyListChange(ctx context.Context, list watchsy
 	if list == watchsync.ListKindWatchlist {
 		state, stateChange = userStateEventState{InWatchlist: &member}, "watchlist"
 	}
-	publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, itemID, "", stateChange, state)
+	for _, id := range h.books.withBooks(ctx, itemID) {
+		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", stateChange, state)
+	}
 }
 
 func (h *PersonalDataHandler) dispatchLocalListEvent(ctx context.Context, list watchsync.ListKind, change watchsync.ListChange, userID int, profileID string, itemID string) {
@@ -662,7 +670,34 @@ func (h *PersonalDataHandler) historyDisplayCards(ctx context.Context, viewer Se
 		}
 		cards = append(cards, HistoryCardView{Item: item, Entry: d.Entry})
 	}
+	if err := h.hideEditionsPlayed(ctx, viewer.Access, cards); err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve history items")
+	}
 	return cards, nil
+}
+
+// hideEditionsPlayed names the book in place of an edition that the profile played
+// and may not see now.
+func (h *PersonalDataHandler) hideEditionsPlayed(ctx context.Context, access catalog.AccessFilter, cards []HistoryCardView) error {
+	var bookIDs []string
+	for _, card := range cards {
+		if card.Item.Type == itemTypeBook {
+			bookIDs = append(bookIDs, card.Item.ContentID)
+		}
+	}
+	if len(bookIDs) == 0 || h.books == nil {
+		return nil
+	}
+	visible, err := catalog.VisibleEditions(ctx, h.books.pool, bookIDs, access)
+	if err != nil {
+		return err
+	}
+	for i, card := range cards {
+		if card.Item.Type == itemTypeBook && !slices.ContainsFunc(visible[card.Item.ContentID], func(edition catalog.BookEdition) bool { return edition.ContentID == card.Entry.MediaItemID }) {
+			cards[i].Entry.MediaItemID = card.Item.ContentID
+		}
+	}
+	return nil
 }
 
 // RemoveHistory hides every watch of the targets from the profile's history
@@ -710,7 +745,7 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	}
 
 	notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
-	for _, mediaItemID := range mediaItemIDs {
+	for _, mediaItemID := range h.books.withVisibleBooks(ctx, mediaItemIDs, filter) {
 		publishUserStateEvent(
 			ctx,
 			h.EventsHub,
@@ -775,16 +810,22 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 		}
 	}
 
+	accessibleItems = h.books.shownTo(ctx, accessibleItems, filter)
+
 	userStates := map[string]*itemUserStateResponse{}
+	progress := editionProgressStore{userID: viewer.UserID, profileID: viewer.ProfileID, ebooks: h.ebookProgressStore}
 	if store, profileID, ok := h.userStoreFor(ctx, viewer.UserID, viewer.ProfileID); ok {
+		progress.audiobooks = store
 		if resolvedStates, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.episodeRepo, accessibleItems, itemUserStateOptions{
 			UserID:             viewer.UserID,
 			EbookProgressStore: h.ebookProgressStore,
+			Books:              h.books,
 		}); err == nil {
 			userStates = resolvedStates
 		}
 	}
 
+	books := h.books.bookCards(ctx, accessibleItems, nil, filter, progress)
 	// Card images resolve together once every card is built, in one batch per
 	// hint, rather than one lookup each.
 	var images listCardImages
@@ -808,6 +849,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 			EpisodeLabels:     mi.EpisodeLabels,
 			UserState:         userStates[mi.ContentID],
 		}
+		resp.applyBookCard(books[mi.ContentID])
 		images.add(&resp.PosterURL, sizedPosterPath(mi.PosterPath, art.For(imagesize.SlotPoster)), posterHint)
 		images.add(&resp.BackdropURL, sizedCardBackdropPath(mi.BackdropPath, art.For(imagesize.SlotBackdrop)), cardHint)
 		byID[mi.ContentID] = &resp
@@ -924,12 +966,15 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 	if h.itemRepo != nil {
 		item, err := h.itemRepo.GetByID(ctx, contentID)
 		switch {
+		case err == nil && item != nil && item.Type == itemTypeBook:
+			ids, err := h.playedEditions(ctx, contentID, filter)
+			return ids, nil, err
 		case err == nil && item != nil:
 			if err := h.itemRepo.EnsureAccessible(ctx, item.ContentID, filter); err != nil {
 				return nil, nil, err
 			}
 			switch item.Type {
-			case "movie", "ebook":
+			case itemTypeMovie, itemTypeEbook, itemTypeAudiobook:
 				// Hiding an ebook gates ebook_reader_progress reads via
 				// user_history_hidden_items (updated_at <= hidden_before)
 				// without deleting the progress row, so the reader position
@@ -974,6 +1019,29 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 		return h.seriesEpisodeIDs(ctx, episode.SeriesID)
 	}
 	return []string{episode.ContentID}, nil, nil
+}
+
+// playedEditions returns the editions of a book whose plays its history card stands
+// for: all of them, also one the viewer may not see now. It is their own history, and
+// they could not remove that play otherwise. A viewer who may see none does not find
+// the book.
+func (h *PersonalDataHandler) playedEditions(ctx context.Context, bookID string, filter catalog.AccessFilter) ([]string, error) {
+	editions, err := h.books.editionsOf(ctx, []string{bookID})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(editions[bookID]))
+	for _, edition := range editions[bookID] {
+		ids = append(ids, edition.ContentID)
+	}
+	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, ids, filter)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(ids, func(id string) bool { return visible[id] }) {
+		return nil, catalog.ErrItemNotFound
+	}
+	return ids, nil
 }
 
 // seriesEpisodeIDs returns the series' episodes that have a library file,

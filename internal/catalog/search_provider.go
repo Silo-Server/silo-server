@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ const (
 	// (catalogSearchMeilisearchIndexSettings: searchable, filterable or
 	// displayed attributes, ranking rules, typo tolerance, pagination); the
 	// sync task applies those in place.
-	SearchMeilisearchSchemaVersion = 7
+	SearchMeilisearchSchemaVersion = 8
 
 	DefaultMeilisearchSyncBatchSize    = 500
 	DefaultMeilisearchRebuildBatchSize = 5000
@@ -79,7 +80,6 @@ var ErrSearchProviderFallback = errors.New("catalog search provider fallback")
 
 type CatalogSearchRequest struct {
 	Definition   QueryDefinition
-	GroupByWork  bool
 	CursorPaging bool
 	Continuation *CatalogSearchCursor
 	Seek         *int
@@ -92,6 +92,31 @@ type CatalogSearchRequest struct {
 	// SessionAccount is the account whose retained search sessions store
 	// this search's ranking; zero uses Access.UserID.
 	SessionAccount int
+}
+
+// limitedReader is limitedReader for the items that the search can return.
+func (r CatalogSearchRequest) limitedReader() *AccessFilter {
+	return limitedReader(r.Access, compactNonEmptyStrings(r.ItemTypes))
+}
+
+// mayTellHiddenWords reports whether the search could tell its viewer that a word is in the
+// text of an edition they may not see, if Meilisearch compared how often words occur: it
+// counts them in the whole index, whatever the search is limited to. That goes for a search
+// for movies too. A client that shows no books to anyone, as the Jellyfin ones, hides
+// nothing by that.
+func (r CatalogSearchRequest) mayTellHiddenWords() bool {
+	viewer := r.Access.viewer()
+	viewer.AllowedContentIDs = nil
+	if slices.Contains(viewer.ExcludedMediaTypes, bookItemType) {
+		viewer.ExcludedMediaTypes = nil
+	}
+	return viewer.NarrowsCatalog() && !noneHoldsBooks(nil)
+}
+
+// hitAccess is the viewer's access for a read of the hits by ID, which does not
+// name the item types that the search keeps to.
+func (r CatalogSearchRequest) hitAccess() AccessFilter {
+	return r.Access.inFormatOf(compactNonEmptyStrings(r.ItemTypes))
 }
 
 // sessionAccount is the account whose search sessions hold the ranking.
@@ -369,8 +394,15 @@ func NormalizeCatalogSearchIndexTypesValue(value string) ([]string, error) {
 	return out, nil
 }
 
+// FormatCatalogSearchIndexTypesValue writes the types so that
+// NormalizeCatalogSearchIndexTypesValue reads the same ones back. A scope of
+// books stands for the book type beside it, which would read as every format.
 func FormatCatalogSearchIndexTypesValue(itemTypes []string) string {
-	return strings.Join(normalizeCatalogSearchItemTypes(itemTypes), ",")
+	itemTypes = normalizeCatalogSearchItemTypes(itemTypes)
+	if slices.ContainsFunc(itemTypes, func(itemType string) bool { return slices.Contains(editionItemTypes, itemType) }) {
+		itemTypes = slices.DeleteFunc(itemTypes, func(itemType string) bool { return itemType == bookItemType })
+	}
+	return strings.Join(itemTypes, ",")
 }
 
 func normalizeCatalogSearchProvider(value string) string {

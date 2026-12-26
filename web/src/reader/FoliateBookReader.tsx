@@ -8,13 +8,23 @@ import {
 } from "./ebookProgressApi";
 export { fetchEbookReaderProgress, saveEbookReaderProgress } from "./ebookProgressApi";
 export type { EbookReaderProgress, EbookReaderProgressPayload } from "./ebookProgressApi";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { readEbookBlob } from "@/api/v2/ebookFile";
 
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { FileVersion } from "@/api/types";
 import { ebookKeys } from "@/hooks/queries/keys";
+import { expireEditionProgress } from "@/hooks/queries/mediaSurfaceRefresh";
+import { applyEditionProgress } from "@/hooks/queries/playbackProgressCache";
 import { useT } from "@/i18n";
 import type { EbookReaderAnnotation } from "@/reader/ebookReaderApi";
 import { DocumentLoader, type BookDoc, type TOCItem } from "@/reader/readest/libs/document";
@@ -201,10 +211,14 @@ export function cacheEbookReaderProgress(
   contentID: string,
   progress: EbookReaderProgress,
 ) {
-  queryClient.setQueryData(ebookReaderProgressQueryKey(contentID), progress);
+  applyEditionProgress(queryClient, contentID, progress.progress);
+  // The server decides when a book counts as read.
+  expireEditionProgress(queryClient, contentID, "book");
 }
 
-export function readerFileFormat(file: FileVersion | undefined): string {
+type ReaderFile = Pick<FileVersion, "file_name" | "file_path" | "container">;
+
+export function readerFileFormat(file: ReaderFile | undefined): string {
   if (!file) return "";
   const fileName = file.file_name || file.file_path || "";
   if (fileName.toLowerCase().endsWith(".fb2.zip")) return "fbz";
@@ -217,7 +231,7 @@ export function readerFileFormat(file: FileVersion | undefined): string {
   return extension || normalizedContainer;
 }
 
-export function isReaderSupportedFile(file: FileVersion | undefined): boolean {
+export function isReaderSupportedFile(file: ReaderFile | undefined): boolean {
   return READEST_FORMATS.has(readerFileFormat(file));
 }
 
@@ -476,6 +490,8 @@ function flattenSearchResult(result: FoliateSearchResult): ReaderSearchResult[] 
 type FoliateBookReaderProps = {
   contentID: string;
   file: FileVersion;
+  /** The saved place that picked the file, null when there is none. Left out, the reader asks. */
+  place?: EbookReaderProgress | null;
   title: string;
   annotations?: EbookReaderAnnotation[];
   settings?: Partial<ReaderSettings>;
@@ -490,6 +506,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
     {
       contentID,
       file,
+      place,
       title,
       annotations = [],
       settings,
@@ -700,7 +717,12 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       drawAnnotations();
     }, [annotations, drawAnnotations]);
 
+    const fileID = file.file_id;
+    // These can change under the open file. To open it again would go back to an old place.
+    const readOpening = useEffectEvent(() => ({ file, place, title }));
+
     useEffect(() => {
+      const { file, place, title } = readOpening();
       const progressAuthority = captureProfileRequestContext();
       let cancelled = false;
       let objectUrl: string | null = null;
@@ -794,8 +816,8 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
         try {
           const format = readerFileFormat(file);
           const [blob, savedProgress] = await Promise.all([
-            readEbookBlob(contentID, file.file_id, progressAuthority),
-            fetchEbookReaderProgress(contentID),
+            readEbookBlob(contentID, fileID, progressAuthority),
+            place === undefined ? fetchEbookReaderProgress(contentID) : place,
           ]);
           if (cancelled) return;
 
@@ -867,7 +889,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             if (!initializedRef.current || viewRef.current !== view) return;
             const progress = progressFromRelocate(
               (event as CustomEvent<RelocateDetail>).detail,
-              file.file_id,
+              fileID,
             );
             if (progress) {
               onProgressChange?.(progress.progress);
@@ -883,7 +905,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           applyReaderSettings(settingsRef.current);
           attachSelectionListeners();
           drawAnnotations();
-          const savedFileProgress = savedProgress?.file_id === file.file_id ? savedProgress : null;
+          const savedFileProgress = savedProgress?.file_id === fileID ? savedProgress : null;
           const restoreTarget = restoreProgressTarget(savedFileProgress);
           if (savedFileProgress && restoreTarget?.type === "location") {
             onProgressChange?.(savedFileProgress.progress);
@@ -937,12 +959,11 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       attachSelectionListeners,
       contentID,
       drawAnnotations,
-      file,
+      fileID,
       onFileLoaded,
       onProgressChange,
       onReady,
       queryClient,
-      title,
     ]);
 
     return (

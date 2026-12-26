@@ -14,7 +14,11 @@
 //	series-<provider>-<id>                     e.g. series-tvdb-296762
 //	season-<provider>-<seriesId>-<seasonNo>    e.g. season-tvdb-296762-1
 //	episode-<provider>-<seriesId>-<s>-<e>      e.g. episode-tvdb-296762-1-5
+//	book-<provider>-<id>                       e.g. book-ol-45804
 //	local-<hex112>                             unmatched / local fallback
+//
+// A book ID names a work, the book itself; its editions (the audiobook and
+// ebook items) keep generated IDs.
 //
 // Provider IDs are unique by construction, so the value is collision-free with
 // no hashing. The leading entity-type token domain-separates the namespaces so
@@ -35,12 +39,14 @@
 package contentid
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -68,6 +74,7 @@ const (
 	kindSeries  = "series"
 	kindSeason  = "season"
 	kindEpisode = "episode"
+	kindBook    = "book"
 	kindLocal   = "local"
 )
 
@@ -76,6 +83,11 @@ const (
 	ProviderTMDB = "tmdb"
 	ProviderIMDB = "imdb"
 	ProviderTVDB = "tvdb"
+
+	// ProviderOpenLibrary and ProviderHardcover anchor books only. An
+	// OpenLibrary ID is the number of a work: OL45804W is 45804.
+	ProviderOpenLibrary = "ol"
+	ProviderHardcover   = "hc"
 )
 
 // movieProviderPrecedence and seriesProviderPrecedence freeze, per the scheme
@@ -118,6 +130,14 @@ func (p ProviderIDs) get(provider string) string {
 // numericIDPattern validates a tmdb/tvdb id: a non-empty run of digits.
 var numericIDPattern = regexp.MustCompile(`^[0-9]+$`)
 
+// bookIDPattern validates an ol/hc id: a positive number without leading
+// zeros. Nineteen digits always fit the uint64 Pack stores.
+var bookIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+
+// openLibraryWorkPattern matches an OpenLibrary work key, with or without the
+// path the site puts before it.
+var openLibraryWorkPattern = regexp.MustCompile(`(?i)^(?:/?works/)?OL([0-9]+)W$`)
+
 // imdbIDPattern validates an imdb id: the literal "tt" followed by digits.
 var imdbIDPattern = regexp.MustCompile(`^tt[0-9]+$`)
 
@@ -142,9 +162,20 @@ func normalizeProviderID(provider, raw string) (string, bool) {
 			return "", false
 		}
 		return id, true
+	case ProviderOpenLibrary, ProviderHardcover:
+		if !bookIDPattern.MatchString(id) {
+			return "", false
+		}
+		return id, true
 	default:
 		return "", false
 	}
+}
+
+// kindAnchoredBy reports whether provider anchors IDs of kind: ol and hc
+// anchor books, and tmdb, imdb and tvdb everything else.
+func kindAnchoredBy(kind, provider string) bool {
+	return (kind == kindBook) == (provider == ProviderOpenLibrary || provider == ProviderHardcover)
 }
 
 // anchor picks the canonical (provider, id) for an item under the given
@@ -166,6 +197,99 @@ func ForMovie(ids ProviderIDs) (string, bool) {
 		return "", false
 	}
 	return kindMovie + sep + provider + sep + id, true
+}
+
+// ForBook returns the content_id of the book a catalog names: provider is
+// ProviderOpenLibrary, with a work key such as "OL45804W", or
+// ProviderHardcover, with the book's number. It returns ("", false) for any
+// other provider and for a value that is not such an ID. A book known to both
+// catalogs is anchored on OpenLibrary; the caller applies that order, because
+// where an ID came from decides first.
+func ForBook(provider, workID string) (string, bool) {
+	workID = strings.TrimSpace(workID)
+	switch provider {
+	case ProviderOpenLibrary:
+		match := openLibraryWorkPattern.FindStringSubmatch(workID)
+		if match == nil {
+			return "", false
+		}
+		workID = match[1]
+	case ProviderHardcover:
+	default:
+		return "", false
+	}
+	id, ok := normalizeProviderID(provider, workID)
+	if !ok {
+		return "", false
+	}
+	return kindBook + sep + provider + sep + id, true
+}
+
+// BookAnchors identifies the first edition of a book no catalog names yet.
+// ISBN is an ISBN-13 (bookid.CanonicalISBN), RootPath the canonical path of the
+// edition's folder or file, and Position its place in a series, if it has one.
+type BookAnchors struct {
+	Title    string
+	Position *float64
+	ISBN     string
+	ASIN     string
+	RootPath string
+}
+
+// LocalBookIDs returns the local content_ids the anchors derive, the preferred
+// one first: ISBN, then ASIN, then path. A book takes the first one no other
+// item holds. The prefixes keep the three apart from each other and from the
+// bare paths other local items hash.
+//
+// Each hash covers the title and the position too. The volumes of a series can
+// carry one ISBN, and a path can hold another book later. Without the title, the
+// next one would get the ID of a deleted book, and with it that book's favorites.
+func LocalBookIDs(anchors BookAnchors) []string {
+	// A position holds no colon, and the title comes last.
+	which := ":"
+	if anchors.Position != nil {
+		which += strconv.FormatFloat(*anchors.Position, 'f', -1, 64)
+	}
+	which += ":" + titleKey(anchors.Title)
+	var ids []string
+	if isbn := strings.TrimSpace(anchors.ISBN); isbn != "" {
+		ids = append(ids, ForLocal("book:isbn:"+isbn+which))
+	}
+	if asin := strings.ToUpper(strings.TrimSpace(anchors.ASIN)); asin != "" {
+		ids = append(ids, ForLocal("book:asin:"+asin+which))
+	}
+	if path := strings.TrimSpace(anchors.RootPath); path != "" {
+		ids = append(ids, ForLocal("book:path:"+path+which))
+	}
+	return ids
+}
+
+// titleKey is a title in lower case with one space for whatever separates its words.
+// Between two digits the separator stays: "Roads 1-4" is a set, and neither "Roads 1.4"
+// nor "Roads 14" is.
+func titleKey(title string) string {
+	var key, separator strings.Builder
+	var last rune
+	for _, r := range strings.ToLower(norm.NFC.String(title)) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			if unicode.Is(unicode.Pd, r) {
+				r = '-' // any kind of dash
+			}
+			separator.WriteRune(r)
+			continue
+		}
+		if separator.Len() > 0 && key.Len() > 0 {
+			between := " "
+			if unicode.IsDigit(last) && unicode.IsDigit(r) {
+				between = cmp.Or(strings.Join(strings.Fields(separator.String()), ""), " ")
+			}
+			key.WriteString(between)
+		}
+		separator.Reset()
+		key.WriteRune(r)
+		last = r
+	}
+	return key.String()
 }
 
 // AnchorPrecedence returns the providers whose IDs anchor an item of itemType,
@@ -204,7 +328,7 @@ func seriesBody(seriesContentID string) (string, bool) {
 	if len(parts) != 2 {
 		return "", false
 	}
-	if _, valid := normalizeProviderID(parts[0], parts[1]); !valid {
+	if _, valid := normalizeProviderID(parts[0], parts[1]); !valid || !kindAnchoredBy(kindSeries, parts[0]) {
 		return "", false
 	}
 	return rest, true
@@ -283,8 +407,9 @@ func ForLocal(path string) string {
 
 // SeriesIDFromContentID derives the owning series content_id from an episode or
 // season content_id by pure string transform — no catalog lookup — per the
-// format invariant. For a movie or series id it returns the id unchanged (a
-// movie is its own display item; a series id is already a series id). For a
+// format invariant. For a movie, book or series id it returns the id unchanged
+// (a movie or book is its own display item; a series id is already a series
+// id). For a
 // local episode/season (no embedded series anchor) or any unrecognized id it
 // returns ok=false, signaling the caller to fall back to a resolved lookup.
 //
@@ -294,8 +419,8 @@ func ForLocal(path string) string {
 //	series-tvdb-296762      -> series-tvdb-296762  (unchanged)
 func SeriesIDFromContentID(contentID string) (string, bool) {
 	id := strings.TrimSpace(contentID)
-	if strings.HasPrefix(id, kindMovie+sep) || strings.HasPrefix(id, kindSeries+sep) {
-		// A movie is its own display item; a series id is already a series id.
+	if strings.HasPrefix(id, kindMovie+sep) || strings.HasPrefix(id, kindSeries+sep) || strings.HasPrefix(id, kindBook+sep) {
+		// A movie or book is its own display item; a series id is already a series id.
 		// Still require the anchor to be well-formed so a truncated "series-"
 		// cannot pass through unchanged.
 		if !IsProviderAnchored(id) {
@@ -315,7 +440,7 @@ func SeriesIDFromContentID(contentID string) (string, bool) {
 }
 
 // IsProviderAnchored reports whether the content_id is a fully-formed
-// provider-derived key (movie/series/season/episode), as opposed to a local id,
+// provider-derived key (movie/series/season/episode/book), as opposed to a local id,
 // a legacy Sonyflake id, or a truncated/malformed anchor. Used by migration and
 // diagnostics to tell remappable items apart.
 func IsProviderAnchored(contentID string) bool {
@@ -324,8 +449,8 @@ func IsProviderAnchored(contentID string) bool {
 }
 
 // ProviderAnchor returns the canonical provider and provider ID embedded in a
-// provider-derived content ID. It accepts movie, series, season, and episode
-// IDs; child IDs return their parent series anchor.
+// provider-derived content ID. It accepts movie, series, season, episode, and
+// book IDs; child IDs return their parent series anchor.
 func ProviderAnchor(contentID string) (provider, providerID string, ok bool) {
 	return parseAnchored(strings.TrimSpace(contentID))
 }
@@ -338,6 +463,7 @@ func ProviderAnchor(contentID string) (provider, providerID string, ok bool) {
 //	series-<p>-<id>                -> (p, id)
 //	season-<p>-<sid>-<n>           -> (p, sid)   n must be a base-10 integer
 //	episode-<p>-<sid>-<s>-<e>      -> (p, sid)   s,e must be base-10 integers
+//	book-<p>-<id>                  -> (p, id)    p is ol or hc
 //
 // It fails closed for any other shape (wrong part count, non-numeric
 // season/episode, unknown/invalid provider id, local or legacy ids).
@@ -349,7 +475,7 @@ func parseAnchored(id string) (provider, seriesID string, ok bool) {
 	parts := strings.Split(rest, sep)
 	var wantParts int
 	switch kind {
-	case kindMovie, kindSeries:
+	case kindMovie, kindSeries, kindBook:
 		wantParts = 2 // <provider>-<id>
 	case kindSeason:
 		wantParts = 3 // <provider>-<seriesId>-<seasonNo>
@@ -358,7 +484,7 @@ func parseAnchored(id string) (provider, seriesID string, ok bool) {
 	default:
 		return "", "", false
 	}
-	if len(parts) != wantParts {
+	if len(parts) != wantParts || !kindAnchoredBy(kind, parts[0]) {
 		return "", "", false
 	}
 	if _, valid := normalizeProviderID(parts[0], parts[1]); !valid {

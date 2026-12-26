@@ -18,9 +18,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -60,6 +62,7 @@ type LibraryHandler struct {
 	ArtworkStore          blobstore.Store
 	ArtworkResolver       artworkurl.Resolver
 	appCtx                context.Context
+	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
 	// ArtworkReservations reserves a poster upload's key with the artwork
 	// collector before the object is written. NewLibraryHandler sets it when
@@ -73,6 +76,12 @@ type LibraryHandler struct {
 	// RealtimeMonitor, when set, reconciles real-time library monitoring
 	// right after a library create, update or delete handled on this node.
 	RealtimeMonitor libraryMonitorPoker
+	// BookWorks, when set, lets the books that lost or regained an edition
+	// choose their text and cover again after a library's formats changed.
+	// *bookworks.Service implements it.
+	BookWorks interface {
+		RefreshPending(ctx context.Context) error
+	}
 	// Trickplay, when set, queues or removes seek previews right after a
 	// library's trickplay setting changes on this node.
 	Trickplay libraryTrickplayReconciler
@@ -232,8 +241,11 @@ var validMetadataLanguages = map[string]bool{
 type createLibraryRequest struct {
 	Providers map[string][]ProviderChainEntryInput `json:"-"`
 
-	Paths                    []string `json:"paths"`
-	Type                     string   `json:"type"`
+	Paths []string `json:"paths"`
+	Type  string   `json:"type"`
+	// BookFormats is set only by the v2 createLibrary operation. Nil on a
+	// books library means both formats.
+	BookFormats              []string `json:"-"`
 	Name                     string   `json:"name"`
 	MetadataLanguage         string   `json:"metadata_language,omitempty"`
 	ChapterThumbnailsEnabled bool     `json:"chapter_thumbnails_enabled,omitempty"`
@@ -258,8 +270,10 @@ type createLibraryRequest struct {
 
 // updateLibraryRequest represents the JSON body for PUT /libraries/{id}.
 type updateLibraryRequest struct {
-	Paths                    *[]string `json:"paths,omitempty"`
-	Type                     *string   `json:"type,omitempty"`
+	Paths *[]string `json:"paths,omitempty"`
+	Type  *string   `json:"type,omitempty"`
+	// BookFormats is set only by the v2 updateLibrary operation.
+	BookFormats              *[]string `json:"-"`
 	Name                     *string   `json:"name,omitempty"`
 	Enabled                  *bool     `json:"enabled,omitempty"`
 	MetadataLanguage         *string   `json:"metadata_language,omitempty"`
@@ -312,9 +326,12 @@ type ScanCancellation struct {
 
 // libraryResponse represents a library (media folder) in JSON responses.
 type libraryResponse struct {
-	ID                         int        `json:"id"`
-	Paths                      []string   `json:"paths"`
-	Type                       string     `json:"type"`
+	ID    int      `json:"id"`
+	Paths []string `json:"paths"`
+	Type  string   `json:"type"`
+	// BookFormats is read by the v2 library views only; nil unless the
+	// library is a books library.
+	BookFormats                []string   `json:"-"`
 	Name                       string     `json:"name"`
 	Enabled                    bool       `json:"enabled"`
 	MetadataLanguage           string     `json:"metadata_language"`
@@ -452,6 +469,15 @@ func groupOverrideLookupKey(groupKeyVersion int, contentGroupKey string) string 
 	return strconv.Itoa(groupKeyVersion) + "|" + contentGroupKey
 }
 
+// bookFormatsOf returns the formats of a books library, and nil for a library
+// of another type, where they mean nothing.
+func bookFormatsOf(f *models.MediaFolder) []string {
+	if !librarykind.IsBooks(f.Type) {
+		return nil
+	}
+	return f.BookFormats
+}
+
 // toLibraryResponse converts a MediaFolder model to a libraryResponse.
 func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 	paths := f.Paths
@@ -466,6 +492,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		ID:                         f.ID,
 		Paths:                      paths,
 		Type:                       f.Type,
+		BookFormats:                bookFormatsOf(f),
 		Name:                       f.Name,
 		Enabled:                    f.Enabled,
 		MetadataLanguage:           f.MetadataLanguage,
@@ -1195,9 +1222,9 @@ func (h *LibraryHandler) wakeMetadataMatcher(ctx context.Context, libraryID int)
 }
 
 // seedDefaultChain builds a default provider chain from plugin manifest defaults
-// for the given library type. Returns entries for all applicable content levels.
-func (h *LibraryHandler) seedDefaultChain(ctx context.Context, libraryType string) []metadata.ChainEntry {
-	entries, err := h.buildDefaultChain(ctx, libraryType, func(ctx context.Context, pool *pgxpool.Pool, installationID int, capabilityID, level string) (metadata.SeedPlacement, error) {
+// for the given content levels. Returns entries for all of them.
+func (h *LibraryHandler) seedDefaultChain(ctx context.Context, levels []string) []metadata.ChainEntry {
+	entries, err := h.buildDefaultChain(ctx, levels, func(ctx context.Context, pool *pgxpool.Pool, installationID int, capabilityID, level string) (metadata.SeedPlacement, error) {
 		return metadata.LookupSeedPlacement(ctx, pool, installationID, capabilityID, level), nil
 	})
 	if err != nil {
@@ -1210,17 +1237,17 @@ func (h *LibraryHandler) seedDefaultChain(ctx context.Context, libraryType strin
 // defaultChain is the restore's default chain: unlike the editor's
 // seedDefaultChain, a provider whose placement cannot be read fails it, so
 // no chain computed from a fallback placement is saved.
-func (h *LibraryHandler) defaultChain(ctx context.Context, libraryType string) ([]metadata.ChainEntry, error) {
+func (h *LibraryHandler) defaultChain(ctx context.Context, levels []string) ([]metadata.ChainEntry, error) {
 	lookup := h.seedPlacement
 	if lookup == nil {
 		lookup = metadata.LookupSeedPlacementChecked
 	}
-	return h.buildDefaultChain(ctx, libraryType, lookup)
+	return h.buildDefaultChain(ctx, levels, lookup)
 }
 
-// buildDefaultChain builds a library type's default provider chain from the
-// enabled metadata providers, placing each with lookup.
-func (h *LibraryHandler) buildDefaultChain(ctx context.Context, libraryType string, lookup seedPlacementLookup) ([]metadata.ChainEntry, error) {
+// buildDefaultChain builds the default provider chain of the given content
+// levels from the enabled metadata providers, placing each with lookup.
+func (h *LibraryHandler) buildDefaultChain(ctx context.Context, levels []string, lookup seedPlacementLookup) ([]metadata.ChainEntry, error) {
 	if h.ChainRepo == nil {
 		return nil, nil
 	}
@@ -1230,7 +1257,6 @@ func (h *LibraryHandler) buildDefaultChain(ctx context.Context, libraryType stri
 		return nil, err
 	}
 
-	levels := metadataContentLevelsForLibraryType(libraryType)
 	if len(levels) == 0 {
 		return nil, nil
 	}
@@ -1319,10 +1345,6 @@ func buildSeededChainEntries(level string, candidates []seedCandidate) []metadat
 		}
 	}
 	return entries
-}
-
-func metadataContentLevelsForLibraryType(libraryType string) []string {
-	return metadata.ContentLevelsForLibraryType(libraryType)
 }
 
 // unmatchedItemResponse represents an item in the unmatched-items list.

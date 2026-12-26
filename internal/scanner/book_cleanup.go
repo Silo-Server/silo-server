@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -28,6 +29,9 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 	}
 	err = catalog.RetryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+			if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, scope.Format); err != nil {
+				return err
+			}
 			var err error
 			removedMemberships, deletedItems, orphanedImageDirs, err = s.libraryRepo.ReconcileBookCleanupTx(ctx, tx, folder.ID, scope)
 			if err != nil {
@@ -43,10 +47,23 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 			return nil
 		})
 	})
+	if errors.Is(err, catalog.ErrFormatNotShown) {
+		return 0, 0, 0, nil
+	}
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	s.deleteOrphanedBookArtwork(ctx, orphanedImageDirs)
+	if s.literaryWorkLinker != nil {
+		if err := s.literaryWorkLinker.RefreshPending(ctx); err != nil {
+			slog.WarnContext(ctx, "refreshing books after removing missing files failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+		}
+		if scope.Full {
+			if err := s.literaryWorkLinker.LinkMissing(ctx, folder.ID); err != nil {
+				slog.WarnContext(ctx, "linking editions without a book failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+			}
+		}
+	}
 	if trashErr != nil {
 		return 0, removedMemberships, deletedItems, &TrashError{
 			Err:                fmt.Errorf("emptying trash for folder %d: %w", folder.ID, trashErr),
@@ -55,6 +72,31 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 		}
 	}
 	return trashed, removedMemberships, deletedItems, nil
+}
+
+// formatShown returns catalog.ErrFormatNotShown when folder is a books library
+// that does not show the format.
+func (s *Scanner) formatShown(ctx context.Context, folder *models.MediaFolder, format string) error {
+	if !librarykind.IsBooks(folder.Type) {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		return catalog.LockShownFormatTx(ctx, tx, folder.ID, format)
+	})
+}
+
+// markFileMissing is MarkMissingWrittenBefore for a scan of folder. In a books
+// library it returns catalog.ErrFormatNotShown once the format is not shown.
+func (s *Scanner) markFileMissing(ctx context.Context, folder *models.MediaFolder, format string, id int, path string, since, before time.Time) error {
+	if !librarykind.IsBooks(folder.Type) {
+		return s.fileRepo.MarkMissingWrittenBefore(ctx, id, path, since, before)
+	}
+	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, format); err != nil {
+			return err
+		}
+		return markMissingWrittenBefore(ctx, tx, id, path, since, before, false)
+	})
 }
 
 func (s *Scanner) deleteOrphanedBookArtwork(ctx context.Context, imageDirs []string) {
@@ -66,7 +108,7 @@ func (s *Scanner) deleteOrphanedBookArtwork(ctx context.Context, imageDirs []str
 }
 
 func (s *Scanner) sweepVanishedBookFile(ctx context.Context, folder *models.MediaFolder, path string, protectedRoots []string) error {
-	_, _, _, err := s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{ExactPath: path, ProtectedRoots: protectedRoots})
+	_, _, _, err := s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{ExactPath: path, ProtectedRoots: protectedRoots, Format: bookFormatOf(path)})
 	return err
 }
 

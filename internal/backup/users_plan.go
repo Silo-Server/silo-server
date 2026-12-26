@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -190,7 +191,9 @@ type userPlanner struct {
 	q          queryer
 	sourceID   string
 	sameServer bool
-	libMap     map[int]int
+	// writtenAt is when this server wrote the backup, or zero when another did.
+	writtenAt time.Time
+	libMap    map[int]int
 	// userStore is false when this server's user store cannot take restored
 	// accounts (the SQLite bridge backend).
 	userStore bool
@@ -208,8 +211,12 @@ func (s *Service) newUserPlanner(rs *RestoreSet, q queryer, serverID string, lib
 	if s.opts.UserStoreBackend != nil {
 		backend = strings.ToLower(strings.TrimSpace(s.opts.UserStoreBackend()))
 	}
-	return &userPlanner{q: q, sourceID: rs.Index.ServerID, sameServer: rs.Index.ServerID == serverID, libMap: libMap, userStore: backend != "sqlite",
+	u := &userPlanner{q: q, sourceID: rs.Index.ServerID, sameServer: rs.Index.ServerID == serverID, libMap: libMap, userStore: backend != "sqlite",
 		users: rs.Users}
+	if u.sameServer {
+		u.writtenAt = rs.Index.CreatedAt
+	}
+	return u
 }
 
 // plan matches one account and its profiles.

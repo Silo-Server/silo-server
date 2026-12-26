@@ -524,20 +524,12 @@ export interface AudiobookSeriesGroup {
   entries: AudiobookRelatedItem[];
 }
 
-export interface AudiobookNarration {
-  content_id: string;
-  title: string;
-  year?: number;
-  narrators: string[];
-}
-
 export interface AudiobookDetailExtension {
   authors: AudiobookPerson[];
   narrators: AudiobookPerson[];
   publisher?: string;
   total_duration_seconds: number;
   series?: AudiobookSeriesGroup;
-  other_narrations: AudiobookNarration[];
   related: {
     also_by_author: AudiobookRelatedItem[];
     similar: AudiobookRelatedItem[];
@@ -737,7 +729,18 @@ export interface CustomOverlayCardEntry {
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
+  type:
+    | "movie"
+    | "series"
+    | "season"
+    | "episode"
+    | "book"
+    | "audiobook"
+    | "ebook"
+    | "manga"
+    | "podcast";
+  /** On a book's card. */
+  book?: BookCardSummary;
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -1118,7 +1121,16 @@ export interface ItemDetail {
   play_content_id?: string;
   /** The season of `play_content_id` when it is an episode. */
   play_season_number?: number;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
+  type:
+    | "movie"
+    | "series"
+    | "season"
+    | "episode"
+    | "book"
+    | "audiobook"
+    | "ebook"
+    | "manga"
+    | "podcast";
   status?: "pending" | "matched" | "unmatched" | "ambiguous";
 
   // Metadata (served inline from Postgres).
@@ -1227,6 +1239,10 @@ export interface ItemDetail {
   effective_version_hdr?: boolean;
   effective_version_codec_video?: string;
   effective_version_edition_key?: string;
+  /** The book that an audiobook or ebook is an edition of. */
+  work_id?: string;
+  /** On a book. */
+  book?: BookDetail;
   audiobook?: AudiobookDetailExtension;
   ebook?: EbookDetailExtension;
   manga?: MangaDetailExtension;
@@ -1459,7 +1475,7 @@ export interface QuerySort {
 
 export interface QueryDefinition {
   library_ids: number[];
-  media_scope?: "movie" | "series" | "episode" | "audiobook" | "ebook" | "manga" | "video";
+  media_scope?: "movie" | "series" | "episode" | "book" | "audiobook" | "ebook" | "manga" | "video";
   match: "all" | "any";
   groups: QueryGroup[];
   sort: QuerySort;
@@ -3326,10 +3342,22 @@ export interface AdminDeviceDetail {
 }
 
 // Libraries
+/** A format a books library can hold; also the item type of its editions. */
+export type BookFormat = NonNullable<V2Components["schemas"]["Library"]["book_formats"]>[number];
+
+/** What a book's card says about its editions. */
+export type BookCardSummary = V2Components["schemas"]["CatalogItemBook"];
+/** A book's page: its editions, and rows of other books. */
+export type BookDetail = V2Components["schemas"]["BookDetail"];
+/** An audiobook or ebook on the page of its book. */
+export type BookEdition = V2Components["schemas"]["BookEdition"];
+
 export interface Library {
   id: number;
   paths: string[];
   type: string;
+  /** The formats a books library holds; absent on other types. */
+  book_formats?: BookFormat[];
   name: string;
   enabled: boolean;
   metadata_language: string;
@@ -3497,6 +3525,8 @@ export interface CreateLibraryRequest {
   providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
+  /** Books libraries only; the server refuses it on other types. */
+  book_formats?: BookFormat[];
   name: string;
   enabled?: boolean;
   metadata_language?: string;
@@ -4422,6 +4452,8 @@ export interface UserLibrary {
   id: number;
   name: string;
   type: string;
+  /** The formats a books library holds; absent on other types. */
+  book_formats?: BookFormat[];
   sort_order: number;
   poster_url?: string;
   /** The library gathers a TMDB collection's movies into a box set for movie pages and search. */
@@ -4445,7 +4477,11 @@ export interface SectionItemUpcomingEvent {
 export interface SectionItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook";
+  type: "movie" | "series" | "season" | "episode" | "book" | "audiobook" | "ebook";
+  /** The book of an audiobook or ebook on a Continue card. */
+  work_id?: string;
+  /** On a book's card. */
+  book?: BookCardSummary;
   title: string;
   series_id?: string;
   series_title?: string;
@@ -4636,6 +4672,7 @@ export function normalizeQueryDefinition(value?: QueryDefinitionInput | null): Q
       value?.media_scope === "movie" ||
       value?.media_scope === "series" ||
       value?.media_scope === "episode" ||
+      value?.media_scope === "book" ||
       value?.media_scope === "audiobook" ||
       value?.media_scope === "ebook" ||
       value?.media_scope === "manga" ||
@@ -4699,15 +4736,17 @@ export function queryDefinitionFromSectionConfig(
         ? "series"
         : config.media_scope === "episode" || config.filter_type === "episode"
           ? "episode"
-          : config.media_scope === "audiobook" || config.filter_type === "audiobook"
-            ? "audiobook"
-            : config.media_scope === "ebook" || config.filter_type === "ebook"
-              ? "ebook"
-              : config.media_scope === "manga" || config.filter_type === "manga"
-                ? "manga"
-                : config.media_scope === "video"
-                  ? "video"
-                  : undefined;
+          : config.media_scope === "book" || config.filter_type === "book"
+            ? "book"
+            : config.media_scope === "audiobook" || config.filter_type === "audiobook"
+              ? "audiobook"
+              : config.media_scope === "ebook" || config.filter_type === "ebook"
+                ? "ebook"
+                : config.media_scope === "manga" || config.filter_type === "manga"
+                  ? "manga"
+                  : config.media_scope === "video"
+                    ? "video"
+                    : undefined;
 
   const legacySortField = typeof config.sort === "string" ? config.sort : undefined;
   const legacySortOrder = typeof config.order === "string" ? config.order : undefined;

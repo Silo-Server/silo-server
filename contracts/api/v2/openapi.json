@@ -6262,6 +6262,205 @@
         ],
         "type": "object"
       },
+      "AdminBookChoiceInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "One of the book's editions. Empty lets Silo choose automatically (a matched edition, then one with a cover, then an ebook, then the oldest)",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "type": "object"
+      },
+      "AdminBookEdition": {
+        "additionalProperties": false,
+        "properties": {
+          "chosen": {
+            "description": "Whether an administrator chose this edition to describe the book",
+            "type": "boolean"
+          },
+          "content_id": {
+            "description": "The edition's own catalog ID",
+            "type": "string"
+          },
+          "describes_now": {
+            "description": "Whether the book currently uses this edition's metadata and cover, except for fields locked on the book",
+            "type": "boolean"
+          },
+          "library_ids": {
+            "description": "Libraries that hold the edition, including any that hide its format. Empty while its files are missing",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "link_source": {
+            "description": "Why it is an edition of this book: manual (linked by hand), work_id, edition_id, folder, series, title_author, or single (nothing links it to another edition). Open vocabulary",
+            "examples": [
+              "work_id"
+            ],
+            "type": "string"
+          },
+          "linked_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "narrators": {
+            "description": "Empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "examples": [
+              "The Long Road"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "audiobook or ebook; treat an unknown type as an edition without a player",
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "year": {
+            "examples": [
+              2019
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "type",
+          "title",
+          "narrators",
+          "library_ids",
+          "link_source",
+          "linked_at",
+          "chosen",
+          "describes_now"
+        ],
+        "type": "object"
+      },
+      "AdminBookEditionChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "link, move_out or choose. Open vocabulary",
+            "examples": [
+              "move_out"
+            ],
+            "type": "string"
+          },
+          "changed_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "content_id": {
+            "description": "The edition this change affected",
+            "type": "string"
+          },
+          "id": {
+            "description": "Sent to undoAdminBookEditionChange",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "content_id",
+          "changed_at"
+        ],
+        "type": "object"
+      },
+      "AdminBookEditions": {
+        "additionalProperties": false,
+        "properties": {
+          "book_id": {
+            "description": "The book's catalog ID. Regrouping can assign a different ID later, such as after a metadata refresh",
+            "type": "string"
+          },
+          "change": {
+            "$ref": "#/components/schemas/AdminBookEditionChange",
+            "description": "The change made by this request, for passing to undoAdminBookEditionChange. Absent when nothing changed, when the change cannot be undone, or in responses to a read or an undo (in which case undo may still point to an earlier change)"
+          },
+          "editions": {
+            "description": "Audiobooks first, then ebooks, oldest first within each format",
+            "items": {
+              "$ref": "#/components/schemas/AdminBookEdition"
+            },
+            "type": "array"
+          },
+          "title": {
+            "examples": [
+              "The Long Road"
+            ],
+            "type": "string"
+          },
+          "undo": {
+            "$ref": "#/components/schemas/AdminBookEditionChange",
+            "description": "The most recent manual change. Absent when there is none, when it is older than an hour, or when it involves an edition in a library the curator cannot edit"
+          }
+        },
+        "required": [
+          "book_id",
+          "title",
+          "editions"
+        ],
+        "type": "object"
+      },
+      "AdminBooksCapability": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "state",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "AdminBrandingAsset": {
         "additionalProperties": false,
         "properties": {
@@ -19941,130 +20140,6 @@
         ],
         "type": "object"
       },
-      "AdminLiteraryCandidate": {
-        "additionalProperties": false,
-        "properties": {
-          "evidence": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Scoring evidence keyed by signal name; empty, never null.",
-            "type": "object"
-          },
-          "link_source": {
-            "type": "string"
-          },
-          "score": {
-            "format": "double",
-            "type": "number"
-          },
-          "source_content_id": {
-            "type": "string"
-          },
-          "target_content_id": {
-            "type": "string"
-          },
-          "target_work_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_content_id",
-          "target_content_id",
-          "score",
-          "link_source",
-          "evidence"
-        ],
-        "type": "object"
-      },
-      "AdminLiteraryCandidates": {
-        "additionalProperties": false,
-        "properties": {
-          "candidates": {
-            "description": "Top ranked candidates, bounded by limit; empty, never null.",
-            "items": {
-              "$ref": "#/components/schemas/AdminLiteraryCandidate"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "candidates"
-        ],
-        "type": "object"
-      },
-      "AdminLiteraryDecision": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "enum": [
-              "ok"
-            ],
-            "type": "string"
-          },
-          "work_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "type": "object"
-      },
-      "AdminLiteraryDecisionInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "source_content_id": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          },
-          "target_content_id": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_content_id",
-          "target_content_id"
-        ],
-        "type": "object"
-      },
-      "AdminLiteraryLink": {
-        "additionalProperties": false,
-        "properties": {
-          "work_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "work_id"
-        ],
-        "type": "object"
-      },
-      "AdminLiteraryLinkInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "content_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "type": "array"
-          },
-          "work_id": {
-            "description": "Existing work; omit to reuse a linked work or create one.",
-            "maxLength": 512,
-            "type": "string"
-          }
-        },
-        "required": [
-          "content_ids"
-        ],
-        "type": "object"
-      },
       "AdminLocalPasswordOffAccount": {
         "additionalProperties": false,
         "properties": {
@@ -27105,6 +27180,23 @@
       "AdminProfileLibrary": {
         "additionalProperties": false,
         "properties": {
+          "book_formats": {
+            "description": "The formats a books library holds: audiobook, ebook, or both; absent on other library types",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "box_sets_enabled": {
             "description": "The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie",
             "examples": [
@@ -42591,19 +42683,13 @@
         "properties": {
           "authors": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
           "narrators": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
-            },
-            "type": "array"
-          },
-          "other_narrations": {
-            "items": {
-              "$ref": "#/components/schemas/AudiobookNarration"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
@@ -42625,143 +42711,7 @@
           "authors",
           "narrators",
           "total_duration_seconds",
-          "other_narrations",
           "related"
-        ],
-        "type": "object"
-      },
-      "AudiobookGroup": {
-        "additionalProperties": false,
-        "properties": {
-          "finished_count": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "in_progress_count": {
-            "description": "The viewer's books in progress",
-            "format": "int64",
-            "type": "integer"
-          },
-          "item_count": {
-            "examples": [
-              6
-            ],
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "examples": [
-              "Frank Herbert"
-            ],
-            "type": "string"
-          },
-          "poster_urls": {
-            "description": "Up to four presigned covers for a stack; empty, never null",
-            "items": {
-              "format": "uri-reference",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "total_duration_seconds": {
-            "examples": [
-              302400
-            ],
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name",
-          "item_count",
-          "total_duration_seconds",
-          "in_progress_count",
-          "finished_count",
-          "poster_urls"
-        ],
-        "type": "object"
-      },
-      "AudiobookGroupCollection": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "The page's items; empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/AudiobookGroup"
-            },
-            "type": "array"
-          },
-          "page": {
-            "$ref": "#/components/schemas/PageInfo",
-            "description": "Cursor state; absent for bounded unpaginated collections"
-          },
-          "total": {
-            "examples": [
-              40
-            ],
-            "format": "int64",
-            "type": "integer"
-          },
-          "total_exact": {
-            "examples": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "total",
-          "total_exact",
-          "items"
-        ],
-        "type": "object"
-      },
-      "AudiobookNarration": {
-        "additionalProperties": false,
-        "properties": {
-          "content_id": {
-            "type": "string"
-          },
-          "narrators": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          },
-          "year": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "content_id",
-          "title",
-          "narrators"
-        ],
-        "type": "object"
-      },
-      "AudiobookPerson": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "person_id": {
-            "type": "string"
-          },
-          "photo_thumbhash": {
-            "type": "string"
-          },
-          "photo_url": {
-            "format": "uri-reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
         ],
         "type": "object"
       },
@@ -42794,7 +42744,7 @@
             "type": "string"
           },
           "duration_seconds": {
-            "description": "Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration",
+            "description": "Listening time of the book's longest audiobook, summed over files the viewer can play. Absent when there is no audiobook or when no file reports a duration",
             "examples": [
               41520
             ],
@@ -42802,7 +42752,7 @@
             "type": "integer"
           },
           "played": {
-            "description": "The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile",
+            "description": "Whether the profile has finished at least one of the book's editions, matching user_state.played on a catalog card. Absent when false or without a profile",
             "examples": [
               true
             ],
@@ -42817,7 +42767,7 @@
             "type": "string"
           },
           "progress_ratio": {
-            "description": "How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played",
+            "description": "How far the profile is into the edition it used last, 0-1. Present only while that edition is in progress and played is false",
             "examples": [
               0.42
             ],
@@ -43184,6 +43134,519 @@
           "id",
           "label",
           "url"
+        ],
+        "type": "object"
+      },
+      "BookCardAudiobook": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "The edition to play",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into this audiobook. Absent unless it is in progress, and always absent when the book is finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "type": "object"
+      },
+      "BookChapter": {
+        "additionalProperties": false,
+        "properties": {
+          "end_seconds": {
+            "examples": [
+              16461
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "file_id": {
+            "description": "The file it is in",
+            "examples": [
+              "120"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "index": {
+            "description": "Zero-based, over all files",
+            "examples": [
+              11
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_seconds": {
+            "examples": [
+              15521
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "description": "Absent when the file does not name it: show its number, index + 1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "start_seconds",
+          "end_seconds",
+          "file_id"
+        ],
+        "type": "object"
+      },
+      "BookDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "description": "In credit order; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "duration_seconds": {
+            "description": "An audiobook's length. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "editions": {
+            "description": "The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format",
+            "items": {
+              "$ref": "#/components/schemas/BookEdition"
+            },
+            "type": "array"
+          },
+          "format": {
+            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition",
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "formats": {
+            "description": "The formats of the editions the viewer may see, audiobook first",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "narrators": {
+            "description": "All narrators across the book's audiobook editions; each recording's own narrators are on its edition. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's page count. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "play_content_ids": {
+            "$ref": "#/components/schemas/BookPlayContentIDs",
+            "description": "The edition each format button opens. The one matching play_content_id belongs to the main button"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "related": {
+            "$ref": "#/components/schemas/RelatedBooks",
+            "description": "Rows of other books"
+          },
+          "series": {
+            "$ref": "#/components/schemas/BookSeries",
+            "description": "Absent when the book is in no series"
+          }
+        },
+        "required": [
+          "play_content_ids",
+          "authors",
+          "narrators",
+          "related",
+          "editions",
+          "formats",
+          "format"
+        ],
+        "type": "object"
+      },
+      "BookEdition": {
+        "additionalProperties": false,
+        "properties": {
+          "asin": {
+            "type": "string"
+          },
+          "chapters": {
+            "description": "An audiobook's chapters across all its files, in order; empty, never null, for an ebook or when the files have none",
+            "items": {
+              "$ref": "#/components/schemas/BookChapter"
+            },
+            "type": "array"
+          },
+          "content_id": {
+            "description": "The edition's own catalog item ID, for getCatalogItem and to play, read, or download it",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "An audiobook's length over all its files. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "description": "The files the viewer can access. An audiobook's files play one after the other in this order; an ebook's files are formats of the same text. Empty, never null; an edition with no accessible files cannot be opened",
+            "items": {
+              "$ref": "#/components/schemas/BookEditionFile"
+            },
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "isbn": {
+            "type": "string"
+          },
+          "language": {
+            "description": "The language the edition is spoken or written in, normally ISO 639-1",
+            "examples": [
+              "en"
+            ],
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When the profile last played or read this edition. Absent if the profile never has",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "narrators": {
+            "description": "An audiobook's narrators; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's page count. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "played": {
+            "description": "Whether the profile has finished this edition; remains true while playing it again",
+            "type": "boolean"
+          },
+          "position_seconds": {
+            "description": "Playback position in an audiobook, on the same timeline as chapters (resume here). Absent unless it is in progress",
+            "examples": [
+              15660
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived. The edition's own cover",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into this edition. Absent unless it is in progress; can be present again during a replay after finishing",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Present only when it differs from the book's title",
+            "type": "string"
+          },
+          "year": {
+            "description": "The year this edition came out",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "format",
+          "narrators",
+          "files",
+          "chapters",
+          "played"
+        ],
+        "type": "object"
+      },
+      "BookEditionFile": {
+        "additionalProperties": false,
+        "properties": {
+          "container": {
+            "description": "An ebook's format, or the container of an audiobook",
+            "examples": [
+              "epub"
+            ],
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "An audiobook file's length",
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "120"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Absent for viewers without file-path visibility",
+            "type": "string"
+          },
+          "file_size": {
+            "description": "Bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "library_id": {
+            "description": "The library the file is in",
+            "examples": [
+              "3"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "container",
+          "file_size",
+          "library_id"
+        ],
+        "type": "object"
+      },
+      "BookGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "finished_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_progress_count": {
+            "description": "The viewer's books in progress",
+            "format": "int64",
+            "type": "integer"
+          },
+          "item_count": {
+            "description": "Books, each counted once",
+            "examples": [
+              6
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "Frank Herbert"
+            ],
+            "type": "string"
+          },
+          "poster_urls": {
+            "description": "Up to four presigned covers for a stack; empty, never null",
+            "items": {
+              "format": "uri-reference",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total_duration_seconds": {
+            "description": "Combined length of each book's longest audiobook",
+            "examples": [
+              302400
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "item_count",
+          "total_duration_seconds",
+          "in_progress_count",
+          "finished_count",
+          "poster_urls"
+        ],
+        "type": "object"
+      },
+      "BookGroupCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookGroup"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "total": {
+            "examples": [
+              40
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_exact": {
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total",
+          "total_exact",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BookPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string"
+          },
+          "photo_thumbhash": {
+            "type": "string"
+          },
+          "photo_url": {
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "BookPlayContentIDs": {
+        "additionalProperties": false,
+        "properties": {
+          "audiobook": {
+            "description": "The audiobook the profile used last, otherwise the edition that describes the book, otherwise the first. Absent when the viewer cannot play any audiobook",
+            "type": "string"
+          },
+          "ebook": {
+            "description": "The ebook, chosen by the same rule. Absent when the viewer cannot read any ebook",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BookSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "description": "Up to 30 books from the series in order: this book and those around it. Empty, never null, when the viewer can see no other book in the series",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          },
+          "index": {
+            "description": "The book's own place in the series, which can lie between two books. Absent when unknown",
+            "examples": [
+              3
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "examples": [
+              "Sherlock Holmes"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "entries"
         ],
         "type": "object"
       },
@@ -44092,7 +44555,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -44126,6 +44589,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -44238,11 +44705,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -44343,7 +44810,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -44379,7 +44846,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -44392,18 +44859,8 @@
             "$ref": "#/components/schemas/CatalogItemUserState",
             "description": "The viewer's flags; absent without a profile"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -44420,6 +44877,74 @@
           "title",
           "genres",
           "status"
+        ],
+        "type": "object"
+      },
+      "CatalogItemBook": {
+        "additionalProperties": false,
+        "properties": {
+          "audiobook": {
+            "$ref": "#/components/schemas/BookCardAudiobook",
+            "description": "The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, otherwise the edition that describes the book, otherwise the first. Present only when format is ebook; absent when the viewer cannot play any audiobook"
+          },
+          "duration_seconds": {
+            "description": "An audiobook's length. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "format": {
+            "description": "Format of the edition play_content_id names: the one the profile used last, otherwise an audiobook before an ebook. duration_seconds, page_count, and progress_ratio describe that edition",
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "formats": {
+            "description": "The formats of the editions the viewer may see, audiobook first",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's page count. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "formats",
+          "format"
         ],
         "type": "object"
       },
@@ -44552,7 +45077,7 @@
             "$ref": "#/components/schemas/AudiobookDetailExtension"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -44602,6 +45127,10 @@
             "description": "Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork",
             "format": "uri-reference",
             "type": "string"
+          },
+          "book": {
+            "$ref": "#/components/schemas/BookDetail",
+            "description": "A book's editions and other detail-page fields. The book itself has no versions"
           },
           "cast": {
             "description": "Empty, never null",
@@ -44832,7 +45361,7 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access",
             "type": "string"
           },
           "play_season_number": {
@@ -44848,7 +45377,7 @@
             "type": "array"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -44973,7 +45502,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"
           },
           "sort_title": {
             "type": "string"
@@ -45033,7 +45562,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -45070,18 +45599,8 @@
             },
             "type": "array"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -45377,7 +45896,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
-            "description": "Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order",
+            "description": "Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -45578,12 +46097,6 @@
           "cursor": {
             "type": "string"
           },
-          "group": {
-            "enum": [
-              "work"
-            ],
-            "type": "string"
-          },
           "groups": {
             "description": "Rule groups; empty matches everything",
             "items": {
@@ -45618,7 +46131,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "type": "string"
           },
           "order": {
@@ -45814,6 +46327,10 @@
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
           },
+          "books": {
+            "description": "The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem include book; an edition's work_id names its book; listCatalogItems, queryCatalogItems, and listPeople accept the book scope; and listBookGroups replaces listAudiobookGroups",
+            "type": "boolean"
+          },
           "box_sets": {
             "description": "searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on",
             "type": "boolean"
@@ -45980,36 +46497,6 @@
           "resolutions",
           "audio_languages",
           "subtitle_languages"
-        ],
-        "type": "object"
-      },
-      "CatalogWorkFormat": {
-        "additionalProperties": false,
-        "properties": {
-          "content_id": {
-            "examples": [
-              "audiobook:dune"
-            ],
-            "type": "string"
-          },
-          "library_id": {
-            "description": "Absent when the edition is not in a library",
-            "examples": [
-              "1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": {
-            "examples": [
-              "audiobook"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "content_id"
         ],
         "type": "object"
       },
@@ -53153,7 +53640,7 @@
         "properties": {
           "authors": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
@@ -55057,7 +55544,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -55091,6 +55578,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -55203,11 +55694,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -55308,7 +55799,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -55344,7 +55835,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -55361,18 +55852,8 @@
             "$ref": "#/components/schemas/HistoryWatch",
             "description": "The most recent watch of the card's item"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -55947,7 +56428,7 @@
         "additionalProperties": false,
         "properties": {
           "content_id": {
-            "description": "A movie, ebook, series, season or episode",
+            "description": "A movie, book, audiobook, ebook, series, season or episode",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -55955,7 +56436,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series",
+            "description": "item (default) removes the target itself, expanding a series or season to its episodes and a book to all its editions; show widens a season or episode to its whole series",
             "enum": [
               "item",
               "show"
@@ -56007,7 +56488,7 @@
             "type": "number"
           },
           "media_item_id": {
-            "description": "The item that was watched; an episode when the card is its series",
+            "description": "The item that was watched: an episode when the card is its series, or an audiobook or ebook when the card is its book (or the book itself when the viewer cannot see that edition)",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -57315,6 +57796,23 @@
             ],
             "type": "boolean"
           },
+          "book_formats": {
+            "description": "The formats a books library holds: audiobook, ebook, or both; absent on other library types",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "box_set_min_movies": {
             "description": "The fewest of a collection's movies the library must hold for them to form a box set",
             "examples": [
@@ -57490,7 +57988,7 @@
             "type": "boolean"
           },
           "type": {
-            "description": "Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)",
+            "description": "Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)",
             "examples": [
               "movies"
             ],
@@ -57530,6 +58028,13 @@
           },
           "batch_ignore_unmatched": {
             "description": "This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "book_formats": {
+            "description": "This build uses a single books library type whose book_formats setting selects audiobooks, ebooks, or both; it does not accept audiobooks or ebooks as library types",
             "examples": [
               true
             ],
@@ -57802,6 +58307,24 @@
       "LibraryCreate": {
         "additionalProperties": false,
         "properties": {
+          "book_formats": {
+            "description": "The formats a books library holds; omitted means both. Refused on other library types",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "box_set_min_movies": {
             "description": "The fewest of a collection's movies that form a box set; default 2",
             "examples": [
@@ -57912,7 +58435,7 @@
             "type": "boolean"
           },
           "type": {
-            "description": "Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)",
+            "description": "Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats",
             "examples": [
               "movies"
             ],
@@ -58268,7 +58791,7 @@
         "additionalProperties": false,
         "properties": {
           "levels": {
-            "description": "One entry per content level with a chain, in level-name order",
+            "description": "One entry per content level with a chain, or per format named in book_formats, in level-name order",
             "items": {
               "$ref": "#/components/schemas/ProviderChainLevel"
             },
@@ -58637,6 +59160,23 @@
             ],
             "type": "boolean"
           },
+          "book_formats": {
+            "description": "Replaces the formats a books library holds. A format removed from the list is hidden and no longer scanned, while its files, progress, and history are kept; adding it back shows its books again. Adding any format queues a scan",
+            "examples": [
+              [
+                "audiobook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "box_set_min_movies": {
             "description": "The fewest of a collection's movies that form a box set",
             "examples": [
@@ -58756,6 +59296,7 @@
             "type": "boolean"
           },
           "type": {
+            "description": "A library can change to or from the books type only while it holds no files",
             "examples": [
               "movies"
             ],
@@ -58763,221 +59304,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "LiteraryWork": {
-        "additionalProperties": false,
-        "properties": {
-          "authors": {
-            "description": "Empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/LiteraryWorkAuthor"
-            },
-            "type": "array"
-          },
-          "formats": {
-            "description": "The editions the viewer can see; empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/LiteraryWorkFormat"
-            },
-            "type": "array"
-          },
-          "metadata": {
-            "$ref": "#/components/schemas/LiteraryWorkMetadata"
-          },
-          "primary_cover_url": {
-            "format": "uri-reference",
-            "type": "string"
-          },
-          "work_id": {
-            "type": "string"
-          },
-          "work_title": {
-            "examples": [
-              "Dune"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "work_id",
-          "work_title",
-          "authors",
-          "formats",
-          "metadata"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkAuthor": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "person_id": {
-            "description": "Opaque identifier",
-            "examples": [
-              "1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkFile": {
-        "additionalProperties": false,
-        "properties": {
-          "duration_seconds": {
-            "format": "double",
-            "type": "number"
-          },
-          "file_id": {
-            "description": "Opaque identifier",
-            "examples": [
-              "1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          },
-          "format": {
-            "type": "string"
-          },
-          "mime_type": {
-            "type": "string"
-          },
-          "original_filename": {
-            "type": "string"
-          },
-          "size": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "file_id",
-          "original_filename",
-          "format"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkFormat": {
-        "additionalProperties": false,
-        "properties": {
-          "available_files": {
-            "description": "Empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/LiteraryWorkFile"
-            },
-            "type": "array"
-          },
-          "content_id": {
-            "type": "string"
-          },
-          "library_id": {
-            "description": "Opaque identifier",
-            "examples": [
-              "1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/LiteraryWorkProgress",
-            "description": "The viewer's progress in this edition"
-          },
-          "type": {
-            "description": "ebook or audiobook",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "content_id",
-          "available_files"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkMetadata": {
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "genres": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "published_date": {
-            "description": "Calendar date, YYYY-MM-DD",
-            "format": "date",
-            "type": "string"
-          },
-          "publisher": {
-            "type": "string"
-          },
-          "series": {
-            "$ref": "#/components/schemas/LiteraryWorkSeries"
-          }
-        },
-        "required": [
-          "genres"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkProgress": {
-        "additionalProperties": false,
-        "properties": {
-          "duration_seconds": {
-            "format": "double",
-            "type": "number"
-          },
-          "kind": {
-            "description": "reading or listening",
-            "type": "string"
-          },
-          "position_seconds": {
-            "format": "double",
-            "type": "number"
-          },
-          "progress": {
-            "description": "0 to 1",
-            "format": "double",
-            "type": "number"
-          },
-          "updated_at": {
-            "description": "RFC 3339 instant in UTC with millisecond precision",
-            "format": "date-time",
-            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
-            "patternDescription": "a non-zero RFC 3339 instant",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "type": "object"
-      },
-      "LiteraryWorkSeries": {
-        "additionalProperties": false,
-        "properties": {
-          "index": {
-            "format": "double",
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
         "type": "object"
       },
       "LoginInputBody": {
@@ -64222,8 +64548,16 @@
       "PatchWatchedInputBody": {
         "additionalProperties": false,
         "properties": {
+          "library_id": {
+            "description": "The library the books in this request were opened from, as in markWatched. Other items ignore it",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
           "unwatched": {
-            "description": "Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected.",
+            "description": "Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit across watched and unwatched is 5,000 items after expansion. Ebooks are rejected; pass their book ID instead",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -64236,7 +64570,7 @@
             "type": "array"
           },
           "watched": {
-            "description": "Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected.",
+            "description": "Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 items after expansion across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -70148,7 +70482,7 @@
             "type": "boolean"
           },
           "mark_watched_records_rewatch": {
-            "description": "Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op",
+            "description": "Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress), or on a book whose play button opens such an audiobook, records another play and clears the position; otherwise that mark is a no-op",
             "examples": [
               true
             ],
@@ -70217,7 +70551,7 @@
             "type": "number"
           },
           "media_item_id": {
-            "description": "The catalog item",
+            "description": "The catalog item. A book has no progress of its own; progress is tracked on its editions",
             "examples": [
               "movie-8f2c1a"
             ],
@@ -70466,7 +70800,7 @@
             "type": "boolean"
           },
           "media_item_id": {
-            "description": "The catalog item",
+            "description": "The catalog item. For a book, the edition that was played",
             "examples": [
               "movie-8f2c1a"
             ],
@@ -71343,6 +71677,84 @@
           "access_token",
           "refresh_token",
           "expires_in"
+        ],
+        "type": "object"
+      },
+      "RelatedBook": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "A book, or an audiobook or ebook that is not an edition of a book",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "Length of its longest audiobook. Absent without one",
+            "format": "int64",
+            "type": "integer"
+          },
+          "played": {
+            "description": "Whether the profile has finished at least one of its editions",
+            "type": "boolean"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into the edition it used last. Absent unless that edition is in progress, and always absent on a finished book",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "series_index": {
+            "description": "Its place in the series, which can lie between two books. Only on series.entries, and absent when unknown",
+            "examples": [
+              2.5
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "title",
+          "played"
+        ],
+        "type": "object"
+      },
+      "RelatedBooks": {
+        "additionalProperties": false,
+        "properties": {
+          "also_by_author": {
+            "description": "Up to 12 other books by its authors, newest first; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          },
+          "similar": {
+            "description": "Up to 12 books by other authors that share genres with it; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "also_by_author",
+          "similar"
         ],
         "type": "object"
       },
@@ -80319,6 +80731,23 @@
       "UserLibrary": {
         "additionalProperties": false,
         "properties": {
+          "book_formats": {
+            "description": "The formats a books library holds: audiobook, ebook, or both; absent on other library types",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "box_sets_enabled": {
             "description": "The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie",
             "examples": [
@@ -80381,6 +80810,13 @@
               "unsupported"
             ],
             "type": "string"
+          },
+          "supports_book_formats": {
+            "description": "Whether books libraries use the single books type and list their book_formats",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
           },
           "supports_include_hidden": {
             "description": "Whether listUserLibraries accepts include_hidden",
@@ -82751,7 +83187,7 @@
             "type": "boolean"
           },
           "position_seconds": {
-            "description": "Resume position of the leaf or of the next episode",
+            "description": "Resume position of the leaf or of the next episode. On a book, the resume position of the audiobook named by play_content_id; absent when play_content_id is an ebook (use book.progress_ratio instead)",
             "format": "double",
             "type": "number"
           },
@@ -83880,7 +84316,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -83914,6 +84350,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "cast": {
             "description": "Up to four cast members; empty, never null",
@@ -84033,11 +84473,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -84138,7 +84578,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -84174,7 +84614,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -84199,18 +84639,8 @@
             ],
             "type": "string"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -84333,7 +84763,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -84367,6 +84797,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -84479,11 +84913,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -84584,7 +85018,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -84620,7 +85054,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -84645,18 +85079,8 @@
             ],
             "type": "string"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -98439,6 +98863,1302 @@
           "admin-backups"
         ],
         "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/books/capabilities": {
+      "get": {
+        "operationId": "getAdminBooksCapability",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBooksCapability"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether the server groups audiobooks and ebooks into books whose editions can be linked, moved out and chosen.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation"
+      }
+    },
+    "/api/v2/admin/books/{id}/chosen-edition": {
+      "put": {
+        "operationId": "chooseAdminBookEdition",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The book's catalog ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The book's catalog ID",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminBookChoiceInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookEditions"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Choose the edition that supplies the book's metadata, cover, authors, and series.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation",
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/books/{id}/editions": {
+      "get": {
+        "operationId": "listAdminBookEditions",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The book's catalog ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The book's catalog ID",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookEditions"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the editions of a book, why each belongs to it, and the last change that can be undone.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/books/{id}/editions/changes/{change_id}/undo": {
+      "post": {
+        "operationId": "undoAdminBookEditionChange",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The book's catalog ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The book's catalog ID",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The change ID from undo or change",
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "description": "The change ID from undo or change",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookEditions"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Undo the last change to a book within an hour. Reverts what the change did, or returns 409 if an edition has changed since. Favorites, ratings, and other user state changed since are kept.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation",
+        "x-silo-retry-safety": "domain_identity",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/books/{id}/editions/{content_id}": {
+      "delete": {
+        "operationId": "moveAdminBookEditionOut",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The book's catalog ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The book's catalog ID",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "An edition's catalog ID, or another book's catalog ID when linking",
+            "in": "path",
+            "name": "content_id",
+            "required": true,
+            "schema": {
+              "description": "An edition's catalog ID, or another book's catalog ID when linking",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Move an edition into a book of its own and record that it is not the same book as the remaining editions. Favorites and ratings stay with the original book.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation",
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "linkAdminBookEdition",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The book's catalog ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The book's catalog ID",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "An edition's catalog ID, or another book's catalog ID when linking",
+            "in": "path",
+            "name": "content_id",
+            "required": true,
+            "schema": {
+              "description": "An edition's catalog ID, or another book's catalog ID when linking",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookEditions"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Link an audiobook, an ebook, or every edition of another book to this book, confirming they are the same book. Favorites and ratings from the linked book are merged into this one.",
+        "tags": [
+          "admin-catalog"
+        ],
+        "x-silo-class": "permission_gated",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
+        "x-silo-permission": "metadata_curation",
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },
@@ -134296,879 +136016,6 @@
           }
         ],
         "summary": "Request cancellation only for a prewarm job of the library.",
-        "tags": [
-          "admin-catalog"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "non_retryable",
-        "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/literary-works/items/{content_id}/candidates": {
-      "get": {
-        "operationId": "listAdminLiteraryCandidates",
-        "parameters": [
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "content_id",
-            "required": true,
-            "schema": {
-              "maxLength": 512,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "default": 20,
-              "format": "int64",
-              "maximum": 100,
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminLiteraryCandidates"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Read bounded ranked literary match candidates.",
-        "tags": [
-          "admin-catalog"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/literary-works/link": {
-      "post": {
-        "operationId": "linkAdminLiteraryItems",
-        "parameters": [
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminLiteraryLinkInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminLiteraryLink"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "408": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Timeout"
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Entity Too Large"
-          },
-          "415": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Link literary editions using the existing catalog service.",
-        "tags": [
-          "admin-catalog"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "non_retryable",
-        "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/literary-works/matches/confirm": {
-      "post": {
-        "operationId": "confirmAdminLiteraryMatch",
-        "parameters": [
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminLiteraryDecisionInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminLiteraryDecision"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "408": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Timeout"
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Entity Too Large"
-          },
-          "415": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Link editions then record an administrator match decision.",
-        "tags": [
-          "admin-catalog"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "non_retryable",
-        "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/literary-works/matches/ignore": {
-      "post": {
-        "operationId": "ignoreAdminLiteraryMatch",
-        "parameters": [
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminLiteraryDecisionInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminLiteraryDecision"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "408": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Timeout"
-          },
-          "413": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Request Entity Too Large"
-          },
-          "415": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Record an administrator decision to ignore a literary match.",
-        "tags": [
-          "admin-catalog"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "non_retryable",
-        "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/literary-works/{work_id}/items/{content_id}": {
-      "delete": {
-        "operationId": "unlinkAdminLiteraryItem",
-        "parameters": [
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "work_id",
-            "required": true,
-            "schema": {
-              "maxLength": 512,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "content_id",
-            "required": true,
-            "schema": {
-              "maxLength": 512,
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Remove an edition from a literary work.",
         "tags": [
           "admin-catalog"
         ],
@@ -200555,12 +201402,12 @@
             }
           },
           {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
               "type": "string"
             }
           },
@@ -200579,12 +201426,12 @@
             }
           },
           {
-            "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+            "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
             "explode": false,
             "in": "query",
             "name": "type",
             "schema": {
-              "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+              "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
               "examples": [
                 "movie"
               ],
@@ -200668,19 +201515,6 @@
               "description": "sort=field or -field; one term. Fields: title, year, release_date, added_at, rating, runtime, random, … (see the filters document); absent applies the source's saved or default order",
               "examples": [
                 "-release_date"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "group=work collapses editions of one book into one card",
-            "explode": false,
-            "in": "query",
-            "name": "group",
-            "schema": {
-              "description": "group=work collapses editions of one book into one card",
-              "enum": [
-                "work"
               ],
               "type": "string"
             }
@@ -228212,12 +229046,12 @@
             }
           },
           {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
               "type": "string"
             }
           },
@@ -228236,12 +229070,12 @@
             }
           },
           {
-            "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+            "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
             "explode": false,
             "in": "query",
             "name": "type",
             "schema": {
-              "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+              "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
               "examples": [
                 "movie"
               ],
@@ -228325,19 +229159,6 @@
               "description": "sort=field or -field; one term. Fields: title, year, release_date, added_at, rating, runtime, random, … (see the filters document); absent applies the source's saved or default order",
               "examples": [
                 "-release_date"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "group=work collapses editions of one book into one card",
-            "explode": false,
-            "in": "query",
-            "name": "group",
-            "schema": {
-              "description": "group=work collapses editions of one book into one card",
-              "enum": [
-                "work"
               ],
               "type": "string"
             }
@@ -228646,9 +229467,9 @@
         "x-silo-service-backed": true
       }
     },
-    "/api/v2/catalog/audiobook-groups": {
+    "/api/v2/catalog/book-groups": {
       "get": {
-        "operationId": "listAudiobookGroups",
+        "operationId": "listBookGroups",
         "parameters": [
           {
             "description": "The household profile acting for this request; it must belong to the authenticated account.",
@@ -228674,13 +229495,13 @@
             }
           },
           {
-            "description": "The audiobook library",
+            "description": "The books library",
             "explode": false,
             "in": "query",
             "name": "library_id",
             "required": true,
             "schema": {
-              "description": "The audiobook library",
+              "description": "The books library",
               "examples": [
                 "3"
               ],
@@ -228701,6 +229522,24 @@
               ],
               "examples": [
                 "author"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book)",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "description": "audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book)",
+              "enum": [
+                "book",
+                "audiobook",
+                "ebook"
+              ],
+              "examples": [
+                "audiobook"
               ],
               "type": "string"
             }
@@ -228872,7 +229711,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AudiobookGroupCollection"
+                  "$ref": "#/components/schemas/BookGroupCollection"
                 }
               }
             },
@@ -228984,7 +229823,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks.",
+        "summary": "Page the authors, narrators, or series of a books library with aggregate stats and cover stacks.",
         "tags": [
           "catalog"
         ],
@@ -234300,18 +235139,19 @@
             }
           },
           {
-            "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
+            "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
             "explode": false,
             "in": "query",
             "name": "media_scope",
             "schema": {
-              "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
+              "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
               "enum": [
                 "video",
                 "video_with_episodes",
                 "movie",
                 "series",
                 "episode",
+                "book",
                 "audiobook",
                 "ebook",
                 "manga"
@@ -236372,168 +237212,6 @@
             "reason": "a capability read: what the server offers this caller"
           }
         }
-      }
-    },
-    "/api/v2/catalog/works/{work_id}": {
-      "get": {
-        "operationId": "getLiteraryWork",
-        "parameters": [
-          {
-            "description": "The household profile acting for this request; it must belong to the authenticated account.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "required": true,
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Work identifier",
-            "in": "path",
-            "name": "work_id",
-            "required": true,
-            "schema": {
-              "description": "Work identifier",
-              "examples": [
-                "work:dune-1965"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LiteraryWork"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "A literary work with the ebook and audiobook editions the viewer can see and their progress.",
-        "tags": [
-          "catalog"
-        ],
-        "x-silo-class": "profile_scoped",
-        "x-silo-origin-decisions": {
-          "granted_app": {
-            "verdict": "allowed",
-            "reason": "reading the catalog"
-          }
-        },
-        "x-silo-service-backed": true
       }
     },
     "/api/v2/collections": {
@@ -265971,6 +266649,28 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "For the books type, the formats the library will hold, one parameter per format; absent means both",
+            "explode": true,
+            "in": "query",
+            "name": "book_formats",
+            "schema": {
+              "description": "For the books type, the formats the library will hold, one parameter per format; absent means both",
+              "examples": [
+                [
+                  "audiobook"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "audiobook",
+                  "ebook"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
           }
         ],
         "responses": {
@@ -269789,6 +270489,29 @@
               ],
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds",
+            "explode": true,
+            "in": "query",
+            "name": "book_formats",
+            "schema": {
+              "description": "Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds",
+              "examples": [
+                [
+                  "audiobook",
+                  "ebook"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "audiobook",
+                  "ebook"
+                ],
+                "type": "string"
+              },
+              "type": "array"
             }
           }
         ],
@@ -332704,12 +333427,12 @@
             }
           },
           {
-            "description": "A movie, episode, audiobook or ebook; a series is not directly playable",
+            "description": "A movie, episode, audiobook, or ebook. A series or book is not directly playable; pass its play_content_id instead",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, episode, audiobook or ebook; a series is not directly playable",
+              "description": "A movie, episode, audiobook, or ebook. A series or book is not directly playable; pass its play_content_id instead",
               "examples": [
                 "movie:heat-1995"
               ],
@@ -334481,7 +335204,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.",
+        "summary": "Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Together, both lists may target at most 5,000 items after expansion, including a book's ebook editions. Direct ebook targets, exceeding either limit, overlapping targets, or putting a book in one list and one of its editions in the other are rejected with 422 before any write. When the server stores user data in SQLite files, ebook reading state is written just before the SQLite transaction commits, so a failed commit can leave ebooks changed. Read the current state before trying again.",
         "tags": [
           "watch"
         ],
@@ -334524,14 +335247,28 @@
             }
           },
           {
-            "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+            "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+              "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it",
+              "examples": [
+                "1"
               ],
               "minLength": 1,
               "type": "string"
@@ -334638,7 +335375,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.",
+        "summary": "Mark an item unwatched for the acting profile; a season or series clears every episode, and a book clears every edition the profile has finished. Clears the watched state and resume position while keeping watch history. Plays at or before the cutoff chosen by the server when this request runs no longer count as watched.",
         "tags": [
           "watch"
         ],
@@ -334679,14 +335416,28 @@
             }
           },
           {
-            "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+            "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+              "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it",
+              "examples": [
+                "1"
               ],
               "minLength": 1,
               "type": "string"
@@ -334793,7 +335544,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.",
+        "summary": "Mark an item watched for the acting profile; a season or series marks every episode, and a book marks the edition its play button opens. Marking an already watched item is a no-op, except for a movie, episode, or audiobook with a resume position from a rewatch, which records another play and clears that position. Marking a season or series leaves such episodes alone.",
         "tags": [
           "watch"
         ],

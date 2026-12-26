@@ -2,8 +2,10 @@ export { useScanLibrary, useCancelLibraryScans } from "./scanControls";
 import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { useAdminTaskJobs } from "@/hooks/queries/admin/taskJobs";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { sameProviderChain } from "@/lib/providerChains";
 import type {
   AdminJob,
+  BookFormat,
   CatalogSeedExportRequest,
   CatalogSeedImportRequest,
   CreateLibraryRequest,
@@ -22,6 +24,7 @@ import type {
 } from "@/api/types";
 import {
   adminJobFromV2,
+  isLibraryTypeRefusal,
   librariesFromV2,
   libraryCreateToV2,
   libraryFromV2,
@@ -384,17 +387,53 @@ export function useCreateLibrary() {
   });
 }
 
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+/**
+ * The admin's changes to a folder list, made to the list as it is now. With more than one list
+ * before, the server had one of them, so a folder that is not in all of them can be missing now
+ * without anybody else having removed it.
+ */
+function rebasePaths(
+  lists: ReadonlyArray<readonly string[]>,
+  after: readonly string[],
+  now: readonly string[],
+) {
+  const before = lists
+    .flat()
+    .filter((path) => now.includes(path) || lists.every((list) => list.includes(path)));
+  const added = after.filter((path) => !before.includes(path) && !now.includes(path));
+  return [...now.filter((path) => !before.includes(path) || after.includes(path)), ...added];
+}
+
 export function useUpdateLibrary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       id,
       body,
+      pathsBefore,
     }: {
       id: number;
       body: V2Body<"PATCH /api/v2/libraries/{id}">;
-    }): Promise<Library> =>
-      v2("PATCH /api/v2/libraries/{id}", { path: { id: String(id) }, body }).then(libraryFromV2),
+      /** The folders that `body.paths` was made from, and those of earlier saves without an answer. */
+      pathsBefore?: ReadonlyArray<readonly string[]>;
+    }): Promise<Library> => {
+      let paths = body.paths;
+      if (paths && pathsBefore) {
+        // The server replaces the whole list and has no If-Match for it. Folders that somebody
+        // else added since have to stay.
+        const now = (await fetchAdminLibraries()).find((library) => library.id === id)?.paths;
+        if (now && !pathsBefore.some((before) => sameList(now, before))) {
+          paths = rebasePaths(pathsBefore, paths, now);
+        }
+      }
+      return v2("PATCH /api/v2/libraries/{id}", {
+        path: { id: String(id) },
+        body: paths ? { ...body, paths } : body,
+      }).then(libraryFromV2);
+    },
     onSuccess: (_updated, { body }) => {
       toast.success(t("web.admin.libraries.toast.libraryUpdated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
@@ -407,7 +446,11 @@ export function useUpdateLibrary() {
       }
     },
     onError: (err) => {
+      // The library form shows this one beside the type.
+      if (isLibraryTypeRefusal(err)) return;
       toast.error(err instanceof Error ? err.message : t("web.admin.libraries.toast.saveFailed"));
+      // It can have been saved all the same, and the list opens the form.
+      queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
     },
   });
 }
@@ -607,12 +650,17 @@ export function useRetryLibraryMetadataMatchQueue() {
   });
 }
 
-export function useLibraryProviders(libraryId: number | null) {
+/**
+ * A library's saved provider chain. With `bookFormats` it has a level for each of them, even for
+ * one the library doesn't hold: the chain it keeps while the format is off, or the default one.
+ */
+export function useLibraryProviders(libraryId: number | null, bookFormats?: readonly BookFormat[]) {
   return useQuery({
-    queryKey: adminKeys.libraryProviders(libraryId ?? 0),
+    queryKey: [...adminKeys.libraryProviders(libraryId ?? 0), bookFormats ?? null],
     queryFn: ({ signal }): Promise<LibraryProviderChainResponse> =>
       v2("GET /api/v2/libraries/{id}/providers", {
         path: { id: String(libraryId) },
+        ...(bookFormats ? { query: { book_formats: [...bookFormats] } } : {}),
         signal,
       }).then((d) => providerChainFromV2(d.levels)),
     enabled: libraryId !== null,
@@ -636,16 +684,31 @@ export function useLibraryProviderDefaults(libraryType: string) {
   });
 }
 
+/**
+ * Saves the provider chains of the levels in `body`. The server replaces the chains of all levels
+ * at once, so the others are sent as they are now. Answers whether anything differed.
+ */
 export function useSetLibraryProviders() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: number; body: SetLibraryChainRequest }) =>
-      v2("PUT /api/v2/libraries/{id}/providers", {
-        path: { id: String(id) },
-        body: providerChainToV2(body.levels),
-      }),
-    onSuccess: (_data, variables) => {
-      toast.success(t("web.admin.libraries.toast.providerChainUpdated"));
+    mutationFn: async ({ id, body }: { id: number; body: SetLibraryChainRequest }) => {
+      const path = { id: String(id) };
+      const now = providerChainFromV2(
+        (await v2("GET /api/v2/libraries/{id}/providers", { path })).levels,
+      ).levels;
+      const changed = Object.entries(body.levels).some(
+        ([level, chain]) => !sameProviderChain(chain, now[level] ?? []),
+      );
+      if (changed) {
+        await v2("PUT /api/v2/libraries/{id}/providers", {
+          path,
+          body: providerChainToV2({ ...now, ...body.levels }),
+        });
+      }
+      return changed;
+    },
+    onSuccess: (changed, variables) => {
+      if (changed) toast.success(t("web.admin.libraries.toast.providerChainUpdated"));
       queryClient.invalidateQueries({
         queryKey: adminKeys.libraryProviders(variables.id),
       });

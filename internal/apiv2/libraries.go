@@ -26,7 +26,8 @@ import (
 type Library struct {
 	ID                         ID       `json:"id" example:"1"`
 	Paths                      []string `json:"paths" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
-	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
+	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
+	BookFormats                []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The formats a books library holds: audiobook, ebook, or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
 	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
@@ -57,7 +58,8 @@ type LibraryCreate struct {
 	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
 
 	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
-	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
+	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats" example:"movies"`
+	BookFormats               []string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"The formats a books library holds; omitted means both. Refused on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                      string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
 	ChapterThumbnailsEnabled  bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
@@ -76,7 +78,8 @@ type LibraryCreate struct {
 // and no member admits null.
 type LibraryUpdate struct {
 	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
-	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
+	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" doc:"A library can change to or from the books type only while it holds no files" example:"movies"`
+	BookFormats               *[]string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"Replaces the formats a books library holds. A format removed from the list is hidden and no longer scanned, while its files, progress, and history are kept; adding it back shows its books again. Adding any format queues a scan" example:"[\"audiobook\"]"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
 	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
 	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
@@ -212,7 +215,8 @@ type LibraryProviderDefaults struct {
 
 // LibraryProviderDefaultsInput is the getLibraryProviderDefaults query.
 type LibraryProviderDefaultsInput struct {
-	LibraryType string `query:"library_type" required:"true" minLength:"1" doc:"Library kind to seed for" example:"movies"`
+	LibraryType string   `query:"library_type" required:"true" minLength:"1" doc:"Library kind to seed for" example:"movies"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"For the books type, the formats the library will hold, one parameter per format; absent means both" example:"[\"audiobook\"]"`
 }
 
 // LibraryProviderDefaultsOutput is the getLibraryProviderDefaults response.
@@ -544,9 +548,15 @@ type LibraryRefreshInput struct {
 	Body *LibraryRefresh `required:"false" doc:"Absent picks a quick refresh"`
 }
 
+// LibraryProvidersInput is the getLibraryProviders request.
+type LibraryProvidersInput struct {
+	ID          ID       `path:"id" doc:"The library" example:"1"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds" example:"[\"audiobook\",\"ebook\"]"`
+}
+
 // LibraryProviders is a library's provider chain.
 type LibraryProviders struct {
-	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, in level-name order"`
+	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, or per format named in book_formats, in level-name order"`
 }
 
 // LibraryProvidersOutput is the getLibraryProviders response.
@@ -924,7 +934,7 @@ func (reg *Registry) refreshLibraryMetadata(ctx context.Context, in *LibraryRefr
 	return acceptedJob(job), nil
 }
 
-func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput) (*LibraryProvidersOutput, error) {
+func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryProvidersInput) (*LibraryProvidersOutput, error) {
 	svc, p := reg.libraryAdmin()
 	if p != nil {
 		return nil, p
@@ -933,7 +943,7 @@ func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput
 	if p != nil {
 		return nil, p
 	}
-	levels, err := svc.LibraryProviders(ctx, id)
+	levels, err := svc.LibraryProviders(ctx, id, in.BookFormats)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -975,7 +985,7 @@ func (reg *Registry) setLibraryProviders(ctx context.Context, in *LibraryProvide
 	// hides the legacy level, so carry the legacy rows across unchanged:
 	// v1 clients round-trip them, and dropping them would change which
 	// chain GetChain's legacy fallback resolves for a level left empty.
-	current, err := svc.LibraryProviders(ctx, id)
+	current, err := svc.LibraryProviders(ctx, id, nil)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -1046,21 +1056,24 @@ func (reg *Registry) libraryAdmin() (LibraryAdminService, *Problem) {
 	return reg.deps.LibraryAdmin, nil
 }
 
-// libraryProblem maps the v1 decision onto problem types: a rejected member
-// is a validation failure naming it, a bare 400 a validation failure on the
-// body, and the rest follow the status.
+// libraryProblem maps the v1 decision onto problem types: a 400 is a
+// validation failure on the member it rejects, or on the body when it names
+// none, and the rest follow the status. A conflict over one member names it
+// too, so a form can show the refusal there.
 func libraryProblem(err error) *Problem {
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // the seams return the value directly
 	if !ok {
 		return serviceProblem(err)
 	}
+	rejected := ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message}
+	if apiErr.Field != "" {
+		rejected.Location += "." + apiErr.Field
+	}
 	switch {
-	case apiErr.Field != "":
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody + "." + apiErr.Field, Code: codeInvalid, Detail: apiErr.Message})
 	case apiErr.Status == http.StatusBadRequest:
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message})
+		return NewProblem(TypeValidationFailed, validationSummary).WithErrors(rejected)
+	case apiErr.Status == http.StatusConflict && apiErr.Field != "":
+		return serviceProblem(err).WithErrors(rejected)
 	case apiErr.Status == http.StatusServiceUnavailable:
 		// v1 answers 503 when the store behind a command is not configured
 		// (delete jobs, provider chains); that is the fail-closed problem,
@@ -1122,6 +1135,7 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		Providers:                 providers,
 		Paths:                     in.Body.Paths,
 		Type:                      in.Body.Type,
+		BookFormats:               in.Body.BookFormats,
 		Name:                      in.Body.Name,
 		MetadataLanguage:          in.Body.MetadataLanguage,
 		ChapterThumbnailsEnabled:  in.Body.ChapterThumbnailsEnabled,
@@ -1161,6 +1175,7 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 	view, err := svc.UpdateLibrary(ctx, id, userID, handlers.LibraryUpdateRequest{
 		Paths:                     in.Body.Paths,
 		Type:                      in.Body.Type,
+		BookFormats:               in.Body.BookFormats,
 		Name:                      in.Body.Name,
 		Enabled:                   in.Body.Enabled,
 		MetadataLanguage:          in.Body.MetadataLanguage,
@@ -1262,7 +1277,7 @@ func (reg *Registry) getLibraryProviderDefaults(ctx context.Context, in *Library
 	if p != nil {
 		return nil, p
 	}
-	byLevel, err := svc.LibraryProviderDefaults(ctx, in.LibraryType)
+	byLevel, err := svc.LibraryProviderDefaults(ctx, in.LibraryType, in.BookFormats)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -1666,6 +1681,7 @@ func libraryOf(v handlers.LibraryView) Library {
 		ID:                         IDFromInt(int64(v.ID)),
 		Paths:                      NonNil(v.Paths),
 		Type:                       v.Type,
+		BookFormats:                v.BookFormats,
 		Name:                       v.Name,
 		Enabled:                    v.Enabled,
 		MetadataLanguage:           v.MetadataLanguage,

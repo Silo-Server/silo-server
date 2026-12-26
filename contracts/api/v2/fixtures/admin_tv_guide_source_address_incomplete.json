@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "headers and allow_private belong to an address: send them with url or file, which replaces the address whole",
-  "instance": "urn:silo:request:0000000000000000000003da",
+  "instance": "urn:silo:request:0000000000000000000003e0",
   "errors": [
     {
       "location": "body.url",

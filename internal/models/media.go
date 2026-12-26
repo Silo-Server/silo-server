@@ -15,9 +15,13 @@ const (
 
 // MediaFolder represents a row in the media_folders table.
 type MediaFolder struct {
-	ID                       int
-	Paths                    []string // from media_folder_paths child table
-	Type                     string   // movies, series, mixed
+	ID    int
+	Paths []string // from media_folder_paths child table
+	Type  string   // movies, series, mixed, books, manga, podcasts
+	// BookFormats are the editions a books library holds ("audiobook",
+	// "ebook"). Read them through HasAudiobooks and HasEbooks: they mean
+	// nothing on a library of another type.
+	BookFormats              []string
 	Name                     string
 	Enabled                  bool
 	MetadataLanguage         string // ISO 639-1 code (e.g. "en", "ja")
@@ -69,6 +73,7 @@ type MediaFile struct {
 	SeasonNumber                 int    // parsed from filename (nullable)
 	EpisodeNumber                int    // parsed from filename (nullable)
 	MediaFolderID                int
+	HiddenByFormat               bool // its books library does not show books of this item's type (catalog.FileHiddenByFormatSQL)
 	CanonicalRootPath            string
 	ObservedRootPath             string
 	ContentGroupKey              string
@@ -797,6 +802,9 @@ type MediaItem struct {
 	// PlayContentID is transient presentation metadata populated by resolvers
 	// whose displayed item differs from the leaf item that should play.
 	PlayContentID string
+	// TextFrom is the edition whose text and cover a book has here, set only
+	// when it is not the one its row is copied from (catalog's ShowBooksTo).
+	TextFrom string `json:"-"`
 	// MachineTranslatedFields is transient presentation metadata set by
 	// localization: the fields ("overview", "tagline") whose localized text
 	// came from AI translation rather than a provider or a person.

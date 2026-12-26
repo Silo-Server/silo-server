@@ -1,4 +1,7 @@
-import type { GuidedFormState } from "@/components/collections/CollectionGuidedRulesEditor";
+import {
+  scopeHasNarrators,
+  type GuidedFormState,
+} from "@/components/collections/CollectionGuidedRulesEditor";
 import { t } from "@/i18n";
 import { formatLanguage } from "@/lib/languageDisplay";
 
@@ -118,7 +121,7 @@ export function getActiveFilterBadges(
     });
   }
 
-  if (state.narrator && state.mediaScope === "audiobook") {
+  if (state.narrator && scopeHasNarrators(state.mediaScope)) {
     badges.push({
       key: "narrator",
       label: t("web.catalog.filters.badgeNarrator", { name: state.narrator }),
@@ -173,7 +176,7 @@ export function getActiveFilterBadges(
   if (state.watchStatus) {
     const statusKey = options.isAudiobookLibrary
       ? "web.catalog.filters.badgeListening"
-      : state.mediaScope === "ebook"
+      : state.mediaScope === "ebook" || state.mediaScope === "book"
         ? "web.catalog.filters.badgeRead"
         : "web.catalog.filters.badgeWatch";
     badges.push({

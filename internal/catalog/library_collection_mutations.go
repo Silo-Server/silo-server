@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 const libraryCollectionTypeManual = "manual"
@@ -205,6 +207,10 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
 		if err != nil {
 			return err
 		}
+		state, err := reattribute.LockBookState(ctx, tx, []string{mediaItemID})
+		if err != nil {
+			return err
+		}
 		// Resolve eligibility and insert in one statement. The parent lock protects
 		// collection type and scopes from definition changes until this commits.
 		// Admin edits deliberately include hidden libraries and collections.
@@ -223,7 +229,7 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
    SELECT $1,media_item_id,$3,0 FROM eligible
    ON CONFLICT(collection_id,media_item_id) DO NOTHING
    RETURNING 1
-  ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, mediaItemID, position, legacyLibraryID).Scan(&eligible)
+  ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, state.Of(mediaItemID), position, legacyLibraryID).Scan(&eligible)
 		if err != nil {
 			return err
 		}
@@ -323,7 +329,11 @@ func (r *LibraryCollectionRepository) RemoveManualItem(ctx context.Context, coll
 		if _, err := lockManualLibraryCollection(ctx, tx, collectionID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, mediaItemID)
+		state, err := reattribute.LockBookState(ctx, tx, []string{mediaItemID})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, state.Of(mediaItemID))
 		return err
 	})
 }

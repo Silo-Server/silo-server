@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -534,35 +535,45 @@ func (r *Repository) createGeneratedHomeLibraryRecentSections(ctx context.Contex
 	return created, nil
 }
 
-func (r *Repository) ensureHomeContinueListeningSection(ctx context.Context) (*PageSection, error) {
+// homeContinueRows are the Continue rows Home gets with the first library of a book
+// format, by format.
+var homeContinueRows = map[string]struct {
+	typ   ContinueType
+	title string
+}{
+	librarykind.FormatAudiobook: {ContinueTypeListening, titleContinueListening},
+	librarykind.FormatEbook:     {ContinueTypeReading, titleContinueReading},
+}
+
+func (r *Repository) ensureHomeContinueSection(ctx context.Context, format string) error {
+	row, ok := homeContinueRows[format]
+	if !ok {
+		return fmt.Errorf("no Continue row for the book format %q", format)
+	}
 	tx := sectionTransaction(ctx)
-	var err error
-
-	var existingID string
-	err = tx.QueryRow(ctx, `
-		SELECT id
-		FROM page_sections
-		WHERE scope = 'home'
-		  AND library_id IS NULL
-		  AND section_type = $1
-		  AND (
-		    config->>'continue_type' = $2
-		    OR config->>'filter_type' = 'audiobook'
-		    OR config->>'media_scope' = 'audiobook'
-		  )
-		ORDER BY position ASC, id ASC
-		LIMIT 1
-	`, SectionContinueWatching, ContinueTypeListening).Scan(&existingID)
-	if err == nil {
-		return nil, nil
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM page_sections
+			WHERE scope = 'home'
+			  AND library_id IS NULL
+			  AND section_type = $1
+			  AND (
+			    config->>'continue_type' = $2
+			    OR config->>'filter_type' = $3
+			    OR config->>'media_scope' = $3
+			  )
+		)`, SectionContinueWatching, row.typ, format).Scan(&exists); err != nil {
+		return fmt.Errorf("checking home continue %s section: %w", row.typ, err)
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("checking home continue listening section: %w", err)
+	if exists {
+		return nil
 	}
 
-	insertPosition, err := continueListeningInsertPosition(ctx, tx)
+	insertPosition, err := continueRowInsertPosition(ctx, tx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE page_sections
@@ -571,28 +582,25 @@ func (r *Repository) ensureHomeContinueListeningSection(ctx context.Context) (*P
 		  AND library_id IS NULL
 		  AND position >= $1
 	`, insertPosition); err != nil {
-		return nil, fmt.Errorf("shifting home sections: %w", err)
+		return fmt.Errorf("shifting home sections: %w", err)
 	}
 
 	id, err := idgen.NextID()
 	if err != nil {
-		return nil, fmt.Errorf("generate section id: %w", err)
+		return fmt.Errorf("generate section id: %w", err)
 	}
-	query := fmt.Sprintf(`INSERT INTO page_sections (%s) VALUES ($1,'home',NULL,$2,$3,$4,false,20,$5,true,false,$6,NULL,NOW(),NOW())
-		RETURNING %s`, sectionColumns, sectionColumns)
-	created, err := scanSection(tx.QueryRow(ctx, query,
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO page_sections (%s) VALUES ($1,'home',NULL,$2,$3,$4,false,$5,$6,true,false,$7,NULL,NOW(),NOW())`, sectionColumns),
 		id,
 		insertPosition,
 		SectionContinueWatching,
-		titleContinueListening,
-		ContinueTypeConfig(ContinueTypeListening),
-		defaultTitleKeys[titleContinueListening],
-	))
-	if err != nil {
-		return nil, fmt.Errorf("creating home continue listening section: %w", err)
+		row.title,
+		betaLibraryItemLimit,
+		ContinueTypeConfig(row.typ),
+		defaultTitleKeys[row.title],
+	); err != nil {
+		return fmt.Errorf("creating home continue %s section: %w", row.typ, err)
 	}
-
-	return created, nil
+	return nil
 }
 
 type homeSectionPositionRow struct {
@@ -605,7 +613,9 @@ type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-func continueListeningInsertPosition(ctx context.Context, q queryer) (int, error) {
+// continueRowInsertPosition is the place after the Continue rows that follow
+// Continue Watching, or the end of a Home without that.
+func continueRowInsertPosition(ctx context.Context, q queryer) (int, error) {
 	rows, err := q.Query(ctx, `
 		SELECT position, section_type, config
 		FROM page_sections

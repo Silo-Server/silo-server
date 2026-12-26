@@ -29,7 +29,8 @@ func historyPG(t *testing.T) *pgxpool.Pool {
 	_, err = pool.Exec(t.Context(), `
 		CREATE TABLE users (id int PRIMARY KEY);
 		INSERT INTO users VALUES (7), (8);
-		CREATE TABLE media_items (content_id text PRIMARY KEY, episode_labels text);
+		CREATE TABLE media_items (content_id text PRIMARY KEY, episode_labels text, type text);
+		CREATE TABLE media_folders (id int PRIMARY KEY, type text, book_formats text[]);
 		CREATE TABLE episodes (content_id text PRIMARY KEY, series_id text, season_number int, episode_number int,
 		    file_season_number int, file_episode_number int, unlisted boolean DEFAULT false, metadata_source text);
 		CREATE TABLE episode_libraries (episode_id text);

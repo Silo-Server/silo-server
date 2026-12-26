@@ -732,7 +732,6 @@ function HomePageSkeleton({ banner, posterSize }: { banner: boolean; posterSize:
 
 const LOADING_ARTWORK_ASPECT = {
   poster: "aspect-[2/3]",
-  square: "aspect-square",
   wide: "aspect-video",
 };
 

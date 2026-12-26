@@ -1,0 +1,82 @@
+# An admin's link, move or choice is lost, cannot be undone, or reaches a library they may not edit.
+./internal/bookworks TestChooseEditionAndUndoDB
+./internal/bookworks TestEditionChangesAreRefusedDB
+# An audiobook and an ebook of one book appear as two books, two different books
+# collapse into one, or an admin's link or edit is undone.
+./internal/bookworks TestEnsureWorkConvergesAcrossServersDB
+./internal/bookworks TestEnsureWorkFollowsIdentifyDB
+# Deleting or editing an edition fails while its book is being refreshed.
+./internal/bookworks TestEnsureWorkGivesWayToOtherWritersDB
+./internal/bookworks TestEnsureWorkJoinsEditionsOfOneBookDB
+./internal/bookworks TestEnsureWorkKeepsAdminEditsDB
+# A book's favorites end on another book that names the same ID.
+./internal/bookworks TestEnsureWorkKeepsBooksWithTheirEditionsDB
+./internal/bookworks TestEnsureWorkKeepsDifferentBooksApartDB
+./internal/bookworks TestEnsureWorkLinksTitleFolderPairDB
+# A copied rating would open or hide every edition of a book at once.
+./internal/bookworks TestEnsureWorkNeverCopiesRatingsDB
+./internal/bookworks TestEnsureWorkNeverMovesManualLinksDB
+./internal/bookworks TestEnsureWorkPromotesAndMergesDB
+# An edition joins a book by an ISBN that its files no longer give.
+./internal/bookworks TestEnsureWorkReadsOneISBNOfAnEditionDB
+./internal/bookworks TestEnsureWorkReevaluatesLinksDB
+# A book splits and joins again on every scan, and its ID changes each time.
+./internal/bookworks TestEnsureWorkSettlesDB
+# A book whose link failed once stays apart, or in the wrong place, for good.
+./internal/bookworks TestFailedLinksAreTriedAgainDB
+# With userdb.backend=sqlite, a server that stops between a link and the
+# account's file loses favorites, applies a move twice, or gives one book's
+# favorites to another.
+./internal/bookworks TestFileStateKeepsUpWithMovingBooksDB
+./internal/bookworks TestFileStateFollowsTheBookDB
+./internal/bookworks TestFileStateKnowsWhichBookHadAnIDDB
+./internal/bookworks TestFileStateRacesLinksOnTwoServersDB
+./internal/bookworks TestFileStateWriteStartsOverDB
+# Restoring a backup lists a book twice, brings back an old rating, or fails
+# because a refresh is merging the same items.
+./internal/bookworks TestImportKeepsStateOnBooksDB
+# A scan or a match fails because the other one is changing the same book.
+./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
+# Merging two items loses a book's favorites.
+./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
+./internal/bookworks TestItemMergeKeepsTheBookDB
+./internal/bookworks TestLinkBookAndUndoDB
+# A link reaches a book the curator did not name, because its edition just moved.
+./internal/bookworks TestLinkFollowsAnEditionThatMovedDB
+./internal/bookworks TestMoveEditionOutAndUndoDB
+./internal/bookworks TestMoveEditionOutKeepsFileStateDB
+# A book stays in a library, or keeps a cover, that its editions left.
+./internal/bookworks TestNewWorkSeesRacingLibrariesDB
+# Linking books that are years old announces them to everyone as new, or a new edition is not announced.
+./internal/bookworks TestOnlyNewEditionsAreAnnouncedDB
+./internal/bookworks TestRacingMergesKeepBookStateDB
+# Replacing a file loses the favorites and ratings of its book.
+./internal/bookworks TestReplacedFileKeepsTheBookDB
+# Books keep the text and cover of a hidden or deleted edition.
+./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
+# Search lists an edition beside its book, or finds neither.
+./internal/bookworks TestSearchIndexHearsOfLinkedEditionsDB
+# Linking, renaming, merging or splitting a book loses someone's favorites,
+# rating or collection, or copies them.
+./internal/bookworks TestStateFollowsTheBookDB
+# An ID that one book gave up and another took leads a person's favorites to the
+# wrong book, in PostgreSQL or in the account's file.
+./internal/bookworks TestStateOfRandomBooksDB
+# A favorite set while a book is linked or renamed is lost, or a removed one
+# comes back.
+./internal/bookworks TestStateWritesRaceLinksDB
+./internal/bookworks TestStateWritesRaceRenamesDB
+# The update leaves old audiobooks and ebooks without a book, lists them as new,
+# or pays for their embeddings again.
+./internal/bookworks TestUpgradeFinishesWhereItStoppedDB
+# A book keeps the text and cover of an edition after a better one was matched or
+# got a cover.
+./internal/bookworks TestUpgradeRefreshesBooksWithABetterEditionDB
+./internal/bookworks TestWorkFollowsItsEditionsDB
+# A deleted book's favorites and rating appear on another one, a decision to keep
+# two editions apart is lost with a merge, or the task that groups books leaves
+# editions out or keeps a pair whose folder holds other books by now.
+./internal/bookworks TestDecisionsSurviveAMergeDB
+./internal/bookworks TestDeletedBookKeepsItsIDDB
+./internal/bookworks TestUpgradeChecksFolderLinksDB
+./internal/bookworks TestUpgradeTriesAllThatIsDueDB

@@ -349,6 +349,18 @@
               },
               "display_name_key": "home.section.continueListening",
               "description_short_key": "home.recipe.continueListeningDefault.description"
+            },
+            {
+              "key": "continue_reading_default",
+              "display_name": "Continue Reading",
+              "icon": "📖",
+              "description_short": "Pick up ebooks where you left off.",
+              "description_long": "",
+              "default_params": {
+                "continue_type": "reading"
+              },
+              "display_name_key": "home.section.continueReading",
+              "description_short_key": "home.recipe.continueReadingDefault.description"
             }
           ],
           "avoid_duplicates": false,
@@ -382,7 +394,7 @@
               "key": "next_in_series_default",
               "display_name": "Next in Series",
               "icon": "📚",
-              "description_short": "The next audiobook in series you've finished.",
+              "description_short": "The next book in series you've finished.",
               "description_long": "",
               "default_params": {},
               "display_name_key": "home.recipe.nextInSeriesDefault.name",

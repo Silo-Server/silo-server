@@ -24,6 +24,8 @@ func TestPackUnpackRoundTrip(t *testing.T) {
 		"episode-tvdb-296762-1-5",
 		"episode-imdb-tt0944947-2-10",
 		"episode-tmdb-1399-10-100",
+		"book-ol-45804",
+		"book-hc-9999999999999999999", // the largest ID ForBook accepts
 		// 14-byte (28 hex) local hash — the post-change ForLocal width.
 		"local-0123456789abcdef0123456789ab",
 		ForLocal("/media/movies/Home Video.mkv"),

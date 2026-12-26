@@ -38,6 +38,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/autoscan"
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -61,8 +62,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
-	"github.com/Silo-Server/silo-server/internal/librarykind"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
@@ -1013,6 +1012,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
+		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
@@ -1030,6 +1030,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if deps.DB != nil {
 			libraryHandler.JobRepo = adminjob.NewRepository(deps.DB)
+			libraryHandler.BookWorks = bookworks.NewService(deps.DB)
 		}
 
 		// Library poster uploads are writable client-facing assets, so they
@@ -1068,6 +1069,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		ratingsRepo = catalog.NewRatingsRepo(deps.DB)
 	}
 
+	bookEditions := handlers.NewBookEditions(deps.DB)
+
 	// Build browse/search/items handlers if DB is available.
 	var itemsHandler *handlers.ItemsHandler
 	var catalogResourceHandler *handlers.CatalogResourceHandler
@@ -1075,7 +1078,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var catalogResolver *catalog.CatalogResolver
 	var itemCollections *handlers.ItemCollections
 	var shuffleService *shuffle.Service
-	var literaryWorkHandler *handlers.LiteraryWorkHandler
 	var peopleHandler *handlers.PeopleHandler
 	var itemRepo *catalog.ItemRepository
 	issueSvc := deps.Issues
@@ -1161,15 +1163,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		rootClaimRepo := catalog.NewRootClaimRepository(deps.DB)
 		groupClaimRepo := catalog.NewGroupClaimRepository(deps.DB)
-		literaryRepo := literaryworks.NewRepository(deps.DB)
-		literaryService := literaryworks.NewService(literaryRepo)
-		literaryWorkHandler = &handlers.LiteraryWorkHandler{Service: literaryService}
 		detailSvc = catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, deps.PersonRepo, fileFetcher)
 		detailSvc.SetFolderRepository(folderRepo)
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
 		detailSvc.SetGroupClaimRepository(groupClaimRepo)
-		detailSvc.SetWorkSummaryProvider(literaryRepo)
-		detailSvc.SetLiteraryWorkLinker(literaryService)
+		detailSvc.SetLiteraryWorkLinker(bookworks.NewService(deps.DB))
 		detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
 		detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)
 		if deps.TrickplayReader != nil {
@@ -1184,7 +1182,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			itemRepo,
 			episodeRepo,
 			seasonRepo,
-			ratingsRepo,
+			handlers.NewBookRatings(ratingsRepo, bookEditions),
 			episodeFileProvider,
 			deps.UserStoreProvider,
 			detailSvc,
@@ -1234,6 +1232,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if ebookProgressStore != nil {
 				ebookReaderHandler.ProgressStore = ebookProgressStore
 			}
+			ebookReaderHandler.Books = bookEditions
+			ebookReaderHandler.CompletionObserver = deps.WatchCompletionObserver
 			if ebookConfigStore != nil {
 				ebookReaderHandler.ConfigStore = ebookConfigStore
 			}
@@ -1265,7 +1265,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			WithRatingSources(deps.RatingSources)
 		catalogHandler = handlers.NewCatalogHandler(catalogResolver, itemsHandler)
 		shuffleService = shuffle.NewService(deps.DB, catalogResolver)
-		catalogHandler.SetWorkSummaryProvider(literaryRepo)
 		catalogHandler.SetBoxSetRepository(catalog.NewBoxSetRepository(deps.DB))
 
 		requestsRepo := mediarequests.NewRepository(deps.DB, deps.SecretCipher)
@@ -1327,7 +1326,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 						return false
 					}
 					for _, folder := range folders {
-						if librarykind.IsAudiobook(folder.Type) {
+						if folder.HasAudiobooks() {
 							return true
 						}
 					}
@@ -1524,6 +1523,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if ebookProgressStore != nil {
 			personalDataHandler.SetEbookReaderProgressStore(ebookProgressStore)
 		}
+		personalDataHandler.SetBookEditions(bookEditions)
 		personalDataHandler.SetEpisodeRepo(episodeRepo)
 		personalDataHandler.SetSeasonRepo(seasonRepo)
 		if watchlistTitles != nil {
@@ -1540,6 +1540,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			personalDataHandler.SetLocalListEventDispatcher(dispatcher)
 		}
 		progressHandler = handlers.NewProgressHandler(deps.UserStoreProvider)
+		progressHandler.Books = bookEditions
 		progressHandler.EventsHub = deps.EventsHub
 		progressHandler.CompletionObserver = deps.WatchCompletionObserver
 		if settingsRepo != nil {
@@ -1565,6 +1566,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if detailSvc != nil {
 			collectionHandler.ItemPosters = detailSvc
 		}
+		collectionHandler.Books = bookEditions
 		collectionHandler.CollectionOwners = collectionOwners
 		collectionHandler.Collages = personalCollages
 		collectionHandler.MemberCounts = personalMemberCounts
@@ -1634,6 +1636,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		homeDismissalHandler = handlers.NewHomeDismissalHandler(deps.UserStoreProvider)
 		homeDismissalHandler.EventsHub = deps.EventsHub
+		if ebookProgressStore != nil {
+			homeDismissalHandler.SetEbookReaderProgressStore(ebookProgressStore)
+		}
 		if deps.DB != nil {
 			homeDismissalHandler.SetSeriesDrops(notifications.TrackDroppedSeries(catalog.NewDroppedSeriesRepo(deps.DB), deps.Notifications), itemRepo)
 		}
@@ -1656,7 +1661,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// Build ratings handler if both repo and itemRepo are available.
 	var ratingsHandler *handlers.RatingsHandler
 	if ratingsRepo != nil && itemRepo != nil {
-		ratingsHandler = handlers.NewRatingsHandler(ratingsRepo, itemRepo)
+		ratingsHandler = handlers.NewRatingsHandler(handlers.NewBookRatings(ratingsRepo, bookEditions), itemRepo)
 		if dispatcher, ok := deps.WatchProviderService.(handlers.LocalRatingEventDispatcher); ok {
 			ratingsHandler.SetLocalRatingEventDispatcher(dispatcher)
 		}
@@ -2162,7 +2167,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			privateStore = api
 		}
 		catalogSeedService := catalogseed.NewService(deps.DB, deps.PersonRepo, recommendations.NewRepo(deps.DB)).
-			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections)
+			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections).
+			WithBooks(bookworks.NewService(deps.DB).EnsureWork)
 		if deps.Config != nil {
 			catalogSeedService.WithEmbeddingModel(deps.Config.Recommendations.EmbeddingModel)
 		}
@@ -2623,6 +2629,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionHandler.DetailSvc = detailSvc
 		if ebookProgressStore != nil {
 			sectionHandler.EbookProgress = ebookProgressStore
+			sectionHandler.Books = bookEditions
 		}
 		if userRepo != nil {
 			sectionHandler.UserRepo = userRepo
@@ -2700,6 +2707,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
 		libraryCollectionHandler.EpisodeRepo = episodeRepo
+		libraryCollectionHandler.Books = bookEditions
+		libraryCollectionHandler.StoreProvider = deps.UserStoreProvider
+		libraryCollectionHandler.EbookProgress = ebookProgressStore
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners
@@ -2708,7 +2718,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.EventsHub = deps.EventsHub
 		collectionRowCards := &handlers.CollectionRowCards{Library: libraryCollectionHandler, Personal: collectionHandler}
 		sectionFetcher.CollectionCards = collectionRowCards
-		itemCollections = &handlers.ItemCollections{Cards: collectionRowCards, Items: itemRepo}
+		itemCollections = &handlers.ItemCollections{Cards: collectionRowCards, Items: itemRepo, Books: bookEditions}
 		if catalogResolver != nil {
 			itemCollections.BoxSets = catalogResolver
 		}
@@ -2819,6 +2829,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		recsHandler.CalendarRepo = calendarRepo
 		recsHandler.EpisodeRepo = episodeRepo
+		recsHandler.Books = bookEditions
 		if ebookProgressStore != nil {
 			recsHandler.EbookProgress = ebookProgressStore
 		}
@@ -3932,9 +3943,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.People = peopleHandler
 		v2deps.AdminPeople = peopleHandler
 	}
-	if literaryWorkHandler != nil {
-		v2deps.LiteraryWorks = literaryWorkHandler
-		v2deps.AdminLiteraryWorks = literaryWorkHandler.Service
+	if deps.DB != nil {
+		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB).
+			WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite"), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
 	}
 	if calendarRepo != nil {
 		calendarPopular := recommendations.NewRepo(deps.DB)

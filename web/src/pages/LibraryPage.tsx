@@ -12,6 +12,7 @@ import { useLibraryLayout } from "@/hooks/queries/sections";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useT } from "@/i18n";
+import { libraryPageKind } from "@/lib/bookFormats";
 import LibraryRecommended from "./LibraryRecommended";
 import LibraryBrowse from "./LibraryBrowse";
 import LibraryCollections from "./LibraryCollections";
@@ -78,7 +79,7 @@ export default function LibraryPage() {
   const id = Number(libraryId);
   const libraryPageStateKey = `${libraryPageStateOwnerKey ?? "none"}:${id}`;
   const library = libraries?.find((l) => l.id === id);
-  const libraryType = library?.type ?? "";
+  const libraryType = library ? libraryPageKind(library) : "";
   const { startShuffle, isStarting: isStartingShuffle } = useStartShuffle();
   const savedLibrarySearch =
     Number.isFinite(id) && id > 0

@@ -1,4 +1,4 @@
-import { BookHeadphones, BookMarked, BookOpen, Film, Layers, Podcast, Tv } from "lucide-react";
+import { BookMarked, Film, Layers, LibraryBig, Podcast, Tv } from "lucide-react";
 
 import { t } from "@/i18n";
 
@@ -27,17 +27,10 @@ export const LIBRARY_TYPES = [
     },
   },
   {
-    value: "audiobooks",
-    icon: BookHeadphones,
+    value: "books",
+    icon: LibraryBig,
     get label() {
-      return t("web.common.libraryType.audiobooks");
-    },
-  },
-  {
-    value: "ebooks",
-    icon: BookOpen,
-    get label() {
-      return t("web.common.libraryType.ebooks");
+      return t("web.common.libraryType.books");
     },
   },
   {
@@ -63,8 +56,6 @@ const LIBRARY_TYPE_ALIASES: Readonly<Record<string, string>> = {
   tv: "series",
   show: "series",
   tvshows: "series",
-  audiobook: "audiobooks",
-  ebook: "ebooks",
   podcast: "podcasts",
 };
 
@@ -89,15 +80,7 @@ export function librarySettingSupport(type: string) {
   const kind = type.trim().toLowerCase();
   // The scanner routes these types to dedicated pipelines; everything else
   // follows the video pipeline, including custom library types.
-  const video = ![
-    "audiobook",
-    "audiobooks",
-    "ebook",
-    "ebooks",
-    "manga",
-    "podcast",
-    "podcasts",
-  ].includes(kind);
+  const video = !["books", "manga", "podcast", "podcasts"].includes(kind);
   // Movies and shows are what previews and dialogue recaps cover.
   const titles = ["movie", "movies", "series", "tv", "show", "tvshows", "mixed"].includes(kind);
   return {

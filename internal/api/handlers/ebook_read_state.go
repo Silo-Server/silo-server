@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -24,8 +26,9 @@ import (
 // *PGEbookReaderProgressStore implements it.
 type EbookReadStateStore interface {
 	Get(ctx context.Context, userID int, profileID string, contentID string) (*EbookReaderProgress, error)
-	Upsert(ctx context.Context, progress EbookReaderProgress) error
-	Delete(ctx context.Context, userID int, profileID string, contentID string) error
+	// WriteMarks stores all of marks or none: in tx, or in a transaction of its own
+	// when that is nil.
+	WriteMarks(ctx context.Context, tx pgx.Tx, marks []EbookMark) error
 }
 
 // EbookReaderProgressReadWriter is the full progress-store surface the items
@@ -36,8 +39,8 @@ type EbookReaderProgressReadWriter interface {
 	EbookReadStateStore
 }
 
-// markEbookRead marks an ebook as finished by upserting its reader-progress
-// row with progress = 1.0 (>= models.EbookFinishedProgressThreshold). An
+// finishedEbookProgress is the reader-progress row that marks an ebook as
+// finished, with progress = 1.0 (>= models.EbookFinishedProgressThreshold). An
 // existing row keeps its file_id and location so the reader still reopens at
 // the user's last position even though the book is marked read; a missing row
 // references the item's preferred reader file (resolved lazily via
@@ -45,17 +48,17 @@ type EbookReaderProgressReadWriter interface {
 // empty location meaning "start at the beginning". A fresh updated_at also
 // resurfaces a previously hidden book, mirroring how re-watching resurfaces
 // hidden video history.
-func markEbookRead(
+func finishedEbookProgress(
 	ctx context.Context,
 	store EbookReadStateStore,
 	userID int,
 	profileID, contentID string,
 	now time.Time,
 	defaultFileID func(ctx context.Context) (int, error),
-) error {
+) (EbookReaderProgress, error) {
 	existing, err := store.Get(ctx, userID, profileID, contentID)
 	if err != nil {
-		return err
+		return EbookReaderProgress{}, err
 	}
 	progress := EbookReaderProgress{
 		UserID:    userID,
@@ -68,13 +71,18 @@ func markEbookRead(
 		progress.FileID = existing.FileID
 		progress.Location = existing.Location
 	} else {
-		fileID, err := defaultFileID(ctx)
-		if err != nil {
-			return err
+		if progress.FileID, err = defaultFileID(ctx); err != nil {
+			return EbookReaderProgress{}, err
 		}
-		progress.FileID = fileID
 	}
-	return store.Upsert(ctx, progress)
+	return progress, nil
+}
+
+// EbookMark is a checked change of an ebook's read state.
+type EbookMark struct {
+	// Progress is the finished progress to store. A cleared mark uses only its keys.
+	Progress EbookReaderProgress
+	Cleared  bool
 }
 
 // setEbookReadState applies the watched toggle for an ebook target resolved by
@@ -88,15 +96,31 @@ func (h *ItemsHandler) setEbookReadState(
 	read bool,
 	filter catalog.AccessFilter,
 ) error {
+	mark, err := h.prepareEbookMark(ctx, userID, profileID, contentID, read, filter)
+	if err != nil {
+		return err
+	}
+	if err := h.ebookReadStateStore.WriteMarks(ctx, nil, []EbookMark{mark}); err != nil {
+		return err
+	}
+	if read && h.watchState != nil {
+		h.watchState.NotifyCompleted(ctx, userID, profileID, contentID)
+	}
+	return nil
+}
+
+// prepareEbookMark finds out all that can refuse a mark and writes nothing.
+func (h *ItemsHandler) prepareEbookMark(ctx context.Context, userID int, profileID, contentID string, read bool, filter catalog.AccessFilter) (EbookMark, error) {
 	if h.ebookReadStateStore == nil {
-		return fmt.Errorf("ebook reader progress store is not configured")
+		return EbookMark{}, fmt.Errorf("ebook reader progress store is not configured")
 	}
 	if !read {
-		return h.ebookReadStateStore.Delete(ctx, userID, profileID, contentID)
+		return EbookMark{Cleared: true, Progress: EbookReaderProgress{UserID: userID, ProfileID: profileID, ContentID: contentID}}, nil
 	}
-	return markEbookRead(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
+	progress, err := finishedEbookProgress(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
 		return h.defaultEbookFileID(ctx, contentID, filter)
 	})
+	return EbookMark{Progress: progress}, err
 }
 
 // defaultEbookFileID resolves the file a fresh mark-read progress row should

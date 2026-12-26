@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "names a channel twice or one that does not exist",
-  "instance": "urn:silo:request:0000000000000000000003a6",
+  "instance": "urn:silo:request:0000000000000000000003ac",
   "errors": [
     {
       "location": "body.channel_ids",

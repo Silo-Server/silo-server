@@ -39,8 +39,8 @@ func twoLibraryStore(known ...string) *scopedLibraryStore {
 	return &scopedLibraryStore{
 		stubMediaStore: stubMediaStore{known: items},
 		libs: []AudiobookLibrary{
-			{ID: 1, Name: "Adults", Type: "audiobooks"},
-			{ID: 2, Name: "Kids", Type: "audiobooks"},
+			{ID: 1, Name: "Adults", Type: "books"},
+			{ID: 2, Name: "Kids", Type: "books"},
 		},
 	}
 }

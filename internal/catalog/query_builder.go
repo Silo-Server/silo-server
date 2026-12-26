@@ -45,6 +45,10 @@ type QueryBuilder struct {
 	perRowCompletion bool
 	// inlineRulePredicates is set by WithInlineRulePredicates.
 	inlineRulePredicates bool
+	// books is set by WithBooks, for a query whose rows are all books.
+	books *bookEditions
+	// shown is set by WithShownBooks.
+	shown *shownBooks
 	// listedTitles is set by WithListedTitles.
 	listedTitles bool
 	// readsFilesOnce is set while building a group whose file rules
@@ -410,6 +414,12 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		return plan, nil
 	}
 
+	if sortConfig.Field == querySortRuntime && qb.books != nil {
+		plan.Joins = []string{qb.bookRuntimeJoin()}
+		plan.OrderBy = qb.orderByExpr("sort_book_runtime.runtime", dir, sortDef.nullsLast, titleExpr)
+		return plan, nil
+	}
+
 	plan.OrderBy = qb.orderByExpr(queryColumnSQL(qb.alias, sortDef.columnSQL), dir, sortDef.nullsLast, titleExpr)
 	if sortDef.titleSortOnly {
 		plan.OrderBy = fmt.Sprintf("ORDER BY %s %s, %s.content_id ASC", queryColumnSQL(qb.alias, sortDef.columnSQL), dir, qb.alias)
@@ -521,6 +531,9 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 	case ruleFieldKeyword:
 		return qb.buildKeywordClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case querySortRuntime, querySortRatingTMDb, querySortRatingRTCritic, querySortRatingRTAudience:
+		if rule.Field == querySortRuntime && qb.books != nil {
+			return qb.bookRuntimeClause(rule)
+		}
 		return qb.buildNumericRuleClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case "resolution":
 		return qb.buildResolutionClause(rule)
@@ -534,6 +547,12 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 		return qb.buildAudioLanguageClause(rule)
 	case "subtitle_language":
 		return qb.buildSubtitleLanguageClause(rule)
+	}
+
+	if rule.Field == "type" {
+		if clause, ok := qb.bookTypeClause(rule); ok {
+			return clause, nil
+		}
 	}
 
 	column := queryColumnSQL(qb.alias, def.columnSQL)
@@ -585,6 +604,10 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 
 func (qb *QueryBuilder) buildPersonClause(kind models.PersonKind, rule QueryRule) (string, error) {
 	qb.args = append(qb.args, rule.Value)
+	if qb.shown != nil {
+		return qb.inSet(rule, fmt.Sprintf(`SELECT ip.content_id FROM %s ip
+			WHERE ip.kind = %d AND ip.person_id = ANY(ARRAY(SELECT p.id FROM people p WHERE LOWER(p.name) = LOWER($%d)))`, qb.shown.credits(true, kind), kind, qb.argIdx)), nil
+	}
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM item_people ip
@@ -601,6 +624,17 @@ func (qb *QueryBuilder) buildPersonClause(kind models.PersonKind, rule QueryRule
 		return "NOT (" + clause + ")", nil
 	}
 	return clause, nil
+}
+
+// inSet is the clause of a rule with one argument that the items of set, a query of
+// their IDs, match. What a viewer is shown of books comes from relations that no key
+// of one book can look up, so the matching books are found first.
+func (qb *QueryBuilder) inSet(rule QueryRule, set string) string {
+	qb.argIdx++
+	if rule.Op == "is_not" {
+		return fmt.Sprintf("NOT EXISTS (SELECT 1 FROM (%s) named WHERE named.content_id = %s.content_id)", set, qb.alias)
+	}
+	return fmt.Sprintf("%s.content_id IN (%s)", qb.alias, set)
 }
 
 // personKindSortJoin emits a LEFT JOIN LATERAL that resolves the
@@ -625,6 +659,9 @@ func (qb *QueryBuilder) personKindSortJoin(kind models.PersonKind, alias string)
 }
 
 func (qb *QueryBuilder) bookSeriesTable() string {
+	if qb.books != nil {
+		return "book_series"
+	}
 	if qb.mediaScope == "ebook" {
 		return "ebook_series"
 	}
@@ -633,6 +670,10 @@ func (qb *QueryBuilder) bookSeriesTable() string {
 
 func (qb *QueryBuilder) buildBookSeriesClause(rule QueryRule) (string, error) {
 	qb.args = append(qb.args, rule.Value)
+	if qb.shown != nil {
+		return qb.inSet(rule, fmt.Sprintf(`SELECT s.content_id FROM %s s
+			WHERE LOWER(BTRIM(s.series_name)) = LOWER(BTRIM($%d))`, qb.shown.series(true), qb.argIdx)), nil
+	}
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM %s s
@@ -653,14 +694,7 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, normalizeResolutionValue(value))
-	clause := fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, normalizedResolutionExpr("mf.resolution"), qb.argIdx)
+	clause := qb.fileClause(scopeClause, fmt.Sprintf("%s = $%d", normalizedResolutionExpr("mf.resolution"), qb.argIdx))
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -671,14 +705,7 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 func (qb *QueryBuilder) buildMediaFileEqualityClause(column string, rule QueryRule) (string, error) {
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, rule.Value)
-	clause := fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx)
+	clause := qb.fileClause(scopeClause, fmt.Sprintf("%s = $%d", column, qb.argIdx))
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -692,14 +719,7 @@ func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule Query
 	case "gt", "gte", "lt", "lte":
 		operator := map[string]string{"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[rule.Op]
 		qb.args = append(qb.args, rule.Value)
-		clause := fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE %s
-			  AND mf.missing_since IS NULL
-			  AND %s
-			  AND %s %s $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, operator, qb.argIdx)
+		clause := qb.fileClause(scopeClause, fmt.Sprintf("%s %s $%d", column, operator, qb.argIdx))
 		qb.argIdx++
 		return clause, nil
 	case "between":
@@ -708,15 +728,7 @@ func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule Query
 			return "", fmt.Errorf("between requires [min, max] array: %w", err)
 		}
 		qb.args = append(qb.args, values[0], values[1])
-		clause := fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE %s
-			  AND mf.missing_since IS NULL
-			  AND %s
-			  AND %s >= $%d
-			  AND %s <= $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx, column, qb.argIdx+1)
+		clause := qb.fileClause(scopeClause, fmt.Sprintf("%s >= $%d", column, qb.argIdx), fmt.Sprintf("%s <= $%d", column, qb.argIdx+1))
 		qb.argIdx += 2
 		return clause, nil
 	default:
@@ -736,9 +748,10 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 
 // hasFile tests whether the title has a present file that passes scopeClause
 // and predicate, for a rule with op. A negated rule keeps the correlated form:
-// NOT IN is not true where a file has no episode.
+// NOT IN is not true where a file has no episode. So does a book, whose files are
+// those of its editions.
 func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
-	if qb.readsFilesOnce && op != "is_not" {
+	if qb.readsFilesOnce && op != "is_not" && qb.books == nil {
 		return fmt.Sprintf(`%s.content_id IN (
 		SELECT %s
 		FROM media_files mf
@@ -747,14 +760,7 @@ func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 		  AND %s
 	)`, qb.alias, qb.mediaFileGroupExpr("mf"), scopeClause, predicate)
 	}
-	return fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-		  AND %s
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, predicate)
+	return qb.fileClause(scopeClause, predicate)
 }
 
 // Keep the predicates in sync with their expression and partial indexes.
@@ -971,7 +977,7 @@ func isSameFileTechnicalRule(rule QueryRule) bool {
 }
 
 func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
-	if len(qb.libraryIDs) == 0 {
+	if len(qb.libraryIDs) == 0 || qb.books != nil { // listedFiles are in the scope.
 		return "TRUE"
 	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
@@ -1022,6 +1028,9 @@ func (qb *QueryBuilder) buildWatchedClause(rule QueryRule) (string, error) {
 	value, ok := rule.Value.(bool)
 	if !ok {
 		return "", fmt.Errorf("watched requires a boolean value")
+	}
+	if qb.books != nil {
+		return qb.completedBookClause(value), nil
 	}
 	if value {
 		return qb.userStateCompletedClause(), nil
@@ -1082,6 +1091,9 @@ func (qb *QueryBuilder) buildInProgressClause(rule QueryRule) (string, error) {
 	value, ok := rule.Value.(bool)
 	if !ok {
 		return "", fmt.Errorf("in_progress requires a boolean value")
+	}
+	if qb.books != nil {
+		return qb.readBookClause(startedEditionsSQL, qb.visibleEditions(), value), nil
 	}
 	if qb.mediaScope == "ebook" {
 		return qb.buildEbookInProgressClause(value), nil
@@ -1698,6 +1710,16 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 }
 
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
+	if qb.books != nil {
+		return fmt.Sprintf(
+			`LEFT JOIN (
+			SELECT mf.work_content_id AS content_id, %s AS %s
+			FROM %s mf
+			WHERE TRUE%s
+			GROUP BY mf.work_content_id
+		) sort_files ON sort_files.content_id = %s.content_id`,
+			aggregateExpr, columnAlias, qb.listedFiles(), qb.inScopeFormat("mf.edition_format"), qb.alias), nil
+	}
 	whereParts := []string{"mf.missing_since IS NULL"}
 	var args []any
 	if len(qb.libraryIDs) > 0 {
@@ -1740,6 +1762,9 @@ func (qb *QueryBuilder) consumeIntArgs(values []int) ([]string, []any) {
 // episodes (seriesProgressJoin). A title that is untouched or finished has no
 // progress and sorts last.
 func (qb *QueryBuilder) progressSortPlan() (string, []string, []any) {
+	if qb.books != nil {
+		return "sort_book_progress.progress_ratio", []string{qb.bookProgressJoin()}, []any{qb.userID, qb.profileID}
+	}
 	if qb.mediaScope == "ebook" {
 		return qb.ebookProgressSortPlan()
 	}
@@ -1820,6 +1845,9 @@ func (qb *QueryBuilder) ebookProgressSortPlan() (string, []string, []any) {
 // its series, as user_last_watched does for the last_watched rule (#4638). The
 // hidden-item check runs on the episode, the item a history removal names.
 func (qb *QueryBuilder) dateViewedSortPlan() (string, []string, []any) {
+	if qb.books != nil {
+		return "sort_book_viewed.viewed_at", []string{qb.bookDateViewedJoin()}, []any{qb.userID, qb.profileID}
+	}
 	if qb.mediaScope == "ebook" {
 		return qb.ebookDateViewedSortPlan()
 	}
@@ -1951,6 +1979,9 @@ func (qb *QueryBuilder) ebookDateViewedSortPlan() (string, []string, []any) {
 // or one for a finished progress row without any. A series counts its
 // episodes' plays, which is where they are recorded.
 func (qb *QueryBuilder) playsSortPlan() (string, []string, []any) {
+	if qb.books != nil {
+		return "sort_book_plays.play_count", []string{qb.bookPlaysJoin()}, []any{qb.userID, qb.profileID}
+	}
 	if qb.mediaScope == "ebook" {
 		return qb.ebookPlaysSortPlan()
 	}

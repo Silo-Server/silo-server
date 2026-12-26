@@ -60,7 +60,7 @@ func (h *Handler) handleItemDownload(w http.ResponseWriter, r *http.Request) {
 		h.serveFileDownload(w, r, a, files[0].ID, access)
 		return
 	}
-	listing, err := listBookFolder(root, files)
+	listing, err := h.bookFolders(r.Context(), access)(root, files)
 	if errors.Is(err, errItemFolderTooLarge) {
 		writeABSStatus(w, http.StatusRequestEntityTooLarge)
 		return
@@ -189,9 +189,10 @@ func (h *Handler) handleBatchGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := make([]LibraryItem, 0, len(orderedIDs))
+	list := h.bookFolders(r.Context(), access)
 	for _, id := range orderedIDs {
 		files := filesByID[id]
-		items = append(items, siloItemToLibraryItemDetail(byID[id], files, pickLibrary(libs, files), baseURL))
+		items = append(items, siloItemToLibraryItemDetail(byID[id], files, pickLibrary(libs, files), baseURL, list))
 	}
 	writeJSON(w, http.StatusOK, struct {
 		LibraryItems []LibraryItem `json:"libraryItems"`

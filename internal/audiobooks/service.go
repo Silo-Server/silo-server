@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abssocket"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -27,6 +28,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -90,6 +92,8 @@ type ABSHandlerDeps struct {
 	// Stores reads per-user profiles when userdb is backed by SQLite rather
 	// than Postgres. Optional; falls back to querying Pool when nil.
 	Stores userstore.UserStoreProvider
+	// CompletionObserver hears about finished books. Optional.
+	CompletionObserver watchstate.CompletionObserver
 	// ShareAttempts and FeedAttempts limit unauthenticated public share and
 	// RSS feed slug lookups across the cluster (Redis-backed when configured).
 	ShareAttempts *ratelimit.AttemptLimiter
@@ -138,7 +142,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 
 	var progressStore abs.ProgressStore
 	if deps.Pool != nil {
-		progressStore = &ABSProgressStore{Pool: deps.Pool}
+		progressStore = &ABSProgressStore{Pool: deps.Pool, CompletionObserver: deps.CompletionObserver}
 	}
 
 	var playbackSessionStore abs.ABSPlaybackSessionStore
@@ -233,6 +237,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 			FFprobePath: deps.FFprobePath,
 			EventBus:    deps.EventBus,
 			Events:      deps.Events,
+			Works:       bookworks.NewService(deps.Pool),
 		}
 	}
 

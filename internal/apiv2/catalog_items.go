@@ -38,16 +38,15 @@ type CatalogBrowseInput struct {
 	CollectionID  string   `query:"collection_id" doc:"For source=library_collection or user_collection"`
 	PersonID      ID       `query:"person_id" doc:"For source=person"`
 	Q             string   `query:"q" doc:"Search text" example:"heat"`
-	NamePrefix    string   `query:"name_prefix" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work."`
+	NamePrefix    string   `query:"name_prefix" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits."`
 	Match         string   `query:"match" enum:"all,any" doc:"How the filters combine; default all"`
-	Type          string   `query:"type" doc:"Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first" example:"movie"`
+	Type          string   `query:"type" doc:"Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first" example:"movie"`
 	Genre         string   `query:"genre" example:"Crime"`
 	Status        string   `query:"status" doc:"Metadata match state" example:"matched"`
 	YearMin       int      `query:"year_min" minimum:"0" example:"1990"`
 	YearMax       int      `query:"year_max" minimum:"0" example:"1999"`
 	ContentRating []string `query:"content_rating,explode" doc:"Repeat the key for several ratings" example:"R"`
 	Sort          string   `query:"sort" doc:"sort=field or -field; one term. Fields: title, year, release_date, added_at, rating, runtime, random, … (see the filters document); absent applies the source's saved or default order" example:"-release_date"`
-	Group         string   `query:"group" enum:"work" doc:"group=work collapses editions of one book into one card"`
 	SkipTotal     bool     `query:"skip_total" doc:"true skips the exact count; the total is then an estimate"`
 	ArtworkQuery
 	LimitParam
@@ -80,10 +79,11 @@ type CatalogFacetSearchInput struct {
 	Limit int    `query:"limit" minimum:"1" maximum:"100" default:"20" doc:"Most values to return in matches and in values; default 20, maximum 100"`
 }
 
-// AudiobookGroupsInput is the listAudiobookGroups query.
-type AudiobookGroupsInput struct {
-	LibraryID ID     `query:"library_id" required:"true" doc:"The audiobook library" example:"3"`
+// BookGroupsInput is the listBookGroups query.
+type BookGroupsInput struct {
+	LibraryID ID     `query:"library_id" required:"true" doc:"The books library" example:"3"`
 	GroupBy   string `query:"group_by" required:"true" enum:"author,narrator,series" example:"author"`
+	Type      string `query:"type" enum:"book,audiobook,ebook" doc:"audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book)" example:"audiobook"`
 	Sort      string `query:"sort" enum:"name,count,duration" doc:"Default name"`
 	Q         string `query:"q" doc:"Case-insensitive prefix on the group name"`
 	SkipTotal bool   `query:"skip_total" doc:"true skips the exact count; the total is then an estimate"`
@@ -113,9 +113,8 @@ type CatalogQuery struct {
 	CollectionID string              `json:"collection_id,omitempty"`
 	PersonID     ID                  `json:"person_id,omitempty"`
 	Q            string              `json:"q,omitempty"`
-	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work."`
+	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits."`
 	Type         string              `json:"type,omitempty" doc:"Media scope, as the listCatalogItems type parameter"`
-	Group        string              `json:"group,omitempty" enum:"work"`
 	SkipTotal    bool                `json:"skip_total,omitzero"`
 	QueryLimit   int                 `json:"query_limit,omitzero" minimum:"0"`
 	Cursor       string              `json:"cursor,omitempty"`
@@ -260,31 +259,31 @@ type CatalogFacetMatchesOutput struct {
 	Body CatalogFacetMatches
 }
 
-// AudiobookGroup is one author, narrator, or series with aggregate stats.
-type AudiobookGroup struct {
+// BookGroup is one author, narrator, or series with aggregate stats.
+type BookGroup struct {
 	Name                 string   `json:"name" example:"Frank Herbert"`
-	ItemCount            int      `json:"item_count" example:"6"`
-	TotalDurationSeconds int64    `json:"total_duration_seconds" example:"302400"`
+	ItemCount            int      `json:"item_count" doc:"Books, each counted once" example:"6"`
+	TotalDurationSeconds int64    `json:"total_duration_seconds" doc:"Combined length of each book's longest audiobook" example:"302400"`
 	InProgressCount      int      `json:"in_progress_count" doc:"The viewer's books in progress"`
 	FinishedCount        int      `json:"finished_count"`
 	PosterURLs           []string `json:"poster_urls" format:"uri-reference" doc:"Up to four presigned covers for a stack; empty, never null"`
 }
 
-// AudiobookGroupCollection is one page of groups.
-type AudiobookGroupCollection struct {
-	Collection[AudiobookGroup]
+// BookGroupCollection is one page of groups.
+type BookGroupCollection struct {
+	Collection[BookGroup]
 	Total      int  `json:"total" example:"40"`
 	TotalExact bool `json:"total_exact" example:"true"`
 }
 
-// AudiobookGroupCollectionOutput is the listAudiobookGroups response.
-type AudiobookGroupCollectionOutput struct {
-	Body AudiobookGroupCollection
+// BookGroupCollectionOutput is the listBookGroups response.
+type BookGroupCollectionOutput struct {
+	Body BookGroupCollection
 }
 
 // WatchRollup is the viewer's progress over an item or a group of episodes.
 type WatchRollup struct {
-	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode"`
+	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode. On a book, the resume position of the audiobook named by play_content_id; absent when play_content_id is an ebook (use book.progress_ratio instead)"`
 	DurationSeconds float64 `json:"duration_seconds,omitempty"`
 	IsInProgress    bool    `json:"is_in_progress,omitempty"`
 	WatchedCount    int     `json:"watched_count"`
@@ -440,6 +439,7 @@ type CatalogItemDetail struct {
 	EffectiveVersionHDR             *bool                                `json:"effective_version_hdr,omitempty"`
 	EffectiveVersionCodecVideo      *string                              `json:"effective_version_codec_video,omitempty"`
 	EffectiveVersionEditionKey      *string                              `json:"effective_version_edition_key,omitempty"`
+	Book                            *BookDetail                          `json:"book,omitempty" doc:"A book's editions and other detail-page fields. The book itself has no versions"`
 	Audiobook                       *catalogpkg.AudiobookDetailExtension `json:"audiobook,omitempty"`
 	Ebook                           *catalogpkg.EbookDetailExtension     `json:"ebook,omitempty"`
 	Manga                           *catalogpkg.MangaDetailExtension     `json:"manga,omitempty"`
@@ -630,10 +630,10 @@ type SeasonOutput struct {
 // --- registration ---
 
 const (
-	opListCatalogItems    = "listCatalogItems"
-	opQueryCatalogItems   = "queryCatalogItems"
-	locationQueryGroups   = "query.groups"
-	opListAudiobookGroups = "listAudiobookGroups"
+	opListCatalogItems  = "listCatalogItems"
+	opQueryCatalogItems = "queryCatalogItems"
+	locationQueryGroups = "query.groups"
+	opListBookGroups    = "listBookGroups"
 )
 
 func registerCatalogItems(reg *Registry) {
@@ -643,7 +643,7 @@ func registerCatalogItems(reg *Registry) {
 	registerCatalogItemCollections(reg)
 	registerThemeSongs(reg)
 	cursors := NewCursors(reg.deps.CursorSecret)
-	// Browsing, audiobook groups and the query form answer 501
+	// Browsing, book groups and the query form answer 501
 	// capability_unsupported when the selected user store or the search
 	// index cannot serve the query (catalogProblem).
 	browse := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog", opListCatalogItems, "catalog",
@@ -653,12 +653,12 @@ func registerCatalogItems(reg *Registry) {
 		func(ctx context.Context, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
 			return reg.listCatalogItems(ctx, cursors, in)
 		})
-	groups := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/audiobook-groups", opListAudiobookGroups, "catalog",
-		"Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks."))
+	groups := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/book-groups", opListBookGroups, "catalog",
+		"Page the authors, narrators, or series of a books library with aggregate stats and cover stacks."))
 	groups.Errors = append(groups.Errors, http.StatusNotImplemented)
 	Register(reg, withOrigins(groups, grantedCatalogRead),
-		func(ctx context.Context, in *AudiobookGroupsInput) (*AudiobookGroupCollectionOutput, error) {
-			return reg.listAudiobookGroups(ctx, cursors, in)
+		func(ctx context.Context, in *BookGroupsInput) (*BookGroupCollectionOutput, error) {
+			return reg.listBookGroups(ctx, cursors, in)
 		})
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters", "getCatalogFilters", "catalog",
 		"The facet values available in a scope, for filter menus.")), grantedCatalogRead), reg.getCatalogFilters)
@@ -1053,6 +1053,10 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 			return nil, NewProblem(TypeValidationFailed, "Invalid structured filters.").WithErrors(ProblemError{Location: locationQueryGroups, Code: codeInvalid, Detail: err.Error()})
 		}
 	}
+	if req.LibraryID > 0 || len(req.Query.LibraryIDs) > 0 {
+		// The cards of books in the list keep to what their pages show from there.
+		viewer.Access.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
+	}
 	operationID := in.operationID
 	if operationID == "" {
 		operationID = opListCatalogItems
@@ -1062,7 +1066,7 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	scope := CursorScope{
 		OperationID: operationID,
 		Security:    security,
-		Filter:      values.Encode() + "&group=" + in.Group + "&image_size=" + in.ImageSize + in.widthsCursorFilter(),
+		Filter:      values.Encode() + "&image_size=" + in.ImageSize + in.widthsCursorFilter(),
 		Sort:        req.Query.Sort.Field + "," + req.Query.Sort.Order,
 		Tiebreaker:  tiebreakerOffset,
 	}
@@ -1086,7 +1090,7 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	req.After = pos.After
 	req.ResolvedSort = pos.Sort
 	req.Limit = in.Limit
-	view, err := svc.Browse(ctx, viewer, req, in.Group == "work")
+	view, err := svc.Browse(ctx, viewer, req)
 	if err != nil {
 		return nil, catalogProblem(err, "query.source")
 	}
@@ -1125,7 +1129,7 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	return &CatalogBrowseOutput{Body: out}, nil
 }
 
-func (reg *Registry) listAudiobookGroups(ctx context.Context, cursors *Cursors, in *AudiobookGroupsInput) (*AudiobookGroupCollectionOutput, error) {
+func (reg *Registry) listBookGroups(ctx context.Context, cursors *Cursors, in *BookGroupsInput) (*BookGroupCollectionOutput, error) {
 	svc, p := reg.catalogBrowse()
 	if p != nil {
 		return nil, p
@@ -1141,11 +1145,15 @@ func (reg *Registry) listAudiobookGroups(ctx context.Context, cursors *Cursors, 
 	groupBy, _ := catalogpkg.ParseAudiobookGroupBy(in.GroupBy)
 	claims := claimsFrom(ctx)
 	scope := CursorScope{
-		OperationID: opListAudiobookGroups,
+		OperationID: opListBookGroups,
 		Security:    strconv.Itoa(claims.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
-		Filter:      "library_id=" + strconv.Itoa(libraryID) + "&group_by=" + in.GroupBy + "&q=" + in.Q + "&image_size=" + in.ImageSize + in.widthsCursorFilter() + "&limit=" + strconv.Itoa(in.Limit),
+		Filter:      "library_id=" + strconv.Itoa(libraryID) + "&group_by=" + in.GroupBy + "&type=" + in.Type + "&q=" + in.Q + "&image_size=" + in.ImageSize + in.widthsCursorFilter() + "&limit=" + strconv.Itoa(in.Limit),
 		Sort:        in.Sort,
 		Tiebreaker:  "group_key",
+	}
+	format := ""
+	if in.Type != "book" {
+		format = in.Type
 	}
 	var after *catalogpkg.AudiobookGroupCursor
 	if in.Cursor != "" {
@@ -1155,7 +1163,7 @@ func (reg *Registry) listAudiobookGroups(ctx context.Context, cursors *Cursors, 
 		}
 	}
 	query := catalogpkg.AudiobookGroupsQuery{
-		LibraryID: libraryID, GroupBy: groupBy, SearchPrefix: strings.TrimSpace(in.Q),
+		LibraryID: libraryID, GroupBy: groupBy, Format: format, SearchPrefix: strings.TrimSpace(in.Q),
 		IncludeTotal: !in.SkipTotal,
 		Sort:         in.Sort, Limit: in.Limit, CursorPaging: true, After: after,
 	}
@@ -1173,12 +1181,12 @@ func (reg *Registry) listAudiobookGroups(ctx context.Context, cursors *Cursors, 
 			return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 		}
 	}
-	groups := make([]AudiobookGroup, 0, len(view.Groups))
+	groups := make([]BookGroup, 0, len(view.Groups))
 	for _, g := range view.Groups {
-		groups = append(groups, AudiobookGroup{Name: g.Name, ItemCount: g.ItemCount, TotalDurationSeconds: g.TotalDurationSeconds,
+		groups = append(groups, BookGroup{Name: g.Name, ItemCount: g.ItemCount, TotalDurationSeconds: g.TotalDurationSeconds,
 			InProgressCount: g.InProgressCount, FinishedCount: g.FinishedCount, PosterURLs: NonNil(g.PosterURLs)})
 	}
-	return &AudiobookGroupCollectionOutput{Body: AudiobookGroupCollection{Collection: Paginated(groups, next), Total: view.Total, TotalExact: view.TotalExact}}, nil
+	return &BookGroupCollectionOutput{Body: BookGroupCollection{Collection: Paginated(groups, next), Total: view.Total, TotalExact: view.TotalExact}}, nil
 }
 
 func (reg *Registry) getCatalogFilters(ctx context.Context, in *CatalogFiltersInput) (*CatalogFiltersOutput, error) {
@@ -1269,7 +1277,7 @@ func (in *CatalogQueryInput) browseInput(operationID string) (*CatalogBrowseInpu
 		Source: body.Source, Scope: body.Scope, SectionID: body.SectionID,
 		LibraryID: body.LibraryID, CollectionID: body.CollectionID, PersonID: body.PersonID,
 		Q: body.Q, NamePrefix: body.NamePrefix, Match: body.Match, Type: body.Type,
-		Sort: sort, Group: body.Group, SkipTotal: body.SkipTotal, ArtworkQuery: in.ArtworkQuery,
+		Sort: sort, SkipTotal: body.SkipTotal, ArtworkQuery: in.ArtworkQuery,
 		LimitParam: LimitParam{Limit: limit}, Cursor: body.Cursor, Groups: string(groups),
 		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: operationID,
 	}, nil
@@ -1561,7 +1569,7 @@ func catalogItemCardOf(d *catalogpkg.ItemDetail) CatalogItem {
 		SeriesBackdropURL: d.SeriesBackdropURL, SeriesBackdropThumbhash: d.SeriesBackdropThumbhash,
 		SeasonPosterURL: d.SeasonPosterURL, SeasonPosterThumbhash: d.SeasonPosterThumbhash,
 		ImdbID: d.ImdbID, TmdbID: d.TmdbID, TvdbID: d.TvdbID,
-		OverlaySummary: catalogOverlayOf(d.OverlaySummary), WorkID: d.WorkID, WorkTitle: d.WorkTitle,
+		OverlaySummary: catalogOverlayOf(d.OverlaySummary), WorkID: d.WorkID,
 		PendingTranslationLanguage: d.PendingTranslationLanguage, MachineTranslatedFields: d.MachineTranslatedFields,
 	}
 	if d.Type == themeOwnerEpisode {
@@ -1572,9 +1580,6 @@ func catalogItemCardOf(d *catalogpkg.ItemDetail) CatalogItem {
 	}
 	if s := d.UserState; s != nil {
 		card.UserState = &CatalogItemUserState{Played: s.Played, IsFavorite: s.IsFavorite, InWatchlist: s.InWatchlist, NotInterested: s.NotInterested}
-	}
-	for _, f := range d.WorkFormats {
-		card.WorkFormats = append(card.WorkFormats, CatalogWorkFormat{Type: f.Type, ContentID: f.ContentID, LibraryID: idOfPositive(f.LibraryID)})
 	}
 	return card
 }
@@ -1603,7 +1608,7 @@ func catalogItemDetailOf(d *catalogpkg.ItemDetail, sel ratingsources.Selection) 
 		FolderPaths: d.FolderPaths, Subtitles: NonNil(d.Subtitles), Intro: d.Intro, Credits: d.Credits, Recap: d.Recap, Preview: d.Preview,
 		EffectiveVersionResolution: d.EffectiveVersionResolution,
 		EffectiveVersionHDR:        d.EffectiveVersionHDR, EffectiveVersionCodecVideo: d.EffectiveVersionCodecVideo, EffectiveVersionEditionKey: d.EffectiveVersionEditionKey,
-		Audiobook: d.Audiobook, Ebook: d.Ebook, Manga: d.Manga,
+		Book: bookDetailOf(d), Audiobook: d.Audiobook, Ebook: d.Ebook, Manga: d.Manga,
 	}
 	if d.EffectiveSubtitleTrackSignature != nil {
 		out.EffectiveSubtitleTrackSignature = watchSignatureOf(*d.EffectiveSubtitleTrackSignature)

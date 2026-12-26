@@ -32,28 +32,40 @@ When the scope locks, this file becomes the source of truth and will contain:
 Until lock: treat any capability not tracked as `Proposed`/`Locked` on the project as out of scope
 for feature PRs.
 
-## Library scope: Books deferred
+## Library scope
 
 The [published 1.0 milestone](https://siloserver.org/milestone/1.0/#libraries)
-limits supported 1.0 libraries to **Movies and Series**. Audiobooks and ebooks
-are deferred together to a consolidated **Books** effort after 1.0, with no
-assigned release version or date. This replaces the earlier audiobook 1.0
-commitment and ebook 1.1 target.
+limits supported 1.0 libraries to **Movies and Series**. Jellyfin compatibility
+remains in scope; its acceptance is the named-client smoke-test matrix in the
+milestone's release gates.
 
-Audiobooks, ebooks, manga, and Audiobookshelf compatibility are **not gated,
-removed, or reworked** for 1.0. They remain available in their current state
-as labeled **beta** features, outside the 1.0 support promise and outside
-compatibility certification, until the Books effort replaces them. Jellyfin
-compatibility remains in scope; its acceptance is the named-client smoke-test
-matrix in the milestone's release gates. Existing audiobook/ebook code and API
-documentation describe beta behavior, not a 1.0 support promise. Do not delete
-existing libraries, files, or progress.
+### Exception: Books library model before 1.0 (2026-12-23)
 
-Validate Movies and Series for 1.0 library acceptance. Do not require audiobook
-playback, chapters, sleep timers, audiobook metadata plugins, or Audiobookshelf
-client certification to close that acceptance. Beta labeling in clients and
-docs, and upgrade safety for existing libraries, still apply. Track future
-Books acceptance separately from 1.0.
+On 2026-12-23 the owner approved an exception to the earlier decision to defer
+the Books rework until after 1.0.
+
+- **What changed:** One library type, `books`, now holds audiobooks, ebooks, or
+  both. Each book is a single catalog item with its audiobooks and ebooks
+  attached as editions, as a movie has versions. Updating an existing server
+  keeps existing libraries, files, progress, and favorites. Book metadata comes
+  from the media files and their info files first.
+- **Why it cannot wait for v1.1:** Replacing the separate audiobook and ebook
+  shapes changes `/api/v2`, which locks at 1.0.
+- **What it displaces:** This replaces the planned post-1.0 Books effort as far
+  as the library model goes. Certification and acceptance of Books are still
+  tracked apart from 1.0.
+
+### Beta status and 1.0 acceptance
+
+Movies and Series remain what 1.0 library acceptance is measured by. Books,
+manga, and Audiobookshelf compatibility stay labeled **beta**, outside the 1.0
+support promise and outside compatibility certification.
+
+Do not require audiobook playback, chapters, sleep timers, audiobook metadata
+plugins, or Audiobookshelf client certification for 1.0 acceptance. Beta labels
+in clients and documentation, and safe updates for existing libraries, still
+apply. Existing audiobook and ebook code and documentation describe beta
+behavior.
 
 ## Breaking removals taken before lock
 

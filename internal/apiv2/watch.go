@@ -19,7 +19,7 @@ import (
 // WatchDetailInput is the getWatchState request.
 type WatchDetailInput struct {
 	DeviceID  string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The stable device identifier used to resolve playback preferences" example:"tv-1"`
-	ID        ID     `path:"id" doc:"A movie, episode, audiobook or ebook; a series is not directly playable" example:"movie:heat-1995"`
+	ID        ID     `path:"id" doc:"A movie, episode, audiobook, or ebook. A series or book is not directly playable; pass its play_content_id instead" example:"movie:heat-1995"`
 	FileID    ID     `query:"file_id" doc:"Prefer this file when the item has several versions" example:"42"`
 	LibraryID ID     `query:"library_id" doc:"Present the item as a member of this library" example:"1"`
 	ArtworkQuery
@@ -263,15 +263,17 @@ const (
 
 // WatchedInput names the item to mark.
 type WatchedInput struct {
-	ID ID `path:"id" doc:"A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes" example:"movie:heat-1995"`
+	ID        ID `path:"id" doc:"A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition" example:"movie:heat-1995"`
+	LibraryID ID `query:"library_id" doc:"For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it" example:"1"`
 }
 
 // PatchWatchedInput updates watched and unwatched state for up to 100 targets
 // in one atomic request.
 type PatchWatchedInput struct {
 	Body struct {
-		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
-		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected."`
+		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 items after expansion across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead"`
+		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit across watched and unwatched is 5,000 items after expansion. Ebooks are rejected; pass their book ID instead"`
+		LibraryID ID   `json:"library_id,omitempty" doc:"The library the books in this request were opened from, as in markWatched. Other items ignore it" example:"1"`
 	}
 }
 
@@ -291,21 +293,21 @@ func registerWatch(reg *Registry) {
 	}, reg.getWatchState)
 
 	mark := humaOp(http.MethodPost, Prefix+"/watched/{id}", "markWatched", "watch",
-		"Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.")
+		"Mark an item watched for the acting profile; a season or series marks every episode, and a book marks the edition its play button opens. Marking an already watched item is a no-op, except for a movie, episode, or audiobook with a resume position from a rewatch, which records another play and clears that position. Marking a season or series leaves such episodes alone.")
 	mark.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: mark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
 		return reg.setWatched(ctx, in, true)
 	})
 
 	unmark := humaOp(http.MethodDelete, Prefix+"/watched/{id}", "unmarkWatched", "watch",
-		"Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.")
+		"Mark an item unwatched for the acting profile; a season or series clears every episode, and a book clears every edition the profile has finished. Clears the watched state and resume position while keeping watch history. Plays at or before the cutoff chosen by the server when this request runs no longer count as watched.")
 	unmark.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: unmark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
 		return reg.setWatched(ctx, in, false)
 	})
 
 	patch := humaOp(http.MethodPatch, Prefix+"/watched", "patchWatched", "watch",
-		"Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.")
+		"Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Together, both lists may target at most 5,000 items after expansion, including a book's ebook editions. Direct ebook targets, exceeding either limit, overlapping targets, or putting a book in one list and one of its editions in the other are rejected with 422 before any write. When the server stores user data in SQLite files, ebook reading state is written just before the SQLite transaction commits, so a failed commit can leave ebooks changed. Read the current state before trying again.")
 	patch.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: patch, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.patchWatched)
 }
@@ -382,14 +384,33 @@ func (reg *Registry) setWatched(ctx context.Context, in *WatchedInput, played bo
 	if p != nil {
 		return nil, p
 	}
-	filter, err := reg.deps.Watch.ContextAccessFilter(ctx, handlers.AccessFilterOptions{})
-	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	filter, p := reg.markAccess(ctx, in.LibraryID, locationQueryLibraryID)
+	if p != nil {
+		return nil, p
 	}
 	if _, err := reg.deps.Watch.SetWatchedState(ctx, userID, profileID, string(in.ID), played, played, filter); err != nil {
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+// markAccess is the viewer's access for a watched mark. libraryID, sent at location, is
+// the library that a book was opened from, "" for none.
+func (reg *Registry) markAccess(ctx context.Context, libraryID ID, location string) (catalogpkg.AccessFilter, *Problem) {
+	var opts handlers.AccessFilterOptions
+	if libraryID != "" {
+		n, p := libraryID.positive(location)
+		if p != nil {
+			return catalogpkg.AccessFilter{}, p
+		}
+		opts.PresentationLibraryID = &n
+		opts.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
+	}
+	filter, err := reg.deps.Watch.ContextAccessFilter(ctx, opts)
+	if err != nil {
+		return catalogpkg.AccessFilter{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	return filter, nil
 }
 
 func (reg *Registry) patchWatched(ctx context.Context, in *PatchWatchedInput) (*struct{}, error) {
@@ -404,9 +425,9 @@ func (reg *Registry) patchWatched(ctx context.Context, in *PatchWatchedInput) (*
 	if valErr != nil {
 		return nil, valErr
 	}
-	filter, err := reg.deps.Watch.ContextAccessFilter(ctx, handlers.AccessFilterOptions{})
-	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	filter, p := reg.markAccess(ctx, in.Body.LibraryID, locationBody+".library_id")
+	if p != nil {
+		return nil, p
 	}
 	if err := reg.deps.Watch.ApplyWatchedBatch(ctx, userID, profileID, watchedIDs, unwatchedIDs, filter); err != nil {
 		return nil, watchTargetProblem(err, locationBody)

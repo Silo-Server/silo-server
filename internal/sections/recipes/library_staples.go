@@ -94,13 +94,20 @@ func init() {
 				DescriptionShort: "Pick up audiobooks where you left off.",
 				DefaultParams:    json.RawMessage(`{"continue_type":"listening"}`),
 			},
+			{
+				Key:              "continue_reading_default",
+				DisplayName:      "Continue Reading",
+				Icon:             "📖",
+				DescriptionShort: "Pick up ebooks where you left off.",
+				DefaultParams:    json.RawMessage(`{"continue_type":"reading"}`),
+			},
 		},
 	})
 	// next_up stays registered for the Next Up row the server inserts when a
 	// profile's ui.next_up_mode is separate. No surface may add one (see
 	// refusesNewRow in package handlers), so the gallery leaves it out.
 	Register(&libStaple{typ: "next_up", displayName: "Next Up", icon: "📺", descShort: "Next episodes ready to watch.", cacheTTL: time.Minute, hidden: true})
-	Register(&libStaple{typ: "next_in_series", displayName: "Next in Series", icon: "📚", descShort: "The next audiobook in series you've finished.", cacheTTL: time.Minute})
+	Register(&libStaple{typ: "next_in_series", displayName: "Next in Series", icon: "📚", descShort: "The next book in series you've finished.", cacheTTL: time.Minute})
 	Register(&libStaple{typ: "watchlist", displayName: "Watchlist", icon: "🔖", descShort: "Items you've saved to watch.", cacheTTL: time.Minute})
 	Register(&libStaple{typ: "favorites", displayName: "Favorites", icon: "⭐", descShort: "Your favorites.", cacheTTL: time.Minute})
 	Register(&libStaple{typ: "random", displayName: "Surprise Me", icon: "🎲", descShort: "A random selection from your library.", cacheTTL: 5 * time.Minute})

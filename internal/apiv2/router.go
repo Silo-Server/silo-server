@@ -27,7 +27,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -271,7 +270,7 @@ type Dependencies struct {
 	AdminPluginRepositories       AdminPluginRepositoriesService
 	AdminPluginCatalogSettings    AdminPluginCatalogSettingsService
 	AdminRecommendations          AdminRecommendationsService
-	AdminLiteraryWorks            AdminLiteraryWorkService
+	AdminBooks                    AdminBooksService
 	NotificationChannels          NotificationChannelService
 	NotificationDiscordManagement NotificationDiscordManagementService
 	NotificationRelay             NotificationRelayService
@@ -630,8 +629,6 @@ type Dependencies struct {
 	// People answers person search, detail, and refresh
 	// (*handlers.PeopleHandler).
 	People PeopleService
-	// LiteraryWorks answers literary works (*handlers.LiteraryWorkHandler).
-	LiteraryWorks LiteraryWorkService
 	// BoxSets answers box set search and detail (*handlers.CatalogHandler).
 	BoxSets BoxSetService
 	// ItemCollections answers a title page's "Also in" row
@@ -1166,7 +1163,7 @@ type LibraryAdminService interface {
 	CheckLibraryMount(ctx context.Context, id int) (handlers.LibraryMountCheckView, error)
 	ConfirmEmptyRootCleanup(ctx context.Context, id int) error
 	ListMetadataMatchQueues(ctx context.Context) ([]handlers.MetadataMatchQueueStatusView, error)
-	LibraryProviderDefaults(ctx context.Context, libraryType string) (map[string][]handlers.ChainLevelEntryView, error)
+	LibraryProviderDefaults(ctx context.Context, libraryType string, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error)
 	ReorderLibraries(ctx context.Context, entries []mediacatalog.FolderReorderEntry) error
 	ListLibraryRoots(ctx context.Context, libraryID int, state, search string, limit, offset int) ([]handlers.LibraryRootView, int, error)
 	SetRootOverride(ctx context.Context, userID int, req handlers.RootOverrideUpsertRequest) error
@@ -1183,7 +1180,7 @@ type LibraryAdminService interface {
 	RefreshLibraryMetadata(ctx context.Context, id, userID int, mode adminjob.LibraryRefreshMode) (*models.AdminJob, error)
 	UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (handlers.LibraryView, error)
 	DeleteLibraryPoster(ctx context.Context, id int) error
-	LibraryProviders(ctx context.Context, id int) (map[string][]handlers.ChainLevelEntryView, error)
+	LibraryProviders(ctx context.Context, id int, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error)
 	SetLibraryProviders(ctx context.Context, id int, levels map[string][]handlers.ProviderChainEntryInput) error
 }
 
@@ -1339,7 +1336,7 @@ type CatalogAccessService interface {
 // CatalogBrowseService is the slice of *handlers.CatalogHandler the browse,
 // facet, and audiobook-group operations use.
 type CatalogBrowseService interface {
-	Browse(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, groupedByWork bool) (handlers.CatalogBrowseView, error)
+	Browse(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest) (handlers.CatalogBrowseView, error)
 	Filters(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, includeTechnical bool) (handlers.CatalogFiltersView, error)
 	SearchFacet(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, facet, q string, limit int) (handlers.CatalogFacetSearchView, error)
 	AudiobookGroups(ctx context.Context, v handlers.ItemViewer, query mediacatalog.AudiobookGroupsQuery) (handlers.AudiobookGroupsView, error)
@@ -1380,12 +1377,6 @@ type PeopleService interface {
 	SearchPeopleScoped(ctx context.Context, query string, limit int, mediaScope string, filter mediacatalog.AccessFilter) ([]handlers.PersonView, error)
 	Person(ctx context.Context, id int64, queueRefresh bool, filter mediacatalog.AccessFilter) (handlers.PersonView, error)
 	RefreshPerson(ctx context.Context, userID int, id int64, filter mediacatalog.AccessFilter) error
-}
-
-// LiteraryWorkService is the slice of *handlers.LiteraryWorkHandler the work
-// read uses.
-type LiteraryWorkService interface {
-	Work(ctx context.Context, workID string, filter mediacatalog.AccessFilter) (*literaryworks.DetailResponse, error)
 }
 
 // unavailable is the fail-closed answer of an operation whose service is not

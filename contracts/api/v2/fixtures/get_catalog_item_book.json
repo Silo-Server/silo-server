@@ -1,0 +1,238 @@
+{
+  "content_id": "book-ol-27448",
+  "play_content_id": "1840000000000000001",
+  "type": "book",
+  "title": "The Long Road",
+  "year": 2018,
+  "genres": [
+    "Adventure"
+  ],
+  "status": "",
+  "overview": "Two sisters walk home across a country without trains.",
+  "user_state": {
+    "played": false,
+    "is_favorite": true,
+    "in_watchlist": false,
+    "not_interested": false
+  },
+  "cast": [],
+  "crew": [
+    {
+      "name": "Iris Vale",
+      "job": "author",
+      "person_id": "40"
+    },
+    {
+      "name": "Nell Reed",
+      "job": "narrator",
+      "person_id": "41"
+    },
+    {
+      "name": "Sam Okoro",
+      "job": "narrator",
+      "person_id": "42"
+    }
+  ],
+  "user_data": {
+    "position_seconds": 9000,
+    "duration_seconds": 36000,
+    "is_in_progress": true,
+    "watched_count": 0,
+    "unplayed_count": 0,
+    "in_progress_count": 1,
+    "played": false
+  },
+  "versions": [],
+  "ratings": [],
+  "subtitles": [],
+  "book": {
+    "formats": [
+      "audiobook",
+      "ebook"
+    ],
+    "format": "audiobook",
+    "duration_seconds": 36000,
+    "progress_ratio": 0.25,
+    "play_content_ids": {
+      "audiobook": "1840000000000000001",
+      "ebook": "1840000000000000002"
+    },
+    "authors": [
+      {
+        "person_id": "40",
+        "name": "Iris Vale"
+      }
+    ],
+    "narrators": [
+      {
+        "person_id": "41",
+        "name": "Nell Reed"
+      },
+      {
+        "person_id": "42",
+        "name": "Sam Okoro"
+      }
+    ],
+    "series": {
+      "name": "The Vale Roads",
+      "index": 2,
+      "entries": [
+        {
+          "content_id": "book-ol-27447",
+          "title": "The Short Road",
+          "year": 2016,
+          "series_index": 1,
+          "duration_seconds": 28800,
+          "played": true
+        },
+        {
+          "content_id": "book-ol-27448",
+          "title": "The Long Road",
+          "year": 2018,
+          "series_index": 2,
+          "duration_seconds": 36000,
+          "played": false,
+          "progress_ratio": 0.25
+        },
+        {
+          "content_id": "book-ol-27449",
+          "title": "A Bridge Between",
+          "year": 2019,
+          "series_index": 2.5,
+          "played": false
+        }
+      ]
+    },
+    "related": {
+      "also_by_author": [],
+      "similar": [
+        {
+          "content_id": "book-ol-31002",
+          "title": "Salt and Lanterns",
+          "year": 2020,
+          "duration_seconds": 25200,
+          "played": false
+        }
+      ]
+    },
+    "editions": [
+      {
+        "content_id": "1840000000000000001",
+        "format": "audiobook",
+        "narrators": [
+          {
+            "person_id": "41",
+            "name": "Nell Reed"
+          }
+        ],
+        "publisher": "Harbour Audio",
+        "year": 2019,
+        "language": "en",
+        "asin": "B000000001",
+        "duration_seconds": 36000,
+        "files": [
+          {
+            "file_id": "301",
+            "file_name": "The Long Road, part 1.m4b",
+            "container": "m4b",
+            "file_size": 288000000,
+            "duration_seconds": 18000,
+            "library_id": "2"
+          },
+          {
+            "file_id": "302",
+            "file_name": "The Long Road, part 2.m4b",
+            "container": "m4b",
+            "file_size": 288000000,
+            "duration_seconds": 18000,
+            "library_id": "2"
+          }
+        ],
+        "chapters": [
+          {
+            "index": 0,
+            "title": "The Gate",
+            "start_seconds": 0,
+            "end_seconds": 8400,
+            "file_id": "301"
+          },
+          {
+            "index": 1,
+            "title": "The River",
+            "start_seconds": 8400,
+            "end_seconds": 18000,
+            "file_id": "301"
+          },
+          {
+            "index": 2,
+            "start_seconds": 18000,
+            "end_seconds": 36000,
+            "file_id": "302"
+          }
+        ],
+        "played": false,
+        "progress_ratio": 0.25,
+        "position_seconds": 9000,
+        "last_used_at": "2026-01-02T20:30:00.000Z"
+      },
+      {
+        "content_id": "1840000000000000003",
+        "format": "audiobook",
+        "title": "The Long Road: A Reading",
+        "narrators": [
+          {
+            "person_id": "42",
+            "name": "Sam Okoro"
+          }
+        ],
+        "publisher": "Vale Stories",
+        "year": 2008,
+        "language": "en",
+        "duration_seconds": 11520,
+        "files": [
+          {
+            "file_id": "303",
+            "file_name": "The Long Road (reading).mp3",
+            "container": "mp3",
+            "file_size": 92000000,
+            "duration_seconds": 11520,
+            "library_id": "2"
+          }
+        ],
+        "chapters": [],
+        "played": false,
+        "progress_ratio": 0.5,
+        "position_seconds": 5760,
+        "last_used_at": "2026-01-01T20:30:00.000Z"
+      },
+      {
+        "content_id": "1840000000000000002",
+        "format": "ebook",
+        "narrators": [],
+        "publisher": "Northlight Press",
+        "year": 2018,
+        "language": "en",
+        "isbn": "9780000000002",
+        "page_count": 307,
+        "files": [
+          {
+            "file_id": "304",
+            "file_name": "The Long Road.epub",
+            "container": "epub",
+            "file_size": 1200000,
+            "library_id": "3"
+          },
+          {
+            "file_id": "305",
+            "file_name": "The Long Road.mobi",
+            "container": "mobi",
+            "file_size": 1500000,
+            "library_id": "3"
+          }
+        ],
+        "chapters": [],
+        "played": false
+      }
+    ]
+  }
+}

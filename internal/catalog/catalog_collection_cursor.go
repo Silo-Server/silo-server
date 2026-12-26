@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -140,9 +141,6 @@ func (r *CatalogResolver) resolveUserCollectionCursor(ctx context.Context, req C
 	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindUser, collection.ID, []byte(collection.SortConfig), collectionOwnSort(collection.CollectionType, []byte(collection.QueryDefinition)), func(effective CatalogRequest) (*CatalogResult, error) {
 		sqlState := userstore.HasCatalogSQLState(store)
 		if !sqlState {
-			if effective.GroupByWork {
-				return nil, ErrCatalogStorageUnsupported
-			}
 			var display QueryDefinition
 			if collection.DisplayQueryDefinition != "" {
 				if err := json.Unmarshal([]byte(collection.DisplayQueryDefinition), &display); err != nil {
@@ -196,7 +194,7 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 		if after != nil && len(after.Keys) == 0 {
 			after = nil
 		}
-		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, GroupByWork: req.GroupByWork, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
+		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
 	}
 	base := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
 	predicate, args, err := listedDefinitionPredicate(ctx, base, def, baseAccess)
@@ -410,7 +408,6 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 const libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
 
 func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
-	executor.GroupByWork = req.GroupByWork
 	applyCollectionSearchPredicate(executor, req.SearchQuery)
 	access.NamePrefix = req.NamePrefix
 	after := req.After
@@ -437,7 +434,7 @@ func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecuto
 	if err != nil {
 		return nil, err
 	}
-	return &CatalogResult{Items: page.Items, Total: page.Total, TotalExact: page.TotalExact, HasMore: page.HasMore, Next: page.Next}, nil
+	return &CatalogResult{Items: page.Items, Total: page.Total, TotalExact: page.TotalExact, HasMore: page.HasMore, Next: page.Next, MediaScope: cmp.Or(def.MediaScope, executor.Scope)}, nil
 }
 
 func (r *CatalogResolver) collectionVisibleBatch(ctx context.Context, ids []string, req CatalogRequest, access AccessFilter) ([]*models.MediaItem, error) {
@@ -463,6 +460,10 @@ func (r *CatalogResolver) collectionVisibleBatch(ctx context.Context, ids []stri
 	return page.Items, nil
 }
 
+// listSearchText is what the search in a collection, a personal list or the history
+// looks in. The executor puts the text that the viewer is shown of a book in its place.
+const listSearchText = "public.normalize_search_text(concat_ws(' ',mi.title,mi.sort_title,mi.original_title,mi.overview))"
+
 // Collection search keeps its token-substring semantics in SQL. It does not
 // invoke a catalog-wide relevance provider or mistake unmatched batches for
 // fuzzy-provider results.
@@ -474,7 +475,7 @@ func applyCollectionSearchPredicate(executor *QueryExecutor, raw string) {
 	tokens := strings.Fields(normalizeTitleForComparison(firstNonEmptySearchValue(parsed.Text, raw)))
 	for _, token := range tokens {
 		executor.SourceArgs = append(executor.SourceArgs, "%"+token+"%")
-		condition := fmt.Sprintf("public.normalize_search_text(concat_ws(' ',mi.title,mi.sort_title,mi.original_title,mi.overview)) LIKE $%d", len(executor.SourceArgs))
+		condition := fmt.Sprintf("%s LIKE $%d", listSearchText, len(executor.SourceArgs))
 		if executor.SourceWhere == "" {
 			executor.SourceWhere = condition
 		} else {

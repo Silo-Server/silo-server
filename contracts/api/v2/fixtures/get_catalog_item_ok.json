@@ -27,13 +27,6 @@
     "in_watchlist": false,
     "not_interested": false
   },
-  "work_formats": [
-    {
-      "type": "ebook",
-      "content_id": "ebook:heat",
-      "library_id": "2"
-    }
-  ],
   "tagline": "A Los Angeles crime saga",
   "cast": [
     {

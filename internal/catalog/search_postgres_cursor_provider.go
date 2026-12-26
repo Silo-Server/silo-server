@@ -16,7 +16,7 @@ import (
 const postgresCursorConfig = "postgres-relevance-v4"
 
 func (p *PostgresSearchProvider) searchCursorPage(ctx context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
-	options := SearchCursorOptions{Definition: req.Definition, GroupByWork: req.GroupByWork}
+	options := SearchCursorOptions{Definition: req.Definition}
 	var after *SearchCursor
 	if cursor := req.Continuation; cursor != nil {
 		if cursor.Provider != SearchProviderPostgres || cursor.Config != postgresCursorConfig {

@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import { useAudiobookPlayback } from "@/pages/audiobooks/player/useAudiobookPlayback";
@@ -76,21 +75,33 @@ it("reports and stops an audiobook as its own profile after another one is chose
   setProfileId("profile-a");
   setProfileToken("proof-a");
   const client = new QueryClient();
-  const { result, rerender, unmount } = renderHook(
-    () => useAudiobookPlayback({ contentId: "book", files, initialPositionSeconds: 42 }),
-    {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>
-          <PlaybackConfigProvider>{children}</PlaybackConfigProvider>
-        </QueryClientProvider>
-      ),
-    },
+  function Player() {
+    const { audioRef, streamUrl } = useAudiobookPlayback({
+      contentId: "book",
+      files,
+      initialPositionSeconds: 42,
+    });
+    return <audio ref={audioRef} src={streamUrl || undefined} />;
+  }
+  const player = () => (
+    <QueryClientProvider client={client}>
+      <PlaybackConfigProvider>
+        <Player />
+      </PlaybackConfigProvider>
+    </QueryClientProvider>
   );
-  await waitFor(() => expect(result.current.streamUrl).not.toBe(""));
+  const { container, rerender, unmount } = render(player());
+  const audio = container.querySelector("audio")!;
+  await waitFor(() => expect(audio.src).not.toBe(""));
+  fireEvent.play(audio);
+  fireEvent.playing(audio);
+  await waitFor(() =>
+    expect(sent.at(-1)?.request).toBe("POST /api/v2/playback/session-1/progress"),
+  );
 
   // Saving a new PIN replaces the proof, and the player sends nothing before the switch.
   setProfileToken("proof-a-new");
-  rerender();
+  rerender(player());
 
   // Choosing a profile stores it before React unmounts the player.
   const beforeSwitch = sent.length;

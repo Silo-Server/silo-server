@@ -697,12 +697,13 @@ func (s *interestTrackingStore) ApplyWatchedBatch(
 	watchedEntries []userstore.WatchHistoryEntry,
 	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
+	also userstore.AlsoWrite,
 ) (userstore.WatchedBatchResult, error) {
 	applier, ok := s.UserStore.(userstore.WatchedBatchApplier)
 	if !ok {
 		return userstore.WatchedBatchResult{}, errors.New("wrapped user store does not support atomic mixed watched batches")
 	}
-	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
+	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt, also)
 	if err == nil {
 		if len(result.Entries) > 0 {
 			s.queueItemMutations(profileID, result.Entries)
@@ -761,12 +762,12 @@ func (s *interestTrackingStore) CheckImportedWatches(ctx context.Context, profil
 
 // ItemUserFlags forwards the one-statement list and played read, reporting
 // false when the backing store has none so callers make the per-table reads.
-func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
+func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs, editionIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
 	reader, ok := s.UserStore.(userstore.ItemUserFlagStore)
 	if !ok {
 		return nil, false, nil
 	}
-	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs)
+	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs, editionIDs)
 }
 
 // ListAudioPreferences forwards the batched audio preference read, reporting

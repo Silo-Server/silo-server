@@ -1,5 +1,5 @@
 {
-  "revision": "0dc23b32d38f94e76e34cab4eb86dcbfc9d343ba38b479d2612a284ee6bd418f",
+  "revision": "d97aa4a29dca26f22e3638b4d447d25d6029bd18e3d1916392d287004b2bfbe0",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
@@ -9,5 +9,6 @@
   "ignore_unmatched": true,
   "batch_ignore_unmatched": true,
   "box_sets": true,
+  "book_formats": true,
   "episode_ordering": true
 }

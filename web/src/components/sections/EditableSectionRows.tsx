@@ -55,6 +55,7 @@ const MEDIA_SCOPE_LABELS: Partial<Record<string, MessageKey>> = {
   movie: "web.home.rows.sections.movies",
   series: "web.home.rows.sections.series",
   episode: "web.home.rows.sections.episodes",
+  book: "web.home.rows.sections.books",
   audiobook: "web.home.rows.sections.audiobooks",
   ebook: "web.home.rows.sections.ebooks",
 };

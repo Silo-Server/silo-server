@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -39,11 +40,15 @@ func ParseAudiobookGroupBy(raw string) (AudiobookGroupBy, bool) {
 	}
 }
 
-// AudiobookGroupsQuery controls the grouped audiobook browse lookup.
+// AudiobookGroupsQuery controls the grouped browse lookup of a library's books.
+// The audiobook in these names predates books that also have ebooks.
 type AudiobookGroupsQuery struct {
 	LibraryID    int
 	GroupBy      AudiobookGroupBy
 	SearchPrefix string
+	// Format keeps to books with an edition in it, audiobook or ebook, as the media
+	// scope of that name does; "" groups every book.
+	Format       string
 	IncludeTotal bool
 	// Sort is one of "name" (default), "count", "duration".
 	Sort         string
@@ -71,7 +76,7 @@ type AudiobookGroupsResult struct {
 }
 
 // AudiobookGroup is one grouped browse row: an author, narrator, or series
-// with aggregate stats over the audiobooks visible to the viewer.
+// with aggregate stats over the books visible to the viewer.
 type AudiobookGroup struct {
 	Name                 string
 	GroupKey             string
@@ -98,7 +103,7 @@ type audiobookGroupsSQLPlan struct {
 // audiobookGroupsPageCap bounds externally-requested pages.
 const audiobookGroupsPageCap = 500
 
-// ListAudiobookGroups returns grouped browse rows for an audiobook library.
+// ListAudiobookGroups returns grouped browse rows for a books library.
 // Groups are aggregated per person name (authors/narrators) or per series
 // name, matching the case-insensitive semantics of the corresponding catalog
 // filters, so a group name can be fed straight back into an author/narrator/
@@ -112,42 +117,48 @@ func listAudiobookGroupsWithLimit(ctx context.Context, pool *pgxpool.Pool, q Aud
 	if pool == nil {
 		return AudiobookGroupsResult{}, fmt.Errorf("audiobook groups: no database pool")
 	}
-	if q.CursorPaging {
-		result, served, err := listAudiobookGroupsFromStats(ctx, pool, q, filter, maxLimit)
-		if err != nil || served {
-			return result, err
-		}
+	if !q.CursorPaging {
+		return listAudiobookGroupsLive(ctx, pool, q, filter, maxLimit)
 	}
+	// Everything a page is made of comes from one snapshot: which source answers
+	// it, its groups, and their total.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return AudiobookGroupsResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, served, err := listAudiobookGroupsFromStats(ctx, tx, q, filter, maxLimit)
+	if err == nil && !served {
+		result, err = listAudiobookGroupsLive(ctx, tx, q, filter, maxLimit)
+	}
+	if err != nil {
+		return AudiobookGroupsResult{}, err
+	}
+	return result, tx.Commit(ctx)
+}
 
+func listAudiobookGroupsLive(ctx context.Context, db audiobookGroupsQuerier, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (AudiobookGroupsResult, error) {
 	plan, err := buildAudiobookGroupsSQLWithLimit(q, filter, maxLimit)
 	if err != nil {
 		return AudiobookGroupsResult{}, err
 	}
-	return runAudiobookGroupsPlan(ctx, pool, q, plan)
+	return runAudiobookGroupsPlan(ctx, db, q, plan)
+}
+
+// audiobookGroupsQuerier is a pool or a transaction.
+type audiobookGroupsQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
 // runAudiobookGroupsPlan runs a page query of either source, live or
 // precomputed; both select the same columns.
-func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, plan audiobookGroupsSQLPlan) (AudiobookGroupsResult, error) {
+func runAudiobookGroupsPlan(ctx context.Context, db audiobookGroupsQuerier, q AudiobookGroupsQuery, plan audiobookGroupsSQLPlan) (AudiobookGroupsResult, error) {
 	if plan.SQL == "" {
 		return AudiobookGroupsResult{Groups: []AudiobookGroup{}, TotalExact: plan.IncludeTotal}, nil
 	}
 
-	var err error
-	var queryer interface {
-		Query(context.Context, string, ...any) (pgx.Rows, error)
-		QueryRow(context.Context, string, ...any) pgx.Row
-	} = pool
-	var tx pgx.Tx
-	if q.CursorPaging {
-		tx, err = pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-		if err != nil {
-			return AudiobookGroupsResult{}, err
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		queryer = tx
-	}
-	rows, err := queryer.Query(ctx, plan.SQL, plan.Args...)
+	rows, err := db.Query(ctx, plan.SQL, plan.Args...)
 	if err != nil {
 		return AudiobookGroupsResult{}, fmt.Errorf("querying audiobook groups: %w", err)
 	}
@@ -181,13 +192,8 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 
 	rows.Close()
 	if q.CursorPaging && plan.IncludeTotal && len(groups) == 0 {
-		if err := queryer.QueryRow(ctx, plan.CountSQL, plan.CountArgs...).Scan(&total); err != nil {
+		if err := db.QueryRow(ctx, plan.CountSQL, plan.CountArgs...).Scan(&total); err != nil {
 			return AudiobookGroupsResult{}, fmt.Errorf("counting empty audiobook group page: %w", err)
-		}
-	}
-	if tx != nil {
-		if err := tx.Commit(ctx); err != nil {
-			return AudiobookGroupsResult{}, err
 		}
 	}
 	hasMore := false
@@ -230,6 +236,19 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 	}, nil
 }
 
+// audiobookGroupItemTypes are the item types that q groups: works, and the
+// audiobooks and ebooks that belong to none.
+func audiobookGroupItemTypes(q AudiobookGroupsQuery) []string {
+	return MediaScopeItemTypes(cmp.Or(q.Format, bookItemType))
+}
+
+// appendAudiobookGroupAccess applies the viewer's access, and q's format, to the
+// books mi of a query joined to their memberships in q's library.
+func appendAudiobookGroupAccess(q AudiobookGroupsQuery, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	read, viewer := ItemRead{Listed: true, OnePerBook: true, Types: audiobookGroupItemTypes(q)}.inLibrary(q.LibraryID, filter)
+	ApplyItemAccess("mi", read, viewer, conditions, args, argIdx)
+}
+
 func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (audiobookGroupsSQLPlan, error) {
 	if q.LibraryID <= 0 {
 		return audiobookGroupsSQLPlan{}, fmt.Errorf("audiobook groups: library id is required")
@@ -237,14 +256,17 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 
 	limit, fetchLimit, offset := audiobookGroupsPageSize(q, maxLimit)
 
-	args := []any{q.LibraryID}
-	argIdx := 2
+	args := []any{q.LibraryID, audiobookGroupItemTypes(q)}
+	argIdx := 3
 
 	conditions := []string{
-		"mi.type = 'audiobook'",
+		"mi.type = ANY($2)",
 		"mil.media_folder_id = $1",
+		MangaChapterExclusionWhere("mi"),
 	}
-	if !appendLibraryAudiobookAccessConditions("mi", q.LibraryID, filter, &conditions, &args, &argIdx) {
+	// As in a list, a library the viewer may not use has nothing for them, also when
+	// one of its books has an edition in a library that they may use.
+	if _, none := filter.LibraryScope([]int{q.LibraryID}); none {
 		return audiobookGroupsSQLPlan{
 			Limit:        limit,
 			FetchLimit:   fetchLimit,
@@ -252,24 +274,27 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 			IncludeTotal: q.IncludeTotal,
 		}, nil
 	}
+	appendAudiobookGroupAccess(q, filter, &conditions, &args, &argIdx)
 
 	// nameColumn is the raw group name. Its LOWER(BTRIM) form is the group
 	// identity that cursors and the author/narrator/series filters round-trip.
 	var joinClause, nameColumn, memberColumns, posterOrder string
+	shown := newShownBooks(filter, audiobookGroupItemTypes(q), false, &args, &argIdx)
 	switch q.GroupBy {
 	case AudiobookGroupByAuthor, AudiobookGroupByNarrator:
 		kind := models.PersonKindAuthor
 		if q.GroupBy == AudiobookGroupByNarrator {
 			kind = models.PersonKindNarrator
 		}
-		joinClause = fmt.Sprintf(`JOIN item_people ip ON ip.content_id = b.content_id AND ip.kind = $%d
-			JOIN people p ON p.id = ip.person_id`, argIdx)
+		credits := shown.credits(false, kind)
+		joinClause = fmt.Sprintf(`JOIN %s ip ON ip.content_id = b.content_id AND ip.kind = $%d
+			JOIN people p ON p.id = ip.person_id`, credits, argIdx)
 		args = append(args, int(kind))
 		argIdx++
 		nameColumn = "p.name"
 		posterOrder = "m.sort_title, m.content_id"
 	case AudiobookGroupBySeries:
-		joinClause = "JOIN audiobook_series s ON s.content_id = b.content_id"
+		joinClause = "JOIN " + shown.series(false) + " s ON s.content_id = b.content_id"
 		nameColumn = "s.series_name"
 		memberColumns = ",\n\t\t\t\ts.series_index"
 		posterOrder = "m.series_index NULLS LAST, m.sort_title, m.content_id"
@@ -277,6 +302,12 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 		return audiobookGroupsSQLPlan{}, fmt.Errorf("audiobook groups: unsupported group_by %q", q.GroupBy)
 	}
 	groupExpr := "LOWER(BTRIM(" + nameColumn + "))"
+	// Two credits of a book can be people whose names differ in case only.
+	memberName, memberGroups := "BTRIM("+nameColumn+")", ""
+	if q.GroupBy != AudiobookGroupBySeries {
+		memberName = "MIN(" + memberName + ")"
+		memberGroups = "GROUP BY 1, b.content_id, b.has_poster, b.sort_title"
+	}
 
 	memberWhereClause := ""
 	if search := audiobookGroupSearchPattern(q.SearchPrefix); search != "" {
@@ -285,6 +316,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 		argIdx++
 	}
 
+	byLength := false
 	var orderClause string
 	switch strings.ToLower(strings.TrimSpace(q.Sort)) {
 	case "", "name":
@@ -292,20 +324,27 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 	case audiobookGroupSortCount:
 		orderClause = "item_count DESC, LOWER(name)"
 	case audiobookGroupSortDuration:
+		byLength = true
 		orderClause = "total_duration_seconds DESC, LOWER(name)"
 	default:
 		return audiobookGroupsSQLPlan{}, fmt.Errorf("audiobook groups: unsupported sort %q", q.Sort)
 	}
 
-	// CountSQL stops at the grouping, so it takes only the arguments so far.
+	// CountSQL reads only the members, so it takes only the arguments so far.
 	countArgs := append([]any(nil), args...)
 
-	userArg := fmt.Sprintf("$%d", argIdx)
-	args = append(args, filter.UserID)
-	argIdx++
-	profileArg := fmt.Sprintf("$%d", argIdx)
-	args = append(args, filter.ProfileID)
-	argIdx++
+	// Only the sort by length needs the length of every book. For the others,
+	// those of the page's books are enough.
+	var everyLength, pageLengths, groupLength, groupLengthJoin string
+	if byLength {
+		everyLength = ",\n\t\tlengths AS (" + audiobookGroupLengthsSQL("members", q.LibraryID, filter, &args, &argIdx) + ")"
+		groupLength = ",\n\t\t\t\tCOALESCE(SUM(lengths.duration_seconds), 0)::bigint AS total_duration_seconds"
+		groupLengthJoin = "LEFT JOIN lengths USING (content_id)"
+	} else {
+		pageLengths = ",\n\t\tlengths AS (" + audiobookGroupLengthsSQL("page_books", q.LibraryID, filter, &args, &argIdx) + ")"
+	}
+	progress := audiobookGroupProgressSQL(filter, &args, &argIdx)
+	covers := audiobookGroupCoversSQL("ps.cover_ids", filter, &args, &argIdx)
 
 	seekClause := ""
 	if q.CursorPaging {
@@ -332,89 +371,88 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 	}
 
 	// members holds one row per (book, group) pair. The groups, and the
-	// progress and cover stack of the page's groups, all read it, so the
-	// group identity is computed once instead of once per page row.
-	base := fmt.Sprintf(`
+	// lengths, progress and cover stack of the page's groups, all read it, so
+	// the group identity is computed once instead of once per page row.
+	members := fmt.Sprintf(`
 		WITH books AS (
 			SELECT
 				mi.content_id,
-				mi.poster_path,
-				COALESCE(NULLIF(mi.sort_title, ''), mi.title) AS sort_title,
-				COALESCE(afs.duration_seconds, 0)::bigint AS duration_seconds
+				NULLIF(mi.poster_path, '') IS NOT NULL AS has_poster,
+				COALESCE(NULLIF(mi.sort_title, ''), mi.title) AS sort_title
 			FROM media_items mi
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
-			LEFT JOIN audiobook_item_file_stats afs
-			       ON afs.media_folder_id = mil.media_folder_id
-			      AND afs.content_id = mi.content_id
 			WHERE %s
 		),
 		members AS MATERIALIZED (
 			SELECT
 				%s AS group_key,
-				BTRIM(%s) AS name,
+				%s AS name,
 				b.content_id,
-				b.poster_path,
-				b.sort_title,
-				b.duration_seconds%s
+				b.has_poster,
+				b.sort_title%s
 			FROM books b
 			%s
 			%s
-		),
+			%s
+		)`, strings.Join(conditions, " AND "), groupExpr, memberName, memberColumns, joinClause, memberWhereClause, memberGroups)
+	hasPoster := "m.has_poster"
+	if filter.NarrowsCatalog() {
+		// The book's own cover is its source edition's. Another edition can have one.
+		hasPoster = "m.has_poster OR " + anyPosterSQL("m.content_id")
+	}
+	countSQL := members + " SELECT COUNT(DISTINCT group_key)::int FROM members"
+	// No sort reads progress, so progress is counted for the page's groups
+	// only. lengths and viewer_progress have at most one row per book, so the
+	// joins cannot change a group's counts. Every page group has member rows
+	// (names are NOT NULL), so page_stats has a row for each.
+	query := members + fmt.Sprintf(`%s,
 		grouped AS (
 			SELECT
 				group_key,
 				MIN(name) AS name,
-				COUNT(*)::int AS item_count,
-				COALESCE(SUM(duration_seconds), 0)::bigint AS total_duration_seconds
+				COUNT(*)::int AS item_count%s
 			FROM members
+			%s
 			GROUP BY group_key
-		)`, strings.Join(conditions, " AND "), groupExpr, nameColumn, memberColumns, joinClause, memberWhereClause)
-	countSQL := base + " SELECT COUNT(*)::int FROM grouped"
-	// No sort reads progress, so progress is counted for the page's groups
-	// only. user_watch_progress has one row per (user, profile, item), so
-	// the join cannot change a group's item count or duration. Every page
-	// group has member rows (names are NOT NULL), so page_stats has a row
-	// for each.
-	query := base + fmt.Sprintf(`,
+		),
 		counted_groups AS (SELECT grouped.*%s FROM grouped),
-		paged_groups AS (
-			SELECT
-				group_key,
-				name,
-				item_count,
-				total_duration_seconds%s
+		paged_groups AS MATERIALIZED (
+			SELECT *
 			FROM counted_groups
 			%s
 			ORDER BY %s
 			%s
 		),
+		page_books AS MATERIALIZED (
+			SELECT DISTINCT content_id FROM members WHERE group_key IN (SELECT group_key FROM paged_groups)
+		)%s,
+		viewer_progress AS MATERIALIZED (%s),
 		page_stats AS (
 			SELECT
 				m.group_key,
-				COUNT(*) FILTER (WHERE uwp.media_item_id IS NOT NULL AND NOT uwp.completed)::int AS in_progress_count,
-				COUNT(*) FILTER (WHERE uwp.completed)::int AS finished_count,
-				(array_agg(m.poster_path ORDER BY %s)
-					FILTER (WHERE NULLIF(m.poster_path, '') IS NOT NULL))[1:4] AS poster_paths
+				COALESCE(SUM(lengths.duration_seconds), 0)::bigint AS total_duration_seconds,
+				COUNT(*) FILTER (WHERE NOT vp.completed)::int AS in_progress_count,
+				COUNT(*) FILTER (WHERE vp.completed)::int AS finished_count,
+				(array_agg(m.content_id ORDER BY %s) FILTER (WHERE %s))[1:8] AS cover_ids
 			FROM members m
-			LEFT JOIN user_watch_progress uwp
-			       ON uwp.media_item_id = m.content_id
-			      AND uwp.user_id = %s
-			      AND uwp.profile_id = %s
+			LEFT JOIN lengths ON lengths.content_id = m.content_id
+			LEFT JOIN viewer_progress vp ON vp.content_id = m.content_id
 			WHERE m.group_key IN (SELECT group_key FROM paged_groups)
 			GROUP BY m.group_key
 		)
 		SELECT
 			pg.name,
 			pg.item_count,
-			pg.total_duration_seconds,
+			ps.total_duration_seconds,
 			ps.in_progress_count,
 			ps.finished_count,
-			COALESCE(ps.poster_paths, '{}'::text[]) AS poster_paths%s%s
+			COALESCE(covers.poster_paths, '{}'::text[]) AS poster_paths%s%s
 		FROM paged_groups pg
 		JOIN page_stats ps USING (group_key)
+		%s
 		ORDER BY %s`,
-		totalSelect, strings.ReplaceAll(totalColumn, "pg.", ""), seekClause, orderClause, pageClause,
-		posterOrder, userArg, profileArg, totalColumn, keyColumn, orderClause,
+		everyLength, groupLength, groupLengthJoin, totalSelect, seekClause, orderClause, pageClause,
+		pageLengths, progress, posterOrder, hasPoster, totalColumn, keyColumn, covers, orderClause,
 	)
 	args = append(args, pageArgs...)
 
@@ -428,6 +466,72 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 		Offset:       offset,
 		IncludeTotal: q.IncludeTotal,
 	}, nil
+}
+
+// audiobookGroupLengthsSQL selects the length of each of the books, a relation
+// with content_id: that of the longest of its audiobooks the viewer sees in the
+// library. An audiobook without a book stands for itself.
+func audiobookGroupLengthsSQL(books string, libraryID int, filter AccessFilter, args *[]any, argIdx *int) string {
+	_, inLibrary := ItemRead{}.inLibrary(libraryID, filter)
+	return fmt.Sprintf(`
+			SELECT edition.content_id, MAX(afs.duration_seconds) AS duration_seconds
+			FROM (
+				SELECT book.content_id, book.content_id AS edition_id
+				FROM %[1]s book
+				UNION ALL
+				SELECT be.work_content_id, be.edition_content_id
+				FROM %[1]s book
+				JOIN book_editions be ON be.work_content_id = book.content_id
+				LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE %[2]s
+			) edition
+			JOIN audiobook_item_file_stats afs
+			  ON afs.media_folder_id = $1 AND afs.content_id = edition.edition_id
+			GROUP BY 1
+		`, books, editionConditions(inLibrary, true, args, argIdx))
+}
+
+// audiobookGroupProgressSQL selects those of page_books the viewer started or
+// finished, each with whether it is finished. A book is finished when one of its
+// editions is, and started when one that the viewer may see is, by the rule that cards
+// and filters use. An audiobook or ebook without a book stands for itself.
+func audiobookGroupProgressSQL(filter AccessFilter, args *[]any, argIdx *int) string {
+	viewerArg := *argIdx
+	*args = append(*args, filter.UserID, filter.ProfileID)
+	*argIdx += 2
+	return fmt.Sprintf(`
+			SELECT edition.content_id, bool_or(used.completed) AS completed
+			FROM (
+				SELECT book.content_id, book.content_id AS edition_id, TRUE AS visible
+				FROM page_books book
+				UNION ALL
+				SELECT be.work_content_id, be.edition_content_id, %[1]s
+				FROM page_books book
+				JOIN book_editions be ON be.work_content_id = book.content_id
+				LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id
+			) edition
+			JOIN (
+				SELECT finished.edition_id, TRUE AS completed FROM (%[2]s) finished
+				UNION ALL
+				SELECT started.edition_id, FALSE FROM (%[3]s) started
+			) used USING (edition_id)
+			WHERE used.completed OR edition.visible
+			GROUP BY 1
+		`, editionConditions(filter, false, args, argIdx), finishedEditionsSQL(viewerArg), startedEditionsSQL(viewerArg))
+}
+
+// audiobookGroupCoversSQL joins the cover stack of each group: the posters, as
+// the viewer may see them, of the first four of the books ids that have one.
+// ids holds eight, to leave room for books without.
+func audiobookGroupCoversSQL(ids string, filter AccessFilter, args *[]any, argIdx *int) string {
+	return `CROSS JOIN LATERAL (
+			SELECT (array_agg(c.poster_path ORDER BY c.ord) FILTER (WHERE NULLIF(c.poster_path, '') IS NOT NULL))[1:4] AS poster_paths
+			FROM (
+				SELECT ` + shownPosterSQL("mi", filter, args, argIdx) + ` AS poster_path, m.ord
+				FROM unnest(` + ids + `) WITH ORDINALITY AS m(content_id, ord)
+				JOIN media_items mi ON mi.content_id = m.content_id
+			) c
+		) covers`
 }
 
 // audiobookGroupsPageSize returns the page size, the rows to fetch for it

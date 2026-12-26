@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -147,6 +148,8 @@ type itemRefreshTestRefresher struct {
 	err        error
 	// authorize, when set, stands in for a merge onto these libraries.
 	authorize []int
+	// targets are the content IDs of every call.
+	targets []string
 }
 
 func (r *itemRefreshTestRefresher) RefreshItem(_ context.Context, contentID string) error {
@@ -162,6 +165,7 @@ func (r *itemRefreshTestRefresher) RefreshTargetForLibrary(ctx context.Context, 
 	r.targetType = targetType
 	r.contentID = contentID
 	r.folderID = folderID
+	r.targets = append(r.targets, contentID)
 	if r.authorize != nil {
 		if err := access.AuthorizeMetadataCurationLibraries(ctx, r.authorize); err != nil {
 			return err
@@ -541,6 +545,165 @@ func TestCompleteItemRefreshKeepsEbookIDDB(t *testing.T) {
 	}
 }
 
+// A book has no files, so its refresh runs on each edition that has one. A reset
+// also gives up what an admin set on the book itself. An edition that fails does
+// not keep the next one from its refresh.
+func TestBookRefreshRunsOnItsEditionsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+
+	f, second := newEbookRefreshFixture(t, pool, "9780441172719"), newEbookRefreshFixture(t, pool, "9780593099322")
+	works := bookworks.NewService(pool)
+	bookID, err := works.EnsureWork(ctx, f.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := fmt.Sprintf("ebook-without-file-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{gone, bookID})
+	})
+	exec(`INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'ebook', 'Dune', '{}')`, gone)
+	exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, created_at)
+		VALUES ($1, $3, 'manual', now() + interval '1 second'), ($2, $3, 'manual', now() + interval '2 seconds')
+		ON CONFLICT (edition_content_id) DO UPDATE SET work_content_id = $3, link_source = 'manual', created_at = EXCLUDED.created_at`,
+		second.contentID, gone, bookID)
+	exec(`UPDATE media_items SET title = 'An Admin''s Title', locked_fields = '{0}' WHERE content_id = $1`, bookID)
+
+	items := catalog.NewItemRepository(pool)
+	resolver := NewItemRefreshResolver(items, catalog.NewSeasonRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewFolderRepository(pool), f.fileRepo)
+	f.executor.SetBooks(items, works)
+	evicted := map[string]bool{}
+	f.executor.evictRails = func(ids ...string) {
+		for _, id := range ids {
+			evicted[id] = true
+		}
+	}
+	refresh := func(mode ItemRefreshMode, reset bool) error {
+		t.Helper()
+		f.refresher.targets, f.refresher.reset = nil, false
+		req, err := resolver.ResolveScope(ctx, bookID, 0, mode)
+		if err != nil {
+			t.Fatalf("ResolveScope(%s): %v", mode, err)
+		}
+		var steps []int
+		result, err := f.executor.Execute(ctx, *req, func(current, total int, _ string) { steps = append(steps, current, total) })
+		if want := []string{f.contentID, second.contentID}; err == nil && !slices.Equal(f.refresher.targets, want) || f.refresher.reset != reset {
+			t.Fatalf("a %s refresh of the book ran on %q with reset=%v, want %q with %v", mode, f.refresher.targets, f.refresher.reset, want, reset)
+		}
+		if err != nil {
+			return err
+		}
+		if result.RefreshContentID != bookID || result.DetailContentID != bookID {
+			t.Fatalf("result = %+v, want the book %s", result, bookID)
+		}
+		if want := []int{1, 6, 2, 6, 3, 6, 4, 6, 5, 6, 6, 6}; !slices.Equal(steps, want) {
+			t.Fatalf("progress steps = %v, want %v", steps, want)
+		}
+		return nil
+	}
+	title := func() (title string, locks []int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT title, locked_fields FROM media_items WHERE content_id = $1`, bookID).Scan(&title, &locks); err != nil {
+			t.Fatal(err)
+		}
+		return title, locks
+	}
+
+	if err := refresh(ItemRefreshModeQuick, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, locks := title(); got != "An Admin's Title" || len(locks) != 1 {
+		t.Fatalf("after a quick refresh, the book is %q with locks %v, want the admin's title kept", got, locks)
+	}
+	if !evicted[bookID] {
+		t.Fatal("cached rows kept the book after its editions were refreshed")
+	}
+	if err := refresh(ItemRefreshModeComplete, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, locks := title(); got != "Dune" || len(locks) != 0 {
+		t.Fatalf("after a complete refresh, the book is %q with locks %v, want its edition's title", got, locks)
+	}
+
+	// The other edition is in a library that this curator has no right to.
+	exec(`UPDATE media_items SET locked_fields = '{0}' WHERE content_id = $1`, bookID)
+	reset, err := resolver.ResolveScope(ctx, bookID, 0, ItemRefreshModeReset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset.CurationScope = &access.MetadataCurationScope{LibraryIDs: []int{f.folderID}}
+	if _, err := f.executor.Execute(ctx, *reset, nil); !errors.Is(err, access.ErrMetadataCurationScope) {
+		t.Fatalf("a curator reset a book of another library, too: %v", err)
+	}
+	if _, locks := title(); len(locks) != 1 {
+		t.Fatal("a curator dropped the locks of a book outside their libraries")
+	}
+	reset.CurationScope = nil
+
+	// A book whose editions another book takes over does not unlock that one, but
+	// keeps its reset when it only gets another ID.
+	emptied, survivor, renamed := bookID, bookID+"-survivor", bookID+"-renamed"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{emptied, survivor, renamed})
+	})
+	exec(`INSERT INTO media_items (content_id, type, title, status, locked_fields) VALUES ($1, 'book', 'Kept', 'matched', '{0}')`, survivor)
+	exec(`INSERT INTO book_works (work_content_id, created_at) VALUES ($1, now() - interval '1 day')`, survivor)
+	evict := f.executor.evictRails
+	during := func(sql string, args ...any) {
+		f.executor.evictRails = func(ids ...string) {
+			f.executor.evictRails = evict
+			exec(sql, args...)
+		}
+	}
+	during(`UPDATE book_editions SET work_content_id = $2 WHERE work_content_id = $1`, bookID, survivor)
+	if _, err := f.executor.Execute(ctx, *reset, nil); err != nil {
+		t.Fatal(err)
+	}
+	bookID = survivor
+	if got, locks := title(); got != "Kept" || len(locks) != 1 {
+		t.Fatalf("the book that took over the editions is %q with locks %v, want it left alone", got, locks)
+	}
+	during(`UPDATE media_items SET content_id = $2 WHERE content_id = $1`, survivor, renamed)
+	reset.RequestedContentID, reset.RefreshContentID = survivor, survivor
+	if _, err := f.executor.Execute(ctx, *reset, nil); err != nil {
+		t.Fatal(err)
+	}
+	bookID = renamed
+	if got, locks := title(); got != "Dune" || len(locks) != 0 {
+		t.Fatalf("a book that got another ID during its reset is %q with locks %v, want it reset", got, locks)
+	}
+
+	req, err := resolver.ResolveScope(ctx, bookID, 0, ItemRefreshModeQuick)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE media_folders SET enabled = false WHERE id = $1`, f.folderID)
+	f.refresher.targets = nil
+	if _, err := f.executor.Execute(ctx, *req, nil); err == nil || !slices.Equal(f.refresher.targets, []string{second.contentID}) {
+		t.Fatalf("with one library off, the refresh ran on %q and answered %v; want the other edition refreshed and an error", f.refresher.targets, err)
+	}
+	if req, err = resolver.ResolveScope(ctx, bookID, 0, ItemRefreshModeQuick); err != nil || len(req.Editions) != 1 {
+		t.Fatalf("a new refresh = %+v, %v; want only the edition whose library is on", req, err)
+	}
+	if _, err := resolver.ResolveScope(ctx, bookID, f.folderID, ItemRefreshModeQuick); err == nil {
+		t.Fatal("a refresh of the book in a library that is off was accepted")
+	}
+}
+
 type ebookRefreshFixture struct {
 	fileRepo  *scanner.FileRepository
 	executor  *ItemRefreshExecutor
@@ -560,9 +723,9 @@ func newEbookRefreshFixture(t *testing.T, pool *pgxpool.Pool, isbn string) *eboo
 	bookPath := filepath.Join(root, "Frank Herbert", "Dune.epub")
 	writeItemRefreshTestEPUB(t, bookPath, "Dune", "Frank Herbert", isbn)
 
-	folder := &models.MediaFolder{Type: "ebooks", Name: "Ebook refresh test", Enabled: true, Paths: []string{root}}
+	folder := &models.MediaFolder{Type: "books", BookFormats: []string{"ebook"}, Name: "Ebook refresh test", Enabled: true, Paths: []string{root}}
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`, folder.Type, folder.Name,
+		`INSERT INTO media_folders (type, name, enabled, book_formats) VALUES ($1, $2, true, '{ebook}') RETURNING id`, folder.Type, folder.Name,
 	).Scan(&folder.ID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}

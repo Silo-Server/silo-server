@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
@@ -78,6 +79,11 @@ type LibraryCollectionHandler struct {
 	// EpisodeRepo gives episode cards their series and numbers; nil leaves
 	// them out.
 	EpisodeRepo *catalog.EpisodeRepository
+	Books       *BookEditions
+	// StoreProvider and EbookProgress know which edition of a book the profile used
+	// last; without them, cards open and describe books as if none was.
+	StoreProvider userstore.UserStoreProvider
+	EbookProgress EbookReaderProgressLister
 }
 
 var errLibraryCollectionInUse = catalog.ErrLibraryCollectionInUse
@@ -666,13 +672,13 @@ func templateEligibleForLibrary(tmpl templates.Template, library *models.MediaFo
 		return tmpl.MediaKind == templates.MediaMovie || tmpl.MediaKind == templates.MediaMixed
 	case "series", "tv", "show", "shows", "tvshows":
 		return tmpl.MediaKind == templates.MediaTV || tmpl.MediaKind == templates.MediaMixed
-	case "audiobook", "audiobooks":
-		// Audiobook libraries only accept audiobook-targeted templates.
+	case librarykind.TypeBooks:
+		// Books libraries only accept audiobook-targeted templates.
 		// Today the catalog has none (built-ins are TMDB/MDBList
 		// movie/TV imports), so this evaluates to an empty gallery —
 		// the correct UX. Previously this fell through to default:true
 		// and offered admins broken movie/TV templates.
-		return tmpl.MediaKind == templates.MediaAudiobook || tmpl.MediaKind == templates.MediaMixed
+		return tmpl.MediaKind == templates.MediaAudiobook && library.HasAudiobooks()
 	default:
 		return true
 	}
@@ -2125,18 +2131,32 @@ func validateTMDBDiscoverRequest(req importTMDBDiscoverRequest) error {
 }
 
 // itemListResponsesOf renders the cards of items in order, looking up the
-// series and numbers of the episodes among them in one query.
-func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, items []*models.MediaItem) []itemListResponse {
+// series and numbers of the episodes among them, and the editions of the books,
+// in one query each.
+func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, items []*models.MediaItem, access catalog.AccessFilter) []itemListResponse {
+	items = h.Books.shownTo(ctx, items, access)
 	episodes := listEpisodeCardMetadata(ctx, h.EpisodeRepo, items)
+	books := h.Books.bookCards(ctx, items, nil, access, h.editionProgressStore(ctx, access))
 	out := make([]itemListResponse, 0, len(items))
 	for _, item := range items {
 		resp := h.itemListResponseOf(ctx, item)
 		if meta, ok := episodes[item.ContentID]; ok {
 			setEpisodeCardIdentity(&resp, meta)
 		}
+		resp.applyBookCard(books[item.ContentID])
 		out = append(out, resp)
 	}
 	return out
+}
+
+func (h *LibraryCollectionHandler) editionProgressStore(ctx context.Context, viewer catalog.AccessFilter) editionProgressStore {
+	progress := editionProgressStore{userID: viewer.UserID, profileID: viewer.ProfileID, ebooks: h.EbookProgress}
+	if h.StoreProvider != nil && viewer.UserID != 0 && viewer.ProfileID != "" {
+		if store, err := h.StoreProvider.ForUser(ctx, viewer.UserID); err == nil && store != nil {
+			progress.audiobooks = store
+		}
+	}
+	return progress
 }
 
 func (h *LibraryCollectionHandler) itemListResponseOf(ctx context.Context, item *models.MediaItem) itemListResponse {

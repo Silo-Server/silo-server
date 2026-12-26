@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Headphones, type LucideIcon } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 
 import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import AudiobookGroupsView from "@/components/audiobooks/AudiobookGroupsView";
@@ -22,6 +24,8 @@ import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import type { AudiobookGroupBy } from "@/hooks/queries/audiobookGroups";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+import { withoutNarratorRules } from "@/lib/narratorRules";
+import { isBooksLibraryType } from "@/lib/bookFormats";
 import { cn } from "@/lib/utils";
 import { normalizeQuerySortForScope } from "@/lib/querySortOptions";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
@@ -33,13 +37,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  AUDIOBOOK_BROWSE_AXES,
-  audiobookBrowseAxisFromBrowseType,
+  bookBrowseAxes,
   getLibrarySortRelevanceScope,
-  isAudiobookLibraryType,
   isEbookLibraryType,
-  isMangaLibraryType,
-  type AudiobookBrowseAxis,
+  libraryMediaScope,
+  type BookBrowseAxis,
   type LibraryBrowseType,
 } from "./libraryPageSearchParams";
 
@@ -55,64 +57,112 @@ interface LibraryBrowseProps {
   onQueryDefinitionChange: (queryDefinition: QueryDefinition) => void;
 }
 
-const AXIS_LABELS: Record<AudiobookBrowseAxis, MessageKey> = {
+const AXIS_LABELS: Record<BookBrowseAxis, MessageKey> = {
   books: "web.library.browse.axisBooks",
   series: "web.library.browse.axisSeries",
   authors: "web.library.browse.axisAuthors",
   narrators: "web.library.browse.axisNarrators",
 };
 
-const AXIS_GROUP_BY: Record<Exclude<AudiobookBrowseAxis, "books">, AudiobookGroupBy> = {
+const AXIS_GROUP_BY: Record<Exclude<BookBrowseAxis, "books">, AudiobookGroupBy> = {
   series: "series",
   authors: "author",
   narrators: "narrator",
 };
 
-const AXIS_FILTER_FIELD: Record<Exclude<AudiobookBrowseAxis, "books">, string> = {
+const AXIS_FILTER_FIELD: Record<Exclude<BookBrowseAxis, "books">, string> = {
   series: "series",
   authors: "author",
   narrators: "narrator",
 };
 
-function AudiobookAxisTabs({
+function BookAxisTabs({
+  axes,
   value,
   onChange,
 }: {
-  value: AudiobookBrowseAxis;
-  onChange: (axis: AudiobookBrowseAxis) => void;
+  axes: readonly BookBrowseAxis[];
+  value: BookBrowseAxis;
+  onChange: (axis: BookBrowseAxis) => void;
 }) {
   const t = useT();
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(axis) => onChange(axis as BookBrowseAxis)}
+      orientation="horizontal"
       aria-label={t("web.library.browse.axisLabel")}
       className="surface-panel inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      {AUDIOBOOK_BROWSE_AXES.map((axis) => {
+      {axes.map((axis) => {
         const isActive = axis === value;
         return (
-          <button
+          <RadioGroup.Item
             key={axis}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            onClick={() => {
-              if (!isActive) {
-                onChange(axis);
-              }
-            }}
+            value={axis}
             className={cn(
-              "shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+              "shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4",
+              isActive
+                ? "bg-foreground/15 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t(AXIS_LABELS[axis])}
+          </RadioGroup.Item>
+        );
+      })}
+    </RadioGroup.Root>
+  );
+}
+
+type BookFormatScope = "book" | "audiobook" | "ebook";
+
+const FORMAT_OPTIONS: ReadonlyArray<{
+  scope: BookFormatScope;
+  label: MessageKey;
+  icon?: LucideIcon;
+}> = [
+  { scope: "book", label: "web.catalog.mediaType.all" },
+  { scope: "audiobook", label: "web.catalog.mediaType.audiobooks", icon: Headphones },
+  { scope: "ebook", label: "web.catalog.mediaType.ebooks", icon: BookOpen },
+];
+
+/** The filter of a books library that holds both formats. */
+function BookFormatFilter({
+  value,
+  onChange,
+}: {
+  value: BookFormatScope;
+  onChange: (scope: BookFormatScope) => void;
+}) {
+  const t = useT();
+  return (
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(scope) => onChange(scope as BookFormatScope)}
+      orientation="horizontal"
+      aria-label={t("web.library.browse.formatLabel")}
+      className="surface-panel inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {FORMAT_OPTIONS.map(({ scope, label, icon: Icon }) => {
+        const isActive = scope === value;
+        return (
+          <RadioGroup.Item
+            key={scope}
+            value={scope}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {t(AXIS_LABELS[axis])}
-          </button>
+            {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+            {t(label)}
+          </RadioGroup.Item>
         );
       })}
-    </div>
+    </RadioGroup.Root>
   );
 }
 
@@ -128,7 +178,7 @@ function countNoun(
     return browseType === "episode" ? "episodes" : "series";
   }
   if (libraryType === "movie" || libraryType === "movies") return "movies";
-  if (isAudiobookLibraryType(libraryType) || isEbookLibraryType(libraryType)) return "books";
+  if (bookBrowseAxes(libraryType).length > 0) return "books";
   switch (mediaScope) {
     case "movie":
       return "movies";
@@ -136,6 +186,7 @@ function countNoun(
       return "series";
     case "episode":
       return "episodes";
+    case "book":
     case "audiobook":
     case "ebook":
       return "books";
@@ -196,17 +247,9 @@ export default function LibraryBrowse({
     ...queryDefinition,
     library_ids: [libraryId],
     media_scope:
-      libraryType === "mixed"
-        ? queryDefinition.media_scope
-        : isAudiobookLibraryType(libraryType)
-          ? "audiobook"
-          : isEbookLibraryType(libraryType)
-            ? "ebook"
-            : isMangaLibraryType(libraryType)
-              ? "manga"
-              : libraryType === "movie"
-                ? libraryType
-                : undefined,
+      libraryType === "movie"
+        ? libraryType
+        : libraryMediaScope(libraryType, queryDefinition.media_scope),
     sort: normalizeQuerySortForScope(queryDefinition.sort, {
       includePersonalized: true,
       relevanceScope: sortRelevanceScope,
@@ -217,10 +260,11 @@ export default function LibraryBrowse({
 
   const [visibleRange, handleVisibleRangeChange] = useCatalogVisibleRange(filtersKey, limit);
 
-  const audiobookAxis = isAudiobookLibraryType(libraryType)
-    ? audiobookBrowseAxisFromBrowseType(browseType)
-    : null;
-  const isGroupedAxis = audiobookAxis != null && audiobookAxis !== "books";
+  const bookAxes = bookBrowseAxes(libraryType);
+  const bookAxis =
+    bookAxes.length > 0 ? (bookAxes.find((axis) => axis === browseType) ?? "books") : null;
+  const unfilteredScope = libraryMediaScope(libraryType, undefined);
+  const isGroupedAxis = bookAxis != null && bookAxis !== "books";
 
   const state: CatalogSearchState = {
     source: "query",
@@ -322,8 +366,7 @@ export default function LibraryBrowse({
   const isLoading =
     catalogQuery.isLoading || (browseCameBackEmpty && libraryHasItemsQuery.isLoading);
   const hasClearableFilters =
-    queryDefinition.groups.length > 0 ||
-    (showMediaScopeSelector && queryDefinition.media_scope !== undefined);
+    queryDefinition.groups.length > 0 || scopedQueryDefinition.media_scope !== unfilteredScope;
   let emptyState: ReactNode;
   if (browseCameBackEmpty && libraryHasItemsQuery.data === false) {
     emptyState = <LibraryEmptyState libraryId={libraryId} />;
@@ -336,7 +379,7 @@ export default function LibraryBrowse({
                 onQueryDefinitionChange({
                   ...queryDefinition,
                   library_ids: [],
-                  media_scope: showMediaScopeSelector ? undefined : queryDefinition.media_scope,
+                  media_scope: unfilteredScope,
                   match: "all",
                   groups: [],
                 })
@@ -376,22 +419,37 @@ export default function LibraryBrowse({
     refreshFailedMessage = t("web.library.browse.lettersRefreshFailed");
   }
 
+  const besideLetterBar = reservesLetterBar
+    ? letterBarColumns === 1
+      ? "pe-6 sm:pe-9"
+      : "pe-14"
+    : undefined;
+
   if (isGroupedAxis) {
-    const groupedAxis = audiobookAxis as Exclude<AudiobookBrowseAxis, "books">;
+    const groupedAxis = bookAxis as Exclude<BookBrowseAxis, "books">;
     return (
       <div className="space-y-5 py-2 sm:space-y-6">
-        <AudiobookAxisTabs value={groupedAxis} onChange={(axis) => onBrowseTypeChange(axis)} />
+        <div key="axes">
+          <BookAxisTabs
+            axes={bookAxes}
+            value={groupedAxis}
+            onChange={(axis) => onBrowseTypeChange(axis)}
+          />
+        </div>
         <AudiobookGroupsView
           key={groupedAxis}
           libraryId={libraryId}
           groupBy={AXIS_GROUP_BY[groupedAxis]}
+          hasAudiobooks={!isEbookLibraryType(libraryType)}
           onSelectGroup={(name) =>
             // Drop into the Books grid filtered to the selected group. The
             // group name round-trips through the matching filter field, which
-            // the backend matches case-insensitively.
+            // the backend matches case-insensitively. A group counts books in
+            // either format, so the grid shows both.
             onBrowseTypeChange("books", {
               ...queryDefinition,
               library_ids: [],
+              media_scope: unfilteredScope,
               groups: [
                 {
                   match: "all",
@@ -427,26 +485,52 @@ export default function LibraryBrowse({
           </Select>
         </div>
       ) : null}
-      {audiobookAxis != null && (
-        <AudiobookAxisTabs value={audiobookAxis} onChange={(axis) => onBrowseTypeChange(axis)} />
+      {bookAxis != null && (
+        // The same key as above the groups, so that arrow keys keep their focus from tab to tab.
+        <div key="axes" className={besideLetterBar}>
+          <BookAxisTabs
+            axes={bookAxes}
+            value={bookAxis}
+            onChange={(axis) => onBrowseTypeChange(axis)}
+          />
+        </div>
       )}
-      <CatalogFiltersPanel
-        state={state}
-        onStateChange={(nextState) =>
-          onQueryDefinitionChange({
-            ...nextState.query_definition,
-            library_ids: [],
-          })
-        }
-        allowLibrarySelection={false}
-        showMediaScopeSelector={showMediaScopeSelector}
-        allowPersonalizedFilters
-        allowPersonalizedSorts
-        sortRelevanceScope={sortRelevanceScope}
-        libraryType={libraryType}
-        resultCountLabel={resultCountLabel}
-        resultCountLoading={resultCountLoading}
-      />
+      <div className={bookAxis != null ? besideLetterBar : undefined}>
+        <CatalogFiltersPanel
+          state={state}
+          onStateChange={(nextState) =>
+            onQueryDefinitionChange({
+              ...nextState.query_definition,
+              library_ids: [],
+            })
+          }
+          allowLibrarySelection={false}
+          showMediaScopeSelector={showMediaScopeSelector}
+          allowPersonalizedFilters
+          allowPersonalizedSorts
+          sortRelevanceScope={sortRelevanceScope}
+          libraryType={libraryType}
+          leading={
+            isBooksLibraryType(libraryType) ? (
+              <BookFormatFilter
+                value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
+                onChange={(scope) =>
+                  onQueryDefinitionChange({
+                    ...queryDefinition,
+                    media_scope: scope,
+                    groups:
+                      scope === "ebook"
+                        ? withoutNarratorRules(queryDefinition.groups)
+                        : queryDefinition.groups,
+                  })
+                }
+              />
+            ) : undefined
+          }
+          resultCountLabel={resultCountLabel}
+          resultCountLoading={resultCountLoading}
+        />
+      </div>
       {refreshFailedMessage ? (
         <RefreshFailedNotice
           message={refreshFailedMessage}
@@ -478,9 +562,7 @@ export default function LibraryBrowse({
         <div
           // The library header reserves the same 3.5rem for the two-column
           // rail at the end of its tab strip (app.css, .library-marquee-header).
-          className={
-            reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
-          }
+          className={besideLetterBar}
         >
           <ItemGrid
             gridRef={gridRef}
@@ -495,7 +577,6 @@ export default function LibraryBrowse({
             onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
             stickyInsetKey={browsePartlyFailed}
             sortField={scopedQueryDefinition.sort.field}
-            posterAspect={isAudiobookLibraryType(libraryType) ? "square" : "portrait"}
             emptyState={emptyState}
           />
         </div>

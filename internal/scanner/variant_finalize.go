@@ -3,8 +3,10 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 )
@@ -45,13 +47,19 @@ func (s *Scanner) FinalizeVariantsByPathPrefix(
 		if len(scopedFiles) == 0 {
 			return nil
 		}
+		listed := len(scopedFiles)
 		for i := range scopedFiles {
 			after = max(after, scopedFiles[i].FilePath)
+		}
+		if librarykind.IsBooks(folder.Type) {
+			// The audiobook scanner writes the parts of a book and their
+			// order itself.
+			scopedFiles = slices.DeleteFunc(scopedFiles, func(file VariantFile) bool { return SupportsAudioFile(file.FilePath) })
 		}
 		if err := s.finalizeVariantPage(ctx, folder, pathPrefix, unsettledVariantFiles(scopedFiles, settled), settled); err != nil {
 			return err
 		}
-		if len(scopedFiles) < limit {
+		if listed < limit {
 			return nil
 		}
 	}

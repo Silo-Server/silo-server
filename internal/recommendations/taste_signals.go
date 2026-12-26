@@ -15,7 +15,7 @@ const (
 	canonicalKindSeries  canonicalContentKind = "series"
 	canonicalKindSeason  canonicalContentKind = "season"
 	canonicalKindEpisode canonicalContentKind = "episode"
-	canonicalKindEbook   canonicalContentKind = "ebook"
+	canonicalKindBook    canonicalContentKind = "book"
 )
 
 const (
@@ -58,7 +58,7 @@ type canonicalContentRef struct {
 }
 
 func (r canonicalContentRef) isCanonicalTasteItem() bool {
-	return r.Kind == canonicalKindMovie || r.Kind == canonicalKindSeries
+	return r.Kind == canonicalKindMovie || r.Kind == canonicalKindSeries || r.Kind == canonicalKindBook
 }
 
 func (r canonicalContentRef) seasonKey() string {
@@ -361,6 +361,13 @@ type implicitSignalBuilder struct {
 	completed        map[string]struct{}
 	series           map[string]map[string]*seasonBuilder
 	positiveEpisodes map[string]int
+	// editions is the edition of each book that the profile used last.
+	editions map[string]usedEdition
+}
+
+type usedEdition struct {
+	id string
+	at time.Time
 }
 
 type seasonBuilder struct {
@@ -381,6 +388,7 @@ func newImplicitSignalBuilder(ebooks []WatchProgressRow, rewatches []RewatchCoun
 		completed:        make(map[string]struct{}),
 		series:           make(map[string]map[string]*seasonBuilder),
 		positiveEpisodes: make(map[string]int),
+		editions:         make(map[string]usedEdition),
 	}
 	pending := func(sourceID string, ref canonicalContentRef) *rawImplicitSignal {
 		signal := b.pending[sourceID]
@@ -410,12 +418,24 @@ func newImplicitSignalBuilder(ebooks []WatchProgressRow, rewatches []RewatchCoun
 		if lastWatchedAt.After(signal.Timestamp) {
 			signal.Timestamp = lastWatchedAt
 		}
+		b.useEdition(rc.MediaItemID, ref, lastWatchedAt)
 	}
 	return b
 }
 
+// useEdition notes that the profile used the item id at the given time, if it is
+// an edition of a book.
+func (b *implicitSignalBuilder) useEdition(id string, ref canonicalContentRef, at time.Time) {
+	if ref.Kind != canonicalKindBook || id == ref.CanonicalID {
+		return
+	}
+	if last, used := b.editions[ref.CanonicalID]; !used || at.After(last.at) {
+		b.editions[ref.CanonicalID] = usedEdition{id: id, at: at}
+	}
+}
+
 // watchWeight is a watch's weight, and false when it says nothing or its item
-// is gone. It records the title's strongest watch.
+// is gone. It records the title's strongest watch and a book's edition.
 func (b *implicitSignalBuilder) watchWeight(wp WatchProgressRow, ref canonicalContentRef) (float64, bool) {
 	if ref.CanonicalID == "" {
 		return 0, false
@@ -427,6 +447,7 @@ func (b *implicitSignalBuilder) watchWeight(wp WatchProgressRow, ref canonicalCo
 	if best, seen := b.strongest[ref.CanonicalID]; !seen || weight > best {
 		b.strongest[ref.CanonicalID] = weight
 	}
+	b.useEdition(wp.MediaItemID, ref, wp.UpdatedAt)
 	return weight, true
 }
 
@@ -495,12 +516,18 @@ func (b *implicitSignalBuilder) fold(signal *rawImplicitSignal) {
 		if timestamp.After(builder.lastSignalAt) {
 			builder.lastSignalAt = timestamp
 		}
-	case canonicalKindMovie, canonicalKindSeries, canonicalKindEbook:
-		// Ebooks are their own canonical entity. Reader progress rows carry
-		// progress as position with duration 1, so implicitWatchWeight
-		// treats the reading ratio exactly like a movie's
-		// position/duration ratio (finished book == finished movie).
+	case canonicalKindMovie, canonicalKindSeries:
 		b.signals[signal.Ref.CanonicalID] += signal.Weight * timeDecay(timestamp, b.now, b.halfLife)
+	case canonicalKindBook:
+		// Reader progress rows carry progress as position with duration 1, so a
+		// finished book weighs what a finished movie does. Of several editions
+		// the one that says most in the book's favor counts: a book both heard
+		// and read is one book, and leaving the ebook for the audiobook is not
+		// leaving the book.
+		weight := signal.Weight * timeDecay(timestamp, b.now, b.halfLife)
+		if best, seen := b.signals[signal.Ref.CanonicalID]; !seen || weight > best {
+			b.signals[signal.Ref.CanonicalID] = weight
+		}
 	}
 }
 

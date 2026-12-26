@@ -65,6 +65,7 @@ func (f *fakeLibraryAdmin) CreateLibrary(_ context.Context, req handlers.Library
 	v := libraryFixture(3, req.Name)
 	v.Paths = req.Paths
 	v.Type = req.Type
+	v.BookFormats = req.BookFormats
 	v.DialogueProcessingEnabled = req.DialogueProcessingEnabled
 	return v, nil
 }
@@ -74,6 +75,10 @@ func (f *fakeLibraryAdmin) UpdateLibrary(_ context.Context, id, userID int, req 
 		return handlers.LibraryView{}, f.err
 	}
 	f.lastUpdate, f.lastUpdateID, f.lastUserID = &req, id, userID
+	if req.Type != nil && *req.Type == "books" {
+		return handlers.LibraryView{}, &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Field: "type",
+			Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
+	}
 	for i, v := range f.libraries {
 		if v.ID == id {
 			if req.Name != nil {
@@ -135,7 +140,7 @@ func (f *fakeLibraryAdmin) ListMetadataMatchQueues(context.Context) ([]handlers.
 	return out, nil
 }
 
-func (f *fakeLibraryAdmin) LibraryProviderDefaults(_ context.Context, libraryType string) (map[string][]handlers.ChainLevelEntryView, error) {
+func (f *fakeLibraryAdmin) LibraryProviderDefaults(_ context.Context, libraryType string, _ []string) (map[string][]handlers.ChainLevelEntryView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -293,6 +298,47 @@ func unmatchedItemIgnoreFixtureCases() []fixtureCase {
 			scenario: "Clearing the mark of an item that is not ignored leaves it as is. Success answers 204 with no body.",
 			method:   http.MethodDelete, path: "/api/v2/libraries/unmatched-items/movie:b/ignore", headers: bearer(adminToken),
 			status: http.StatusNoContent, assertHeaders: []string{"Cache-Control"}},
+	}
+}
+
+// bookLibraryFixtureCases pin what the library editor reads and is refused when
+// it changes a library's type or book formats.
+func bookLibraryFixtureCases() []fixtureCase {
+	problem := "#/components/schemas/Problem"
+	return []fixtureCase{
+		{name: "update_library_type_conflict", operationID: "updateLibrary",
+			scenario: "A library that holds files cannot become a books library: a conflict whose errors[] entry names body.type.",
+			method:   http.MethodPatch, path: "/api/v2/libraries/1", headers: bearer(adminToken), body: `{"type":"books"}`,
+			status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "get_library_providers_book_formats_ok", operationID: "getLibraryProviders",
+			scenario: "The chains of the book formats named, one level each, whether or not the library holds them now.",
+			method:   http.MethodGet, path: "/api/v2/libraries/1/providers?book_formats=audiobook&book_formats=ebook", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LibraryProviders"},
+	}
+}
+
+// A refusal keeps its status, and names the member it is about.
+func TestLibraryProblemKeepsStatusAndMember(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		field    string
+		want     ProblemType
+		location string
+	}{
+		{http.StatusBadRequest, "paths", TypeValidationFailed, "body.paths"},
+		{http.StatusBadRequest, "", TypeValidationFailed, "body"},
+		{http.StatusConflict, "type", TypeConflict, "body.type"},
+		{http.StatusConflict, "", TypeConflict, ""},
+		{http.StatusNotFound, "", TypeNotFound, ""},
+	} {
+		p := libraryProblem(&handlers.APIError{Status: tc.status, Field: tc.field, Message: "Refused"})
+		location := ""
+		if len(p.Errors) == 1 {
+			location = p.Errors[0].Location
+		}
+		if p.Type != tc.want.URI() || p.Status != tc.want.Status || len(p.Errors) > 1 || location != tc.location {
+			t.Errorf("%d on %q: %s with errors %+v, want %s at %q", tc.status, tc.field, p.Type, p.Errors, tc.want.ID, tc.location)
+		}
 	}
 }
 

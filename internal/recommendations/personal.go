@@ -417,7 +417,7 @@ func (e *Engine) BecauseYouWatched(ctx context.Context, userID int, profileID st
 		return nil, fmt.Errorf("get recommendation exclusions: %w", err)
 	}
 	builder := e.rowBuilder()
-	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now); err != nil {
+	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now, filter); err != nil {
 		return nil, fmt.Errorf("get turned-away titles: %w", err)
 	}
 	return e.becauseYouWatched(ctx, builder, sourceItemID, limit, excluded, filter)
@@ -428,7 +428,7 @@ func (e *Engine) BecauseYouWatched(ctx context.Context, userID int, profileID st
 func (e *Engine) becauseYouWatched(ctx context.Context, builder rowBuilder, sourceItemID string, limit int, excluded map[string]struct{}, filter catalog.AccessFilter) ([]ScoredItem, error) {
 	// The source's embedding and the metadata validation compares against,
 	// in one read.
-	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, sourceItemID)
+	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, sourceItemID, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -436,15 +436,18 @@ func (e *Engine) becauseYouWatched(ctx context.Context, builder rowBuilder, sour
 		return nil, nil
 	}
 	// Constrain to the source item's media type so "Because you watched" never
-	// mixes movies, series, and audiobooks in one rail.
-	sourceType := sourceMeta.Type
+	// mixes movies, series, and books in one rail.
+	mediaTypes := similarMediaTypes(sourceMeta.Type)
+	if len(mediaTypes) == 0 {
+		mediaTypes = recommendableMediaTypes
+	}
 
 	// Get embedding-based candidates (3x for MMR), with the details
 	// validation and MMR read. Excluded titles and those the viewer cannot
 	// see are left out in the query, so they do not take the candidates'
 	// places.
 	excludeIDs := append([]string{sourceItemID}, scoredItemIDsFromSet(excluded)...)
-	found, err := e.repo.FindSimilarCandidates(ctx, embedding, excludeIDs, sourceType, limit*3, filter)
+	found, err := e.repo.FindSimilarCandidates(ctx, embedding, excludeIDs, mediaTypes, limit*3, filter)
 	if err != nil {
 		return nil, fmt.Errorf("find similar for because watched: %w", err)
 	}
@@ -463,7 +466,7 @@ func (e *Engine) becauseYouWatched(ctx context.Context, builder rowBuilder, sour
 		slog.WarnContext(ctx, "reading co-watch neighbors failed; ranking by embedding similarity alone", "component", "recommendations", "item_id", sourceItemID, "error", err)
 		cowatchPairs = nil
 	}
-	cowatchMap, err := e.cowatchScores(ctx, cowatchPairs, filter, cowatchMediaTypes(sourceType, recommendableMediaTypes))
+	cowatchMap, err := e.cowatchScores(ctx, cowatchPairs, filter, mediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("filter co-watch neighbors for because watched: %w", err)
 	}
@@ -497,16 +500,6 @@ func (e *Engine) becauseYouWatched(ctx context.Context, builder rowBuilder, sour
 	}
 
 	return result, nil
-}
-
-// cowatchMediaTypes is the media types a list anchored on an item of
-// sourceType keeps its co-watch neighbors to: the source's own, or
-// unknownSource when the source's type is unknown.
-func cowatchMediaTypes(sourceType string, unknownSource []string) []string {
-	if sourceType == "" {
-		return unknownSource
-	}
-	return []string{sourceType}
 }
 
 // cowatchScores maps each co-watch neighbor filter admits, and whose media

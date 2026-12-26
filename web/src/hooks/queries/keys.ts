@@ -464,6 +464,7 @@ export const adminKeys = {
   starterPackDryRun: (packId: string, body: unknown) =>
     ["admin", "starterPackDryRun", packId, body] as const,
   libraryProviders: (id: number) => ["admin", "libraries", id, "providers"] as const,
+  bookEditions: (bookId: string) => ["admin", "books", bookId, "editions"] as const,
   libraryProviderDefaults: (libraryType: string) =>
     ["admin", "libraries", "provider-defaults", libraryType] as const,
   nodes: () => ["admin", "nodes"] as const,

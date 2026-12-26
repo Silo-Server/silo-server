@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -391,13 +392,14 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	}
 
 	items, err := e.itemRepo.GetByIDs(ctx, allIDs)
+	filter := e.bookAccess(ctx, userID, profileID, items, err)
 	if err != nil {
 		slog.ErrorContext(ctx, "taste: failed to fetch items for genre enrichment, cluster labels will be degraded", "component", "recommendations",
 			"user_id", userID, "profile_id", profileID,
 			"id_count", len(allIDs), "error", err)
 	} else {
 		itemMap := make(map[string]*models.MediaItem, len(items))
-		for _, item := range items {
+		for _, item := range e.booksAsUsed(ctx, items, implicit.editions, filter) {
 			itemMap[item.ContentID] = item
 		}
 		for id, s := range signals {
@@ -410,8 +412,10 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	// At most tasteMaxTitles positive titles shape the vector and its
 	// clusters, so a long history costs a bounded number of embeddings in
 	// memory and in k-means; time decay leaves the rest of it little weight.
+	// A book is left out when its embedding tells of an edition that the profile
+	// may not see: the rows would be ranked by it.
 	embMap, err := firstEmbeddedTitles(rankedPositiveTitles(signals), tasteMaxTitles, func(ids []string) (map[string][]float32, error) {
-		return e.repo.GetBatchEmbeddings(ctx, ids)
+		return e.repo.GetBatchEmbeddings(ctx, ids, filter)
 	})
 	if err != nil {
 		return false, fmt.Errorf("get batch embeddings: %w", err)
@@ -447,6 +451,55 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	}
 
 	return true, nil
+}
+
+func isBook(item *models.MediaItem) bool { return item.Type == string(canonicalKindBook) }
+
+// bookAccess is what the profile may see of the books among items. It is nothing when
+// that is unknown, or when itemsErr says that the items are, and is not read for a
+// profile without books.
+func (e *Engine) bookAccess(ctx context.Context, userID int, profileID string, items []*models.MediaItem, itemsErr error) catalog.AccessFilter {
+	if itemsErr == nil && !slices.ContainsFunc(items, isBook) {
+		return catalog.AccessFilter{}
+	}
+	filter, err := e.profileAccessFilter(ctx, userID, profileID)
+	if err != nil {
+		slog.WarnContext(ctx, "taste: reading what the profile may see failed, its books are left out", "component", "recommendations",
+			"user_id", userID, "profile_id", profileID, "error", err)
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{}}
+	}
+	return filter
+}
+
+// booksAsUsed returns items with each book described by the edition that the profile
+// used last. The genres name its rows. For a profile with limits, the books keep their
+// own genres: those that shape its taste describe an edition it may see
+// (GetBatchEmbeddings), and the edition it used can be one it no longer may.
+func (e *Engine) booksAsUsed(ctx context.Context, items []*models.MediaItem, used map[string]usedEdition, filter catalog.AccessFilter) []*models.MediaItem {
+	if filter.NarrowsCatalog() || !slices.ContainsFunc(items, isBook) {
+		return items
+	}
+	editionIDs := make([]string, 0, len(used))
+	for _, edition := range used {
+		editionIDs = append(editionIDs, edition.id)
+	}
+	editions, err := e.itemRepo.GetByIDs(ctx, editionIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "taste: reading the editions of books failed, the books are described by their own genres", "component", "recommendations",
+			"user_id", filter.UserID, "profile_id", filter.ProfileID, "error", err)
+		return items
+	}
+	byID := make(map[string]*models.MediaItem, len(editions))
+	for _, edition := range editions {
+		byID[edition.ContentID] = edition
+	}
+	described := slices.Clone(items)
+	for i, item := range items {
+		if edition := byID[used[item.ContentID].id]; edition != nil {
+			described[i] = catalog.BookAs(item, edition)
+		}
+	}
+	return described
 }
 
 // ratingSignal returns a star rating's explicit weight and its signal_counts

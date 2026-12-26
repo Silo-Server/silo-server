@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -453,15 +454,23 @@ func (r *Repository) restoreMutation(ctx context.Context, scope string, library 
 	})
 	return
 }
-func (r *Repository) EnsureHomeContinueListeningSection(ctx context.Context) (out *PageSection, err error) {
-	m := scopeMutation("home", nil)
-	err = r.mutate(ctx, m, func(ctx context.Context) error {
-		var e error
-		out, e = r.ensureHomeContinueListeningSection(ctx)
-		return e
+
+// EnsureHomeContinueSections adds the Continue rows of the book formats that Home
+// does not have: Continue Listening for audiobooks and Continue Reading for ebooks.
+func (r *Repository) EnsureHomeContinueSections(ctx context.Context, bookFormats []string) error {
+	if len(bookFormats) == 0 {
+		return nil
+	}
+	return r.mutate(ctx, scopeMutation("home", nil), func(ctx context.Context) error {
+		for _, format := range bookFormats {
+			if err := r.ensureHomeContinueSection(ctx, format); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return
 }
+
 func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error {
 	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error {
 		if err := r.createMany(ctx, rows); err != nil {
@@ -472,17 +481,17 @@ func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error 
 }
 
 // SeedNewLibrarySections adds the rows a new library starts with where none
-// exist: its library page defaults, its Recently Added rows on Home, and
-// Continue Listening on Home for an audiobook library. Every step runs; the
-// failures are joined.
-func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string) error {
+// exist: its library page defaults, its Recently Added rows on Home, and on Home
+// Continue Listening for a library that holds audiobooks and Continue Reading for
+// one that holds ebooks. Every step runs; the failures are joined.
+func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string, bookFormats []string) error {
 	var errs []error
-	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType)); err != nil {
+	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType, bookFormats)); err != nil {
 		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
 	}
-	if IsAudiobookLibraryType(libraryType) {
-		if _, err := r.EnsureHomeContinueListeningSection(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
+	if librarykind.IsBooks(libraryType) {
+		if err := r.EnsureHomeContinueSections(ctx, bookFormats); err != nil {
+			errs = append(errs, fmt.Errorf("ensure home continue sections: %w", err))
 		}
 	}
 	if _, err := r.CreateGeneratedHomeLibraryRecentSections(ctx, libraryID, name, libraryType); err != nil {

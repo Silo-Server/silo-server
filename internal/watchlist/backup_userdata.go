@@ -11,6 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // BackupData is a profile's favorites and watchlist as backups and profile
@@ -212,10 +215,23 @@ func (BackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	if err := importTitles(ctx, tx, target, doc.Titles, &res); err != nil {
 		return res, err
 	}
-	if err := importKeyed(ctx, tx, target, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) SELECT $1, $2, u.item, u.at FROM unnest($3::text[], $4::timestamptz[]) AS u(item, at) ON CONFLICT DO NOTHING`, doc.Favorites, &res); err != nil {
+	favorites, err := resolveKeyed(ctx, target, doc.Favorites, &res)
+	if err != nil {
 		return res, fmt.Errorf("restoring favorites: %w", err)
 	}
-	if err := importKeyed(ctx, tx, target, `INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at) SELECT $1, $2, u.item, u.at FROM unnest($3::text[], $4::timestamptz[]) AS u(item, at) ON CONFLICT DO NOTHING`, doc.Watchlist, &res); err != nil {
+	watchlist, err := resolveKeyed(ctx, target, doc.Watchlist, &res)
+	if err != nil {
+		return res, fmt.Errorf("restoring the watchlist: %w", err)
+	}
+	// The books of both lists before a row of either (reattribute.LockBookState).
+	state, err := reattribute.LockBookState(ctx, tx, append(entryItems(favorites), entryItems(watchlist)...))
+	if err != nil {
+		return res, err
+	}
+	if err := importKeyed(ctx, tx, target, state, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) SELECT $1, $2, u.item, u.at FROM unnest($3::text[], $4::timestamptz[]) AS u(item, at) ON CONFLICT DO NOTHING`, favorites, &res); err != nil {
+		return res, fmt.Errorf("restoring favorites: %w", err)
+	}
+	if err := importKeyed(ctx, tx, target, state, `INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at) SELECT $1, $2, u.item, u.at FROM unnest($3::text[], $4::timestamptz[]) AS u(item, at) ON CONFLICT DO NOTHING`, watchlist, &res); err != nil {
 		return res, fmt.Errorf("restoring the watchlist: %w", err)
 	}
 	return res, nil
@@ -263,34 +279,61 @@ func importTitles(ctx context.Context, tx pgx.Tx, target userdata.Target, titles
 	return nil
 }
 
-// importKeyed inserts, in one statement, each mapped entry the profile
-// does not have. sql takes user id, profile id, an array of items, and an
-// array of times, and must do nothing on conflict.
-func importKeyed(ctx context.Context, tx pgx.Tx, target userdata.Target, sql string, entries []keyedEntry, res *userdata.Result) error {
-	var items []string
-	var at []time.Time
+// resolveKeyed maps entries to the items of this server and counts those it
+// does not have.
+func resolveKeyed(ctx context.Context, target userdata.Target, entries []keyedEntry, res *userdata.Result) ([]keyedEntry, error) {
+	var here []keyedEntry
 	for _, e := range entries {
 		local, ok, err := target.Items.Resolve(ctx, e.Item)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !ok {
 			res.LeftOut++
 			continue
 		}
-		when := e.At
-		if when.IsZero() {
-			when = target.Now
+		if e.At.IsZero() {
+			e.At = target.Now
 		}
-		items, at = append(items, local), append(at, when)
+		e.Item = local
+		here = append(here, e)
 	}
-	if len(items) == 0 {
+	return here, nil
+}
+
+func entryItems(entries []keyedEntry) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Item
+	}
+	return out
+}
+
+// importKeyed inserts, in one statement, each entry the profile does not have.
+// Editions of one book are one entry, from the earliest time. sql takes user
+// id, profile id, an array of items, and an array of times, and must do nothing
+// on conflict.
+func importKeyed(ctx context.Context, tx pgx.Tx, target userdata.Target, state userstore.BookState, sql string, entries []keyedEntry, res *userdata.Result) error {
+	if len(entries) == 0 {
 		return nil
 	}
-	tag, err := tx.Exec(ctx, sql, target.UserID, target.ProfileID, items, at)
+	var ids []string
+	var at []time.Time
+	place := make(map[string]int, len(entries))
+	for _, e := range entries {
+		id := state.Of(e.Item)
+		i, repeated := place[id]
+		if !repeated {
+			place[id] = len(ids)
+			ids, at = append(ids, id), append(at, e.At)
+		} else if e.At.Before(at[i]) {
+			at[i] = e.At
+		}
+	}
+	tag, err := tx.Exec(ctx, sql, target.UserID, target.ProfileID, ids, at)
 	added := int(tag.RowsAffected())
 	res.Added += added
-	res.Unchanged += len(items) - added
+	res.Unchanged += len(entries) - added
 	return err
 }
 
@@ -334,10 +377,7 @@ func (BackupData) Pending(ctx context.Context, tx pgx.Tx, target userdata.Target
 		for _, e := range list.entries {
 			ids = append(ids, e.Item)
 		}
-		if err := userdata.PendingMissing(ctx, tx, target, &res, `
-			SELECT x.item FROM unnest($3::text[]) AS x(item)
-			WHERE NOT EXISTS (SELECT 1 FROM `+list.table+` f WHERE f.user_id = $1 AND f.profile_id = $2 AND f.media_item_id = x.item)`,
-			ids); err != nil {
+		if err := userdata.PendingMissing(ctx, tx, target, &res, catalog.MissingStateSQL(list.table), ids); err != nil {
 			return res, fmt.Errorf("comparing %s: %w", list.table, err)
 		}
 	}

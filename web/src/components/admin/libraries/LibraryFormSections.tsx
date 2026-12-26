@@ -3,16 +3,22 @@ import type { ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   FolderOpen,
   FolderSearch,
+  Headphones,
+  LibraryBig,
   Loader2,
   Plus,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 import { Link } from "react-router";
 
+import type { BookFormat } from "@/api/types";
 import FolderBrowser from "@/components/FolderBrowser";
 import PathAutocompleteInput from "@/components/PathAutocompleteInput";
 import { Button } from "@/components/ui/button";
@@ -27,7 +33,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useLibraryRealtimeMonitoring } from "@/hooks/queries/admin/libraries";
-import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
+import { numberText, useAppLanguage, useT, type MessageKey, type Translate } from "@/i18n";
+import { BOOK_FORMATS } from "@/lib/bookFormats";
 import { cn } from "@/lib/utils";
 import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/seriesOrdering";
 import { extraKindGroupLabel, PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
@@ -57,6 +64,81 @@ function libraryMetadataLanguages() {
 // Grows a native checkbox to a comfortable tap size on a phone.
 const CHECKBOX_SIZE = "size-5 shrink-0 sm:size-3.5";
 
+const FORMAT_CHOICES: ReadonlyArray<{
+  formats: readonly BookFormat[];
+  icon: LucideIcon;
+  label: MessageKey;
+  help: MessageKey;
+}> = [
+  {
+    formats: BOOK_FORMATS,
+    icon: LibraryBig,
+    label: "web.admin.common.libraryEditor.formats.both",
+    help: "web.admin.common.libraryEditor.formats.bothHelp",
+  },
+  {
+    formats: ["audiobook"],
+    icon: Headphones,
+    label: "web.admin.common.libraryEditor.formats.audiobooks",
+    help: "web.admin.common.libraryEditor.formats.audiobooksHelp",
+  },
+  {
+    formats: ["ebook"],
+    icon: BookOpen,
+    label: "web.admin.common.libraryEditor.formats.ebooks",
+    help: "web.admin.common.libraryEditor.formats.ebooksHelp",
+  },
+];
+
+/** Which formats a books library holds: both, or one of them. */
+function BookFormatsField({ form }: { form: LibraryFormController }) {
+  const t = useT();
+  const labelId = useId();
+  const helpId = useId();
+  // Both lists are in the server's order.
+  const chosen = FORMAT_CHOICES.find(({ formats }) => formats.join() === form.bookFormats.join());
+  return (
+    <div className="space-y-1.5">
+      <Label id={labelId}>{t("web.admin.common.libraryEditor.formats.title")}</Label>
+      <RadioGroup.Root
+        aria-labelledby={labelId}
+        aria-describedby={helpId}
+        value={chosen?.label ?? null}
+        onValueChange={(label) => {
+          const choice = FORMAT_CHOICES.find((candidate) => candidate.label === label);
+          if (choice) form.setBookFormats(choice.formats);
+        }}
+        className="border-border bg-surface relative grid grid-cols-3 gap-1 rounded-xl border p-1"
+      >
+        {FORMAT_CHOICES.map((choice) => {
+          const selected = choice === chosen;
+          return (
+            <RadioGroup.Item
+              key={choice.label}
+              value={choice.label}
+              className={cn(
+                "flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-1 text-[0.8125rem] font-medium transition-colors duration-150 sm:min-h-9.5 sm:gap-2 sm:text-sm",
+                selected
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <choice.icon className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
+              <span className="min-w-0 break-words">{t(choice.label)}</span>
+            </RadioGroup.Item>
+          );
+        })}
+      </RadioGroup.Root>
+      <div id={helpId} aria-live="polite" className="space-y-1.5 text-xs leading-relaxed">
+        {chosen ? <p className="text-muted-foreground">{t(chosen.help)}</p> : null}
+        {form.hidesBookFormat ? (
+          <p className="text-warning">{t("web.admin.common.libraryEditor.formats.switchedOff")}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function GeneralFields({
   form,
   posterSlot,
@@ -82,7 +164,7 @@ export function GeneralFields({
       <div className="space-y-1.5">
         <Label>{t("web.admin.common.libraryEditor.general.type")}</Label>
         <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+          className="grid grid-cols-3 gap-2 sm:grid-cols-6"
           role="radiogroup"
           aria-label={t("web.admin.common.libraryEditor.general.typeGroup")}
         >
@@ -105,19 +187,28 @@ export function GeneralFields({
                 <Icon
                   className={cn("size-5", selected ? "text-primary" : "text-muted-foreground")}
                 />
-                <span className="text-center text-xs font-medium break-words sm:text-[0.6875rem]">
+                <span className="max-w-full text-center text-xs font-medium break-words sm:text-[0.6875rem]">
                   {label}
                 </span>
               </button>
             );
           })}
         </div>
-        {form.library && form.type !== form.library.type ? (
+        {form.errors.type ? (
+          <p role="alert" className="text-destructive text-xs">
+            {form.errors.type}
+          </p>
+        ) : form.library && form.type !== form.library.type ? (
           <p className="text-warning text-xs">
-            {t("web.admin.common.libraryEditor.general.typeChangeWarning")}
+            {t(
+              form.crossesBooksType
+                ? "web.admin.common.libraryEditor.general.booksTypeWarning"
+                : "web.admin.common.libraryEditor.general.typeChangeWarning",
+            )}
           </p>
         ) : null}
       </div>
+      {form.isBooks ? <BookFormatsField form={form} /> : null}
       <SettingCard
         htmlFor="library-enabled-switch"
         title={t("web.admin.common.libraryEditor.general.enabled")}

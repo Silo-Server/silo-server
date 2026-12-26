@@ -5,7 +5,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -130,10 +129,10 @@ func scopeDigest(scope access.Scope) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// Cursors mints and verifies opaque, tamper-resistant cursors. The position
-// payload is caller-defined (typically the last row's sort key plus
-// tiebreaker) and must not contain credentials or sensitive metadata: it is
-// authenticated, not encrypted.
+// Cursors mints and opens opaque cursors. The position payload is caller-defined
+// (typically the last row's sort key plus tiebreaker). It is encrypted, because a
+// sort key can name what the viewer may not read: a list orders a book by its
+// stored title, also when that is the title of an edition hidden from the viewer.
 type Cursors struct {
 	secret []byte
 }
@@ -142,11 +141,6 @@ type Cursors struct {
 // closed when pagination is used; constructing the static router stays possible.
 func NewCursors(secret []byte) *Cursors {
 	return &Cursors{secret: slices.Clone(secret)}
-}
-
-type cursorBody struct {
-	V   int             `json:"v"`
-	Pos json.RawMessage `json:"p"`
 }
 
 // Unconfigured is the 503 dependency_unavailable Encode and Decode answer
@@ -159,103 +153,67 @@ func (c *Cursors) Unconfigured() *Problem {
 	return nil
 }
 
-// Encode mints a cursor for a position within a scope.
+// Encode mints a cursor for a position within a scope. The same position gives the
+// same cursor.
 func (c *Cursors) Encode(scope CursorScope, position any) (string, error) {
 	if p := c.Unconfigured(); p != nil {
 		return "", p
 	}
-	pos, err := json.Marshal(position)
+	body, err := json.Marshal(position)
 	if err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(cursorBody{V: 1, Pos: pos})
+	aead, err := c.cipher()
 	if err != nil {
 		return "", err
 	}
-	mac := c.sign(scope, body)
-	return base64.RawURLEncoding.EncodeToString(body) + "." + base64.RawURLEncoding.EncodeToString(mac), nil
+	// Taken from the content, a nonce repeats only with the whole cursor.
+	nonce := c.derive(scope.key(), string(body))[:aead.NonceSize()]
+	return base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, body, []byte(scope.key()))), nil
 }
 
-// Decode verifies a cursor against the scope and unmarshals its position.
-// Invalid cursors return invalid_cursor (400); missing server configuration
-// returns dependency_unavailable (503).
+// Decode opens a cursor of the scope and unmarshals its position.
+// Invalid cursors return invalid_cursor (400), as do those of a server version
+// with another form; missing server configuration returns dependency_unavailable
+// (503).
 func (c *Cursors) Decode(scope CursorScope, cursor string, position any) *Problem {
 	if p := c.Unconfigured(); p != nil {
 		return p
 	}
 	invalid := NewProblem(TypeInvalidCursor, "The cursor is malformed, tampered with, or belongs to a different query.")
-	body64, mac64, ok := strings.Cut(cursor, ".")
-	if !ok {
-		return invalid
-	}
-	body, err := base64.RawURLEncoding.DecodeString(body64)
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return invalid
 	}
-	mac, err := base64.RawURLEncoding.DecodeString(mac64)
+	aead, err := c.cipher()
+	if err != nil || len(raw) < aead.NonceSize() {
+		return invalid
+	}
+	body, err := aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], []byte(scope.key()))
 	if err != nil {
 		return invalid
 	}
-	if !hmac.Equal(mac, c.sign(scope, body)) {
-		return invalid
-	}
-	var cb cursorBody
-	if err := json.Unmarshal(body, &cb); err != nil || cb.V != 1 {
-		return invalid
-	}
-	if err := json.Unmarshal(cb.Pos, position); err != nil {
+	if err := json.Unmarshal(body, position); err != nil {
 		return invalid
 	}
 	return nil
 }
 
-// seal encrypts a value a cursor carries but its holder must not read, such as
-// the id of a collection member the viewer can't open. The cursor's
-// signature still covers the sealed value; only a server holding the secret
-// can open it.
-func (c *Cursors) seal(value string) (string, error) {
-	aead, err := c.sealer()
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, aead.NonceSize())
-	_, _ = rand.Read(nonce)
-	return base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(value), nil)), nil
-}
-
-// open is seal's inverse; false when sealed is not a value this server sealed.
-func (c *Cursors) open(sealed string) (string, bool) {
-	aead, err := c.sealer()
-	if err != nil {
-		return "", false
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(sealed)
-	if err != nil || len(raw) < aead.NonceSize() {
-		return "", false
-	}
-	value, err := aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], nil)
-	if err != nil {
-		return "", false
-	}
-	return string(value), true
-}
-
-// sealer is the AEAD seal and open use, keyed from the cursor secret apart
-// from the signing key.
-func (c *Cursors) sealer() (cipher.AEAD, error) {
-	h := hmac.New(sha256.New, c.secret)
-	h.Write([]byte("silo cursor seal v1"))
-	block, err := aes.NewCipher(h.Sum(nil))
+// cipher is the AEAD that cursors are sealed with.
+func (c *Cursors) cipher() (cipher.AEAD, error) {
+	block, err := aes.NewCipher(c.derive("silo cursor v2"))
 	if err != nil {
 		return nil, err
 	}
 	return cipher.NewGCM(block)
 }
 
-func (c *Cursors) sign(scope CursorScope, body []byte) []byte {
+// derive is a keyed digest of parts, for the cursor key and the nonces.
+func (c *Cursors) derive(parts ...string) []byte {
 	h := hmac.New(sha256.New, c.secret)
-	h.Write([]byte(scope.key()))
-	h.Write([]byte{0})
-	h.Write(body)
+	for _, part := range parts {
+		h.Write([]byte(part))
+		h.Write([]byte{0})
+	}
 	return h.Sum(nil)
 }

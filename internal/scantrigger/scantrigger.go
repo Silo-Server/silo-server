@@ -284,7 +284,7 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	if scanner.HiddenFile(cleanPath) {
 		return nil, hiddenFileError()
 	}
-	if supportsLibraryMediaFile(cleanPath, folder.Type) {
+	if supportsLibraryMediaFile(cleanPath, folder) {
 		mode, targetPath, err := mediaFileTarget(cleanPath, matchedRoot, folder.Type)
 		if err != nil {
 			return nil, err
@@ -294,7 +294,7 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	if supportsMediaFile(cleanPath) {
 		return nil, &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: msgUnsupportedExt, Reason: ReasonUnsupportedExtension}
 	}
-	if dir, ok := localSidecarScope(cleanPath, matchedRoot, folder.Type); ok {
+	if dir, ok := localSidecarScope(cleanPath, matchedRoot, folder); ok {
 		return &Target{Folder: folder, Mode: ModeSubtree, Path: dir, Trigger: trigger}, nil
 	}
 	if file {
@@ -368,9 +368,9 @@ func (r *Resolver) resolve(ctx context.Context, req Request, pathFolders []*mode
 		return nil, &RequestError{Status: http.StatusConflict, Code: codeConflict, Message: msgLibraryDisabled, Reason: ReasonLibraryDisabled}
 	}
 
-	mode, err := ClassifyLibraryPath(cleanPath, matchedRoot, folder.Type)
+	mode, err := ClassifyLibraryPath(cleanPath, matchedRoot, folder)
 	if reqErr, ok := errors.AsType[*RequestError](err); ok && reqErr.Reason == ReasonUnsupportedExtension && req.SidecarFolder {
-		if dir, ok := localSidecarScope(cleanPath, matchedRoot, folder.Type); ok {
+		if dir, ok := localSidecarScope(cleanPath, matchedRoot, folder); ok {
 			mode, cleanPath, err = ModeSubtree, dir, nil
 		}
 	}
@@ -440,7 +440,7 @@ func requireFileNotIgnored(ctx context.Context, path string, libraryRoots []stri
 //
 // The widening stops at the library root: a file directly under the root
 // keeps its exact-file scan so a flat library never turns one file event into
-// a full library scan. Audiobook, ebook, and manga files also keep the
+// a full library scan. Book and manga files also keep the
 // exact-file scan; their kinds group files differently and the video
 // replacement pattern does not apply to them.
 //
@@ -489,12 +489,22 @@ func mediaFileTarget(cleanPath, matchedRoot, folderType string) (string, string,
 // beside it, whose previews the scan's sidecar check updates. A sidecar directly
 // under the library root is not mapped, so one edit in a flat library never
 // becomes a full library scan; the next library scan picks it up.
-func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool) {
-	if !scansVideoFiles(folderType) {
+//
+// In a books library the sidecars are info files (scanner.IsBookInfoFile),
+// which map to a scan of their folder in every format the library holds.
+// Audiobookshelf rewrites them often: all of a folder's map to one target, so
+// a burst of events is one scan.
+func localSidecarScope(cleanPath, matchedRoot string, folder *models.MediaFolder) (string, bool) {
+	books := librarykind.IsBooks(folder.Type)
+	if !books && !scansVideoFiles(folder.Type) {
 		return "", false
 	}
 	dir := filepath.Dir(cleanPath)
 	switch owner, trickplay := scanner.TrickplaySidecarOwner(cleanPath); {
+	case books:
+		if !scanner.IsBookInfoFile(cleanPath) {
+			return "", false
+		}
 	case trickplay:
 		dir = owner
 	case scanner.IsLocalMetadataSidecar(cleanPath):
@@ -533,8 +543,7 @@ func sidecarFolderScope(dir, matchedRoot, folderType string) string {
 // scansVideoFiles reports whether a library kind is served by the video
 // scanner; it mirrors the default branch of supportsLibraryMediaFile.
 func scansVideoFiles(folderType string) bool {
-	return !librarykind.IsAudiobook(folderType) &&
-		!librarykind.IsEbook(folderType) &&
+	return !librarykind.IsBooks(folderType) &&
 		!librarykind.IsManga(folderType) &&
 		!librarykind.IsPodcast(folderType)
 }
@@ -605,7 +614,7 @@ func MatchFolderForPath(targetPath string, folders []*models.MediaFolder) (*mode
 	return bestFolder, bestRoot, nil
 }
 
-func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, error) {
+func ClassifyLibraryPath(targetPath, matchedRoot string, folder *models.MediaFolder) (string, error) {
 	if filepath.Clean(targetPath) == filepath.Clean(matchedRoot) {
 		return ModeLibrary, nil
 	}
@@ -630,7 +639,7 @@ func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, er
 	if scanner.HiddenFile(targetPath) {
 		return "", hiddenFileError()
 	}
-	if !supportsLibraryMediaFile(targetPath, folderType) {
+	if !supportsLibraryMediaFile(targetPath, folder) {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: msgUnsupportedExt, Reason: ReasonUnsupportedExtension}
 	}
 	return ModeFile, nil
@@ -643,13 +652,14 @@ func hiddenFileError() *RequestError {
 	return &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Hidden files are not scanned", Reason: ReasonPathIgnored}
 }
 
-func supportsLibraryMediaFile(path, folderType string) bool {
+func supportsLibraryMediaFile(path string, folder *models.MediaFolder) bool {
 	switch {
-	case librarykind.IsAudiobook(folderType):
-		return scanner.SupportsAudioFile(path)
-	case librarykind.IsEbook(folderType), librarykind.IsManga(folderType):
+	case librarykind.IsBooks(folder.Type):
+		return folder.HasAudiobooks() && scanner.SupportsAudioFile(path) ||
+			folder.HasEbooks() && scanner.SupportsEbookFile(path)
+	case librarykind.IsManga(folder.Type):
 		return scanner.SupportsEbookFile(path)
-	case librarykind.IsPodcast(folderType):
+	case librarykind.IsPodcast(folder.Type):
 		return false
 	default:
 		_, theme := themesongs.OwnerDirectory(path)

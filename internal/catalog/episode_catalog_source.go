@@ -199,7 +199,7 @@ func episodeCatalogLibraryChecks(
 	if len(allowedLibraryIDs) > 0 {
 		parentAccess.AllowedLibraryIDs = allowedLibraryIDs
 	}
-	appendLibraryAccessConditions(seriesKey, parentAccess, &series, &args, &argIdx)
+	appendEpisodeParentLibraryAccess(seriesKey, parentAccess, &series, &args, &argIdx)
 	return episode, series, args
 }
 
@@ -210,9 +210,9 @@ func episodeCatalogBaseRelationForLibraries(
 	disabledLibraryIDs []int,
 	argIdx int,
 	sortJoined bool,
-) (string, []any, bool) {
+) (string, []any) {
 	if len(allowedLibraryIDs) == 0 && len(disabledLibraryIDs) == 0 {
-		return episodeCatalogBaseRelation, nil, false
+		return episodeCatalogBaseRelation, nil
 	}
 
 	episode, series, args := episodeCatalogLibraryChecks(allowedLibraryIDs, disabledLibraryIDs, argIdx, "e.series_id", sortJoined)
@@ -220,7 +220,7 @@ func episodeCatalogBaseRelationForLibraries(
 		episodeCatalogSelectBody,
 		strings.Join(append(episode, series...), "\n\tAND "),
 	)
-	return relation, args, true
+	return relation, args
 }
 
 func catalogLibraryContentExprForScope(scope, alias string) string {

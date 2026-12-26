@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 39,
+  "revision": 40,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1257,7 +1257,8 @@
         "values": [
           { "value": "all", "label": "Everything" },
           { "value": "video", "label": "Movies and series" },
-          { "value": "audiobook", "label": "Audiobooks" }
+          { "value": "audiobook", "label": "Audiobooks" },
+          { "value": "book", "label": "Books", "introduced_in": 40 }
         ]
       },
       "default_value": "video",
@@ -1265,7 +1266,7 @@
       "label": "Search scope",
       "description": "What search covers by default.",
       "recommended_control": "select",
-      "notes": "Moved from account to profile scope; the account row is copied to every profile during migration."
+      "notes": "Moved from account to profile scope; the account row is copied to every profile during migration. book (Books) replaces audiobook (Audiobooks) on servers whose catalog lists books; audiobook stays valid and searches books that have an audiobook edition."
     },
     {
       "key": "ui.card_overlays",
@@ -1697,7 +1698,7 @@
       "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "nav",
       "label": "Show audiobooks",
-      "description": "Show audiobook libraries in navigation.",
+      "description": "Show audiobooks in navigation.",
       "recommended_control": "switch",
       "notes": "Contract-known local: controls whether audiobook libraries appear in navigation on Apple (AppNavPreferences.showAudiobooks) and Android (stored locally at nav.show_audiobooks.local). Revision 37 changed default_value from false to true as Audiobooks moved out of Experimental into General > Features; navigation still hides Audiobooks when the server has no audiobook libraries."
     },

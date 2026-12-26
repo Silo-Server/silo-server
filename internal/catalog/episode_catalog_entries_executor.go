@@ -240,7 +240,7 @@ var episodeCatalogTitleDeclinedFields = []string{
 // episode_catalog_entries: work grouping and source predicates exist only on
 // the general query.
 func (e *QueryExecutor) usesEpisodeCatalogQueries() bool {
-	return !e.GroupByWork && e.SourceWhere == "" && e.SourceJoin == "" && len(e.SourceOrder) == 0
+	return e.SourceWhere == "" && e.SourceJoin == "" && len(e.SourceOrder) == 0
 }
 
 // episodeCatalogTotalQuery renders every row of def against

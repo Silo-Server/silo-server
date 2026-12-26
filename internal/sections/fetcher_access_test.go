@@ -8,7 +8,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-func TestApplyEpisodeTargetLibraryAccess(t *testing.T) {
+func TestApplyEpisodeTargetAccess(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		filter    catalog.AccessFilter
@@ -43,7 +43,7 @@ func TestApplyEpisodeTargetLibraryAccess(t *testing.T) {
 		var conditions []string
 		var args []any
 		argIdx := tc.argIdx
-		if !applyEpisodeTargetLibraryAccess(tc.filter, nil, nil, &conditions, &args, &argIdx) {
+		if !applyEpisodeTargetAccess(tc.filter, nil, nil, &conditions, &args, &argIdx) {
 			t.Fatalf("%s: unexpectedly returned an empty scope", tc.name)
 		}
 		where := strings.Join(conditions, " AND ")

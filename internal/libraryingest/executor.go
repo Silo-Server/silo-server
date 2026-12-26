@@ -361,6 +361,17 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			}
 			return partial, err
 		}
+		// One format of a books library failed. What the other changed is in
+		// the catalog, so announce it.
+		if books, ok := errors.AsType[*scanner.PartialBookScanError](err); ok {
+			partial := &Result{ScanResult: books.Result, ScanDuration: time.Since(scanStarted)}
+			if shouldPublish(partial) {
+				if publishErr := e.publishChanges(ctx, folder.ID, partial); publishErr != nil {
+					return partial, errors.Join(err, publishErr)
+				}
+			}
+			return partial, err
+		}
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
@@ -469,7 +480,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 				return result, fmt.Errorf("retry scope %q: %w", scopePath, err)
 			}
 		}
-		if finalizesVariants(folder.Type) {
+		if finalizesVariants(folder) {
 			if err := e.scanner.FinalizeVariantsByPathPrefix(scanCtx, folder, scopePath); err != nil {
 				return result, fmt.Errorf("finalize variants for scope %q: %w", scopePath, err)
 			}
@@ -495,13 +506,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	// The detector detaches from scanCtx and uses its own deadline.
 	if e.availability != nil {
 		lk := librarykind.Of(folder.Type)
-		// Audiobook/ebook are dedicated library types, never part of "mixed"
-		// (the scanner routes mixed folders through the video pipeline only).
+		// Books are a dedicated library type, never part of "mixed" (the
+		// scanner routes mixed folders through the video pipeline only).
 		kinds := notifications.AvailabilityKinds{
 			Episodes:   lk.TV || lk.Mixed,
 			Movies:     lk.Movie || lk.Mixed,
-			Audiobooks: lk.Audiobook,
-			Ebooks:     lk.Ebook,
+			Audiobooks: folder.HasAudiobooks(),
+			Ebooks:     folder.HasEbooks(),
 		}
 		if kinds.Any() {
 			go e.availability.HandleIngestCompleted(scanCtx, folder.ID, mode == scopeModeLibrary, matchScopes, kinds)
@@ -552,13 +563,13 @@ func scopeMatchPaths(folder *models.MediaFolder, mode scopeMode, scopePath strin
 	if folder == nil {
 		return nil
 	}
-	// Audiobook/podcast/ebook/manga libraries use scanner-driven grouping where
+	// Books/podcast/manga libraries use scanner-driven grouping where
 	// the scanner assigns content_ids by folder root. Running the concurrent
 	// match drainer while the scan writes files causes per-file content_ids to
 	// be created for unlinked files. Skip concurrent matching; the post-scan
 	// drain handles these libraries correctly.
 	switch strings.ToLower(strings.TrimSpace(folder.Type)) {
-	case "audiobook", "audiobooks", "podcast", "podcasts", "ebook", "ebooks", "manga", "comics":
+	case librarykind.TypeBooks, "podcast", "podcasts", "manga", "comics":
 		return nil
 	}
 	switch mode {
@@ -574,17 +585,21 @@ func scopeMatchPaths(folder *models.MediaFolder, mode scopeMode, scopePath strin
 	}
 }
 
+// usesDedicatedEnrichment reports whether the library's items are matched by
+// their own enrichment instead of the video matcher, which would make a movie
+// of a book file it finds without an item. Audiobooks and ebooks both are.
 func usesDedicatedEnrichment(folderType string) bool {
-	return librarykind.Of(folderType).Ebook
+	return librarykind.IsBooks(folderType)
 }
 
 // finalizesVariants reports whether ingest recomputes edition and presentation
 // metadata from file names after matching. The audiobook scanner writes each
 // book's parts and their order itself, and it skips an unchanged book only
 // while those columns still match; the video file name parser would replace
-// them on every scan.
-func finalizesVariants(folderType string) bool {
-	return !librarykind.IsAudiobook(folderType)
+// them on every scan. In a library that also holds ebooks, the finalizer
+// passes over the audio files.
+func finalizesVariants(folder *models.MediaFolder) bool {
+	return !folder.HasAudiobooks() || folder.HasEbooks()
 }
 
 // maxLocalMetadataItemEvents bounds the item-changed events one scan

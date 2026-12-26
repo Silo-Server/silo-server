@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -100,8 +101,11 @@ var (
 
 // CreateFolderInput contains the fields required to create a new media folder.
 type CreateFolderInput struct {
-	Paths                    []string
-	Type                     string
+	Paths []string
+	Type  string
+	// BookFormats are the editions a books library holds; empty means both.
+	// Other types ignore them.
+	BookFormats              []string
 	Name                     string
 	MetadataLanguage         string // ISO 639-1 code; defaults to "en" if empty
 	ChapterThumbnailsEnabled bool
@@ -150,8 +154,12 @@ type FolderReorderEntry struct {
 // UpdateFolderInput contains optional fields for a partial update. Only non-nil
 // fields are written to the database.
 type UpdateFolderInput struct {
-	Paths                    *[]string // nil = no change, non-nil = replace all paths
-	Type                     *string
+	Paths *[]string // nil = no change, non-nil = replace all paths
+	Type  *string
+	// BookFormats replaces the editions a books library holds. A change hides
+	// the books of a format it leaves out and shows those of one it adds
+	// (book_formats.go).
+	BookFormats              *[]string
 	Name                     *string
 	Enabled                  *bool
 	MetadataLanguage         *string
@@ -220,6 +228,7 @@ func cloneCachedFolder(folder *models.MediaFolder) *models.MediaFolder {
 	cloned := *folder
 	cloned.Paths = slices.Clone(folder.Paths)
 	cloned.TrailerKinds = slices.Clone(folder.TrailerKinds)
+	cloned.BookFormats = slices.Clone(folder.BookFormats)
 	if folder.LastScannedAt != nil {
 		cloned.LastScannedAt = new(*folder.LastScannedAt)
 	}
@@ -292,7 +301,7 @@ func normalizeTrailerKindsInput(kinds []string) []string {
 
 // folderColumns is the list of columns returned by all SELECT queries.
 // Kept in one place so scanFolder stays in sync.
-const folderColumns = `id, type, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, trickplay_generate, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
+const folderColumns = `id, type, book_formats, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, trickplay_generate, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
 	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order, episode_order_provider, dialogue_processing_enabled`
 
 // scanFolder scans a single row into a *models.MediaFolder.
@@ -302,6 +311,7 @@ func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
 	err := row.Scan(
 		&f.ID,
 		&f.Type,
+		&f.BookFormats,
 		&f.Name,
 		&f.Enabled,
 		&f.MetadataLanguage,
@@ -344,6 +354,7 @@ func scanFolders(rows pgx.Rows) ([]*models.MediaFolder, error) {
 		err := rows.Scan(
 			&f.ID,
 			&f.Type,
+			&f.BookFormats,
 			&f.Name,
 			&f.Enabled,
 			&f.MetadataLanguage,
@@ -492,15 +503,18 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 	if input.CollectionUngroupedSortOrder != nil {
 		ungroupedOrder = *input.CollectionUngroupedSortOrder
 	}
+	libraryType, bookFormats := librarykind.Current(input.Type, input.BookFormats)
+	if bookFormats == nil {
+		bookFormats = librarykind.AllFormats()
+	}
 	query := `INSERT INTO media_folders (id, type, name, metadata_language, chapter_thumbnails_enabled, intro_detection_enabled, realtime_monitoring, trailer_kinds, trickplay_enabled,
 			box_sets_enabled, box_set_min_movies, box_sets_in_search,
-			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider, trickplay_generate,
+			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider, trickplay_generate, book_formats,
 			dialogue_processing_enabled)
 		OVERRIDING SYSTEM VALUE
 		VALUES (COALESCE($9::bigint, nextval(pg_get_serial_sequence('public.media_folders', 'id'))), $1, $2, $3, $4, $5, $6, $7, $8,
 			$14, $15, $16,
-			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17, $18,
-			$19)
+			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17, $18, $19, $20)
 		RETURNING ` + folderColumns
 
 	var id *int
@@ -508,7 +522,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		id = &input.ID
 	}
 	row := tx.QueryRow(ctx, query,
-		input.Type,
+		libraryType,
 		input.Name,
 		metaLang,
 		input.ChapterThumbnailsEnabled,
@@ -526,6 +540,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		boxSetsInSearch,
 		input.EpisodeOrderProvider,
 		trickplayGenerate,
+		bookFormats,
 		input.DialogueProcessingEnabled,
 	)
 
@@ -712,21 +727,29 @@ func (r *FolderRepository) ListByIDs(ctx context.Context, ids []int) ([]*models.
 // before them committed.
 func (r *FolderRepository) Update(ctx context.Context, id int, input UpdateFolderInput) (enabledChanged bool, err error) {
 	defer folderReadRevision.Add(1)
+	// Changing the formats of a books library moves memberships that a running
+	// scan may be writing.
+	err = retryOnDeadlock(ctx, func() error {
+		enabledChanged, err = r.update(ctx, id, input)
+		return err
+	})
+	return enabledChanged, err
+}
+
+func (r *FolderRepository) update(ctx context.Context, id int, input UpdateFolderInput) (enabledChanged bool, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("beginning update transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if input.Enabled != nil {
-		var wasEnabled bool
-		if err := tx.QueryRow(ctx, "SELECT enabled FROM media_folders WHERE id = $1 FOR UPDATE", id).Scan(&wasEnabled); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return false, ErrFolderNotFound
-			}
-			return false, fmt.Errorf("locking folder: %w", err)
+	changesFormats := input.BookFormats != nil || input.Type != nil
+	if input.Enabled != nil || changesFormats {
+		wasEnabled, err := LockFolderForUpdateTx(ctx, tx, id, input.Type)
+		if err != nil {
+			return false, err
 		}
-		enabledChanged = wasEnabled != *input.Enabled
+		enabledChanged = input.Enabled != nil && wasEnabled != *input.Enabled
 	}
 
 	setClauses, args := folderUpdateAssignments(input)
@@ -752,6 +775,12 @@ func (r *FolderRepository) Update(ctx context.Context, id int, input UpdateFolde
 		}
 		if !exists {
 			return false, ErrFolderNotFound
+		}
+	}
+
+	if changesFormats {
+		if err := ApplyBookFormatsTx(ctx, tx, id); err != nil {
+			return false, err
 		}
 	}
 
@@ -803,6 +832,9 @@ func folderUpdateAssignments(input UpdateFolderInput) (clauses []string, args []
 	}
 	if input.Type != nil {
 		set("type", *input.Type)
+	}
+	if input.BookFormats != nil {
+		set("book_formats", *input.BookFormats)
 	}
 	if input.Name != nil {
 		set("name", *input.Name)
@@ -877,19 +909,20 @@ func (r *FolderRepository) DeleteWithStats(
 	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_files WHERE media_folder_id = $1`, id).Scan(&stats.MediaFiles); err != nil {
 		return nil, fmt.Errorf("counting media files: %w", err)
 	}
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_item_libraries WHERE media_folder_id = $1`, id).Scan(&stats.MediaItemLinks); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM `+LibraryMembershipsWithHidden+` mil WHERE media_folder_id = $1`, id).Scan(&stats.MediaItemLinks); err != nil {
 		return nil, fmt.Errorf("counting media item links: %w", err)
 	}
 	var orphanTotal int
 	if err := r.pool.QueryRow(ctx, `
 		SELECT COUNT(*)
-		FROM media_item_libraries mil
+		FROM `+LibraryMembershipsWithHidden+` mil
 		WHERE mil.media_folder_id = $1
 		AND NOT EXISTS (
-			SELECT 1 FROM media_item_libraries other
+			SELECT 1 FROM `+LibraryMembershipsWithHidden+` other
 			WHERE other.content_id = mil.content_id
 			AND other.media_folder_id <> $1
-		)`, id).Scan(&orphanTotal); err != nil {
+		)
+		AND `+noBookEditionsWhere("mil.content_id"), id).Scan(&orphanTotal); err != nil {
 		return nil, fmt.Errorf("counting orphaned items: %w", err)
 	}
 
@@ -936,10 +969,11 @@ func (r *FolderRepository) DeleteWithStats(
 				WHERE mi.content_id = ANY($1)
 				AND NOT `+HasVideoPlaybackSQL+`
 				AND NOT EXISTS (
-					SELECT 1 FROM media_item_libraries other
+					SELECT 1 FROM `+LibraryMembershipsWithHidden+` other
 					WHERE other.content_id = mi.content_id
 					AND other.media_folder_id <> $2
 				)
+				AND `+noBookEditionsWhere("mi.content_id")+`
 				RETURNING content_id`, ids, id)
 			if e != nil {
 				return e
@@ -1180,17 +1214,22 @@ type orphanCursor struct {
 	contentID string
 }
 
-// Walk the folder's (first_seen_at, content_id) index, skipping shared items.
+// collectOrphanBatch returns up to limit content IDs whose only library
+// membership is the given folder, from the one after the cursor on, in the order
+// of the folder's (first_seen_at, content_id) index. A membership hidden by the
+// library's book formats counts, so those books are deleted with their library
+// and one hidden in another library survives.
 func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID int, after *orphanCursor, limit int) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT mil.first_seen_at, mil.content_id
-		FROM media_item_libraries mil
+		FROM `+LibraryMembershipsWithHidden+` mil
 		WHERE mil.media_folder_id = $1
 		AND NOT EXISTS (
-			SELECT 1 FROM media_item_libraries other
+			SELECT 1 FROM `+LibraryMembershipsWithHidden+` other
 			WHERE other.content_id = mil.content_id
 			AND other.media_folder_id <> $1
 		)
+		AND `+noBookEditionsWhere("mil.content_id")+`
 		AND (mil.first_seen_at, mil.content_id) > ($2, $3)
 		ORDER BY mil.first_seen_at, mil.content_id
 		LIMIT $4`, folderID, after.firstSeen, after.contentID, limit)

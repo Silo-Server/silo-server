@@ -65,16 +65,43 @@ Existing probe configuration keeps working.
 
 ## Beta Books functionality
 
-Silo 1.0 supports Movies and Series. Audiobooks, ebooks, and Audiobookshelf
-compatibility remain available and unchanged on 1.0 builds, labeled
-**beta** and outside the 1.0 support promise. A consolidated Books effort will
-replace them later, with no assigned release date. See the
-[scope decision](architecture/v1-scope.md#library-scope-books-deferred).
+Silo 1.0 supports Movies and Series. Books libraries (audiobooks and ebooks) and
+Audiobookshelf compatibility stay available, labeled **beta** and outside the 1.0 support
+promise. See the [scope decision](architecture/v1-scope.md#library-scope).
 
-Upgrading to 1.0 does not change, gate, or remove these libraries, their
-progress, or the Audiobookshelf endpoint. No data migration is required for
-them. Release notes must state that they are beta, not that they are
-unavailable.
+Updating converts every audiobook library and every ebook library into a Books library
+showing the format it already had, keeping its name, folders, and access rules. The
+**Group Book Editions** background task then groups audiobooks and ebooks of the same
+title into one book. Books appear as they are grouped, and the task resumes where it left
+off after a restart. Media files on disk are not changed. Progress and history stay with
+each audiobook or ebook, while favorites, Watchlist, ratings, and collections move to the
+book.
+
+There is no tool to merge two existing libraries, and each folder can belong to only one
+library. To hold both formats in one library, keep the audiobook library and reassign the
+ebook folder to it:
+
+1. In the ebook library, replace all its folders with one empty folder and disable the
+   library. Save both changes together.
+2. In the audiobook library, enable both formats and add the ebook folder.
+3. Wait for the scan to finish. Any ebook not yet scanned into the combined library loses
+   its catalog entry and reading progress in the next step.
+4. Delete the old ebook library, and rename the combined library if you like.
+
+Progress, notes, favorites, ratings, and collections are kept this way. Do not delete a
+library to free its folder first: that deletes its reading progress too. A server
+collection scoped only to the ebook library is deleted along with that library, so add the
+combined library to the collection before step 4. Check library access afterward: users
+who were limited to the audiobook library will now see the ebooks, and users who were
+limited to the ebook library will see neither until you grant them access to the combined
+library.
+
+You cannot return to the old audiobook and ebook library types without restoring a backup
+made before the update, so back up the database first.
+
+Update the Silo apps for Apple devices and Android alongside the server; older versions do
+not show Books libraries. Audiobookshelf apps keep working as before. Release notes must
+state that Books are beta, not that they are unavailable.
 
 ## Before updating
 

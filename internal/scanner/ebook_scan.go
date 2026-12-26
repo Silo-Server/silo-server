@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -152,45 +153,107 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 	if s == nil || folder == nil {
 		return nil, errors.New("scanEbookPaths: nil scanner or folder")
 	}
+	walk, err := s.walkEbooks(ctx, folder, roots, fullScan, nil)
+	if err != nil {
+		return nil, err
+	}
 	result := &ScanResult{}
-	if err := s.scanEbookPathsInto(ctx, folder, roots, fullScan, result); err != nil {
+	if err := s.finishEbookScan(ctx, folder, walk, fullScan, result); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-// scanEbookPathsInto runs the scan for scanEbookPaths, adding its counts to
-// result.
-//
-//nolint:funlen // scanEbookPaths' body, already over the limit, moved behind the function that returns the result
-func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool, result *ScanResult) error {
-	ctx = withScopedScan(ctx, fullScan)
+// ebookWalk is what an ebook scan knows once it has walked its roots.
+type ebookWalk struct {
+	scans       []ebookRootScan
+	warning     catalog.ScanWarning // the library's warning before the walk
+	inventoryAt time.Time           // the database time before the walk
+	companions  map[string]bool     // see markCompanionPDFs
+}
+
+// files lists every file the walk found.
+func (w *ebookWalk) files() []string {
+	var files []string
+	for i := range w.scans {
+		files = append(files, w.scans[i].files...)
+	}
+	return files
+}
+
+// candidates lists the files to index, including files under roots whose walk
+// partially failed: indexing is additive and safe, and only the destructive
+// reconciliation is restricted to cleanly walked roots. A companion that cannot
+// be a moved book is none.
+func (w *ebookWalk) candidates() []string {
+	return slices.DeleteFunc(w.files(), func(path string) bool {
+		moved, companion := w.companions[path]
+		return companion && !moved
+	})
+}
+
+// walkEbooks walks roots for ebooks. audiobooks is the audiobook walk of the
+// same scan, or nil when only ebooks are scanned.
+func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool, audiobooks *audiobookWalk) (*ebookWalk, error) {
 	warning, err := s.scanWarningBeforeWalk(ctx, folder.ID, fullScan)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	inventoryAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
-		return fmt.Errorf("ebook scan: %w", err)
+		return nil, fmt.Errorf("ebook scan: %w", err)
 	}
-	scans, err := collectEbookRootScans(ctx, folder.ID, roots, folder.Paths)
+	// A deleted book folder is an empty scope, as for audiobooks: its files are
+	// reconciled instead of protected.
+	present := make([]string, 0, len(roots))
+	var vanished []ebookRootScan
+	for _, root := range roots {
+		if scopeRootVanished(filepath.Clean(root), folder.Paths) {
+			vanished = append(vanished, ebookRootScan{root: filepath.Clean(root)})
+			continue
+		}
+		present = append(present, root)
+	}
+	scans, err := collectEbookRootScans(ctx, folder.ID, present, folder.Paths)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	// Every discovered file is indexed, including files under roots whose
-	// walk partially failed: indexing is additive and safe, only the
-	// destructive reconciliation below is restricted to cleanly walked roots.
-	var candidates []string
+	walk := &ebookWalk{scans: append(scans, vanished...), warning: warning, inventoryAt: inventoryAt}
+	if walk.companions, err = s.markCompanionPDFs(ctx, folder, walk.files(), audiobooks); err != nil {
+		return nil, err
+	}
+	if audiobooks != nil {
+		// The audiobook walk listed the folders this one reused, so rows
+		// written since it began may name files neither walk saw.
+		walk.inventoryAt = audiobooks.inventoryAt
+	}
+	return walk, nil
+}
+
+// finishEbookScan indexes the walked files and reconciles the ones that are
+// gone, adding its counts to result.
+//
+//nolint:funlen // the body of the former scanEbookPaths, already over the limit
+func (s *Scanner) finishEbookScan(ctx context.Context, folder *models.MediaFolder, walk *ebookWalk, fullScan bool, result *ScanResult) error {
+	ctx = withScopedScan(ctx, fullScan)
+	scans, warning, inventoryAt := walk.scans, walk.warning, walk.inventoryAt
+	// A file on disk is never missing, whatever the scan makes of it.
+	seenPaths := make(map[string]bool)
+	for _, path := range walk.files() {
+		seenPaths[path] = true
+	}
+	candidates := walk.candidates()
 	listing := make(bookInfoListing)
 	var requested map[string]bookInfoSource // of a scan of one file
 	for i := range scans {
-		candidates = append(candidates, scans[i].files...)
 		maps.Copy(listing, scans[i].info)
-		if scans[i].fileOnly {
-			requested = listedEbookInfoSources(ctx, scans[i].root, folder.Paths)
+		if scans[i].fileOnly && slices.Contains(candidates, scans[i].root) {
+			requested = listedEbookInfoSources(ctx, scans[i].root, folder.Paths, func(files []string) (map[string]bool, error) {
+				return s.markCompanionPDFs(ctx, folder, files, nil)
+			})
 		}
 	}
-	folders := newEbookFolders(candidates)
+	folders := newEbookFolders(walk.files(), walk.companions)
 	for _, path := range slices.Sorted(maps.Keys(requested)) {
 		// The file arrived beside another book: read that book again first, in
 		// case the folder's info files were taken to be about it.
@@ -204,7 +267,7 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	}
 
 	if len(candidates) == 0 {
-		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
+		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result)
 	}
 
 	workers := ebookScanWorkers()
@@ -217,6 +280,7 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 
 	ch := make(chan ebookScanCandidate, workers*2)
 	groupLocks := newEbookGroupLocks()
+	groupLocks.probes.walked, groupLocks.probes.companions = candidates, walk.companions
 	var (
 		wg        sync.WaitGroup
 		processed int64
@@ -322,10 +386,6 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 		}
 	}
 
-	seenPaths := make(map[string]bool, len(candidates))
-	for _, p := range candidates {
-		seenPaths[p] = true
-	}
 	return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result)
 }
 
@@ -373,6 +433,13 @@ func (s *Scanner) emptyCleanupDecision(
 	fullScan bool,
 	mediaKind string,
 ) (confirmed, blockAll bool, err error) {
+	if shared := sharedBookScanFrom(ctx); shared != nil {
+		shared.once.Do(func() {
+			alone := context.WithValue(ctx, sharedBookScanKey{}, nil)
+			shared.confirmed, shared.blocked, shared.err = s.emptyCleanupDecision(alone, folder, shared.roots, shared.seen, fullScan, "book")
+		})
+		return shared.confirmed, shared.blocked, shared.err
+	}
 	if s.fileRepo == nil || len(roots) == 0 {
 		return false, false, nil
 	}
@@ -397,6 +464,11 @@ func (s *Scanner) emptyCleanupDecision(
 		existing, listErr := s.fileRepo.GetByFolderAndPathPrefix(ctx, folder.ID, root)
 		if listErr != nil {
 			return false, false, fmt.Errorf("listing existing %s files for %q: %w", mediaKind, root, listErr)
+		}
+		if mediaKind == librarykind.FormatAudiobook || mediaKind == librarykind.FormatEbook {
+			existing = slices.DeleteFunc(existing, func(file *models.MediaFile) bool {
+				return isOtherBookFormatFile(folder, mediaKind, file.FilePath)
+			})
 		}
 		if len(existing) > 0 {
 			needsConfirmation = true
@@ -538,11 +610,15 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 			return fmt.Errorf("listing existing ebook files for %q: %w", root, err)
 		}
 		for _, mf := range existing {
-			if seenPaths[mf.FilePath] || pathWithinAnyRoot(mf.FilePath, protectedRoots) {
+			if seenPaths[mf.FilePath] || pathWithinAnyRoot(mf.FilePath, protectedRoots) ||
+				isOtherBookFormatFile(folder, librarykind.FormatEbook, mf.FilePath) {
 				continue
 			}
 			if mf.MissingSince == nil {
-				err := s.fileRepo.MarkMissingWrittenBefore(ctx, mf.ID, mf.FilePath, now, inventoryAt)
+				err := s.markFileMissing(ctx, folder, librarykind.FormatEbook, mf.ID, mf.FilePath, now, inventoryAt)
+				if errors.Is(err, catalog.ErrFormatNotShown) {
+					return nil
+				}
 				if errors.Is(err, ErrFileNotFound) {
 					// Another scan wrote, relinked, or deleted the row since it
 					// was listed. It is no longer this scan's to mark.
@@ -563,9 +639,10 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 	}
 
 	var trashed, removedMemberships, deletedItems int
-	if librarykind.IsEbook(folder.Type) {
+	if librarykind.IsBooks(folder.Type) {
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{
 			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
+			Format: librarykind.FormatEbook,
 		})
 	} else {
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
@@ -653,6 +730,10 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if err != nil {
 		return err
 	}
+	noBook := func() bool { return home.contentID == "" && probes.isCompanion(filePath) }
+	if noBook() {
+		return nil
+	}
 	// unread says that the item must stay as it is until the book can be read.
 	var unread bool
 	findUnread := func() (err error) {
@@ -710,6 +791,9 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		})
 		if err == nil {
 			break
+		}
+		if errors.Is(err, catalog.ErrFormatNotShown) || errors.Is(err, errPDFUndecided) || errors.Is(err, errBookMoved) && noBook() {
+			return nil
 		}
 		if !errors.Is(err, errBookMoved) {
 			return fmt.Errorf("write ebook: %w", err)
@@ -805,15 +889,15 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	if s == nil || s.literaryWorkLinker == nil || strings.TrimSpace(contentID) == "" {
 		return
 	}
-	workID, linked, err := s.literaryWorkLinker.AutoLinkContent(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "literary work auto-link failed", "component", "scanner", "content_id", contentID, "error", err)
-		return
-	}
-	if linked {
-		slog.InfoContext(ctx, "literary work auto-linked", "component", "scanner", "content_id", contentID, "work_id", workID)
+	if _, err := s.literaryWorkLinker.EnsureWork(ctx, contentID); err != nil {
+		slog.WarnContext(ctx, "linking an edition to its book failed", "component", "scanner", "content_id", contentID, "error", err)
 	}
 }
+
+// errPDFUndecided reports that the library shows audiobooks since the scan began, so
+// a PDF it does not know yet may have come with one. Switching a format on queues a
+// scan, which decides.
+var errPDFUndecided = errors.New("the PDF may have come with an audiobook")
 
 // publishEbookTx writes an ebook read for home: its item, credits, series, IDs and
 // file row, and the read itself. An unread book only gets its row to this path. It
@@ -821,6 +905,9 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 // then writes nothing.
 func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.MediaFolder, probes *bookProbes, home bookHome, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson, unread bool) (settled bookHome, added bool, err error) {
 	file.ContentID = ""
+	if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, librarykind.FormatEbook); err != nil {
+		return home, false, err
+	}
 	if err := lockBookInfoTx(ctx, tx, folder.ID, file.FilePath); err != nil {
 		return home, false, err
 	}
@@ -833,6 +920,11 @@ func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.
 	}
 	if err != nil {
 		return settled, false, err
+	}
+	if isPDF(file.FilePath) && !folder.HasAudiobooks() && (settled.contentID == "" || settled.joined) {
+		if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, librarykind.FormatAudiobook); !errors.Is(err, catalog.ErrFormatNotShown) {
+			return settled, false, cmp.Or(err, errPDFUndecided)
+		}
 	}
 	if len(settled.left) > 0 {
 		if err := moveEbookRowTx(ctx, tx, settled.left[0].ID, file.FilePath); err != nil {

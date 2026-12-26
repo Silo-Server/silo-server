@@ -3,7 +3,7 @@
   "title": "Precondition failed",
   "status": 412,
   "detail": "A channel changed since it was read; nothing was changed. Read it again and retry.",
-  "instance": "urn:silo:request:00000000000000000000039c",
+  "instance": "urn:silo:request:0000000000000000000003a2",
   "errors": [
     {
       "location": "body.items[0].etag",

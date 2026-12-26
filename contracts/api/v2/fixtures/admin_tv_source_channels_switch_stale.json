@@ -3,7 +3,7 @@
   "title": "Conflict",
   "status": 409,
   "detail": "The list changed since it was shown: a different number of channels would be changed now. Nothing was changed. Read the list again.",
-  "instance": "urn:silo:request:0000000000000000000003d5",
+  "instance": "urn:silo:request:0000000000000000000003db",
   "errors": [
     {
       "location": "body.expected_matched",

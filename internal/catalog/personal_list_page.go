@@ -87,21 +87,18 @@ func personalListPageSQL(list PersonalList, userID int, profileID string, filter
 		args = append(args, addedAt, after.MediaItemID)
 		argIdx += 2
 	}
-	// visibleItemSQL is the EnsureAccessibleIDs predicate set over one
-	// media_items alias, plus the listing rule that an item is in some
-	// library: one held only by the file removal grace is left out, as its
-	// library pages leave it out (see InSomeLibraryWhere).
-	visibleItemSQL := func(alias string) string {
+	// visibleItemSQL is the EnsureListedIDs predicate set over one media_items
+	// alias.
+	visibleItemSQL := func(alias string, types ...string) string {
 		var conds []string
-		ApplyListedLibraryAccessFilter(alias+".content_id", filter, &conds, &args, &argIdx)
-		applyAccessFilter(alias, AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conds, &args, &argIdx)
+		ApplyItemAccess(alias, ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: types}, filter, &conds, &args, &argIdx)
 		if len(conds) == 0 {
 			return ""
 		}
 		return " AND " + strings.Join(conds, " AND ")
 	}
 	item := visibleItemSQL("mi")
-	series := visibleItemSQL("s")
+	series := visibleItemSQL("s", playableTypeSeries)
 	conditions = append(conditions, fmt.Sprintf(`(EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = l.media_item_id%s)
 		  OR EXISTS (SELECT 1 FROM episodes e JOIN media_items s ON s.content_id = e.series_id WHERE e.content_id = l.media_item_id%s))`, item, series))
 	args = append(args, limit)

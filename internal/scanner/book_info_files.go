@@ -36,10 +36,12 @@ const (
 // walk saw in it, so finding a book's info files costs no directory read.
 type bookInfoListing map[string][]string
 
-// isBookInfoName reports whether a file name can be an info file's.
-func isBookInfoName(name string) bool {
-	return !SkippedFileName(name) &&
-		(strings.EqualFold(filepath.Ext(name), ".opf") || strings.EqualFold(name, folderInfoJSON))
+// IsBookInfoFile reports whether path names a file that describes a book
+// beside it: an OPF document (<book name>.opf or Calibre's metadata.opf) or
+// Audiobookshelf's metadata.json. No other JSON file is one.
+func IsBookInfoFile(path string) bool {
+	return !SkippedFileName(path) &&
+		(strings.EqualFold(filepath.Ext(path), ".opf") || strings.EqualFold(filepath.Base(path), folderInfoJSON))
 }
 
 func (l bookInfoListing) add(dir string, names []string) {
@@ -145,12 +147,16 @@ func ebookInfoSource(filePath string, listing bookInfoListing, alone bool) bookI
 
 // ebookFolders maps each folder to the name of the one ebook in it, "" when it
 // holds several. The formats of one book ("Title.epub", "Title.mobi") share a
-// name, letter case included: names that differ in case are two books.
+// name, letter case included: names that differ in case are two books. A companion
+// (markCompanionPDFs) is none of them until the library has it at that path.
 type ebookFolders map[string]string
 
-func newEbookFolders(files []string) ebookFolders {
+func newEbookFolders(files []string, companions map[string]bool) ebookFolders {
 	folders := make(ebookFolders)
 	for _, file := range files {
+		if _, companion := companions[file]; companion {
+			continue
+		}
 		dir, name := filepath.Dir(file), ebookTitleFromPath(file)
 		if known, ok := folders[dir]; ok && known != name {
 			name = ""
@@ -162,7 +168,8 @@ func newEbookFolders(files []string) ebookFolders {
 
 func (f ebookFolders) alone(file string) bool {
 	name := ebookTitleFromPath(file)
-	return name != "" && f[filepath.Dir(file)] == name
+	known, ok := f[filepath.Dir(file)]
+	return name != "" && (!ok || known == name)
 }
 
 // listedEbookInfoSources is ebookInfoSource for a scan of one file, which walked
@@ -170,7 +177,8 @@ func (f ebookFolders) alone(file string) bool {
 // obeys there, so both scans find the same info files. When one other book is in
 // the folder, it returns the source of that book's files too: that book may have
 // been alone until now, with the folder's info files taken to be about it.
-func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string) map[string]bookInfoSource {
+// companions is markCompanionPDFs.
+func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string, companions func(files []string) (map[string]bool, error)) map[string]bookInfoSource {
 	dir := filepath.Dir(filePath)
 	var rules []ignoreRules
 	var entries []os.DirEntry
@@ -191,8 +199,7 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 		source.unlisted = true
 		return map[string]bookInfoSource{filePath: source}
 	}
-	files, titles := []string{filePath}, map[string]bool{ebookTitleFromPath(filePath): true}
-	var names []string
+	var files, names []string
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
 		if entry.IsDir() || path == filePath || ignoreRulesMatch(rules, path, false) {
@@ -200,19 +207,30 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 		}
 		if SupportsEbookFile(path) {
 			files = append(files, path)
-			titles[ebookTitleFromPath(path)] = true
-		} else if isBookInfoName(entry.Name()) {
+		} else if IsBookInfoFile(entry.Name()) {
 			names = append(names, entry.Name())
 		}
 	}
 	listing := make(bookInfoListing)
 	listing.add(dir, names)
-	if len(titles) != 2 {
-		files = files[:1]
+	files = append(files, filePath)
+	marked, err := companions(files)
+	if err != nil {
+		slog.WarnContext(ctx, "ebook scan: could not tell the books in a folder apart", "component", "scanner", "path", filePath, "error", err)
 	}
-	sources := make(map[string]bookInfoSource, len(files))
-	for _, file := range files {
-		sources[file] = ebookInfoSource(file, listing, len(titles) == 1)
+	sources := map[string]bookInfoSource{filePath: ebookInfoSource(filePath, listing, newEbookFolders(files, marked).alone(filePath))}
+	books := slices.DeleteFunc(files, func(file string) bool {
+		_, companion := marked[file]
+		return companion
+	})
+	titles := make(map[string]bool)
+	for _, book := range books {
+		titles[ebookTitleFromPath(book)] = true
+	}
+	if len(titles) == 2 && slices.Contains(books, filePath) {
+		for _, book := range books {
+			sources[book] = ebookInfoSource(book, listing, false)
+		}
 	}
 	return sources
 }
@@ -420,8 +438,8 @@ func lockBookFilesTx(ctx context.Context, tx pgx.Tx, contentID string, paths ...
 }
 
 // storeBookInfoTx records a read of the book rooted at root as applied to
-// contentID in the place of last, the one before, and sets the item's work id claims
-// to what its files now name. applied is what this book's files say together, tags
+// contentID in the place of last, the one before, sets the item's work id claims
+// to what its files now name, and records that its book has to follow. applied is what this book's files say together, tags
 // what an audiobook's tags said. The caller holds the locks lockBookInfoTx names and
 // has written the file rows.
 func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, last *storedBookInfo, read bookInfoRead, applied bookInfo, tags *bookInfo) error {
@@ -443,7 +461,10 @@ func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, content
 	`, folderID, root, contentID, read.fingerprint, read, tags, applied, applied.ISBN, workIDs); err != nil {
 		return fmt.Errorf("store book info: %w", err)
 	}
-	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
+	if err := catalog.SyncFileWorkClaimsTx(ctx, tx, contentID); err != nil {
+		return err
+	}
+	return catalog.ExpectBookLinkTx(ctx, tx, contentID)
 }
 
 // bookInfoUnread reports whether a book that has an item, but no applied read, has an
@@ -517,7 +538,7 @@ func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *
 		contentIDs, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	}
 	for _, contentID := range contentIDs {
-		err = errors.Join(err, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		dropErr := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var ebook, matched bool
 			if err := tx.QueryRow(ctx, `SELECT type = 'ebook', lower(btrim(COALESCE(status, ''))) = 'matched' FROM media_items WHERE content_id = $1 FOR UPDATE`,
 				contentID).Scan(&ebook, &matched); err != nil {
@@ -528,6 +549,7 @@ func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *
 					WHERE b.content_id = $1 AND (b.isbn IS NOT NULL OR b.work_ids <> '{}') AND NOT `+presentBookInfoWhere+`)
 				UPDATE book_info_files b SET isbn = NULL, work_ids = '{}' FROM gone
 				WHERE b.media_folder_id = gone.media_folder_id AND b.root_path = gone.root_path
+				  AND b.content_id = $1 -- another book may have taken the place meanwhile
 				RETURNING COALESCE(gone.isbn, '')`, contentID)
 			if err != nil {
 				return err
@@ -541,8 +563,16 @@ func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *
 					return err
 				}
 			}
-			return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
-		}))
+			if err := catalog.SyncFileWorkClaimsTx(ctx, tx, contentID); err != nil {
+				return err
+			}
+			return catalog.ExpectBookLinkTx(ctx, tx, contentID)
+		})
+		if dropErr == nil {
+			// The dropped ids may be what tied it to its book.
+			s.autoLinkLiteraryWork(ctx, contentID)
+		}
+		err = errors.Join(err, dropErr)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "book scan: clearing ids of missing files failed", "component", "scanner",

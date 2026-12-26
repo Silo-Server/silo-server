@@ -66,11 +66,15 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 		def.Sort = QuerySort{}
 	}
 	executor := r.queryExecutorForScope(def.MediaScope, nil)
+	executor.joinsSource = true // historyJoin, below
 	executor.historySource = true
+	applyCollectionSearchPredicate(executor, req.SearchQuery)
+	access.NamePrefix = req.NamePrefix
 	build, err := executor.buildPreviewPagePlan(def, access, req.Limit, req.Offset)
 	if err != nil {
 		return previewPagePlan{}, err
 	}
+	build.parts = nil // the history below joins the rows of all parts together
 	if useHistoryOrder {
 		build.fromClausePaged = build.fromClauseCount
 		build.limitArgIdx -= len(build.sortArgs)
@@ -82,24 +86,8 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	}
 
 	historySQL, prefixArgs := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(def.MediaScope))
-	var searchConditions []string
-	query := strings.TrimSpace(req.SearchQuery)
-	if query != "" {
-		parsed := parseSearchQuery(query)
-		needle := normalizeTitleForComparison(firstNonEmptySearchValue(parsed.Text, query))
-		for token := range strings.FieldsSeq(needle) {
-			prefixArgs = append(prefixArgs, token)
-			searchConditions = append(searchConditions, fmt.Sprintf("strpos(public.normalize_search_text(concat_ws(' ', mi.title, mi.sort_title, mi.original_title, mi.overview)), $%d) > 0", len(prefixArgs)))
-		}
-	}
-	if prefix := strings.TrimSpace(req.NamePrefix); prefix != "" {
-		// Same match as the history facets, which use sortTitlePrefixCondition.
-		condition, arg := sortTitlePrefixCondition(prefix, len(prefixArgs)+1)
-		prefixArgs = append(prefixArgs, arg)
-		searchConditions = append(searchConditions, condition)
-	}
 
-	// Put history/search arguments before the existing plan's CTE, filter, and
+	// Put the history's arguments before the existing plan's CTE, filter, and
 	// sort arguments; every existing placeholder moves by the same amount.
 	shift := len(prefixArgs)
 	ctes := []string{"history_display AS (" + historySQL + ")"}
@@ -114,9 +102,6 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	build.whereClause = rebindSQLPlaceholders(build.whereClause, shift)
 	build.orderBy = rebindSQLPlaceholders(build.orderBy, shift)
 	build.limitArgIdx += shift
-	if len(searchConditions) > 0 {
-		build.whereClause += " AND " + strings.Join(searchConditions, " AND ")
-	}
 	return build, nil
 }
 
@@ -163,25 +148,26 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 	args := []any{access.UserID, access.ProfileID}
 	argIdx := 3
 
-	conditions := []string{
+	plays := []string{
 		"h.user_id = $1",
 		"h.profile_id = $2",
 		historyEntryVisibleSQL,
 	}
 
 	if snapshot != nil {
-		conditions = append(conditions, fmt.Sprintf("h.watched_at <= $%d", argIdx))
+		plays = append(plays, fmt.Sprintf("h.watched_at <= $%d", argIdx))
 		args = append(args, *snapshot)
 		argIdx++
 	}
 
+	var conditions []string
 	if access.AllowedContentIDs != nil {
 		if len(access.AllowedContentIDs) == 0 {
 			conditions = append(conditions, "1 = 0")
 		} else {
 			contentIDExpr := "mi.content_id"
 			if episodeScope {
-				contentIDExpr = "h.media_item_id"
+				contentIDExpr = "shown.media_item_id"
 			}
 			conditions = append(conditions, fmt.Sprintf("%s = ANY($%d)", contentIDExpr, argIdx))
 			args = append(args, access.AllowedContentIDs)
@@ -189,31 +175,9 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		}
 	}
 
-	if len(access.AllowedLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id
-			  AND mil.media_folder_id = ANY($%d)
-		)`, argIdx))
-		args = append(args, access.AllowedLibraryIDs)
-		argIdx++
-	} else if access.AllowedLibraryIDs != nil {
-		conditions = append(conditions, "1 = 0")
-	}
-
-	if len(access.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
-			SELECT 1
-			FROM media_item_libraries mil_disabled
-			WHERE mil_disabled.content_id = mi.content_id
-			  AND mil_disabled.media_folder_id = ANY($%d)
-		)`, argIdx))
-		args = append(args, access.DisabledLibraryIDs)
-		argIdx++
-	}
-
-	ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
+	// The listing this feeds requires a library of every item it shows, so
+	// only a list of allowed libraries needs that check here.
+	ApplyItemAccess("mi", ItemRead{InLibrary: access.AllowedLibraryIDs == nil, ByKey: true, Fenced: true}, access, &conditions, &args, &argIdx)
 
 	// display_id resolves a history row (which may be an episode) to its shown
 	// item (the series, for episodes). For provider-anchored episode ids the
@@ -224,14 +188,16 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 	// unsatisfiable b-tree scan key, so the planner never descends the index for
 	// them) — an outer-only predicate like NOT LIKE would not actually skip the
 	// probe.
+	// A play of an edition shows its book, as an episode's shows its series.
 	displayIDExpr := fmt.Sprintf(
-		"COALESCE(%s, NULLIF(e.series_id, ''), h.media_item_id)",
+		"COALESCE(%s, NULLIF(e.series_id, ''), %s)",
 		seriesFromAnchoredEpisodeExpr("h.media_item_id"),
+		BookIDSQL("h.media_item_id"),
 	)
 
-	historyIDExpr := displayIDExpr
+	historyID := "shown.display_id"
 	if episodeScope {
-		historyIDExpr = "h.media_item_id"
+		historyID = "shown.media_item_id"
 	}
 
 	// Null-poison the episodes join key for fully-formed anchored episode ids so
@@ -242,21 +208,34 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		anchoredEpisodePredicate("h.media_item_id"),
 	)
 
+	where := ""
+	if len(conditions) > 0 {
+		where = "WHERE " + strings.Join(conditions, " AND ")
+	}
+	// OFFSET 0 resolves the plays before the join. With the lookups inside the
+	// join key, the planner takes them to be dear, and reads the key of every
+	// item in the catalog rather than probing one for each play.
 	return fmt.Sprintf(
 		`SELECT DISTINCT ON (history_events.display_id) history_events.display_id, history_events.watched_at
 		FROM (
-			SELECT %[4]s AS display_id, h.watched_at
-			FROM user_watch_history h
-			LEFT JOIN episodes e
-				ON e.content_id = %[3]s
-			JOIN media_items mi ON mi.content_id = %[1]s
-			WHERE %[2]s
+			SELECT %[4]s AS display_id, shown.watched_at
+			FROM (
+				SELECT %[1]s AS display_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				LEFT JOIN episodes e
+					ON e.content_id = %[3]s
+				WHERE %[5]s
+				OFFSET 0
+			) shown
+			JOIN media_items mi ON mi.content_id = shown.display_id
+			%[2]s
 		) history_events
 		ORDER BY history_events.display_id ASC, history_events.watched_at DESC`,
 		displayIDExpr,
-		strings.Join(conditions, " AND "),
+		where,
 		episodeJoinKey,
-		historyIDExpr,
+		historyID,
+		strings.Join(plays, " AND "),
 	), args
 }
 

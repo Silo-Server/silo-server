@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -47,7 +48,7 @@ func (h *ItemsHandler) loadPlayedPage(ctx context.Context, session *Session, que
 // A row counts when hydrateProgressItems would keep it for typeSet: a
 // media_items row the viewer can see decides by its type, and only without one
 // does a visible episode count. The access conditions are the batch loaders'
-// own (applyCompatItemAccess).
+// own (applyCompatAccess).
 //
 // played is sorted before visibility is checked, so a page without a total
 // checks only the titles up to its end. With a total, visible is read twice,
@@ -75,7 +76,7 @@ func (h *ItemsHandler) visiblePlayedIDs(ctx context.Context, session *Session, q
 	access := h.resolveAccessFilter(ctx, session)
 	argIdx := len(args) + 1
 	itemConditions := []string{"mi.content_id = played.media_item_id"}
-	if !applyCompatItemAccess(access, libraryID, "mi", &itemConditions, &args, &argIdx) {
+	if !applyCompatAccess("mi", catalog.ItemRead{ByKey: true}, access, libraryID, &itemConditions, &args, &argIdx) {
 		return nil, 0, true, nil
 	}
 	itemMatch, episodeMatch := "TRUE", "NULL"
@@ -86,7 +87,7 @@ func (h *ItemsHandler) visiblePlayedIDs(ctx context.Context, session *Session, q
 	}
 	if len(typeSet) == 0 || typeSet[compatEpisodeType] {
 		episodeConditions := []string{"e.content_id = played.media_item_id"}
-		applyCompatItemAccess(access, libraryID, "si", &episodeConditions, &args, &argIdx)
+		applyCompatAccess("si", catalog.ItemRead{ByKey: true, Types: []string{"series"}}, access, libraryID, &episodeConditions, &args, &argIdx)
 		episodeMatch = "(SELECT TRUE FROM episodes e JOIN media_items si ON si.content_id = e.series_id WHERE " +
 			strings.Join(episodeConditions, " AND ") + ")"
 	}

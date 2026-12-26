@@ -183,6 +183,13 @@ finish out of order.
   30 days counts in proportion to its episodes watched with a positive
   weight: in full from 5, and at least a quarter. A series being watched now
   is not scaled, and neither is a negative series score.
+- Audiobooks and ebooks roll up to their book. When a profile has signals on
+  multiple editions, the most favorable edition counts, so a book both heard
+  and read counts once and switching editions does not count as abandonment.
+  The book uses the genres of the edition the profile used most recently, or,
+  when the profile only rated or listed the book, the edition shown to it.
+  (Genres name rows, and the book row's own genres can come from an edition the
+  profile may not see.)
 - Progress below 15% counts as abandonment only after 14 days.
 - The taste vector and clusters average the titles with a positive weight
   only. Dislikes and abandoned titles still count in `signal_counts`, but do
@@ -266,7 +273,11 @@ accounts per title, counted by account, so no single household's ratings are
 shown on their own. Below the floor the row is cached empty. Co-watch pairs,
 which feed Because You Watched and similar titles, follow the same rule: an
 item needs watchers on 5 accounts, and a pair's shared watchers must span 3
-accounts, so one household's profiles cannot make a pair.
+accounts, so one household's profiles cannot make a pair. Books pair only with
+books, and movies and series pair with each other, since no list mixes the two.
+Each item keeps its 50 closest neighbors. Each profile counts with its latest
+500 titles and its latest 500 books separately, so books take no places from
+movies.
 
 Every row, personal or not, and the taste-seed picker offer matched movies
 and series only, the types in `recommendableMediaTypes` (see Media types
@@ -584,8 +595,9 @@ library sections, which scope the whole row to their libraries.
   they already run, so rows cached before a type left the list stop
   showing it at once. Books still shape the taste vector. An item's own
   "More like this" list keeps to the item's type, co-watch neighbors
-  included, so an audiobook's page can still list audiobooks. See Rows for
-  how each row ranks.
+  included, so a book's page lists books. An edition's list matches its book's,
+  except in Audiobookshelf clients, which receive the audiobooks of those books.
+  See Rows for how each row ranks.
 
 ## Reads
 

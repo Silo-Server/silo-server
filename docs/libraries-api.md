@@ -9,6 +9,43 @@ saves the folder and its providers together before it starts monitoring or
 queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
+## Books libraries
+
+A library of type `books` holds audiobooks, ebooks, or both. `book_formats`
+lists the enabled formats (`audiobook` and `ebook`) and appears only on Books
+libraries, on both the library resource and `GET /api/v2/user/libraries`.
+
+- `createLibrary` accepts an optional `book_formats`; omitting it enables both
+  formats. The retired types `audiobooks` and `ebooks` return `422` with an
+  error at `body.type`.
+- `updateLibrary` replaces `book_formats`. Any omitted format is hidden: its
+  books leave all listings and cannot be opened by ID, and scans skip it. Files,
+  progress, history, and added dates are preserved; re-enabling the format
+  restores visibility and queues a scan. A book that another library still shows
+  stays visible there, without the hidden library's files.
+- `book_formats` requires at least one format. An empty list, or any list on a
+  non-`books` library, returns `422` with an error at `body.book_formats`.
+- Changing `type` to or from `books` returns `409 conflict` (with `body.type` in
+  `errors`) unless the library is empty. Changing `type` to `books` without
+  `book_formats` enables both formats.
+
+`GET /api/v2/libraries/provider-defaults` requires `library_type` and accepts
+repeated `book_formats` for `books`. `GET /api/v2/libraries/{id}/providers`
+returns the provider levels for the library's enabled formats, and saving it
+preserves the saved provider chain of any disabled format. Passing repeated
+`book_formats` to that read (for example,
+`?book_formats=audiobook&book_formats=ebook`) returns one level for each named
+format, enabled or not: its saved chain if one exists, otherwise the default
+chain. Re-enabling a format keeps its saved chain, or saves the default chain
+when none exists.
+
+`getLibraryCapabilities` reports `book_formats`, and
+`getUserLibraryCapabilities` reports `supports_book_formats`. See
+[architecture/books-library.md](architecture/books-library.md) for the full
+rules.
+
+## Listings
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`

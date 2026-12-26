@@ -27,11 +27,7 @@ func buildSearchItemsByIDsWithAccessSQL(
 	args := []any{contentIDs}
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
-	ApplyListedLibraryAccessFilter("hydrated_mi.content_id", filter, &mediaConditions, &args, &argIdx)
-	applyAccessFilter("hydrated_mi", AccessFilter{
-		MaturityLimits:     filter.MaturityLimits,
-		ExcludedMediaTypes: filter.ExcludedMediaTypes,
-	}, &mediaConditions, &args, &argIdx)
+	ApplyItemAccess("hydrated_mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true}, filter, &mediaConditions, &args, &argIdx)
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
 	appendEpisodeLibrarySearchAccess(
@@ -160,6 +156,11 @@ func titleRankSQL(vector, tsquery string) string {
 	return fmt.Sprintf("ts_rank_cd(%s, %s, %d)", vector, tsquery, titleRankNormalization)
 }
 
+// overviewRankSQL ranks an overview vector against the query.
+func overviewRankSQL(vector string) string {
+	return "ts_rank_cd(" + vector + ", websearch_to_tsquery('english', $1))"
+}
+
 // yearSuffixedTitleSQL matches a title that is the query followed by the
 // item's own year. Providers disambiguate remakes and reboots that way, so
 // "Castle (2009)" is the exact title for a "Castle" search.
@@ -206,17 +207,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			args = append(args, mediaTypes)
 			argIdx++
 		}
-		var libraryConditions []string
-		ApplyListedLibraryAccessFilter("mi.content_id", filter, &libraryConditions, &args, &argIdx)
-		if len(libraryConditions) > 0 {
-			// Keep membership checks on the indexed title/alias identities. A
-			// hoisted semi-join can hash an entire allowed library for a rare hit.
-			mediaConditions = append(mediaConditions, "COALESCE((SELECT "+strings.Join(libraryConditions, " AND ")+" OFFSET 0), FALSE)")
-		}
-		applyAccessFilter("mi", AccessFilter{
-			MaturityLimits:     filter.MaturityLimits,
-			ExcludedMediaTypes: filter.ExcludedMediaTypes,
-		}, &mediaConditions, &args, &argIdx)
+		ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Fenced: true, OnePerBook: true, Types: mediaTypes}, filter, &mediaConditions, &args, &argIdx)
 		mediaConditions = append(mediaConditions, MangaChapterExclusionWhere("mi"))
 	}
 
@@ -262,9 +253,9 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	args = append(args, parsed.Phrase)
 	argIdx++
 
-	var mediaTitleConditions, mediaOverviewConditions []string
-	if includeMediaItems {
-		titleMatch := lookup.condition("title_mi.title_normalized", "title_mi.search_title_vector")
+	// titleMatches admits the media_items rows alias by their titles.
+	titleMatches := func(alias string) string {
+		titleMatch := lookup.condition(alias+".title_normalized", alias+".search_title_vector")
 		if lookup.exactShort {
 			// A short word admits only whole titles, so also admit the title
 			// followed by its year. A positive year's text starts with a digit,
@@ -272,9 +263,22 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			// follows '9') of the text_pattern_ops title_normalized index. A
 			// "<word> %" prefix rechecked every title that starts with the word,
 			// tens of thousands for "the", to keep the few followed by a year.
-			titleMatch = fmt.Sprintf("(%[1]s OR (title_mi.title_normalized ~>=~ ($%[2]d || ' 0') AND title_mi.title_normalized ~<~ ($%[2]d || ' :') AND %[3]s))",
-				titleMatch, exactIdx, yearSuffixedTitleSQL("title_mi.title_normalized", "title_mi.year", exactIdx))
+			titleMatch = fmt.Sprintf("(%[1]s OR (%[4]s.title_normalized ~>=~ ($%[2]d || ' 0') AND %[4]s.title_normalized ~<~ ($%[2]d || ' :') AND %[3]s))",
+				titleMatch, exactIdx, yearSuffixedTitleSQL(alias+".title_normalized", alias+".year", exactIdx), alias)
 		}
+		return titleMatch
+	}
+	var mediaTitleConditions []string
+	var mediaOverviews []overviewSource
+	aliasMatches := ""
+	if includeMediaItems {
+		books := newBookSearch(mediaTypes, filter, &args, &argIdx)
+		editionMatch := lookup.condition("edition.title_normalized", "edition.search_title_vector")
+		if books.limited {
+			editionMatch = titleMatches("edition") // The row of the book does not find it.
+		}
+		aliasMatches = books.names(editionMatch, lookup.condition("mia.normalized_title", "to_tsvector('simple', mia.normalized_title)"))
+		titleMatch := strings.Join(append([]string{titleMatches("title_mi")}, books.ownText("title_mi", fieldNameLocked)...), " AND ")
 		// Index each source separately and deduplicate identity before policy
 		// and ranking. A runtime alias array inside OR forces generic prepared
 		// plans to recheck that array per row, making broad alias queries quadratic.
@@ -282,7 +286,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			titleMatch + " UNION SELECT alias_scores.content_id FROM alias_scores)"
 		mediaTitleConditions = append([]string{mediaMatch}, mediaConditions...)
 		if !narrowTitleLookup {
-			mediaOverviewConditions = append([]string{searchOverviewMatchCondition(mediaSearchOverviewVector)}, mediaConditions...)
+			mediaOverviews = books.overviews(mediaConditions)
 		}
 	}
 	var episodeTitle, episodeOverview *episodeSearchSource
@@ -304,6 +308,10 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		}
 	}
 
+	// A viewer with limits has the matches ranked by the titles that they are shown. The
+	// count does not rank, so it takes only the arguments that are bound so far.
+	var shown *shownBooks
+	countArgs := len(args)
 	if includeMediaItems {
 		mediaAliasArms := mixedSearchAliasArms{
 			exactArm:        "COALESCE(search_alias.exact_title_match, 0) > 0",
@@ -311,20 +319,24 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			prefixRank:      "COALESCE(search_alias.title_prefix_rank, 0)",
 			contiguousWords: "search_alias.contiguous_title_words",
 		}
+		shown = newShownBooks(filter, mediaTypes, true, &args, &argIdx).forSearch()
+		title, year, titleVector := shown.text("mi.title"), shown.text("mi.year"), shown.text(mediaSearchTitleVector)
+		normalized := shown.text("mi.title_normalized")
+		titles := []string{normalized, shown.text("mi.original_title_normalized"), shown.text("mi.sort_title_normalized")}
 		titleBranches = append(titleBranches, buildMixedSearchCandidateBranch(
-			"mi.content_id", "mi.type", "mi.title", "mi.year",
-			mediaSearchTitleVector, mediaSearchOverviewVector,
-			[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
-			"media_items mi LEFT JOIN alias_scores search_alias ON search_alias.content_id = mi.content_id",
+			"mi.content_id", "mi.type", title, year,
+			titleVector, mediaSearchOverviewVector,
+			titles, normalized,
+			"media_items mi"+shown.join()+" LEFT JOIN alias_scores search_alias ON search_alias.content_id = mi.content_id",
 			mediaTitleConditions, exactIdx, yearIdx, phraseIdx,
 			&mediaAliasArms, false, false,
 		))
-		if !narrowTitleLookup {
+		for _, source := range mediaOverviews {
 			overviewBranches = append(overviewBranches, buildMixedSearchCandidateBranch(
-				"mi.content_id", "mi.type", "mi.title", "mi.year",
-				mediaSearchTitleVector, mediaSearchOverviewVector,
-				[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
-				"media_items mi", mediaOverviewConditions, exactIdx, yearIdx, phraseIdx,
+				"mi.content_id", "mi.type", title, year,
+				titleVector, source.vector,
+				titles, normalized,
+				source.from+shown.join(), source.conditions, exactIdx, yearIdx, phraseIdx,
 				nil, true, false,
 			))
 		}
@@ -338,7 +350,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 
 	innerCTEs := make([]string, 0, 2)
 	if includeMediaItems {
-		innerCTEs = append(innerCTEs, buildMixedSearchAliasScoresCTE(lookup))
+		innerCTEs = append(innerCTEs, buildMixedSearchAliasScoresCTE(lookup, aliasMatches))
 	}
 	titleScoredBody := strings.Join(titleBranches, "\nUNION ALL\n")
 	var scoredBody string
@@ -368,32 +380,15 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	// The alphabetical jump narrows the ranked rows only. Applying it while
 	// matching would let a letter with no title hits fall back to overview
 	// matches the unfiltered search never returns.
-	grouped := cursor != nil && cursor.request.GroupByWork
 	prefixCondition := ""
 	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
-		relation := "scored"
-		if grouped {
-			relation = "source_scored"
-		}
 		var arg any
-		prefixCondition, arg = searchNamePrefixCondition(relation, prefix, argIdx)
-		args = append(args, arg)
+		prefixIdx := argIdx
 		argIdx++
-	}
-	if grouped {
-		if prefixCondition != "" || cursor.request.Definition.Limit != nil {
-			// Like the combined path: prefix, then cap, then work representative.
-			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored"
-			if prefixCondition != "" {
-				scoredBody += " WHERE " + prefixCondition
-			}
-		}
-		if cap := cursor.request.Definition.Limit; cap != nil {
-			scoredBody += fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
-			args = append(args, *cap)
-			argIdx++
-		}
-		scoredCTE = "WITH raw_scored AS (" + scoredBody + "), work_scored AS (SELECT raw_scored.*, ROW_NUMBER() OVER (PARTITION BY CASE WHEN raw_scored.type IN ('ebook','audiobook') AND work_link.work_id IS NOT NULL THEN 'work:' || work_link.work_id ELSE 'item:' || raw_scored.content_id END ORDER BY " + mixedSearchOrder("raw_scored.") + ") AS work_rank FROM raw_scored LEFT JOIN literary_work_items work_link ON work_link.content_id=raw_scored.content_id), scored AS (SELECT * FROM work_scored WHERE work_rank=1)"
+		args = append(args, nil)
+		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, prefixIdx, shown)
+		args[prefixIdx-1] = arg
+		countArgs = len(args)
 	}
 	postFilter := `FROM scored`
 	if narrowTitleLookup {
@@ -406,8 +401,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		// one-time filter without widening either indexed title lookup.
 		postFilter += ` WHERE $1::text IS NOT NULL`
 	}
-	if prefixCondition != "" && !grouped {
-		// Grouped rows already passed the prefix in source_scored.
+	if prefixCondition != "" {
 		if narrowTitleLookup {
 			postFilter += " AND " + prefixCondition
 		} else {
@@ -421,7 +415,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	}
 	countPostFilter := postFilter
 	if cursor != nil {
-		cursor.countArgs = append([]any(nil), args...)
+		cursor.countArgs = append([]any(nil), args[:countArgs]...)
 		if cursor.after != nil && len(cursor.after.Keys) > 0 {
 			seek, seekArgs, err := cursorSeekSQL(searchFTSTerms(), &QueryCursor{Keys: cursor.after.Keys}, argIdx)
 			if err != nil {
@@ -479,8 +473,9 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		JOIN %s ON true
 		ORDER BY %s`, qualifiedItemColumns("hydrated"), finalTotalColumn, hydratedRelation, mixedSearchOrder("page."))
 	countSQL = scoredCTE + fmt.Sprintf("\nSELECT COUNT(*)\n%s", countPostFilter)
-	if !grouped && prefixCondition == "" {
-		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviewConditions, includeMediaItems,
+	// A page without a cursor counts with all arguments of its query.
+	if prefixCondition == "" && (cursor != nil || shown == nil) {
+		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviews, includeMediaItems, aliasMatches,
 			episodeTitle, episodeOverview, lookup, yearIdx, phraseIdx)
 	}
 	if cursor != nil && episodeTitle != nil && !includeMediaItems && prefixCondition == "" {
@@ -605,25 +600,23 @@ func (s *episodeSearchSource) branch(exactIdx, yearIdx, phraseIdx int) string {
 
 // Counts need candidate identity, not relevance. Keep the same access and
 // title-family gate, and rank only overview fallback rows to enforce its floor.
-// Grouped work counts retain the scored path because a definition's cap applies
-// before grouping and therefore depends on relevance order.
 func buildMixedSearchCountSQL(
-	mediaTitle, mediaOverview []string, includeMedia bool,
+	mediaTitle []string, mediaOverviews []overviewSource, includeMedia bool, aliasMatches string,
 	episodeTitle, episodeOverview *episodeSearchSource,
 	lookup searchTitleLookup, yearIdx, phraseIdx int,
 ) string {
 	ctes := []string{fmt.Sprintf(`search_parameters AS (SELECT $1::text, $2::text, $%d::text, $%d::int, $%d::text)`, lookup.exactIdx, yearIdx, phraseIdx)}
 	if includeMedia {
 		ctes = append(ctes, `alias_scores AS MATERIALIZED (
-			SELECT DISTINCT mia.content_id FROM media_item_aliases mia
-			WHERE `+mixedSearchAliasMatchCondition(lookup)+`)`)
+			SELECT DISTINCT mia.content_id FROM (`+aliasMatches+`) mia)`)
 	}
 	titles := []string{}
 	overviews := []string{}
 	if includeMedia {
 		titles = append(titles, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(mediaTitle, " AND "))
-		if len(mediaOverview) > 0 {
-			overviews = append(overviews, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(mediaOverview, " AND ")+fmt.Sprintf(" AND ts_rank_cd(%s, websearch_to_tsquery('english', $1)) >= %g", mediaSearchOverviewVector, overviewMatchFloor))
+		for _, source := range mediaOverviews {
+			overviews = append(overviews, "SELECT mi.content_id FROM "+source.from+" WHERE "+strings.Join(source.conditions, " AND ")+
+				fmt.Sprintf(" AND %s >= %g", overviewRankSQL(source.vector), overviewMatchFloor))
 		}
 	}
 	episodeCandidates := func(source *episodeSearchSource) string {
@@ -637,7 +630,7 @@ func buildMixedSearchCountSQL(
 		titles = append(titles, episodeCandidates(episodeTitle))
 	}
 	if episodeOverview != nil {
-		overviews = append(overviews, episodeCandidates(episodeOverview)+fmt.Sprintf(" AND ts_rank_cd(%s, websearch_to_tsquery('english', $1)) >= %g", episodeSearchOverviewVector, overviewMatchFloor))
+		overviews = append(overviews, episodeCandidates(episodeOverview)+fmt.Sprintf(" AND %s >= %g", overviewRankSQL(episodeSearchOverviewVector), overviewMatchFloor))
 	}
 	ctes = append(ctes, "title_candidates AS MATERIALIZED ("+strings.Join(titles, " UNION ALL ")+")")
 	if len(overviews) == 0 {
@@ -652,10 +645,6 @@ func buildMixedSearchCountSQL(
 	return "WITH " + strings.Join(ctes, ",\n") + " SELECT COUNT(*) FROM candidates"
 }
 
-func mixedSearchAliasMatchCondition(lookup searchTitleLookup) string {
-	return lookup.condition("mia.normalized_title", "to_tsvector('simple', mia.normalized_title)")
-}
-
 // buildMixedSearchAliasScoresCTE performs one index-backed pass over aliases
 // matching the exact, leading-prefix, or FTS-prefix path, then reuses those
 // scores for candidate admission and ranking. Keeping this work uncorrelated is
@@ -663,9 +652,10 @@ func mixedSearchAliasMatchCondition(lookup searchTitleLookup) string {
 // index once per media candidate when PostgreSQL failed to parameterize them.
 // On large alias catalogs that turned a selective search into millions of
 // index-entry visits and pushed the plan over the JIT threshold.
-func buildMixedSearchAliasScoresCTE(lookup searchTitleLookup) string {
+//
+// aliasMatches selects the names that match, each with the item it names (bookSearch.names).
+func buildMixedSearchAliasScoresCTE(lookup searchTitleLookup, aliasMatches string) string {
 	weightedAliasVector := `setweight(to_tsvector('simple', mia.normalized_title), 'A')`
-	matchCondition := mixedSearchAliasMatchCondition(lookup)
 	return fmt.Sprintf(`alias_scores AS MATERIALIZED (
 		SELECT
 			mia.content_id,
@@ -673,15 +663,14 @@ func buildMixedSearchAliasScoresCTE(lookup searchTitleLookup) string {
 			MAX(%[2]s) AS contiguous_title_match,
 			MAX(CASE WHEN $2 <> '' THEN %[3]s ELSE 0 END) AS title_prefix_rank,
 			MIN(%[4]s) AS contiguous_title_words
-		FROM media_item_aliases mia
-		WHERE %[5]s
+		FROM (%[5]s) mia
 		GROUP BY mia.content_id
 	)`,
 		lookup.exactIdx,
 		titlePositionSQL([]string{"mia.normalized_title"}, lookup.exactIdx),
 		titleRankSQL(weightedAliasVector, titlePrefixQuery),
 		titleWordsSQL([]string{"mia.normalized_title"}, lookup.exactIdx),
-		matchCondition,
+		aliasMatches,
 	)
 }
 
@@ -769,7 +758,7 @@ func buildMixedSearchCandidateBranch(
 	prefixRankExpr := titlePrefixRankSQL(wordsExpr, rankExpr)
 	overviewRankExpr := "0::real"
 	if rankOverview {
-		overviewRankExpr = fmt.Sprintf("ts_rank_cd(%s, websearch_to_tsquery('english', $1))", overviewVector)
+		overviewRankExpr = overviewRankSQL(overviewVector)
 	}
 	selectModifier := ""
 	if distinctRows {
@@ -803,17 +792,17 @@ func buildMixedSearchCandidateBranch(
 // searchNamePrefixCondition matches a scored search row against the key title
 // sorting orders by: the sort title (or title) for media items, and
 // episodeSortKeySQL for episodes. It returns the condition with its bind
-// argument for $argIdx.
+// argument for $argIdx. shown is how the viewer is shown books.
 // Each key is read by a scalar subquery, which runs per matched row on the
 // primary key. PostgreSQL may turn an EXISTS here into a hashed subplan, which
 // reads all of episodes and media_items however few rows matched.
-func searchNamePrefixCondition(alias, prefix string, argIdx int) (string, any) {
+func searchNamePrefixCondition(alias, prefix string, argIdx int, shown *shownBooks) (string, any) {
 	episode, arg := namePrefixCondition(episodeSortKeySQL, prefix, argIdx)
-	media, _ := sortTitlePrefixCondition(prefix, argIdx)
+	media, _ := namePrefixCondition(shown.text(sortTitleKeyExpr), prefix, argIdx)
 	return fmt.Sprintf(`COALESCE(CASE WHEN %[1]s.type = 'episode'
 		THEN (SELECT %[2]s FROM episodes e WHERE e.content_id = %[1]s.content_id)
-		ELSE (SELECT %[3]s FROM media_items mi WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
-		alias, episode, media), arg
+		ELSE (SELECT %[3]s FROM media_items mi%[4]s WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
+		alias, episode, media, shown.join()), arg
 }
 
 // appendEpisodeCatalogSearchAccess applies episode-library policy directly to

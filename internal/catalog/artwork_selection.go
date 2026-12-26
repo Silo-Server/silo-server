@@ -151,7 +151,7 @@ func (s *DetailService) PublishArtworkSelection(ctx context.Context, selection A
 	if s == nil || s.itemRepo == nil || s.itemRepo.pool == nil {
 		return fmt.Errorf("catalog: artwork persistence is not configured")
 	}
-	tx, err := s.itemRepo.pool.Begin(ctx)
+	tx, err := s.itemRepo.pool.BeginTx(ctx, MetadataCurationTxOptions(ctx))
 	if err != nil {
 		return fmt.Errorf("catalog: begin artwork publication: %w", err)
 	}
@@ -188,6 +188,11 @@ func PublishArtworkSelectionInTx(ctx context.Context, tx pgx.Tx, selection Artwo
 			return slot.notFound
 		}
 		return fmt.Errorf("catalog: lock artwork target: %w", err)
+	}
+	if slot.table == artworkItemsTable {
+		if err := GuardMetadataCurationItems(ctx, tx, selection.TargetContentID); err != nil {
+			return err
+		}
 	}
 
 	// The pointer and the slot's lock change in one statement on the row

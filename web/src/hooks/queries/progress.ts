@@ -1,10 +1,23 @@
 import { useCallback } from "react";
-import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useMutation,
+  useQuery,
+  useQueries,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
-import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import { v2, type V2Result } from "@/api/v2/request";
 import { catalogKeys, progressKeys } from "./keys";
 import { fetchCatalogItemDetail } from "./catalogRead";
+import { cancelItemDetailQueries, expireEditionProgress } from "./mediaSurfaceRefresh";
+import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
+import { applyEditionProgress, applyPlaybackProgressToCache } from "./playbackProgressCache";
 
 interface ContinueWatchingOptions {
   enabled?: boolean;
@@ -74,11 +87,15 @@ export function useContinueWatching(
   };
 }
 
-interface ReportMediaProgressVars {
+interface MediaProgressReport {
   contentId: string;
   positionSeconds: number;
   durationSeconds: number;
-  forceOverwrite?: boolean;
+}
+
+interface ReportMediaProgressVars extends MediaProgressReport {
+  /** When it was played, for a report made offline. */
+  playedAt?: string;
 }
 
 // The mutation cache keeps a report's variables after it settles. The captured
@@ -86,15 +103,18 @@ interface ReportMediaProgressVars {
 const reportContexts = new WeakMap<ReportMediaProgressVars, ProfileRequestContextSnapshot>();
 
 /**
- * Returns a function that saves a position for the profile that listened,
- * captured with the position. Null, when no session can carry it, refuses the
- * write: it must not go out as whoever is active when it is sent.
+ * Returns a function that saves the position a running player plays, for the
+ * profile that listened, captured with the position. Null, when no session can
+ * carry it, refuses the write: it must not go out as whoever is active when it
+ * is sent.
  */
 export function useReportMediaProgress() {
   const queryClient = useQueryClient();
   const { mutate } = useMutation({
+    // A page that owes a refresh waits for the write, or it would read the position before it.
+    mutationKey: PERSONAL_STATE_WRITE_KEY,
     mutationFn: async (report: ReportMediaProgressVars) => {
-      const { contentId, positionSeconds, durationSeconds, forceOverwrite = true } = report;
+      const { contentId, positionSeconds, durationSeconds, playedAt } = report;
       const profileContext = reportContexts.get(report);
       if (!profileContext) throw new StaleApiRequestContextError();
       const result = await v2("POST /api/v2/sync/progress", {
@@ -105,7 +125,9 @@ export function useReportMediaProgress() {
               media_item_id: contentId,
               position_ms: Math.round(positionSeconds * 1000),
               duration_ms: Math.round(durationSeconds * 1000),
-              force_overwrite: forceOverwrite,
+              // What plays now counts, also further back. A report that waited for the connection
+              // counts only if no other device has played since.
+              ...(playedAt ? { updated_at: playedAt } : { force_overwrite: true }),
             },
           ],
         },
@@ -114,23 +136,36 @@ export function useReportMediaProgress() {
       if (failed?.status === "failure") throw new Error(failed.failure.detail);
       return result;
     },
-    onSuccess: (_data, variables) => {
+    onMutate: async (report) => {
+      const profileContext = reportContexts.get(report);
+      // After a profile switch the cache is another profile's.
+      if (!profileContext || !isCapturedProfileAuthorityActive(profileContext)) return;
+      const { contentId, positionSeconds, durationSeconds } = report;
+      await cancelItemDetailQueries(queryClient, contentId);
+      applyPlaybackProgressToCache(queryClient, { contentId, positionSeconds, durationSeconds });
+      if (durationSeconds > 0) {
+        const ratio = Math.min(1, positionSeconds / durationSeconds);
+        applyEditionProgress(queryClient, contentId, ratio, positionSeconds);
+      }
+    },
+    onSuccess: (_data, { contentId }) => {
       // Progress genuinely changed → refresh progress-derived surfaces
       // (continue-watching etc.). Scope the catalog invalidation to THIS item's
-      // detail rather than all of `catalog`: a progress report fires every ~10s
-      // during playback, and invalidating catalogKeys.all refetched every active
-      // browse/detail query — including the large audiobook author/narrator
-      // group lists — on every tick.
+      // detail and its book's rather than all of `catalog`: a progress report
+      // fires every ~10s during playback, and invalidating catalogKeys.all
+      // refetched every active browse/detail query, including the large
+      // audiobook author/narrator group lists, on every tick.
       queryClient.invalidateQueries({ queryKey: progressKeys.all });
-      queryClient.invalidateQueries({
-        queryKey: catalogKeys.itemDetail(variables.contentId),
-      });
+      queryClient.invalidateQueries({ queryKey: catalogKeys.itemDetail(contentId) });
+      expireEditionProgress(queryClient, contentId, "book");
     },
   });
   return useCallback(
-    (report: ReportMediaProgressVars, profileContext: ProfileRequestContextSnapshot | null) => {
-      if (profileContext) reportContexts.set(report, profileContext);
-      mutate(report);
+    (report: MediaProgressReport, profileContext: ProfileRequestContextSnapshot | null) => {
+      const online = onlineManager.isOnline();
+      const captured = { ...report, playedAt: online ? undefined : new Date().toISOString() };
+      if (profileContext) reportContexts.set(captured, profileContext);
+      mutate(captured);
     },
     [mutate],
   );

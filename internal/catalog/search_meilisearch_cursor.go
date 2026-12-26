@@ -76,7 +76,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	}
 	if req.Seek != nil {
 		var err error
-		position, err = p.visibleRankingBoundary(ctx, session.IDs, req.Access, *req.Seek)
+		position, err = p.visibleRankingBoundary(ctx, session.IDs, req.hitAccess(), *req.Seek)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +92,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	batchSize := req.Limit
 	for position < len(session.IDs) && len(items) < req.Limit {
 		end := min(position+batchSize, len(session.IDs))
-		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.Access)
+		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.hitAccess())
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +206,7 @@ func (p *MeilisearchSearchProvider) createRankingSession(ctx context.Context, re
 		}
 	}
 	if request.Hybrid == nil {
-		ids, err = p.keywordRankingWindow(ctx, state.ActiveIndexUID, request, window)
+		ids, err = p.keywordRankingWindow(ctx, state.ActiveIndexUID, req, request, window)
 		if err != nil {
 			return nil, err
 		}
@@ -231,15 +231,17 @@ func (p *MeilisearchSearchProvider) createRankingSession(ctx context.Context, re
 // no people query is sent, the one keyword query cut to the hits that match
 // as well as its first (keywordSearch). A failure falls back to PostgreSQL
 // and trips the circuit when Meilisearch itself is at fault.
-func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, indexUID string, request meilisearchSearchRequest, window int) ([]string, error) {
+func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, indexUID string, req CatalogSearchRequest, request meilisearchSearchRequest, window int) ([]string, error) {
 	var ids []string
 	var fetched int
 	var err error
 	if _, withPeople := peopleSearchRequest(request); withPeople {
-		ids, fetched, err = p.keywordRanking(ctx, indexUID, request, window)
+		var combined meilisearchKeywordHits
+		combined, fetched, err = p.keywordRanking(ctx, indexUID, req, request, window)
+		ids = meilisearchHitIDs(combined.Hits)
 	} else {
 		var page meilisearchKeywordPage
-		page, err = p.keywordSearch(ctx, indexUID, request, nil)
+		page, err = p.keywordSearch(ctx, indexUID, req, request, nil)
 		ids, fetched = meilisearchHitIDs(page.Kept), page.Fetched
 	}
 	if err != nil {
@@ -266,7 +268,6 @@ func (p *MeilisearchSearchProvider) rankingWindowExecutor(req CatalogSearchReque
 	if err != nil {
 		return nil, QueryDefinition{}, AccessFilter{}, err
 	}
-	executor.GroupByWork = req.GroupByWork
 	if relevance {
 		executor.SourceOrder = []queryCursorTerm{
 			{expression: "array_position($1::text[],mi.content_id)", kind: cursorKindNumber, nullsLast: true},

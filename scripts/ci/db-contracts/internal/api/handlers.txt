@@ -1,3 +1,61 @@
+# A batch that marks a book one way and its edition the other succeeds, and says both.
+./internal/api/handlers TestBatchRefusesABookAgainstItsEditionDB
+# A refused or failed batch finishes the ebook of a book, or ebooks escape its limit.
+./internal/api/handlers TestBatchWritesEbooksWithTheRestDB
+# A book's card offers a format out of reach, or the position of another edition.
+./internal/api/handlers TestBookCardsDescribeTheEditionUsedLastDB
+# Marking a book finished in one library marks an edition of another library.
+./internal/api/handlers TestBookMarkFollowsItsLibraryDB
+# A row or list shows a limited viewer the title or cover of an edition they may not see.
+./internal/api/handlers TestCardsSayNothingOfAHiddenEditionDB
+# A book that got its catalog ID cannot be added to a collection from a page
+# opened before, or a hidden edition's ID answers unlike an unknown one.
+./internal/api/handlers TestCollectionsFollowOldBookIDsDB
+# Switching a format off and on leaves books with another edition's text, or undoes an admin's choice.
+./internal/api/handlers TestBookFormatRoundTripKeepsBooksDB
+# A Continue card is in the wrong language, or names an edition out of reach.
+./internal/api/handlers TestContinueCardShowsItsBookDB
+# A curator changes a book that came to a library they may not edit.
+./internal/api/handlers TestCuratorLosesABookWithItsNewEditionDB
+# An ebook dismissed from Home is missing from the list that brings it back.
+./internal/api/handlers TestDismissedEbookIsListedDB
+# An edition's page leaves out the collections that hold its book.
+./internal/api/handlers TestEditionIsInTheCollectionsOfItsBookDB
+# An admin corrects an edition's title or authors, and the book keeps the old ones.
+./internal/api/handlers TestEditingAnEditionUpdatesItsBookDB
+# A library that hides a book's format offers none of its files, though another library shows the book.
+./internal/api/handlers TestFilesOfHiddenBooksDB
+# A finished book stays on the watchlist.
+./internal/api/handlers TestFinishingAnEditionClearsTheWatchlistDB
+# Saving providers while a book format is off keeps that format's chain.
+./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
+# A curator gains no rights over a book because another library hides it.
+./internal/api/handlers TestHiddenBookStillCountsForCurationDB
+# The history page lists every edition of a book heard, or names one out of reach.
+./internal/api/handlers TestHistoryShowsABookOnceDB
+# A library cannot be created or changed into a type or format that would
+# strand its books.
+./internal/api/handlers TestLibraryBookFormatsDB
+# Turning a library into a books library waits for a scan storing its first file, and is then refused.
+./internal/api/handlers TestLibraryTypeChangeWaitsForScanDB
+# Marking a book marks the wrong edition, one the viewer may not see, or leaves
+# it finished after an unmark.
+./internal/api/handlers TestMarkingABookMarksItsEditionsDB
+# Match on a book replaces the book with one of a provider's titles.
+./internal/api/handlers TestMatchRefusesBooksDB
+# A rating given on an edition does not show on its book.
+./internal/api/handlers TestRatingAnEditionRatesTheBookDB
+# The reader saves a position or an annotation on a book, where no ebook shows it.
+./internal/api/handlers TestReaderRefusesABookDB
+# Removing a book from history does nothing while a play of an edition out of reach is on its card.
+./internal/api/handlers TestRemovingABookFromHistoryDB
+# A Home row's card opens an edition that its page, opened from the row, does not list.
+./internal/api/handlers TestRowCardsKeepToTheLibraryOfTheRowDB
+# A server collection keeps an edition an admin removed, or lists a book twice.
+./internal/api/handlers TestServerCollectionsHoldBooksDB
+./internal/api/handlers TestWatchedBatchTakesBooksDB
+# A position uploaded for a book is saved where no edition can resume it.
+./internal/api/handlers TestSyncRefusesProgressOnABookDB
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 

@@ -1,6 +1,7 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
 import { API_READ_TIMEOUT_MS } from "@/api/requestDeadline";
 import type {
+  BookEdition,
   HomeSectionItemsResponse,
   ItemDetail,
   SeasonDetailResponse,
@@ -143,13 +144,64 @@ function refetchDetailWhenWritesSettle(queryClient: QueryClient, itemId: string)
   refetchOnceSettled();
 }
 
+// A book's detail holds the progress of its audiobooks and ebooks. The player, the reader, a mark
+// and a realtime event all name only the edition.
+function isBookOfEdition(query: Query, editionId: string): boolean {
+  const itemId = getQueryKeyItemId(query.queryKey);
+  if (!itemId || !isItemDetailQueryKey(query.queryKey, itemId)) return false;
+  const detail = query.state.data as ItemDetail | undefined;
+  return detail?.book?.editions.some((edition) => edition.content_id === editionId) ?? false;
+}
+
+/** Changes an edition inside its cached book, as updateCatalogItemDetail does an item. */
+export function updateCachedEdition(
+  queryClient: QueryClient,
+  editionId: string,
+  update: (edition: BookEdition) => BookEdition,
+) {
+  const books = queryClient
+    .getQueryCache()
+    .findAll({ predicate: (query) => isBookOfEdition(query, editionId) })
+    .map((query) => getQueryKeyItemId(query.queryKey) as string);
+  for (const bookId of new Set(books)) {
+    updateCatalogItemDetail(queryClient, bookId, (detail) => {
+      if (!detail.book) return detail;
+      const editions = detail.book.editions.map((edition) =>
+        edition.content_id === editionId ? update(edition) : edition,
+      );
+      return { ...detail, book: { ...detail.book, editions } };
+    });
+  }
+}
+
+/**
+ * Marks the cached detail of an edition and of its book as outdated. Until it is read again,
+ * Resume asks for the position before it starts (useBookPlayer). An open page of the book is read
+ * again at once with "book"; the reader keeps the edition's own detail open while it saves.
+ */
+export function expireEditionProgress(
+  queryClient: QueryClient,
+  editionId: string,
+  refetch: "book" | "none",
+) {
+  void queryClient.invalidateQueries({
+    predicate: (query) => isItemDetailQueryKey(query.queryKey, editionId),
+    refetchType: "none",
+  });
+  void queryClient.invalidateQueries({
+    predicate: (query) => isBookOfEdition(query, editionId),
+    refetchType: refetch === "book" ? "active" : "none",
+  });
+}
+
 // Callers must await this before writing optimistic state. The default
 // `revert: true` restores the pre-fetch snapshot and leaves the query idle;
 // `revert: false` would instead put an in-flight query into an error state
 // carrying a CancelledError, which surfaces as a bogus "CancelledError" toast.
 export function cancelItemDetailQueries(queryClient: QueryClient, itemId: string) {
   return queryClient.cancelQueries({
-    predicate: (query) => isItemDetailQueryKey(query.queryKey, itemId),
+    predicate: (query) =>
+      isItemDetailQueryKey(query.queryKey, itemId) || isBookOfEdition(query, itemId),
   });
 }
 
@@ -403,6 +455,9 @@ function relatedItemIds(queryClient: QueryClient, itemId: string, seriesId?: str
             : seasonIds.get(seriesId)?.get(detail.season_number);
         if (seasonId) link(seasonId, owner);
       }
+      // Progress names an edition, and its book shows it.
+      if (detail?.work_id) link(detail.work_id, owner);
+      for (const edition of detail?.book?.editions ?? []) link(owner, edition.content_id);
     }
   }
 

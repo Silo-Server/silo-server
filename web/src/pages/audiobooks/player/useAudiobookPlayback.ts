@@ -288,6 +288,8 @@ export function useAudiobookPlayback({
   const playAfterSourceSwitchRef = useRef(false);
   const autoPlayPendingRef = useRef(autoPlay);
   const playingRef = useRef(false);
+  // Whether the book has played since this player opened.
+  const hasPlayedRef = useRef(false);
   // Set when the last part ended and its session was stopped. The element
   // keeps its (now revoked) source; the next Play or seek starts a new
   // attempt instead of touching it.
@@ -494,19 +496,25 @@ export function useAudiobookPlayback({
       // A loading or refused start has no playback to persist. UI seek/pause
       // events must not create a Continue Listening entry for it.
       if (!sessionIdRef.current || !planRef.current) return;
-      // Unmounting for a profile switch reports after the next profile is
-      // active, so name the profile the player belongs to.
-      const profileId = config.getProfileId();
-      reportProgress(
-        {
-          contentId,
-          positionSeconds: Math.floor(safeNumber(posSeconds)),
-          durationSeconds: Math.floor(safeNumber(duration)),
-        },
-        profileId
-          ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
-          : null,
-      );
+      // A saved position replaces that of every other device, so only what was
+      // played may. A player that was opened and closed again is where it
+      // started, a little before the saved position. One that closes while
+      // paused saved its position then, and another device can have played since.
+      if (hasPlayedRef.current && (!final || playingRef.current)) {
+        // Unmounting for a profile switch reports after the next profile is
+        // active, so name the profile the player belongs to.
+        const profileId = config.getProfileId();
+        reportProgress(
+          {
+            contentId,
+            positionSeconds: Math.floor(safeNumber(posSeconds)),
+            durationSeconds: Math.floor(safeNumber(duration)),
+          },
+          profileId
+            ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
+            : null,
+        );
+      }
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
   }, [config, contentId, duration, reportProgress]);
@@ -745,6 +753,9 @@ export function useAudiobookPlayback({
       setPlaying(true);
       reportSessionRef.current(absoluteFromAudio(), false);
     };
+    const onPlaying = () => {
+      hasPlayedRef.current = true;
+    };
     const onPause = () => {
       playingRef.current = false;
       pausedAtRef.current = performance.now();
@@ -804,6 +815,7 @@ export function useAudiobookPlayback({
     audio.addEventListener("durationchange", onDurationChange);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
     audio.addEventListener("play", onPlay);
+    audio.addEventListener("playing", onPlaying);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("seeked", onSeeked);
     audio.addEventListener("ended", onEnded);
@@ -815,6 +827,7 @@ export function useAudiobookPlayback({
       audio.removeEventListener("durationchange", onDurationChange);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
       audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("playing", onPlaying);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("seeked", onSeeked);
       audio.removeEventListener("ended", onEnded);

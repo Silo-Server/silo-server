@@ -12,10 +12,9 @@ import (
 )
 
 type CatalogHandler struct {
-	resolver    *catalog.CatalogResolver
-	itemsH      *ItemsHandler
-	workSummary catalog.WorkSummaryProvider
-	boxSets     *catalog.BoxSetRepository
+	resolver *catalog.CatalogResolver
+	itemsH   *ItemsHandler
+	boxSets  *catalog.BoxSetRepository
 }
 
 func NewCatalogHandler(resolver *catalog.CatalogResolver, itemsH *ItemsHandler) *CatalogHandler {
@@ -23,10 +22,6 @@ func NewCatalogHandler(resolver *catalog.CatalogResolver, itemsH *ItemsHandler) 
 		resolver: resolver,
 		itemsH:   itemsH,
 	}
-}
-
-func (h *CatalogHandler) SetWorkSummaryProvider(provider catalog.WorkSummaryProvider) {
-	h.workSummary = provider
 }
 
 type catalogResponse struct {
@@ -99,7 +94,7 @@ func playableTargetLibraryIDs(req catalog.CatalogRequest) []int {
 	return req.Query.LibraryIDs
 }
 
-func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
+func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField, mediaScope string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
 	var (
 		localizedItems   []*models.MediaItem
 		overlaySummaries map[string]*models.OverlaySummary
@@ -108,10 +103,14 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		playTargets      map[string]string
 		authors          map[string][]string
 		positions        map[string]userstore.WatchProgress
+		books            map[string]*BookCardView
 	)
 	var enrichWG sync.WaitGroup
-	enrichWG.Go(func() { authors = h.itemsH.listBookAuthors(ctx, resultItems) })
+	enrichWG.Go(func() { authors = h.itemsH.listBookAuthors(ctx, resultItems, accessFilter) })
 	enrichWG.Go(func() { positions = h.itemsH.listInProgressPositions(ctx, v, resultItems) })
+	enrichWG.Go(func() {
+		books = h.itemsH.books.bookCards(ctx, resultItems, libraryIDs, accessFilter, h.itemsH.editionProgressStore(ctx, v.accountID(ctx), v.ProfileID))
+	})
 	enrichWG.Add(5)
 	go func() {
 		defer enrichWG.Done()
@@ -158,9 +157,11 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 	}()
 	go func() {
 		defer responseWG.Done()
+		// Of the items as the viewer may read them: a metric must not tell what
+		// the card leaves out.
 		sortMetrics = h.itemsH.listSortMetrics(
 			ctx,
-			resultItems,
+			localizedItems,
 			sortField,
 			accessFilter,
 			overlaySummaries,
@@ -168,6 +169,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 			v.accountID(ctx),
 			profileID,
 		)
+		h.itemsH.setBookSortMetrics(ctx, localizedItems, sortField, mediaScope, libraryIDs, accessFilter, userStates, sortMetrics)
 	}()
 	responseWG.Wait()
 
@@ -196,6 +198,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		if p, ok := positions[item.ContentID]; ok && (resp.UserState == nil || !resp.UserState.Played) {
 			resp.PositionSeconds, resp.DurationSeconds = new(p.PositionSeconds), new(p.DurationSeconds)
 		}
+		resp.applyBookCard(books[item.ContentID])
 		items = append(items, resp)
 	}
 	if h.itemsH != nil && v.IncludeCardAvailability {
@@ -223,221 +226,4 @@ func setEpisodeCardIdentity(resp *itemListResponse, meta episodeBrowseMetadata) 
 	resp.SeriesTitle = meta.SeriesTitle
 	resp.SeasonNumber = meta.SeasonNumber
 	resp.EpisodeNumber = meta.EpisodeNumber
-}
-
-type groupedCatalogEntry struct {
-	item    *models.MediaItem
-	summary *catalog.WorkSummary
-}
-
-func (h *CatalogHandler) resolveGroupedCatalogByWork(ctx context.Context, req catalog.CatalogRequest, accessFilter catalog.AccessFilter) (*catalog.CatalogResult, []groupedCatalogEntry, error) {
-	if req.CursorPaging {
-		req.GroupByWork = true
-		result, err := h.resolver.Resolve(ctx, req, accessFilter)
-		if err != nil {
-			return nil, nil, err
-		}
-		summaries, err := h.workSummariesForItems(ctx, result.Items, accessFilter)
-		if err != nil {
-			return nil, nil, err
-		}
-		entries := make([]groupedCatalogEntry, 0, len(result.Items))
-		for _, item := range result.Items {
-			entries = append(entries, groupedCatalogEntry{item: item, summary: summaries[item.ContentID]})
-		}
-		return result, entries, nil
-	}
-	return h.resolveGroupedCatalogByWorkUsing(ctx, req, accessFilter, h.resolver.Resolve)
-}
-
-// Grouping still rescans source rows to deduplicate works before applying the
-// grouped offset. Advancing raw tuple pages fixes traversal, but does not make
-// the grouped result itself a stable keyset.
-func (h *CatalogHandler) resolveGroupedCatalogByWorkUsing(ctx context.Context, req catalog.CatalogRequest, accessFilter catalog.AccessFilter, resolve func(context.Context, catalog.CatalogRequest, catalog.AccessFilter) (*catalog.CatalogResult, error)) (*catalog.CatalogResult, []groupedCatalogEntry, error) {
-	if req.Seek != nil {
-		req.Offset = *req.Seek
-	}
-
-	fetchReq := req
-	fetchReq.Offset = 0
-	fetchReq.Seek = nil
-	// A grouped continuation carries source scope only: restarting the raw
-	// traversal is necessary to deduplicate works across previous raw pages.
-	fetchReq.After = nil
-	var cursorScope *catalog.QueryCursor
-	if req.After != nil && req.After.Collection != nil {
-		collection := *req.After.Collection
-		collection.Position = nil
-		cursorScope = &catalog.QueryCursor{Collection: &collection}
-		fetchReq.After = cursorScope
-	}
-	fetchReq.Limit = groupedCatalogFetchLimit(req.Limit)
-	fetchReq.SkipTotal = true
-
-	seen := map[string]struct{}{}
-	entries := make([]groupedCatalogEntry, 0, req.Limit+1)
-	groupIndex := 0
-	var snapshot time.Time
-	// The first page resolves the saved/default sort; every later page is then
-	// pinned to it, so a preference edited mid-pagination cannot order the tail
-	// of this response differently than the head. Without carrying the sort onto
-	// the result below, group=work would also silently drop effective_sort even
-	// though the items came back in the saved order.
-	var effectiveSort catalog.QuerySort
-	firstPage := true
-
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		result, err := resolve(ctx, fetchReq, accessFilter)
-		if err != nil {
-			return nil, nil, err
-		}
-		if result.CursorScope != nil {
-			cursorScope = result.CursorScope
-		}
-		if firstPage {
-			firstPage = false
-			effectiveSort = result.EffectiveSort
-			frozen := effectiveSort
-			fetchReq.ResolvedSort = &frozen
-		}
-		if snapshot.IsZero() {
-			snapshot = result.SnapshotAt
-			if !snapshot.IsZero() {
-				fetchReq.SnapshotAt = &snapshot
-			}
-		}
-		summaries, err := h.workSummariesForItems(ctx, result.Items, accessFilter)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, item := range result.Items {
-			summary := summaries[item.ContentID]
-			key := groupedCatalogEntryKey(item, summary)
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			if groupIndex >= req.Offset {
-				entries = append(entries, groupedCatalogEntry{item: item, summary: summary})
-			}
-			groupIndex++
-			if len(entries) > req.Limit {
-				break
-			}
-		}
-		if len(entries) > req.Limit || !result.HasMore || (len(result.Items) == 0 && result.Next == nil) {
-			break
-		}
-		if result.Next != nil {
-			fetchReq.After = result.Next
-		} else {
-			fetchReq.Offset += len(result.Items)
-		}
-	}
-
-	hasMore := len(entries) > req.Limit
-	if hasMore {
-		entries = entries[:req.Limit]
-	}
-	total := req.Offset + len(entries)
-	if hasMore {
-		total++
-	}
-	result := &catalog.CatalogResult{
-		CursorScope:   cursorScope,
-		Items:         groupedCatalogItems(entries),
-		Total:         total,
-		HasMore:       hasMore,
-		TotalExact:    false,
-		SnapshotAt:    snapshot,
-		EffectiveSort: effectiveSort,
-	}
-	if hasMore {
-		result.Next = cursorScope
-	}
-	return result, entries, nil
-}
-
-func groupedCatalogFetchLimit(limit int) int {
-	switch {
-	case limit <= 0:
-		return 100
-	case limit >= 100:
-		return 100
-	default:
-		return min(100, limit*4+10)
-	}
-}
-
-func (h *CatalogHandler) workSummariesForItems(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) (map[string]*catalog.WorkSummary, error) {
-	summaries := map[string]*catalog.WorkSummary{}
-	if h == nil || h.workSummary == nil || len(items) == 0 {
-		return summaries, nil
-	}
-	contentIDs := make([]string, 0, len(items))
-	seen := map[string]struct{}{}
-	for _, item := range items {
-		if !catalogItemCanGroupByWork(item) {
-			continue
-		}
-		if _, ok := seen[item.ContentID]; ok {
-			continue
-		}
-		seen[item.ContentID] = struct{}{}
-		contentIDs = append(contentIDs, item.ContentID)
-	}
-	if len(contentIDs) == 0 {
-		return summaries, nil
-	}
-	if batch, ok := h.workSummary.(catalog.WorkSummaryBatchProvider); ok {
-		return batch.ListSummariesForContentIDs(ctx, contentIDs, filter)
-	}
-	for _, contentID := range contentIDs {
-		summary, err := h.workSummary.GetSummaryForContentID(ctx, contentID, filter)
-		if err != nil {
-			return nil, err
-		}
-		if summary != nil && summary.WorkID != "" {
-			summaries[contentID] = summary
-		}
-	}
-	return summaries, nil
-}
-
-func groupedCatalogItems(entries []groupedCatalogEntry) []*models.MediaItem {
-	items := make([]*models.MediaItem, 0, len(entries))
-	for _, entry := range entries {
-		items = append(items, entry.item)
-	}
-	return items
-}
-
-func groupedCatalogEntryKey(item *models.MediaItem, summary *catalog.WorkSummary) string {
-	if catalogItemCanGroupByWork(item) && summary != nil && summary.WorkID != "" {
-		return "work:" + summary.WorkID
-	}
-	if item == nil {
-		return "item:"
-	}
-	return "item:" + item.ContentID
-}
-
-func catalogItemCanGroupByWork(item *models.MediaItem) bool {
-	return item != nil && (item.Type == "ebook" || item.Type == "audiobook")
-}
-
-func applyWorkSummaryToCatalogItem(item *itemListResponse, summary *catalog.WorkSummary) {
-	if item == nil || summary == nil || summary.WorkID == "" {
-		return
-	}
-	item.Type = "work"
-	item.WorkID = summary.WorkID
-	item.WorkTitle = summary.Title
-	item.WorkFormats = summary.Formats
-	if summary.Title != "" {
-		item.Title = summary.Title
-	}
 }

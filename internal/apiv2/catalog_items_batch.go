@@ -15,7 +15,7 @@ type catalogItemBatchService interface {
 
 // CatalogItemsBatchBody is the getCatalogItemsBatch request body.
 type CatalogItemsBatchBody struct {
-	IDs       []ID `json:"ids" required:"true" minItems:"1" maxItems:"100" doc:"Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order"`
+	IDs       []ID `json:"ids" required:"true" minItems:"1" maxItems:"100" doc:"Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order"`
 	LibraryID ID   `json:"library_id,omitempty" doc:"Presentation library when items exist in several libraries" example:"1"`
 }
 
@@ -91,6 +91,9 @@ func (reg *Registry) getCatalogItemsBatch(ctx context.Context, in *CatalogItemsB
 			continue
 		}
 		card := withShownRatings(catalogItemCardOf(entry.Detail), sel)
+		if entry.Book != nil {
+			card.Book, card.PositionSeconds, card.DurationSeconds = catalogItemBookOf(entry.Book), entry.Book.PositionSeconds, entry.Book.PositionOfSeconds
+		}
 		if card.UserState != nil {
 			card.UserState.WatchedCount = entry.WatchedCount
 			card.UserState.UnplayedCount = entry.UnplayedCount

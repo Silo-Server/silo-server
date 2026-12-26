@@ -108,7 +108,8 @@ episode, rewatches included.
 
 `markWatched` on a partly watched item records a play. On a rewatch in progress
 (a watched movie, episode or audiobook with a resume position) it records
-another completed play and clears the position, where it used to be a no-op. A
+another completed play and clears the position, where it used to be a no-op. So does a
+mark on a book whose play button opens such an audiobook. A
 season or series mark leaves those episodes alone, as do the
 Jellyfin played endpoints. A repeated mark records nothing until playback sets
 a new position, so it is not exactly once: a retry that lands after a new
@@ -137,7 +138,7 @@ episode of a [dropped series](architecture/dropped-shows.md) ends the drop, and
 watch sync then lifts it on providers that sync drops. When a position was
 cleared, the server publishes `user_state.changed` with `change: "progress"`.
 
-An item without a resume position is a no-op 204. A season, series or ebook has
+An item without a resume position is a no-op 204. A season, series, book or ebook has
 no single resume position and fails validation at `path.media_item_id` (422). An
 unknown or hidden item is 404, and so is an audiobook: `markWatched` handles
 audiobooks, but this operation does not cover them. The operation is profile scoped and
@@ -175,8 +176,31 @@ audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,
 exceeding either limit, or any overlap between expanded `watched` and
-`unwatched` leaves fails atomically with `422` before any write occurs. The
-operation is `non_retryable` and is admitted by the `watch:write` API key scope.
+`unwatched` leaves fails atomically with `422` before any write occurs. A book in
+one list and one of its editions in the other is an overlap too, whichever edition
+the book would change.
+
+In `watched`, a book marks the edition its play button opens; in `unwatched`, it
+clears every finished edition. A book's ebook editions count toward the
+5,000-item limit. An ebook that is already finished keeps the time it was
+finished.
+
+`library_id` is the library the books were opened from. It matters only when
+`catalog.scope_versions_to_library` is on: a book in `watched` then marks the
+edition its page opens in that library. If the book has no visible edition in
+that library, it falls back to the edition chosen without `library_id`. Non-book
+items ignore `library_id`. `markWatched` and `unmarkWatched` accept the same
+value as a query parameter. Servers whose
+[search capabilities](catalog-api.md#books) report `books` accept `library_id`.
+
+Everything is written in one transaction, so a failed request changes nothing.
+One case differs: when the server stores user data in SQLite files
+(`userdb.backend=sqlite`), ebook reading progress still lives in PostgreSQL. The
+server then writes ebook changes last, just before committing the SQLite
+transaction; if that commit fails, those ebook changes remain.
+
+The operation is `non_retryable`: after a failure, read the current state before
+sending a new request. It is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 
@@ -185,6 +209,11 @@ including client-owned audiobook timelines and offline queues. Neither
 `force_overwrite` nor `updated_at` carries playback authority. Genuine manual
 watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
+
+A book has no progress of its own. Name the audiobook that was played, one of the
+book's [editions](catalog-api.md#books), in `media_item_id`. An entry with a
+book's ID fails with `status` 422 in its `failure`; other entries are still
+saved. Correct the ID before sending it again.
 
 V2 progress uploads, including offline and forced writes, require access to open
 the item. When both library membership and file rows are gone, a profile with

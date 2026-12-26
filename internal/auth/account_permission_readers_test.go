@@ -72,6 +72,7 @@ var accountPermissionReaders = map[string]string{
 	"internal/api/middleware/policy_gates.go:authorizeCurator":                       operationGate,
 	"internal/api/middleware/policy_gates.go:RequireMarkerEdit":                      operationGate,
 	"internal/api/router.go:v2Dependencies":                                          operationGate,
+	"internal/apiv2/admin_books.go:registerAdminBooks":                               declaration,
 	"internal/apiv2/admin_catalog_item_metadata.go:registerAdminCatalogItemMetadata": declaration,
 	"internal/apiv2/admin_catalog_match.go:registerAdminCatalogMatch":                declaration,
 	"internal/apiv2/admin_catalog_translation.go:registerAdminCatalogTranslation":    declaration,

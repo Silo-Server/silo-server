@@ -6,7 +6,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import WatchProgressBar from "@/components/WatchProgressBar";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { buildItemHref } from "@/lib/mediaNavigation";
-import { carouselCardWidthClasses, squareCarouselCardWidthClasses } from "@/lib/uiCustomization";
+import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 
 interface RelatedRailItem {
   content_id: string;
@@ -23,21 +23,13 @@ interface RelatedRailItem {
 
 interface RelatedRailProps {
   heading: string;
-  /** Shown beside the heading, such as a series' book count. */
-  meta?: string;
   items: RelatedRailItem[];
-  coverAspect?: "square" | "poster";
 }
 
-export function RelatedRail({ heading, meta, items, coverAspect = "square" }: RelatedRailProps) {
+export function RelatedRail({ heading, items }: RelatedRailProps) {
   const { cardPresentation } = useUICustomization();
   if (items.length === 0) return null;
-  const square = coverAspect === "square";
-  // Audiobook pages show square covers, ebook pages poster covers.
-  const mediaType = square ? "audiobook" : "ebook";
-  const widthClasses = square
-    ? squareCarouselCardWidthClasses(cardPresentation.poster_size)
-    : carouselCardWidthClasses(cardPresentation.poster_size);
+  const widthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
   const currentIndex = items.findIndex((item) => item.highlight);
 
   return (
@@ -45,24 +37,20 @@ export function RelatedRail({ heading, meta, items, coverAspect = "square" }: Re
       title={heading}
       edgePadding={false}
       startSlide={currentIndex >= 0 ? currentIndex : undefined}
-      headerActions={
-        meta ? <span className="text-muted-foreground text-sm">{meta}</span> : undefined
-      }
     >
       {items.map((item) => (
         <ViewTransitionLink
           key={item.content_id}
           to={buildItemHref({ contentId: item.content_id })}
-          itemType={mediaType}
+          itemType="book"
           aria-current={item.highlight ? "page" : undefined}
           className={`media-card group/related block ${widthClasses}`}
         >
           <MediaCardArtwork
             src={item.poster_url}
             alt={item.title}
-            mediaType={mediaType}
+            mediaType="book"
             thumbhash={item.poster_thumbhash}
-            square={square}
             scrim="none"
             lazy
           >

@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 39;
+export const SETTINGS_REVISION = 40;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -621,7 +621,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["client_local", "default"],
     defaultValue: true,
     label: "Show audiobooks",
-    description: "Show audiobook libraries in navigation.",
+    description: "Show audiobooks in navigation.",
     category: "nav",
     control: "switch",
     platforms: ["ios", "tvos", "macos", "android", "android_tv"],
@@ -1423,6 +1423,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
       { value: "all", label: "Everything", introducedIn: 1 },
       { value: "video", label: "Movies and series", introducedIn: 1 },
       { value: "audiobook", label: "Audiobooks", introducedIn: 1 },
+      { value: "book", label: "Books", introducedIn: 40 },
     ],
   },
   "subtitle.matches_device": {

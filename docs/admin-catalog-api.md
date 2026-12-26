@@ -316,37 +316,70 @@ event sync. When the prior index is known to have the same document and media
 scope, Meilisearch continues serving keyword search while the replacement is
 built; otherwise searches use PostgreSQL.
 
-## Literary editions and matches
+## Editions of a book
 
-Literary administration uses acting-administrator authorization and the existing
-literary work service. These routes remain registered when the service is absent
-and return `503` until it is available.
+A book (`type: "book"`) groups the audiobooks and ebooks of one title. Silo
+links them automatically by rules, and a curator can correct the result here.
+Every operation requires the `metadata_curation` permission for every library
+holding any of the editions, including libraries that currently hide the
+edition's format. `GET /api/v2/admin/books/capabilities` returns
+`state: "available"` on a server that supports these operations.
 
 | Endpoint | Result |
 | --- | --- |
-| `GET /api/v2/admin/literary-works/items/{content_id}/candidates` | Bounded ranked `candidates` |
-| `POST /api/v2/admin/literary-works/link` | Selected `work_id` |
-| `POST /api/v2/admin/literary-works/matches/confirm` | `status: "ok"` and `work_id` |
-| `POST /api/v2/admin/literary-works/matches/ignore` | `status: "ok"` |
-| `DELETE /api/v2/admin/literary-works/{work_id}/items/{content_id}` | Empty `204` |
+| `GET /api/v2/admin/books/{id}/editions` | The editions, with `ETag` |
+| `PUT /api/v2/admin/books/{id}/editions/{content_id}` | Links an edition, or every edition of another book. Returns the editions |
+| `DELETE /api/v2/admin/books/{id}/editions/{content_id}` | Moves an edition to a book of its own. Empty `204` |
+| `PUT /api/v2/admin/books/{id}/chosen-edition` | Sets `content_id` as the edition that describes the book, or lets Silo choose when empty. Returns the editions |
+| `POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo` | Undoes that change. Returns the editions |
 
-Candidates accept `limit` from 1 to 100, default 20. This is a top-ranked result
-set, not a paginated full inventory. The existing scorer filters candidates and
-orders by descending score, breaking ties by target content ID. Each result
-contains source and target content IDs, optional target work ID, score, link
-source, and a string-valued evidence object. Empty evidence is `{}`.
+`{id}` must be a book, not an edition. The `PUT` and `DELETE` operations
+require `If-Match` with the editions' `ETag` (which also changes when a scan
+updates the editions): `428` if missing, `412` if stale.
 
-Link accepts 1–100 nonempty `content_ids` and an optional `work_id`. Without a
-work ID, the service reuses an existing linked work or creates one. Confirm and
-ignore accept distinct `source_content_id` and `target_content_id`. Decisions
-are attributed to the acting account's user ID, not a household profile ID.
+Each change modifies only the books named in the request, and `{id}` stays the
+target book's ID. Silo's automatic grouping runs asynchronously afterward: it
+may add an edition tied to a linked edition by rules, or assign an edition's
+catalog ID to a book that has none. See
+[architecture/book-works.md](architecture/book-works.md#changes-by-hand).
 
-Mutations return after their existing service calls finish. Confirmation first
-links editions and then records the decision in a separate write; failure of
-that write can leave the editions linked. There is no whole-operation transaction
-or durable request replay receipt. All four mutations are non-retryable: after
-an uncertain result, inspect current state before deciding whether to submit again.
-The viewer literary-work endpoint is separate.
+**Link** records that the editions belong to the same book, so future scans do
+not separate them. User state from two linked books (favorites, watchlist,
+ratings, and collections) merges onto `{id}`; if a profile
+rated both, the newest rating wins. Progress, files, and history stay on each
+edition.
+
+**Move out** records that the edition is not the same book as any of the
+remaining editions, so future scans do not join them again. User state on the
+book stays with the remaining editions.
+
+**Undo** reverses the last change on a book for one hour, and is offered in
+`undo` to any curator allowed to edit every library holding one of its
+editions. A `PUT` response also includes `change` for what that request
+changed; base an undo offer on `change`, not `undo`, because a no-op request
+omits `change` while still carrying an earlier `undo`. After a move out (which
+returns `204` with no body), re-read the editions; `undo` matches that move
+when its `action` is `move_out` and its `content_id` is the moved edition's ID.
+
+Undo restores the exact prior state, including each book's own fields and
+locks, or returns `409` (`changed_since`) if an edition was deleted, changed
+ID, or was linked or moved since. User state still matching what the change
+left moves back to each book, while entries a person changed or removed since
+stay as they left them. A server storing user data in SQLite files cannot split
+lists merged by a link; it offers no `undo` for such a link and returns `409`
+(`sqlite_user_store`), though moving the edition out still works. A second undo
+of the same change returns `404`.
+
+| Refused | Status |
+| --- | --- |
+| An `{id}` that is not a book, such as an edition | `404` |
+| Linking an unknown item, or moving out or choosing an item that is not an edition of the book | `404` |
+| Linking the book itself, a manga chapter, or an item that is not a book, audiobook, or ebook | `422` |
+| Linking another book by ID when an administrator recorded that an edition of each are different books (`separated`); linking that edition directly is allowed and replaces the record | `409` |
+| Linking an audiobook or ebook that has no book yet and is in no library (`not_in_library`) | `409` |
+| Moving out the only edition (`only_edition`) | `409` |
+| Undoing a change when one of its editions changed since (`changed_since`) | `409` |
+| A library outside the curator's own | `403` |
 
 ## Person curation
 
@@ -865,7 +898,9 @@ The result reports counts and capped ambiguous-history samples using string
 account IDs and canonical watched-at instants.
 
 `POST /api/v2/admin/items/{id}/merge` retains the `into` target and waits for the
-existing merge and best-effort target refresh. Neither mutation supplies a
+existing merge and best-effort target refresh. It returns `400` for books,
+audiobooks, and ebooks: separate recordings or files of one book are editions
+and are linked instead of merged. Neither mutation supplies a
 whole-request replay receipt; both are non-retryable. The split web action
 disables mutation retries and authentication replay, including dry runs. All
 three operations require acting-administrator access.

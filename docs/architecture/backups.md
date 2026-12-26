@@ -803,7 +803,7 @@ that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
 reports a section that differs only by its key as changed. This build reads
-versions 1 through 10 and writes version 10.
+versions 1 through 11 and writes version 11.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -1540,10 +1540,10 @@ default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
 otherwise). A restore never creates access groups.
 
-**Live TV access.** Each account in version 10 must have a `live_tv_targets`
-array. A missing or null array invalidates the set. An empty array means
-no access. Earlier formats omit the field and each account had access to
-all channels. In everyone mode or for an administrator the array holds
+**Live TV access.** Each account in version 10 and later must have a
+`live_tv_targets` array. A missing or null array invalidates the set. An empty
+array means no access. Earlier formats omit the field and each account had
+access to all channels. In everyone mode or for an administrator the array holds
 `["all"]`. In restricted mode it lists the account and group allowances.
 Each specific target uses the lowercase hexadecimal SHA-256 of the UTF-8
 target key from `tvTargetKeysSQL`. This keeps even the longest escaped group

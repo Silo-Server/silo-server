@@ -1,6 +1,6 @@
 import { useThemeMusic } from "./useThemeMusic";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useLocation, useParams, useSearchParams } from "react-router";
+import { Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { useCatalogItemDetail, useCatalogSeriesSeasons } from "@/hooks/queries/catalogRead";
 import { useAvailableUserLibraries, useUserLibraries } from "@/hooks/queries/libraries";
 import type { ItemDetail } from "@/api/types";
@@ -19,9 +19,9 @@ import {
 } from "@/components/sidebarItemNavigationContext";
 import { parseOptionalLibraryId } from "@/components/sidebarItemNavigation";
 import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
+import { holdsBookFormat } from "@/lib/bookFormats";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
-import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
 import { ITEM_CONTENT_IMPORTS } from "@/pages/itemDetailRoute";
 import { useT } from "@/i18n";
 
@@ -30,8 +30,7 @@ import { useT } from "@/i18n";
 // item's data before it starts the download.
 const MovieContent = lazy(ITEM_CONTENT_IMPORTS.movie);
 const SeriesContent = lazy(ITEM_CONTENT_IMPORTS.series);
-const AudiobookContent = lazy(ITEM_CONTENT_IMPORTS.audiobook);
-const EbookContent = lazy(ITEM_CONTENT_IMPORTS.ebook);
+const BookContent = lazy(ITEM_CONTENT_IMPORTS.book);
 const MangaContent = lazy(ITEM_CONTENT_IMPORTS.manga);
 const AudiobookDetailSkeleton = lazy(() => import("./AudiobookDetailSkeleton"));
 
@@ -143,6 +142,20 @@ function ItemUnavailable({ libraryId }: { libraryId?: number }) {
   );
 }
 
+/** An item's page with what else the address asks for, but no chosen edition. */
+function bookAddress(contentId: string, searchParams: URLSearchParams) {
+  const params = new URLSearchParams(searchParams);
+  params.delete("edition");
+  return { pathname: `/item/${encodeURIComponent(contentId)}`, search: params.toString() };
+}
+
+/** The page of an edition's book with that edition selected. */
+function editionAddress(bookId: string, editionId: string, searchParams: URLSearchParams) {
+  const params = new URLSearchParams(searchParams);
+  params.set("edition", editionId);
+  return { pathname: `/item/${encodeURIComponent(bookId)}`, search: params.toString() };
+}
+
 export default function ItemDetail() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
@@ -160,6 +173,7 @@ export default function ItemDetail() {
     isPlaceholderData: switchingEpisode,
     isLoading: loading,
     isFetching,
+    isFetchedAfterMount,
     error: itemError,
     refetch,
   } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId, state?.episodeSeriesId);
@@ -185,19 +199,19 @@ export default function ItemDetail() {
   // whether the page will be a book, so the placeholder can take its layout.
   // The sidebar has already read the library list; this only looks at that copy.
   const { data: availableLibraries } = useAvailableUserLibraries({ enabled: false });
-  const linkedLibraryType =
+  const linkedLibrary =
     libraryId !== undefined
-      ? availableLibraries?.find((library) => library.id === libraryId)?.type
+      ? availableLibraries?.find((library) => library.id === libraryId)
       : undefined;
   const loadingBookKind: "audiobook" | "ebook" | undefined =
     item?.type === "audiobook"
       ? "audiobook"
-      : item?.type === "ebook"
+      : item?.type === "ebook" || item?.type === "book"
         ? "ebook"
-        : linkedLibraryType && isAudiobookLibraryType(linkedLibraryType)
-          ? "audiobook"
-          : linkedLibraryType && isEbookLibraryType(linkedLibraryType)
-            ? "ebook"
+        : linkedLibrary && holdsBookFormat(linkedLibrary, "ebook")
+          ? "ebook"
+          : linkedLibrary && holdsBookFormat(linkedLibrary, "audiobook")
+            ? "audiobook"
             : undefined;
 
   const tabTitle = item?.type === "season" ? (series?.title ?? item.series_title) : item?.title;
@@ -220,6 +234,16 @@ export default function ItemDetail() {
     }
   }, [itemError, t]);
 
+  // An edition's own address, as in a notification or the history, opens its book. The edition can
+  // have moved to another book since it was cached, so it is read again first.
+  const bookId = item?.work_id;
+  const askForBook = bookId !== undefined && !isFetchedAfterMount;
+  useEffect(() => {
+    if (askForBook && !isFetching) void refetch();
+  }, [askForBook, isFetching, refetch]);
+  // The book that turned out to be gone, when this address was opened to ask where an edition is.
+  const missingBook = typeof state?.missingBook === "string" ? state.missingBook : undefined;
+
   const loadingFallback = loadingBookKind ? (
     <div
       data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
@@ -238,11 +262,29 @@ export default function ItemDetail() {
     <ItemDetailSkeleton />
   );
 
-  if (loading || parent.isLoading || !itemDetailsReady) {
+  if (loading || parent.isLoading || !itemDetailsReady || askForBook) {
     return loadingFallback;
   }
 
-  if (!item) {
+  if (bookId && !itemError && bookId !== missingBook) {
+    return (
+      <Navigate
+        to={editionAddress(bookId, item.content_id, searchParams)}
+        state={missingBook ? { missingBook } : undefined}
+        replace
+      />
+    );
+  }
+
+  if (!item || bookId) {
+    // A book can get another ID, as when a refresh finds it in a catalog. Its editions know it.
+    // They are asked once: the next book that is gone is not found, unless this page showed it.
+    const edition = searchParams.get("edition") ?? cachedItem?.book?.editions[0]?.content_id;
+    if (itemNotFound && edition && edition !== id && (!missingBook || cachedItem)) {
+      return (
+        <Navigate to={bookAddress(edition, searchParams)} state={{ missingBook: id }} replace />
+      );
+    }
     if (itemError && !itemNotFound) {
       return (
         <PageUnavailable
@@ -302,15 +344,13 @@ export default function ItemDetail() {
         />
       );
       break;
+    case "book":
     case "audiobook":
-      content = (
-        <AudiobookContent item={item as ItemDetail & { type: "audiobook" }} libraryId={libraryId} />
-      );
-      break;
     case "ebook":
       content = (
-        <EbookContent
-          item={item as ItemDetail & { type: "ebook" }}
+        <BookContent
+          key={item.content_id}
+          item={item as ItemDetail & { type: "book" | "audiobook" | "ebook" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
