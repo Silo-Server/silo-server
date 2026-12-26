@@ -973,6 +973,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	// being stopped or replaced kills it, and a failed read logs
 	// ffmpegDemuxErrorLine before an exit 0 that only looks clean.
 	endedCleanly := waitErr == nil && !demuxError && ctx.Err() == nil
+	if demuxError && ctx.Err() == nil && fillsShortAudio(run) {
+		s.dropCutShortAudio(ctx, run)
+		waitErr = nil // the kill, if any
+	}
 	s.running = false
 	s.waitErr = waitErr
 	if waitErr != nil && ctx.Err() == nil && run.HWAccel == transcodeHWQSV &&
@@ -1645,7 +1649,7 @@ func appendStreamSelectionArgs(args []string, opts TranscodeOpts) []string {
 		args = appendPreparedVideoMap(args, opts)
 	}
 	if fillsShortAudio(opts) {
-		args = append(args, "-map", "[aout]")
+		args = append(args, "-map", shortAudioPad)
 	} else if audioTrackIndex >= 0 {
 		audioMap := fmt.Sprintf("0:a:%d", audioTrackIndex)
 		if !opts.RequireAudioTrack {
@@ -7365,6 +7369,11 @@ func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 		if w.session != nil && w.session.copyGroups != nil {
 			w.session.copyGroups.processFailed.Store(true)
 		}
+		// To FFmpeg the input is now at its end, so silence would follow in
+		// place of the sound it could not read. See dropCutShortAudio.
+		if w.cmd != nil && slices.Contains(w.cmd.Args, shortAudioPad) {
+			w.kill()
+		}
 	}
 	for {
 		idx := bytes.IndexByte(w.partial, '\n')
@@ -7399,17 +7408,7 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 		return
 	}
 	w.stopped = true
-	// Wait reaps FFmpeg before it finishes copying stderr, so this line can
-	// arrive after FFmpeg exited on its own. Its group id may then belong to
-	// another process, which procgroup.Kill must not signal. The process
-	// handle knows whether it was reaped. The kill follows at once, so the
-	// window between the check and the signal stays as short as it can be.
-	if errors.Is(w.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
-		return
-	}
-	// The whole group: a configured FFmpeg path may be a wrapper script whose
-	// real FFmpeg would otherwise read on, outside the device allocator.
-	if errors.Is(procgroup.Kill(w.cmd), os.ErrProcessDone) {
+	if !w.kill() {
 		return
 	}
 	logger := slog.Default()
@@ -7420,6 +7419,25 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 		"component", "playback",
 		"playback_session_id", w.sessionID,
 	)
+}
+
+// kill stops FFmpeg from the stderr copy, and reports false if it had already
+// exited.
+func (w *ffmpegStderrWriter) kill() bool {
+	if w.cmd.Process == nil {
+		return false
+	}
+	// Wait reaps FFmpeg before it finishes copying stderr, so a line can
+	// arrive after FFmpeg exited on its own. Its group id may then belong to
+	// another process, which procgroup.Kill must not signal. The process
+	// handle knows whether it was reaped. The kill follows at once, so the
+	// window between the check and the signal stays as short as it can be.
+	if errors.Is(w.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
+		return false
+	}
+	// The whole group: a configured FFmpeg path may be a wrapper script whose
+	// real FFmpeg would otherwise read on, outside the device allocator.
+	return !errors.Is(procgroup.Kill(w.cmd), os.ErrProcessDone)
 }
 
 // finish runs after Wait, when no more stderr bytes can arrive.

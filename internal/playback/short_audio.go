@@ -31,6 +31,8 @@ const (
 	// shortAudioProbeTimeout bounds the reads that find short audio, which hold
 	// up the start of the transcode.
 	shortAudioProbeTimeout = 2 * time.Second
+	// shortAudioPad is the filter output that carries the sound and the silence.
+	shortAudioPad = "[aout]"
 )
 
 // shortAudio says that an audio track ends before the video. Times are on the
@@ -200,7 +202,8 @@ func fillsShortAudio(opts TranscodeOpts) bool {
 // that also feeds the video that is too late: the muxer stops waiting for sound
 // when it is ten seconds behind, and writes segments without any. An input that
 // feeds only the track reaches the end as soon as its sound is out, while
-// FFmpeg holds the video back. No sound is cut, wherever it ends.
+// FFmpeg holds the video back. The silence starts there, wherever that is. Only
+// a failed read looks the same to FFmpeg (dropCutShortAudio).
 func appendShortAudioInputs(args []string, opts TranscodeOpts) []string {
 	if !fillsShortAudio(opts) {
 		return args
@@ -237,7 +240,21 @@ func appendShortAudioArgs(args []string, opts TranscodeOpts) []string {
 	}
 	short := opts.shortAudio
 	return append(args,
-		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[sound][%d:a:0]concat=v=0:a=1,atrim=end=%.3f[aout]",
-			inputs-2, short.track, filters, short.fileStart+opts.SeekSeconds, inputs-1, short.videoEnd),
+		videoFilterComplexOption, fmt.Sprintf("[%d:a:%d]%sapad=pad_len=1024,asetpts='if(isnan(PTS),%.3f/TB,PTS)'[sound];[sound][%d:a:0]concat=v=0:a=1,atrim=end=%.3f%s",
+			inputs-2, short.track, filters, short.fileStart+opts.SeekSeconds, inputs-1, short.videoEnd, shortAudioPad),
 		"-max_interleave_delta", strconv.Itoa(silenceInterleaveSeconds*1_000_000))
+}
+
+// dropCutShortAudio cleans up after a filled run that could not read its input
+// to the end. FFmpeg takes a failed read for the end of the sound, and exits 0
+// with silence in place of the rest. It is killed when it reports the failure,
+// but may have written such a segment by then, so none of the run's segments
+// stay. The next request restarts FFmpeg, as after any failed read, without
+// silence: a file that always fails there would stop every run before it gets
+// past the point. Must hold s.mu.
+func (s *TranscodeSession) dropCutShortAudio(ctx context.Context, run TranscodeOpts) {
+	s.cleanStaleSegments(run.StartSegmentNumber)
+	s.opts.shortAudio = &shortAudio{track: run.shortAudio.track}
+	slog.WarnContext(ctx, "source read failed; audio that ends before the video is no longer filled with silence",
+		"component", "playback", "playback_session_id", run.LogSessionID())
 }

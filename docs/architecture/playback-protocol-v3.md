@@ -1313,12 +1313,18 @@ file. A track with none in the video's last second is short. All reads together
 get two seconds. When they fail, or the video does not reach the stored duration,
 the audio ends where it ends. A remux that copies the video is not filled either.
 
-No sound is cut. FFmpeg notices that a track is over only at the end of its input,
-and its muxer waits for missing sound no longer than ten seconds, so the encode of
-a short track opens the file a second time for that track alone. That input runs
-out right after the last sound, FFmpeg holds the video back until it has, and a
-silent input takes over. The price is that the file is read twice, and that the
-part after the last sound is read through before the encode goes on.
+The silence starts where FFmpeg runs out of sound, not at a probed time. FFmpeg
+notices that a track is over only at the end of its input, and its muxer waits for
+missing sound no longer than ten seconds, so the encode of a short track opens the
+file a second time for that track alone. That input runs out right after the last
+sound, FFmpeg holds the video back until it has, and a silent input takes over.
+The price is that the file is read twice, and that the part after the last sound
+is read through before the encode goes on.
+
+A failed read looks like the end of the sound to FFmpeg, which would go on with
+silence in its place. When a run with the silent input logs `Error during demuxing`,
+the server kills it and deletes its segments. The next segment request restarts
+FFmpeg, and the session plays on without the silent input.
 
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not
