@@ -262,3 +262,143 @@ func TestHealDefaultConflictKeepsConcurrentWritesDB(t *testing.T) {
 		t.Fatalf("tomorrow's partition holds %d rows, want 2", rows)
 	}
 }
+
+// A reader on a leaf can outlive the index build, and a rollback can
+// remove the replacement before cleanup retires the original.
+func TestReplaceIndexesKeepsOldIndexAfterRollbackDB(t *testing.T) {
+	ctx := t.Context()
+	pool, table, _ := partitionConflictDB(ctx, t)
+	pair := IndexReplacement{Old: table + "_old", New: table + "_new"}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`CREATE INDEX %s ON public.%s ("timestamp" DESC);
+        CREATE INDEX %s ON ONLY public.%s ("timestamp")`,
+		quoteIdent(pair.Old), quoteIdent(table), quoteIdent(pair.New), quoteIdent(table))); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager(pool, table, Daily, 0)
+	if err := manager.EnsureIndexes(ctx, pair.New); err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := reader.Exec(ctx, "LOCK TABLE public."+quoteIdent(table+"_default")+" IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.dropReplacedIndex(ctx, pair); !errors.Is(err, ErrPartitionBusy) {
+		t.Fatalf("drop behind a reader: %v, want ErrPartitionBusy", err)
+	}
+	if err := reader.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := pool.Exec(ctx, "DROP INDEX public."+quoteIdent(pair.New)); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.dropReplacedIndex(ctx, pair); err != nil {
+		t.Fatal(err)
+	}
+	var valid bool
+	if err := pool.QueryRow(ctx, `SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)`,
+		"public."+pair.Old).Scan(&valid); err != nil || !valid {
+		t.Fatalf("old index after rollback: valid=%v, err=%v", valid, err)
+	}
+}
+
+// A concurrent index build can wait for a scan's transaction. Serving an
+// unrelated request must still be possible with a one-connection pool.
+func TestReplaceIndexesLeavesOneConnectionPoolAvailableDB(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	admin, table, _ := partitionConflictDB(ctx, t)
+	cfg := admin.Config()
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	pair := IndexReplacement{Old: table + "_old", New: table + "_new"}
+	if _, err := admin.Exec(ctx, fmt.Sprintf(`CREATE INDEX %s ON public.%s ("timestamp" DESC);
+		CREATE INDEX %s ON ONLY public.%s ("timestamp")`,
+		quoteIdent(pair.Old), quoteIdent(table), quoteIdent(pair.New), quoteIdent(table))); err != nil {
+		t.Fatal(err)
+	}
+
+	writer, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := writer.Exec(ctx, "INSERT INTO public."+quoteIdent(table)+" VALUES (now())"); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- NewManager(pool, table, Daily, 0).ReplaceIndexes(ctx, []IndexReplacement{pair})
+	}()
+	waitForSessions(ctx, t, admin, table, blocked, 1)
+	if pool.Stat().AcquiredConns() != 0 {
+		t.Error("index build occupied the only connection while waiting for a writer")
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A backup can hold a read lock on a newly built leaf before ATTACH runs.
+// Waiting for that reader would queue subsequent inserts behind ATTACH.
+func TestReplaceIndexesDefersBusyAttachmentDB(t *testing.T) {
+	ctx := t.Context()
+	admin, table, _ := partitionConflictDB(ctx, t)
+	pair := IndexReplacement{Old: table + "_old", New: table + "_new"}
+	leaf := table + "_default"
+	var oid uint32
+	if err := admin.QueryRow(ctx, "SELECT to_regclass($1)::oid", "public."+leaf).Scan(&oid); err != nil {
+		t.Fatal(err)
+	}
+	child := fmt.Sprintf("%s_p_%d", pair.New, oid)
+	if _, err := admin.Exec(ctx, fmt.Sprintf(`CREATE INDEX %s ON public.%s ("timestamp" DESC);
+		CREATE INDEX %s ON ONLY public.%s ("timestamp");
+		CREATE INDEX %s ON public.%s ("timestamp")`,
+		quoteIdent(pair.Old), quoteIdent(table), quoteIdent(pair.New), quoteIdent(table), quoteIdent(child), quoteIdent(leaf))); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := reader.Exec(ctx, "SELECT count(*) FROM public."+quoteIdent(leaf)); err != nil {
+		t.Fatal(err)
+	}
+	var held bool
+	if err := reader.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid()
+		AND relation = to_regclass($1) AND granted)`, "public."+child).Scan(&held); err != nil || !held {
+		t.Fatalf("reader holds child index: %v, %v", held, err)
+	}
+	manager := NewManager(admin, table, Daily, 0)
+	limited, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if err := manager.ReplaceIndexes(limited, []IndexReplacement{pair}); err != nil {
+		t.Fatalf("cleanup behind a reader: %v", err)
+	}
+	if err := reader.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.ReplaceIndexes(ctx, []IndexReplacement{pair}); err != nil {
+		t.Fatal(err)
+	}
+	var done bool
+	if err := admin.QueryRow(ctx, `SELECT to_regclass($1) IS NULL AND EXISTS (
+		SELECT FROM pg_inherits WHERE inhparent = to_regclass($2) AND inhrelid = to_regclass($3))`,
+		"public."+pair.Old, "public."+pair.New, "public."+child).Scan(&done); err != nil || !done {
+		t.Fatalf("replacement after retry: %v, %v", done, err)
+	}
+}

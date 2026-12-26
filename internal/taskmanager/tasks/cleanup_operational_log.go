@@ -54,6 +54,11 @@ func (t *OperationalLogCleanupTask) DefaultTriggers() []taskmanager.TriggerConfi
 func (t *OperationalLogCleanupTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Pruning operational logs")
 	deleted := opslog.CleanupOnce(ctx, t.pool, t.store, t.pm)
+	if t.pm != nil {
+		if err := opslog.ReplaceIndexes(ctx, t.pm); err != nil {
+			return err
+		}
+	}
 	progress.Report(100, fmt.Sprintf("Pruned %d operational log rows", deleted))
 	return nil
 }

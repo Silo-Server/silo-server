@@ -160,6 +160,9 @@
 # whose path column has an index uses it under a generic plan.
 ./internal/metadata TestArtworkReferenceChecksUsePathIndexesDB
 
+# A generic plan can still look up an ID after cleanup retires the full log indexes.
+./internal/opslog TestListUsesPartialIndexesWithGenericPlansDB
+
 ./internal/trickplay TestStaleReconcileCannotDowngradeConcurrentUpgradeDB
 
 ./internal/scanner TestChapterLockSessionsRespectPoolBudgetDB

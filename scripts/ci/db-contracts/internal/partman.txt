@@ -6,3 +6,12 @@
 
 # A row written while the default partition is drained lands in the new partition instead of failing.
 ./internal/partman TestHealDefaultConflictKeepsConcurrentWritesDB
+
+# Cleanup racing a rollback must leave the original log index in place.
+./internal/partman TestReplaceIndexesKeepsOldIndexAfterRollbackDB
+
+# A long index build leaves the only application connection available.
+./internal/partman TestReplaceIndexesLeavesOneConnectionPoolAvailableDB
+
+# A reader of the new index cannot stall log writers during attachment.
+./internal/partman TestReplaceIndexesDefersBusyAttachmentDB
