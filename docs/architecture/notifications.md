@@ -24,6 +24,14 @@ before it became available is therefore recorded without a release event. The ad
 file in the library for flat items. The window leaves room for new episodes
 whose metadata lands a few days after the file.
 
+Two places record it. A scan records availability for its scope when its ingest
+ends (`AvailabilityDetector.HandleIngestCompleted`), and the scheduled match
+task records episode availability under each series root it matched
+(`MatchWorker.recordSeriesRootAvailability`), since it can link a root's
+episodes after the scan that queued the root has ended. A file linked any other
+way, such as by a metadata refresh or the per-file fallback matcher, is
+recorded by the next scan that covers it.
+
 The detector also stores that decision on the availability row: an episode's
 `episode_availability.released_at` is set when it was recorded as a release
 (seeded library, inside the window), and stays empty for back catalog and late
